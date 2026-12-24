@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 pub struct CreateActivationCodeRequest {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
-    /// `pos` (default) | `kds` | `waiter`
+    /// `pos` (default) | `kds` | `waiter` | `rewards` (a Rewards counter)
     #[serde(
         rename = "kind",
         default,

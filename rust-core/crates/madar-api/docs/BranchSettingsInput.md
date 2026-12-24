@@ -18,6 +18,7 @@ Name | Type | Description | Notes
 **outside_discount_id** | Option<**uuid::Uuid**> |  | [optional]
 **outside_enabled** | **bool** |  | 
 **outside_open_time** | Option<**String**> |  | [optional]
+**phone_orders_enabled** | Option<**bool**> | Tills here may take phone orders. Omitted = keep what the branch has: a dashboard that predates it must not switch it off with every save. | [optional]
 **pickup_close_time** | Option<**String**> |  | [optional]
 **pickup_discount_id** | Option<**uuid::Uuid**> |  | [optional]
 **pickup_enabled** | Option<**bool**> |  | [optional]

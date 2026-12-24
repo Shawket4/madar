@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **geo_radius_meters** | Option<**i32**> |  | [optional]
 **is_active** | Option<**bool**> |  | [optional]
 **kind** | Option<[**models::BranchKind**](BranchKind.md)> | Turn a branch into a warehouse or back (WAREHOUSE_DESIGN.md §4.3). | [optional]
+**kitchen_chit_print** | Option<[**models::KitchenChitPrint**](KitchenChitPrint.md)> | When a till here prints kitchen chits. Absent leaves it as it is; an explicit `null` returns the branch to the business's rule; a value overrides it. Saved alone, without the branch plan. | [optional]
 **latitude** | Option<**f64**> |  | [optional]
 **longitude** | Option<**f64**> |  | [optional]
 **name** | Option<**String**> |  | [optional]

@@ -164,6 +164,9 @@ pub struct SupplierDoc {
         skip_serializing_if = "Option::is_none"
     )]
     pub reverses_ref: Option<Option<String>>,
+    /// One payment on the due date (else the document date), whatever the order's or the supplier's terms. Additive.
+    #[serde(rename = "single_payment", skip_serializing_if = "Option::is_none")]
+    pub single_payment: Option<bool>,
     #[serde(rename = "status")]
     pub status: models::DocStatus,
     #[serde(rename = "subtotal")]
@@ -243,6 +246,7 @@ impl SupplierDoc {
             reversed_by_id: None,
             reverses_id: None,
             reverses_ref: None,
+            single_payment: None,
             status,
             subtotal,
             supplier_id,

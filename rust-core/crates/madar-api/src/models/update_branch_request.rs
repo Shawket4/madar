@@ -43,6 +43,14 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub kind: Option<Option<models::BranchKind>>,
+    /// When a till here prints kitchen chits. Absent leaves it as it is; an explicit `null` returns the branch to the business's rule; a value overrides it. Saved alone, without the branch plan.
+    #[serde(
+        rename = "kitchen_chit_print",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
     #[serde(
         rename = "latitude",
         default,
@@ -209,6 +217,7 @@ impl UpdateBranchRequest {
             geo_radius_meters: None,
             is_active: None,
             kind: None,
+            kitchen_chit_print: None,
             latitude: None,
             longitude: None,
             name: None,

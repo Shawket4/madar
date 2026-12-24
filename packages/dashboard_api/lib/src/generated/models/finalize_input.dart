@@ -34,7 +34,8 @@ class FinalizeInput {
   /// Who was picked as serving at checkout, on a branch that asks
   /// (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an
   /// order: attribution only; someone who cannot ring sales at the branch is
-  /// recorded as nobody, never refused. Additive.
+  /// recorded as nobody, never refused. A phone order nobody was picked for is
+  /// the sale of whoever took the call. Additive.
   final String? soldBy;
 
   final String tillId;

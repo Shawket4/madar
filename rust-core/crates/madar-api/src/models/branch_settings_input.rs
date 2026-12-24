@@ -88,6 +88,14 @@ pub struct BranchSettingsInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub outside_open_time: Option<Option<String>>,
+    /// Tills here may take phone orders. Omitted = keep what the branch has: a dashboard that predates it must not switch it off with every save.
+    #[serde(
+        rename = "phone_orders_enabled",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub phone_orders_enabled: Option<Option<bool>>,
     #[serde(
         rename = "pickup_close_time",
         default,
@@ -165,6 +173,7 @@ impl BranchSettingsInput {
             outside_discount_id: None,
             outside_enabled,
             outside_open_time: None,
+            phone_orders_enabled: None,
             pickup_close_time: None,
             pickup_discount_id: None,
             pickup_enabled: None,

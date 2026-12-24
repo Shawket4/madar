@@ -19,6 +19,7 @@ class BranchSettingsInput {
     this.outsideDiscountId,
     required this.outsideEnabled,
     this.outsideOpenTime,
+    this.phoneOrdersEnabled,
     this.pickupCloseTime,
     this.pickupDiscountId,
     this.pickupEnabled,
@@ -85,6 +86,10 @@ class BranchSettingsInput {
     outsideOpenTime: decStringN(
       json['outside_open_time'],
       'BranchSettingsInput.outside_open_time',
+    ),
+    phoneOrdersEnabled: decBoolN(
+      json['phone_orders_enabled'],
+      'BranchSettingsInput.phone_orders_enabled',
     ),
     pickupCloseTime: decStringN(
       json['pickup_close_time'],
@@ -167,6 +172,10 @@ class BranchSettingsInput {
 
   final String? outsideOpenTime;
 
+  /// Tills here may take phone orders. Omitted = keep what the branch has: a
+  /// dashboard that predates it must not switch it off with every save.
+  final bool? phoneOrdersEnabled;
+
   final String? pickupCloseTime;
 
   final String? pickupDiscountId;
@@ -224,6 +233,9 @@ class BranchSettingsInput {
     'outside_enabled': outsideEnabled,
     if (outsideOpenTime != null || explicitNulls.contains('outside_open_time'))
       'outside_open_time': outsideOpenTime,
+    if (phoneOrdersEnabled != null ||
+        explicitNulls.contains('phone_orders_enabled'))
+      'phone_orders_enabled': phoneOrdersEnabled,
     if (pickupCloseTime != null || explicitNulls.contains('pickup_close_time'))
       'pickup_close_time': pickupCloseTime,
     if (pickupDiscountId != null ||

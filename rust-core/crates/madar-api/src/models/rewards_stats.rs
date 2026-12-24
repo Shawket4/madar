@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct RewardsStats {
     #[serde(rename = "active_members")]
     pub active_members: i64,
+    /// The branch the figures were narrowed to; `null` = every branch.
+    #[serde(
+        rename = "branch_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "daily")]
     pub daily: Vec<models::StatsDay>,
     #[serde(rename = "earned")]
@@ -66,6 +74,7 @@ impl RewardsStats {
     ) -> RewardsStats {
         RewardsStats {
             active_members,
+            branch_id: None,
             daily,
             earned,
             from,

@@ -1723,7 +1723,7 @@ This endpoint does not need any parameter.
 
 ## list_adjustments
 
-> Vec<models::Adjustment> list_adjustments(employee_id, status)
+> Vec<models::Adjustment> list_adjustments(branch_id, employee_id, status)
 
 
 ### Parameters
@@ -1731,6 +1731,7 @@ This endpoint does not need any parameter.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **status** | Option<**String**> |  |  |
 
@@ -1752,7 +1753,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_advances
 
-> Vec<models::SalaryAdvance> list_advances(employee_id, from, to)
+> Vec<models::SalaryAdvance> list_advances(branch_id, employee_id, from, to)
 
 
 ### Parameters
@@ -1760,6 +1761,7 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
@@ -1902,7 +1904,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_bonuses
 
-> Vec<models::PayrollAdjustment> list_bonuses(employee_id, from, to)
+> Vec<models::PayrollAdjustment> list_bonuses(branch_id, employee_id, from, to)
 
 
 ### Parameters
@@ -1910,6 +1912,7 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
@@ -1957,7 +1960,7 @@ This endpoint does not need any parameter.
 
 ## list_deductions
 
-> Vec<models::PayrollAdjustment> list_deductions(employee_id, from, to)
+> Vec<models::PayrollAdjustment> list_deductions(branch_id, employee_id, from, to)
 
 
 ### Parameters
@@ -1965,6 +1968,7 @@ This endpoint does not need any parameter.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
@@ -2101,7 +2105,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_open_shifts
 
-> Vec<models::OpenShift> list_open_shifts(from, to)
+> Vec<models::OpenShift> list_open_shifts(from, to, branch_id)
 Open shifts and their claims at the branches I run (SC-9) — the dashboard's approvals queue and schedule.
 
 ### Parameters
@@ -2111,6 +2115,7 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **from** | **String** |  | [required] |
 **to** | **String** |  | [required] |
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 
 ### Return type
 
@@ -2183,7 +2188,7 @@ This endpoint does not need any parameter.
 
 ## list_requests
 
-> Vec<models::StaffRequest> list_requests(employee_id, kind, status, from, to)
+> Vec<models::StaffRequest> list_requests(branch_id, employee_id, kind, status, from, to)
 
 
 ### Parameters
@@ -2191,6 +2196,7 @@ This endpoint does not need any parameter.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **kind** | Option<**String**> |  |  |
 **status** | Option<**String**> |  |  |
@@ -2215,7 +2221,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_swaps
 
-> Vec<models::Swap> list_swaps(status)
+> Vec<models::Swap> list_swaps(branch_id, status)
 
 
 ### Parameters
@@ -2223,6 +2229,7 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | One branch's people only (403 for a branch the caller does not run). Left out: every branch they do. |  |
 **status** | Option<**String**> |  |  |
 
 ### Return type

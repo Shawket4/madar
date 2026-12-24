@@ -36,6 +36,42 @@ class DeliveryApi {
     );
   }
 
+  /// Save an order taken by phone.
+  ///
+  /// `POST /delivery-orders` (create_phone_order)
+  Future<DeliveryOrder> createPhoneOrder({
+    required PhoneOrderInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'POST', path: '/delivery-orders', body: body.toJson()),
+    );
+    return decodeResponse(
+      response,
+      'create_phone_order',
+      (json) => decObject(json, 'create_phone_order', DeliveryOrder.fromJson),
+    );
+  }
+
+  /// Price a phone order without saving it.
+  ///
+  /// `POST /delivery-orders/quote` (quote_phone_order)
+  Future<PhoneOrderQuote> quotePhoneOrder({
+    required PhoneOrderQuoteInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/delivery-orders/quote',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'quote_phone_order',
+      (json) => decObject(json, 'quote_phone_order', PhoneOrderQuote.fromJson),
+    );
+  }
+
   /// `GET /delivery-orders/{id}` (get_delivery_order)
   Future<DeliveryOrder> getDeliveryOrder({required String id}) async {
     final response = await _transport.send(
@@ -104,6 +140,30 @@ class DeliveryApi {
       response,
       'set_prep_time',
       (json) => decObject(json, 'set_prep_time', DeliveryOrder.fromJson),
+    );
+  }
+
+  /// Say an order is already paid (an InstaPay came in before it left, or while
+  /// the bag was being packed), or that it is not. The rider's page and the count
+  /// then collect nothing for it. Until the money is in, nothing is
+  /// booked, so this may change freely.
+  ///
+  /// `POST /delivery-orders/{id}/prepaid` (set_delivery_prepaid)
+  Future<DeliveryOrder> setDeliveryPrepaid({
+    required String id,
+    required PrepaidInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/delivery-orders/${pathSegment(id)}/prepaid',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'set_delivery_prepaid',
+      (json) => decObject(json, 'set_delivery_prepaid', DeliveryOrder.fromJson),
     );
   }
 

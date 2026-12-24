@@ -15,6 +15,7 @@ Name | Type | Description | Notes
 **note** | Option<**String**> |  | [optional]
 **payment_term_id** | Option<**uuid::Uuid**> |  | [optional]
 **return_id** | Option<**uuid::Uuid**> | Debit note: prefills the lines when `lines` is empty. | [optional]
+**single_payment** | Option<**bool**> | `true`: one payment on the due date (else the document date), whatever the order's or the supplier's terms; not together with `payment_term_id`. | [optional]
 **supplier_id** | **uuid::Uuid** |  | 
 **supplier_number** | Option<**String**> |  | [optional]
 **total** | Option<**i64**> | Opening balance only, signed. | [optional]

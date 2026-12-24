@@ -173,6 +173,14 @@ pub struct DeliveryOrder {
         skip_serializing_if = "Option::is_none"
     )]
     pub floor: Option<Option<String>>,
+    /// The rider's count this sale came in with.
+    #[serde(
+        rename = "hand_in_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hand_in_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(
@@ -223,6 +231,14 @@ pub struct DeliveryOrder {
         skip_serializing_if = "Option::is_none"
     )]
     pub place_name: Option<Option<String>>,
+    /// Paid before it left, by this method: nothing to collect.
+    #[serde(
+        rename = "prepaid_method",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub prepaid_method: Option<Option<String>>,
     #[serde(
         rename = "preparing_at",
         default,
@@ -251,6 +267,21 @@ pub struct DeliveryOrder {
         skip_serializing_if = "Option::is_none"
     )]
     pub rejected_at: Option<Option<String>>,
+    /// The rider who had it LAST, and their name. They have it now only while `status` is `out_for_delivery`.
+    #[serde(
+        rename = "rider_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rider_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "rider_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rider_name: Option<Option<String>>,
     #[serde(
         rename = "road_distance_meters",
         default,
@@ -273,6 +304,14 @@ pub struct DeliveryOrder {
     pub status: String,
     #[serde(rename = "subtotal")]
     pub subtotal: i64,
+    /// Set on an order taken by phone: who took it down. `null`: the customer placed it. Additive, like every field below: a till that knows none of them reads the order as it always did.
+    #[serde(
+        rename = "taken_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub taken_by: Option<Option<uuid::Uuid>>,
     /// The tax as priced at intake, under the policy frozen beside it. Inside `total` when `tax_inclusive`, added to it otherwise. Finalize does not re-price: a rate the shop changes between the quote and the door does not move a bill the customer already agreed.
     #[serde(rename = "tax_amount", skip_serializing_if = "Option::is_none")]
     pub tax_amount: Option<i64>,
@@ -345,6 +384,7 @@ impl DeliveryOrder {
             distance_source: None,
             extra_prep_minutes,
             floor: None,
+            hand_in_id: None,
             id,
             landmark: None,
             order_id: None,
@@ -354,15 +394,19 @@ impl DeliveryOrder {
             payment_method: None,
             payment_method_hint: None,
             place_name: None,
+            prepaid_method: None,
             preparing_at: None,
             ready_at: None,
             receipt_printed_at: None,
             rejected_at: None,
+            rider_id: None,
+            rider_name: None,
             road_distance_meters: None,
             service_charge_amount: None,
             service_charge_rate_applied: None,
             status,
             subtotal,
+            taken_by: None,
             tax_amount: None,
             tax_inclusive: None,
             tax_rate_applied: None,

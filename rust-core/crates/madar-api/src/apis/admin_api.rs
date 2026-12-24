@@ -26,7 +26,7 @@ pub struct ListSessionsParams {
     pub org_id: Option<String>,
     pub user_id: Option<String>,
     pub branch_id: Option<String>,
-    /// `password` | `pin` | `device` | `signup` | `demo` | `legacy`.
+    /// `password` | `pin` | `device` | `signup` | `demo` | `legacy` | `service`.
     pub kind: Option<String>,
     /// Matches the person's name or email, the device id or the IP.
     pub q: Option<String>,

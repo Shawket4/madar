@@ -8,6 +8,7 @@ Method | HTTP request | Description
 [**get_staff_pool_settings**](StaffPoolApi.md#get_staff_pool_settings) | **GET** /staff-pool/settings | 
 [**get_staff_pool_today**](StaffPoolApi.md#get_staff_pool_today) | **GET** /staff-pool/today | 
 [**list_staff_drinks**](StaffPoolApi.md#list_staff_drinks) | **GET** /staff-pool/drinks | The staff drinks of a branch over a range of business days, newest first.
+[**list_staff_pool_branch_settings**](StaffPoolApi.md#list_staff_pool_branch_settings) | **GET** /staff-pool/settings/branches | The branches with settings of their own, and those settings: \"branches that differ\" under the business rule. A branch not listed follows the business.
 [**put_staff_pool_settings**](StaffPoolApi.md#put_staff_pool_settings) | **PUT** /staff-pool/settings | 
 [**record_staff_drink**](StaffPoolApi.md#record_staff_drink) | **POST** /staff-pool/drinks | 
 [**summarize_staff_drinks**](StaffPoolApi.md#summarize_staff_drinks) | **GET** /staff-pool/drinks/summary | Totals for the same range and filter as `GET /staff-pool/drinks`.
@@ -119,6 +120,31 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::StaffDrink>**](StaffDrink.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_staff_pool_branch_settings
+
+> Vec<models::StaffPoolSettings> list_staff_pool_branch_settings()
+The branches with settings of their own, and those settings: \"branches that differ\" under the business rule. A branch not listed follows the business.
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**Vec<models::StaffPoolSettings>**](StaffPoolSettings.md)
 
 ### Authorization
 

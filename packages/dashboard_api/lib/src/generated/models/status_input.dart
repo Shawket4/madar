@@ -4,18 +4,37 @@ part of '../models.dart';
 
 @immutable
 class StatusInput {
-  const StatusInput({required this.status});
+  const StatusInput({
+    this.from,
+    required this.status,
+    this.explicitNulls = const {},
+  });
 
-  factory StatusInput.fromJson(Map<String, Object?> json) =>
-      StatusInput(status: decString(json['status'], 'StatusInput.status'));
+  factory StatusInput.fromJson(Map<String, Object?> json) => StatusInput(
+    from: decStringN(json['from'], 'StatusInput.from'),
+    status: decString(json['status'], 'StatusInput.status'),
+  );
+
+  /// The step the caller saw the order on. Needed to go BACK: without it, a
+  /// step behind the order is a stale screen's tap, answered with the order
+  /// as it stands and nothing written. With it, an order that has moved since
+  /// is a 409. Additive.
+  final String? from;
 
   /// Target line step: "confirmed" | "preparing" | "ready" | "out_for_delivery".
-  /// The teller may jump to ANY of these from any non-terminal state (forward or
-  /// back); the landed step is stamped and all other step stamps are cleared, and
-  /// at most one customer WhatsApp fires (the last newly-crossed step that has one).
+  /// The landed step is stamped and all other step stamps are cleared, and at
+  /// most one customer WhatsApp fires (the last newly-crossed step that has one).
+  /// Sending the step the order is already on answers the order as it stands.
   final String status;
 
-  Map<String, Object?> toJson() => <String, Object?>{'status': status};
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    if (from != null || explicitNulls.contains('from')) 'from': from,
+    'status': status,
+  };
 
   @override
   String toString() => 'StatusInput(${toJson()})';

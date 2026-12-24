@@ -61,6 +61,17 @@ pub struct TillSessionRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub closing_cash_system: Option<Option<i64>>,
+    /// The tablet it was opened on: its name, else its code. Additive, as below.
+    #[serde(
+        rename = "device_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub device_name: Option<Option<String>>,
+    /// Worth a look: opened while the person had another open, or its counted money was disputed (the Tills list's own `flagged` filter).
+    #[serde(rename = "flagged", skip_serializing_if = "Option::is_none")]
+    pub flagged: Option<bool>,
     /// Cash that came in over the counter: cash payments and cash tips on tendered sales, less cash handed back as refunds from this drawer.
     #[serde(rename = "net_cash_payment")]
     pub net_cash_payment: i64,
@@ -123,6 +134,8 @@ impl TillSessionRow {
             closed_at: None,
             closing_cash_declared: None,
             closing_cash_system: None,
+            device_name: None,
+            flagged: None,
             net_cash_payment,
             net_sales,
             opened_at,

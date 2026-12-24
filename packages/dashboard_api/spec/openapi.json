@@ -18540,6 +18540,292 @@
             "bearer_jwt": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "delivery"
+        ],
+        "summary": "Save an order taken by phone.",
+        "operationId": "create_phone_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneOrderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/delivery-orders/quote": {
+      "post": {
+        "tags": [
+          "delivery"
+        ],
+        "summary": "Price a phone order without saving it.",
+        "operationId": "quote_phone_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneOrderQuoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneOrderQuote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/delivery-orders/send": {
+      "post": {
+        "tags": [
+          "riders"
+        ],
+        "summary": "A rider takes these orders. All of them or none: an order that moved since\nthe screen was drawn refuses the lot and is named. With `from_rider` they\nchange hands; an order keeps the time it left the shop.",
+        "operationId": "send_delivery_orders",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdersSent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
       }
     },
     "/delivery-orders/{id}": {
@@ -18872,6 +19158,113 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PrepTimeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/delivery-orders/{id}/prepaid": {
+      "post": {
+        "tags": [
+          "delivery"
+        ],
+        "summary": "Say an order is already paid (an InstaPay came in before it left, or while\nthe bag was being packed), or that it is not. The rider's page and the count\nthen collect nothing for it. Until the money is in, nothing is\nbooked, so this may change freely.",
+        "operationId": "set_delivery_prepaid",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepaidInput"
               }
             }
           },
@@ -55038,6 +55431,98 @@
         }
       }
     },
+    "/public/rider/page": {
+      "get": {
+        "tags": [
+          "rider-page"
+        ],
+        "summary": "Everything a rider's page draws. The key comes in `X-Rider-Token`.",
+        "operationId": "rider_page",
+        "parameters": [
+          {
+            "name": "X-Rider-Token",
+            "in": "header",
+            "description": "The key from the link (after the #)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/signup": {
       "post": {
         "tags": [
@@ -71282,6 +71767,402 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShiftSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/rider-hand-ins": {
+      "post": {
+        "tags": [
+          "riders"
+        ],
+        "summary": "Take a rider's money.",
+        "operationId": "take_rider_hand_in",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HandInInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandInTaken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/riders": {
+      "post": {
+        "tags": [
+          "riders"
+        ],
+        "summary": "Add a rider. The name of someone who was stopped starts them again.",
+        "operationId": "create_rider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rider"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/riders/{id}": {
+      "patch": {
+        "tags": [
+          "riders"
+        ],
+        "summary": "Change a rider, or stop them. The orders they still have stay theirs until\nthe money is in. Stopping them, or a new number, ends the links to their\npage made so far: that is what a lost phone needs.",
+        "operationId": "update_rider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rider"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/riders/{id}/link": {
+      "get": {
+        "tags": [
+          "riders"
+        ],
+        "summary": "The address of a rider's page, for a code to scan. It opens for a day.",
+        "operationId": "rider_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderLink"
                 }
               }
             }
@@ -95445,6 +96326,10 @@
           "outside_override": {
             "type": "string"
           },
+          "phone_orders_enabled": {
+            "type": "boolean",
+            "description": "The tills here may take a delivery order over the phone. Off until the\nshop turns it on."
+          },
           "pickup_close_time": {
             "type": [
               "string",
@@ -96136,6 +97021,13 @@
               "string",
               "null"
             ]
+          },
+          "phone_orders_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Tills here may take phone orders. Omitted = keep what the branch has: a\ndashboard that predates it must not switch it off with every save."
           },
           "pickup_close_time": {
             "type": [
@@ -106667,6 +107559,14 @@
               "null"
             ]
           },
+          "hand_in_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The rider's count this sale came in with."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -106718,6 +107618,13 @@
               "null"
             ]
           },
+          "prepaid_method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paid before it left, by this method: nothing to collect."
+          },
           "preparing_at": {
             "type": [
               "string",
@@ -106746,6 +107653,20 @@
             ],
             "format": "date-time"
           },
+          "rider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The rider who had it LAST, and their name. They have it now only while\n`status` is `out_for_delivery`."
+          },
+          "rider_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "road_distance_meters": {
             "type": [
               "integer",
@@ -106768,6 +107689,14 @@
           "subtotal": {
             "type": "integer",
             "format": "int64"
+          },
+          "taken_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Set on an order taken by phone: who took it down. `null`: the customer\nplaced it. Additive, like every field below: a till that knows none of\nthem reads the order as it always did."
           },
           "tax_amount": {
             "type": "integer",
@@ -109533,7 +110462,10 @@
           "DEAL_UNITS_OVERLAP",
           "DEDUCTION_IS_AN_AMOUNT",
           "DELIVERY_FEE_CHANGED",
+          "DELIVERY_ITEM_OFF",
           "DELIVERY_PAST_PREPARING",
+          "DELIVERY_TOTAL_CHANGED",
+          "DELIVERY_ZONE_NOT_FOUND",
           "DEVICE_CODE_TAKEN",
           "DEVICE_CREDENTIAL_REQUIRED",
           "DEVICE_HAS_CREDENTIAL",
@@ -109584,6 +110516,9 @@
           "HALF_DAY_ONE_DATE",
           "HALF_DAY_WHICH_HALF",
           "HALF_ONLY_FOR_HALF_DAY",
+          "HAND_IN_CHANGED",
+          "HAND_IN_OVER",
+          "HAND_IN_SHORT",
           "IDEMPOTENCY_KEY_REUSED",
           "IDENTITY_CHOICE_REQUIRED",
           "IDENTITY_LOCKED_AFTER_MERGE",
@@ -109714,6 +110649,7 @@
           "PERIOD_STATUS_MOVE",
           "PHONE_BELONGS_TO_ANOTHER",
           "PHONE_NOT_REGISTERED",
+          "PHONE_ORDERS_OFF",
           "PHONE_TAKEN",
           "PICK_A_COLLEAGUE",
           "PICK_SOMEONE_ELSE",
@@ -109729,6 +110665,7 @@
           "PO_NOT_SENDABLE",
           "PO_NOT_TO_APPROVE",
           "PREFERENCES_INVALID",
+          "PREPAID_NOT_CASH",
           "PRICE_LINE_INVALID",
           "PRIVACY_NOT_ACCEPTED",
           "PRODUCTION_APP_ONLY",
@@ -109774,6 +110711,11 @@
           "RETURN_ORDER_NOT_HERE",
           "RETURN_OVER_RECEIVED",
           "REWARD_IN_COMBO",
+          "RIDER_EXISTS",
+          "RIDER_LINK_ENDED",
+          "RIDER_NOT_HERE",
+          "RIDER_ORDER_MOVED",
+          "RIDER_PAGE_OFF",
           "RULES_NOT_SET",
           "RULE_LINE_NOT_DELETED",
           "RULE_LINE_ORPHANED",
@@ -110468,7 +111410,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.serve_pick`: at Charge). Same rule as `sold_by` on an\norder: attribution only; someone who cannot ring sales at the branch is\nrecorded as nobody, never refused. Additive."
+            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.serve_pick`: at Charge). Same rule as `sold_by` on an\norder: attribution only; someone who cannot ring sales at the branch is\nrecorded as nobody, never refused. A phone order nobody was picked for is\nthe sale of whoever took the call. Additive."
           },
           "till_id": {
             "type": "string",
@@ -112390,6 +113332,124 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "HandInInput": {
+        "type": "object",
+        "description": "A rider is back: the delivered orders become sales on this till, the others\nare ready again. All of it or none. An order not named stays out.",
+        "required": [
+          "client_ref",
+          "till_id",
+          "rider_id",
+          "cash_expected",
+          "cash_counted"
+        ],
+        "properties": {
+          "back": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Not delivered, and back at the shop."
+          },
+          "cash_counted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cash taken. More than expected is refused: one of these was paid in\ncash after all, or it is the rider's change."
+          },
+          "cash_expected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cash the till showed for these lines. Another figure on the server\nis refused, never booked as a shortage."
+          },
+          "client_ref": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Idempotency key: one per count, kept until it is answered. It becomes\nthe hand-in's id."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandInLine"
+            },
+            "description": "Delivered."
+          },
+          "rider_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "short_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShortReason",
+                "description": "Needed when the cash is short."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "till_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "HandInLine": {
+        "type": "object",
+        "description": "One delivered order of the count, and how it was paid.",
+        "required": [
+          "order_id",
+          "method"
+        ],
+        "properties": {
+          "cash": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The part in cash beside a method that is not cash."
+          },
+          "method": {
+            "type": "string",
+            "description": "One of the shop's payment methods, by name."
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "prepaid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The order's \"already paid\" mark as this line was drawn. When somebody\nset or cleared it since, the count is refused and drawn again: a\ntransfer that never came must not be booked as one."
+          }
+        }
+      },
+      "HandInTaken": {
+        "type": "object",
+        "description": "The orders of the count as they stand now.",
+        "required": [
+          "orders",
+          "warnings"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryOrder"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ingredients that went below zero. A warning, never a refusal."
           }
         }
       },
@@ -120647,6 +121707,20 @@
               "null"
             ]
           },
+          "handed_in_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the rider's money was counted, and by whom, when it came in with a\nrider's count."
+          },
+          "handed_in_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "landmark": {
             "type": [
               "string",
@@ -120666,6 +121740,13 @@
               "null"
             ]
           },
+          "rider_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The shop's rider who carried it."
+          },
           "road_distance_meters": {
             "type": [
               "integer",
@@ -120673,6 +121754,13 @@
             ],
             "format": "int32",
             "description": "Road distance (meters) used to price the delivery, when known."
+          },
+          "taken_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who took the order down, when it came by phone. Additive, like the rest."
           },
           "unit_number": {
             "type": [
@@ -121650,6 +122738,21 @@
           "voided": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OrdersSent": {
+        "type": "object",
+        "description": "The orders that left, as they stand now.",
+        "required": [
+          "orders"
+        ],
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryOrder"
+            }
           }
         }
       },
@@ -124904,6 +126007,176 @@
           }
         }
       },
+      "PhoneOrderInput": {
+        "type": "object",
+        "required": [
+          "client_ref",
+          "branch_id",
+          "customer_name",
+          "customer_phone",
+          "payment_method_hint",
+          "items"
+        ],
+        "properties": {
+          "address_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The saved address the caller confirmed, unchanged\n(`GET /customers/{id}/addresses`): the order takes every part of it and\nits map point, so the rider can open the way there. Ignored when it is\nnot this phone's."
+          },
+          "address_line": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the customer said it. Needed unless `address_id` is given."
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "client_ref": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Idempotency key: the cart's own, kept until the order is saved. The same\norder sent again answers with the one it made; a changed one is refused\n(422 `IDEMPOTENCY_KEY_REUSED`), never answered with the old one. If the\ncart was already sent to the kitchen under it, that ticket becomes this\norder's."
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "customer_phone": {
+            "type": "string"
+          },
+          "delivery_fee": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The delivery fee, typed. Without it, the zone's."
+          },
+          "delivery_notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the rider, about the address. Kept with it for the next call."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartLineInput"
+            }
+          },
+          "order_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "About this order alone (\"gift wrap\"). The rider reads it after their\nown; the saved address never gets it."
+          },
+          "payment_method_hint": {
+            "type": "string",
+            "description": "How they said they will pay: one of the shop's payment methods."
+          },
+          "prepaid_method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "They already paid, by this method (an InstaPay the shop has seen): the\nrider collects nothing. Never cash."
+          },
+          "quoted_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The total the teller read out. A different one now is refused (409\n`DELIVERY_TOTAL_CHANGED`, with the new `total`) and nothing is saved."
+          },
+          "zone_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The delivery zone, when the shop has zones and one was picked."
+          }
+        }
+      },
+      "PhoneOrderQuote": {
+        "type": "object",
+        "description": "What a phone order will cost, before it is saved. Piastres.",
+        "required": [
+          "subtotal",
+          "discount_amount",
+          "tax_amount",
+          "tax_inclusive",
+          "delivery_fee",
+          "total"
+        ],
+        "properties": {
+          "delivery_fee": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount_amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subtotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax_amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax_inclusive": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PhoneOrderQuoteInput": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "items"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery_fee": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The delivery fee, typed. Without it, the zone's."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartLineInput"
+            }
+          },
+          "zone_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The delivery zone, when the shop has zones and one was picked."
+          }
+        }
+      },
       "PickRule": {
         "type": "object",
         "description": "How many options the customer may pick. Required = `min >= 1`; single =\n`max == 1`; `max` absent = no cap.",
@@ -126271,6 +127544,18 @@
             "type": "integer",
             "format": "int32",
             "description": "Minutes the teller adds on top of the branch base prep time. Must be a\nnon-negative multiple of 5."
+          }
+        }
+      },
+      "PrepaidInput": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The method they paid by; `null`: not paid after all."
           }
         }
       },
@@ -135809,6 +137094,321 @@
           }
         }
       },
+      "Rider": {
+        "type": "object",
+        "description": "Someone on the shop's staff who carries its orders. They sign in to nothing.",
+        "required": [
+          "id",
+          "branch_id",
+          "name",
+          "is_active"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The branch they carry for."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "`false`: stopped. A rider is never deleted: past orders name them."
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For the shop to call them. Nothing is ever sent to it."
+          }
+        }
+      },
+      "RiderInput": {
+        "type": "object",
+        "description": "Add a rider. The name of someone stopped starts them again.",
+        "required": [
+          "branch_id",
+          "name"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RiderLink": {
+        "type": "object",
+        "description": "The address of a rider's page.",
+        "required": [
+          "url",
+          "ends_at"
+        ],
+        "properties": {
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "description": "It IS the key: whoever holds it reads what this rider carries, until it\nends. Show it as a code to scan; never print or log it."
+          }
+        }
+      },
+      "RiderPage": {
+        "type": "object",
+        "description": "Everything a rider's page draws, in one answer. Never a cost, never another\nrider's order.",
+        "required": [
+          "shop_name",
+          "rider_name",
+          "timezone",
+          "server_time",
+          "link_ends_at",
+          "stops"
+        ],
+        "properties": {
+          "link_ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rider_name": {
+            "type": "string"
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shop_name": {
+            "type": "string"
+          },
+          "shop_phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "To call the shop, when its branch has a number."
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderStop"
+            },
+            "description": "In the order they left; the cancelled ones first."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The branch's IANA zone: every time on the page is on its clock."
+          }
+        }
+      },
+      "RiderPatch": {
+        "type": "object",
+        "description": "What changes; what is absent stays.",
+        "properties": {
+          "is_active": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`false` stops them, and ends the links made so far."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null`: no number. A new number ends the links made so far."
+          }
+        }
+      },
+      "RiderStop": {
+        "type": "object",
+        "description": "One order in the rider's bag.",
+        "required": [
+          "order_id",
+          "number",
+          "cancelled",
+          "lines",
+          "collect"
+        ],
+        "properties": {
+          "cancelled": {
+            "type": "boolean",
+            "description": "The shop cancelled it after it left: bring it back."
+          },
+          "collect": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What to take at the door, delivery included. Zero: already paid."
+          },
+          "customer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiderStopCustomer",
+                "description": "Who and where, while there is a door to find: `null` once it is\ncancelled, and on an order that left more than a day ago."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderStopLine"
+            }
+          },
+          "number": {
+            "type": "string",
+            "description": "The number on the bag ([`crate::carry::bag_number`])."
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "pays_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiderStopPay",
+                "description": "How it was paid already, or how the customer said they would pay."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RiderStopCustomer": {
+        "type": "object",
+        "description": "Who and where. Each part of the address by itself, so a flat is never read\nas a floor.",
+        "required": [
+          "name",
+          "phone"
+        ],
+        "properties": {
+          "address_line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "floor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "landmark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lat": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Both or neither."
+          },
+          "lng": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The customer's note."
+          },
+          "phone": {
+            "type": "string"
+          },
+          "place_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RiderStopLine": {
+        "type": "object",
+        "required": [
+          "qty",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "RiderStopPay": {
+        "type": "object",
+        "description": "A payment method, in both languages where the shop gave them.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The name itself, for want of better."
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "The mapping roles: what a rule's line is for. The org's mapping points a\n`(role, ref)` at an account (section D of the contract).",
@@ -137052,6 +138652,46 @@
           "other"
         ]
       },
+      "SendInput": {
+        "type": "object",
+        "description": "One rider leaves with these orders. All of them or none.",
+        "required": [
+          "client_ref",
+          "branch_id",
+          "rider_id",
+          "order_ids"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "client_ref": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Idempotency key: one per tap on Send, kept across its retries."
+          },
+          "from_rider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Change the rider: whom these orders are being taken from, as the screen\nshowed it. An order out with anybody else is refused, so a till whose\nscreen is old never takes a bag off the wrong person. Absent: they are\nin the shop, or out with nobody."
+          },
+          "order_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "rider_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "SendPurchaseOrderRequest": {
         "type": "object",
         "description": "`POST /purchasing/orders/{id}/send`.",
@@ -138134,6 +139774,14 @@
             "format": "int64"
           }
         }
+      },
+      "ShortReason": {
+        "type": "string",
+        "description": "Why the cash is short.",
+        "enum": [
+          "owes",
+          "pay"
+        ]
       },
       "ShortageRow": {
         "type": "object",
@@ -140145,9 +141793,16 @@
           "status"
         ],
         "properties": {
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The step the caller saw the order on. Needed to go BACK: without it, a\nstep behind the order is a stale screen's tap, answered with the order\nas it stands and nothing written. With it, an order that has moved since\nis a 409. Additive."
+          },
           "status": {
             "type": "string",
-            "description": "Target line step: \"confirmed\" | \"preparing\" | \"ready\" | \"out_for_delivery\".\nThe teller may jump to ANY of these from any non-terminal state (forward or\nback); the landed step is stamped and all other step stamps are cleared, and\nat most one customer WhatsApp fires (the last newly-crossed step that has one)."
+            "description": "Target line step: \"confirmed\" | \"preparing\" | \"ready\" | \"out_for_delivery\".\nThe landed step is stamped and all other step stamps are cleared, and at\nmost one customer WhatsApp fires (the last newly-crossed step that has one).\nSending the step the order is already on answers the order as it stands."
           }
         }
       },
@@ -150299,6 +151954,14 @@
     {
       "name": "delivery-public",
       "description": "Unauthenticated, rate-limited customer endpoints: branch selector, channel menu, OSRM quote, WhatsApp OTP, order intake."
+    },
+    {
+      "name": "riders",
+      "description": "The shop's own delivery riders: who they are, one send of several orders, and the count of the money when they are back (which is when the sales are booked)."
+    },
+    {
+      "name": "rider-page",
+      "description": "A rider's own page to read, opened by the key in the code the till shows them. No account and no password; not part of the public API."
     },
     {
       "name": "whatsapp",

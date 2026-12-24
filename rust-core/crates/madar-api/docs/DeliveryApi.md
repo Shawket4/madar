@@ -5,6 +5,7 @@ All URIs are relative to *http://localhost:8080*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**cancel_delivery_order**](DeliveryApi.md#cancel_delivery_order) | **POST** /delivery-orders/{id}/cancel | 
+[**create_phone_order**](DeliveryApi.md#create_phone_order) | **POST** /delivery-orders | Save an order taken by phone.
 [**create_zone**](DeliveryApi.md#create_zone) | **POST** /delivery/zones | 
 [**delete_channel_addon_override**](DeliveryApi.md#delete_channel_addon_override) | **DELETE** /delivery/channel-addon-overrides | 
 [**delete_channel_override**](DeliveryApi.md#delete_channel_override) | **DELETE** /delivery/channel-overrides | 
@@ -18,7 +19,9 @@ Method | HTTP request | Description
 [**list_zones**](DeliveryApi.md#list_zones) | **GET** /delivery/zones | 
 [**public_branch_cart_quote**](DeliveryApi.md#public_branch_cart_quote) | **POST** /public/branches/{id}/cart-quote | Price an online (storefront) cart at a branch, deals applied.
 [**put_branch_settings**](DeliveryApi.md#put_branch_settings) | **PUT** /delivery/settings | 
+[**quote_phone_order**](DeliveryApi.md#quote_phone_order) | **POST** /delivery-orders/quote | Price a phone order without saving it.
 [**set_accepting**](DeliveryApi.md#set_accepting) | **POST** /delivery/accepting | 
+[**set_delivery_prepaid**](DeliveryApi.md#set_delivery_prepaid) | **POST** /delivery-orders/{id}/prepaid | Say an order is already paid (an InstaPay came in before it left, or while the bag was being packed), or that it is not. The rider's page and the count then collect nothing for it. Until the money is in, nothing is booked, so this may change freely.
 [**set_prep_time**](DeliveryApi.md#set_prep_time) | **POST** /delivery-orders/{id}/prep-time | 
 [**set_status**](DeliveryApi.md#set_status) | **POST** /delivery-orders/{id}/status | 
 [**update_zone**](DeliveryApi.md#update_zone) | **PATCH** /delivery/zones/{id} | 
@@ -39,6 +42,34 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** |  | [required] |
 **cancel_input** | [**CancelInput**](CancelInput.md) |  | [required] |
+
+### Return type
+
+[**models::DeliveryOrder**](DeliveryOrder.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## create_phone_order
+
+> models::DeliveryOrder create_phone_order(phone_order_input)
+Save an order taken by phone.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**phone_order_input** | [**PhoneOrderInput**](PhoneOrderInput.md) |  | [required] |
 
 ### Return type
 
@@ -260,7 +291,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_channel_addon_overrides
 
-> Vec<models::ChannelAddonOverride> list_channel_addon_overrides(branch_id, channel)
+> Vec<models::ChannelAddonOverride> list_channel_addon_overrides(channel, branch_id)
 
 
 ### Parameters
@@ -268,8 +299,8 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**branch_id** | **uuid::Uuid** |  | [required] |
 **channel** | **String** |  | [required] |
+**branch_id** | Option<**uuid::Uuid**> | Left out: the business-wide rows of the channel, their `branch_id` the nil UUID (\"every branch\", as the reports say it). |  |
 
 ### Return type
 
@@ -431,6 +462,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## quote_phone_order
+
+> models::PhoneOrderQuote quote_phone_order(phone_order_quote_input)
+Price a phone order without saving it.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**phone_order_quote_input** | [**PhoneOrderQuoteInput**](PhoneOrderQuoteInput.md) |  | [required] |
+
+### Return type
+
+[**models::PhoneOrderQuote**](PhoneOrderQuote.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## set_accepting
 
 > models::BranchDeliverySettings set_accepting(accepting_input)
@@ -446,6 +505,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::BranchDeliverySettings**](BranchDeliverySettings.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## set_delivery_prepaid
+
+> models::DeliveryOrder set_delivery_prepaid(id, prepaid_input)
+Say an order is already paid (an InstaPay came in before it left, or while the bag was being packed), or that it is not. The rider's page and the count then collect nothing for it. Until the money is in, nothing is booked, so this may change freely.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** |  | [required] |
+**prepaid_input** | [**PrepaidInput**](PrepaidInput.md) |  | [required] |
+
+### Return type
+
+[**models::DeliveryOrder**](DeliveryOrder.md)
 
 ### Authorization
 

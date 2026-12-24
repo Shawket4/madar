@@ -9,6 +9,7 @@ Method | HTTP request | Description
 [**close_till**](TillsApi.md#close_till) | **POST** /tills/{till_id}/close | 
 [**create_spot_view**](TillsApi.md#create_spot_view) | **POST** /tills/{till_id}/spot-views | 
 [**delete_till**](TillsApi.md#delete_till) | **DELETE** /tills/{till_id} | 
+[**fix_payout**](TillsApi.md#fix_payout) | **POST** /tills/{till_id}/cash-movements/{movement_id}/fix | 
 [**force_close_till**](TillsApi.md#force_close_till) | **POST** /tills/{till_id}/force-close | 
 [**get_current_till**](TillsApi.md#get_current_till) | **GET** /tills/branches/{branch_id}/current | 
 [**get_open_bills_notice**](TillsApi.md#get_open_bills_notice) | **GET** /tills/branches/{branch_id}/open-bills-notice | 
@@ -20,6 +21,7 @@ Method | HTTP request | Description
 [**list_spot_views**](TillsApi.md#list_spot_views) | **GET** /tills/{till_id}/spot-views | 
 [**list_tills**](TillsApi.md#list_tills) | **GET** /tills/branches/{branch_id} | 
 [**open_till**](TillsApi.md#open_till) | **POST** /tills/branches/{branch_id}/open | 
+[**payout_history**](TillsApi.md#payout_history) | **GET** /tills/{till_id}/cash-movements/{movement_id}/history | 
 
 
 
@@ -162,6 +164,36 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## fix_payout
+
+> models::PayoutFixResult fix_payout(till_id, movement_id, payout_fix_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**till_id** | **uuid::Uuid** | Till ID | [required] |
+**movement_id** | **uuid::Uuid** | The pay-out | [required] |
+**payout_fix_request** | [**PayoutFixRequest**](PayoutFixRequest.md) |  | [required] |
+
+### Return type
+
+[**models::PayoutFixResult**](PayoutFixResult.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -482,6 +514,35 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## payout_history
+
+> Vec<models::PayoutEdit> payout_history(till_id, movement_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**till_id** | **uuid::Uuid** | Till ID | [required] |
+**movement_id** | **uuid::Uuid** | Any pay-out of the chain | [required] |
+
+### Return type
+
+[**Vec<models::PayoutEdit>**](PayoutEdit.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

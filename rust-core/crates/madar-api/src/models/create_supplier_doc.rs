@@ -84,6 +84,14 @@ pub struct CreateSupplierDoc {
         skip_serializing_if = "Option::is_none"
     )]
     pub return_id: Option<Option<uuid::Uuid>>,
+    /// `true`: one payment on the due date (else the document date), whatever the order's or the supplier's terms; not together with `payment_term_id`.
+    #[serde(
+        rename = "single_payment",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub single_payment: Option<Option<bool>>,
     #[serde(rename = "supplier_id")]
     pub supplier_id: uuid::Uuid,
     #[serde(
@@ -118,6 +126,7 @@ impl CreateSupplierDoc {
             note: None,
             payment_term_id: None,
             return_id: None,
+            single_payment: None,
             supplier_id,
             supplier_number: None,
             total: None,

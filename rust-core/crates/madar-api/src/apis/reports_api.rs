@@ -19,7 +19,10 @@ pub struct AttendanceCorrectionsAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`branch_addon_sales`]
@@ -271,7 +274,10 @@ pub struct DeductionOverridesAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`discounts_audit`]
@@ -280,7 +286,10 @@ pub struct DiscountsAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`loyalty_adjustments_audit`]
@@ -289,7 +298,10 @@ pub struct LoyaltyAdjustmentsAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`manual_deductions_audit`]
@@ -298,7 +310,10 @@ pub struct ManualDeductionsAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`order_flow_speed_report`]
@@ -391,7 +406,10 @@ pub struct OrgTaxReportParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`org_waste_report`]
@@ -410,7 +428,10 @@ pub struct PriceOverridesParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`refunds_audit`]
@@ -419,7 +440,10 @@ pub struct RefundsAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`shift_deductions`]
@@ -456,7 +480,10 @@ pub struct VoidsAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`waivers_audit`]
@@ -465,7 +492,10 @@ pub struct WaiversAuditParams {
     pub org_id: String,
     pub from: Option<String>,
     pub to: Option<String>,
+    /// Not used by these reports; kept because older clients' contract has it.
     pub limit: Option<i64>,
+    /// One branch the caller may see; absent, every one of them.
+    pub branch_id: Option<String>,
 }
 
 /// struct for typed errors of method [`attendance_corrections_audit`]
@@ -1124,6 +1154,9 @@ pub async fn attendance_corrections_audit(
     }
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -2541,6 +2574,9 @@ pub async fn deduction_overrides_audit(
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -2596,6 +2632,9 @@ pub async fn discounts_audit(
     }
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -2653,6 +2692,9 @@ pub async fn loyalty_adjustments_audit(
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -2708,6 +2750,9 @@ pub async fn manual_deductions_audit(
     }
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -3243,6 +3288,9 @@ pub async fn org_tax_report(
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -3355,6 +3403,9 @@ pub async fn price_overrides(
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -3410,6 +3461,9 @@ pub async fn refunds_audit(
     }
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -3655,6 +3709,9 @@ pub async fn voids_audit(
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -3710,6 +3767,9 @@ pub async fn waivers_audit(
     }
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

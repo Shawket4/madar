@@ -106,7 +106,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_codes
 
-> Vec<models::ActivationCode> list_codes(branch_id)
+> Vec<models::ActivationCode> list_codes(branch_id, include_rewards)
 
 
 ### Parameters
@@ -115,6 +115,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
+**include_rewards** | Option<**bool**> | `true`: Rewards counters too (`kind` = `rewards`). Left out, they are not listed: an older app cannot read the word. |  |
 
 ### Return type
 
@@ -134,7 +135,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_devices
 
-> Vec<models::Device> list_devices(branch_id)
+> Vec<models::Device> list_devices(branch_id, include_rewards)
 
 
 ### Parameters
@@ -143,6 +144,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
+**include_rewards** | Option<**bool**> | `true`: Rewards counters too (`kind` = `rewards`). Left out, they are not listed: an older app cannot read the word. |  |
 
 ### Return type
 

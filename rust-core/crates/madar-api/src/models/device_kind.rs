@@ -11,8 +11,8 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// DeviceKind : OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter')`). The struct fields stay `String`, so the wire strings are unchanged.
-/// OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter')`). The struct fields stay `String`, so the wire strings are unchanged.
+/// DeviceKind : OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter','rewards')`). The struct fields stay `String`, so the wire strings are unchanged.
+/// OpenAPI-only vocabulary for `devices.kind` (CHECK `kind IN ('pos','kds','waiter','rewards')`). The struct fields stay `String`, so the wire strings are unchanged.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, Serialize, Deserialize)]
 pub enum DeviceKind {
     #[serde(rename = "pos")]
@@ -21,6 +21,8 @@ pub enum DeviceKind {
     Kds,
     #[serde(rename = "waiter")]
     Waiter,
+    #[serde(rename = "rewards")]
+    Rewards,
 }
 
 impl std::fmt::Display for DeviceKind {
@@ -29,6 +31,7 @@ impl std::fmt::Display for DeviceKind {
             Self::Pos => write!(f, "pos"),
             Self::Kds => write!(f, "kds"),
             Self::Waiter => write!(f, "waiter"),
+            Self::Rewards => write!(f, "rewards"),
         }
     }
 }

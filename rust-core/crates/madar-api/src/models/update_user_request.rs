@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UpdateUserRequest {
+    /// Emptied only for someone who signs in with a PIN: admins, managers and production staff need one.
     #[serde(
         rename = "email",
         default,
@@ -42,6 +43,9 @@ pub struct UpdateUserRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub name: Option<Option<String>>,
+    /// `true`: an explicit `null` for `email` or `phone` empties it. Without it a `null` changes nothing, as older dashboards mean by it.
+    #[serde(rename = "null_clears", skip_serializing_if = "Option::is_none")]
+    pub null_clears: Option<bool>,
     /// Plain-text new password, at least 8 characters (`PASSWORD_TOO_SHORT`). Server-side bcrypt-hashed. A new password ends the person's dashboard sessions; when they changed their own, the session they did it from is kept. Their till (PIN) sessions are kept unless `end_till_sessions`.
     #[serde(
         rename = "password",
@@ -90,6 +94,7 @@ impl UpdateUserRequest {
             end_till_sessions: None,
             is_active: None,
             name: None,
+            null_clears: None,
             password: None,
             phone: None,
             pin: None,

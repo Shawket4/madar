@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **active_members** | **i64** |  | 
+**branch_id** | Option<**uuid::Uuid**> | The branch the figures were narrowed to; `null` = every branch. | [optional]
 **daily** | [**Vec<models::StatsDay>**](StatsDay.md) |  | 
 **earned** | **i64** |  | 
 **from** | **String** |  | 

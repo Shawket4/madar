@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**acts** | Option<**Vec<String>**> | The special acts this person may do (`madar-policy`: the owner's own, or Madar's), by key. Never something a role gives. `/authz/me` only; absent elsewhere, and a till never reads it. | [optional]
 **ask_manager** | **Vec<String>** | Capabilities not held that show \"ask a manager\" instead of nothing. | 
 **branch_id** | Option<**uuid::Uuid**> |  | [optional]
 **capabilities** | **Vec<String>** | Capability keys held. | 

@@ -4,7 +4,8 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**charge_channel_prices** | Option<**bool**> | Charge channel prices online (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`. | [optional]
+**brand_card_image** | Option<**String**> | `null` clears the card photo; absent leaves it unchanged. Clear only, like `logo_url`: a new photo is `PUT /orgs/{id}/card-image`. | [optional]
+**charge_channel_prices** | Option<**bool**> | DEPRECATED: accepted and ignored (see [`Org`]). | [optional]
 **currency_code** | Option<**String**> |  | [optional]
 **custom_branding** | Option<**bool**> | May this organisation wear its own mark and colours on the customer's card and signup page? A paid tier, and this endpoint is already super-admin only — which is the whole reason it lives here rather than with the other branding controls an org manager can reach. | [optional]
 **is_active** | Option<**bool**> |  | [optional]

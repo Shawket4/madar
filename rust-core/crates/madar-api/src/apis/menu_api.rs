@@ -13,6 +13,13 @@ use crate::{apis::ResponseContent, models};
 use reqwest;
 use serde::{de::Error as _, Deserialize, Serialize};
 
+/// struct for passing parameters to the method [`apply_rules`]
+#[derive(Clone, Debug)]
+pub struct ApplyRulesParams {
+    /// `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200).
+    pub dry_run: Option<bool>,
+}
+
 /// struct for passing parameters to the method [`bulk_menu`]
 #[derive(Clone, Debug)]
 pub struct BulkMenuParams {
@@ -127,6 +134,8 @@ pub struct CreateOptionalFieldParams {
 #[derive(Clone, Debug)]
 pub struct CreateRuleParams {
     pub create_packaging_rule_request: models::CreatePackagingRuleRequest,
+    /// `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200).
+    pub dry_run: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`delete_addon_item`]
@@ -292,6 +301,8 @@ pub struct DeleteRecipeLinkParams {
 pub struct DeleteRuleParams {
     /// Packaging rule ID
     pub id: String,
+    /// `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200).
+    pub dry_run: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`delete_size`]
@@ -595,6 +606,8 @@ pub struct PatchRuleParams {
     /// Packaging rule ID
     pub id: String,
     pub patch_packaging_rule_request: models::PatchPackagingRuleRequest,
+    /// `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200).
+    pub dry_run: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`preview_choice`]
@@ -2419,12 +2432,16 @@ pub enum UpsertSizeError {
 
 pub async fn apply_rules(
     configuration: &configuration::Configuration,
+    params: ApplyRulesParams,
 ) -> Result<models::ApplyPackagingRulesResult, Error<ApplyRulesError>> {
     let uri_str = format!("{}/packaging-rules/apply", configuration.base_path);
     let mut req_builder = configuration
         .client
         .request(reqwest::Method::POST, &uri_str);
 
+    if let Some(ref param_value) = params.dry_run {
+        req_builder = req_builder.query(&[("dry_run", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -3195,6 +3212,9 @@ pub async fn create_rule(
         .client
         .request(reqwest::Method::POST, &uri_str);
 
+    if let Some(ref param_value) = params.dry_run {
+        req_builder = req_builder.query(&[("dry_run", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -4075,6 +4095,9 @@ pub async fn delete_rule(
         .client
         .request(reqwest::Method::DELETE, &uri_str);
 
+    if let Some(ref param_value) = params.dry_run {
+        req_builder = req_builder.query(&[("dry_run", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -6017,6 +6040,9 @@ pub async fn patch_rule(
         .client
         .request(reqwest::Method::PATCH, &uri_str);
 
+    if let Some(ref param_value) = params.dry_run {
+        req_builder = req_builder.query(&[("dry_run", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }

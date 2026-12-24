@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **birthday_message_ar** | Option<**String**> |  | [optional]
 **birthday_reward_amount** | Option<**i32**> | Points or stamps given on the day. `None` is a greeting and nothing else, which is deliberately the default: plenty of shops want to say happy birthday without giving away a drink. | [optional]
 **branch_id** | Option<**uuid::Uuid**> | `null` = the org-wide default. A branch id = that branch's override. | [optional]
+**branches_with_own** | Option<[**Vec<models::BranchOwnLoyalty>**](BranchOwnLoyalty.md)> | Read only, on the business's own settings: the branches a change here does not reach, and which part each keeps of its own. Additive. | [optional]
 **default_reward_cost** | **i32** | The cost offered by default when an admin adds a reward, in whatever this scope collects. Each reward may override it, so one catalogue holds \"espresso, 5 visits\" beside \"cake, 10 visits\". Also the pass's fallback target when no rewards have been curated yet. | 
 **earn_include_tax** | **bool** | Add tax to the basis. Tips never earn and have no toggle. | 
 **earn_on_discounted** | **bool** | Earn on what was actually paid rather than the pre-discount subtotal. | 

@@ -69,6 +69,8 @@ pub enum ErrorCode {
     AccUnbalanced,
     #[serde(rename = "ACTIVATION_CODE_INVALID")]
     ActivationCodeInvalid,
+    #[serde(rename = "ACTIVATION_CODE_OTHER_APP")]
+    ActivationCodeOtherApp,
     #[serde(rename = "ACTIVATION_CODE_USED")]
     ActivationCodeUsed,
     #[serde(rename = "ADDON_ON_PAID")]
@@ -77,6 +79,8 @@ pub enum ErrorCode {
     AdjustmentKindInvalid,
     #[serde(rename = "ADJUSTMENT_NOT_FOUND")]
     AdjustmentNotFound,
+    #[serde(rename = "ADVANCE_NOTE_TOO_LONG")]
+    AdvanceNoteTooLong,
     #[serde(rename = "ADVANCE_NOT_FOUND")]
     AdvanceNotFound,
     #[serde(rename = "ADVANCE_OVER_CAP")]
@@ -157,6 +161,8 @@ pub enum ErrorCode {
     BookingSeatedTooSmall,
     #[serde(rename = "BRANCHES_REQUIRED")]
     BranchesRequired,
+    #[serde(rename = "BRANCH_IN_USE")]
+    BranchInUse,
     #[serde(rename = "BRANCH_NOT_FOUND")]
     BranchNotFound,
     #[serde(rename = "BRANCH_NO_LOCATION")]
@@ -267,8 +273,14 @@ pub enum ErrorCode {
     DeductionIsAnAmount,
     #[serde(rename = "DELIVERY_FEE_CHANGED")]
     DeliveryFeeChanged,
+    #[serde(rename = "DELIVERY_ITEM_OFF")]
+    DeliveryItemOff,
     #[serde(rename = "DELIVERY_PAST_PREPARING")]
     DeliveryPastPreparing,
+    #[serde(rename = "DELIVERY_TOTAL_CHANGED")]
+    DeliveryTotalChanged,
+    #[serde(rename = "DELIVERY_ZONE_NOT_FOUND")]
+    DeliveryZoneNotFound,
     #[serde(rename = "DEVICE_CODE_TAKEN")]
     DeviceCodeTaken,
     #[serde(rename = "DEVICE_CREDENTIAL_REQUIRED")]
@@ -277,6 +289,8 @@ pub enum ErrorCode {
     DeviceHasCredential,
     #[serde(rename = "DEVICE_OTHER_BRANCH")]
     DeviceOtherBranch,
+    #[serde(rename = "DEVICE_RETIRED")]
+    DeviceRetired,
     #[serde(rename = "DEVICE_REVOKED")]
     DeviceRevoked,
     #[serde(rename = "DIAG_CHECKSUM")]
@@ -367,6 +381,12 @@ pub enum ErrorCode {
     HalfDayWhichHalf,
     #[serde(rename = "HALF_ONLY_FOR_HALF_DAY")]
     HalfOnlyForHalfDay,
+    #[serde(rename = "HAND_IN_CHANGED")]
+    HandInChanged,
+    #[serde(rename = "HAND_IN_OVER")]
+    HandInOver,
+    #[serde(rename = "HAND_IN_SHORT")]
+    HandInShort,
     #[serde(rename = "IDEMPOTENCY_KEY_REUSED")]
     IdempotencyKeyReused,
     #[serde(rename = "IDENTITY_CHOICE_REQUIRED")]
@@ -453,6 +473,8 @@ pub enum ErrorCode {
     LoyaltyWindowClosed,
     #[serde(rename = "LOYALTY_WINDOW_FUTURE")]
     LoyaltyWindowFuture,
+    #[serde(rename = "MADAR_ONLY")]
+    MadarOnly,
     #[serde(rename = "MANAGER_ACCOUNT_NEEDED")]
     ManagerAccountNeeded,
     #[serde(rename = "MANAGER_REQUEST_ABOVE")]
@@ -589,6 +611,12 @@ pub enum ErrorCode {
     PaymentNotDraft,
     #[serde(rename = "PAYMENT_NOT_POSTED")]
     PaymentNotPosted,
+    #[serde(rename = "PAYOUT_FROM_SUPPLIER_PAYMENT")]
+    PayoutFromSupplierPayment,
+    #[serde(rename = "PAYOUT_NOT_YOURS")]
+    PayoutNotYours,
+    #[serde(rename = "PAYOUT_TILL_CLOSED")]
+    PayoutTillClosed,
     #[serde(rename = "PAYROLL_NOT_APPROVED")]
     PayrollNotApproved,
     #[serde(rename = "PAYROLL_PAID_NO_REOPEN")]
@@ -619,6 +647,8 @@ pub enum ErrorCode {
     PhoneBelongsToAnother,
     #[serde(rename = "PHONE_NOT_REGISTERED")]
     PhoneNotRegistered,
+    #[serde(rename = "PHONE_ORDERS_OFF")]
+    PhoneOrdersOff,
     #[serde(rename = "PHONE_TAKEN")]
     PhoneTaken,
     #[serde(rename = "PICK_A_COLLEAGUE")]
@@ -649,6 +679,8 @@ pub enum ErrorCode {
     PoNotToApprove,
     #[serde(rename = "PREFERENCES_INVALID")]
     PreferencesInvalid,
+    #[serde(rename = "PREPAID_NOT_CASH")]
+    PrepaidNotCash,
     #[serde(rename = "PRICE_LINE_INVALID")]
     PriceLineInvalid,
     #[serde(rename = "PRIVACY_NOT_ACCEPTED")]
@@ -673,6 +705,20 @@ pub enum ErrorCode {
     ProductionWrongStatus,
     #[serde(rename = "PRODUCTION_ZERO_OUTPUT")]
     ProductionZeroOutput,
+    #[serde(rename = "PROSPECT_BAD_AREA")]
+    ProspectBadArea,
+    #[serde(rename = "PROSPECT_BAD_CHANNEL")]
+    ProspectBadChannel,
+    #[serde(rename = "PROSPECT_BAD_STAGE")]
+    ProspectBadStage,
+    #[serde(rename = "PROSPECT_IMAGE_HOST")]
+    ProspectImageHost,
+    #[serde(rename = "PROSPECT_LOST_REASON")]
+    ProspectLostReason,
+    #[serde(rename = "PROSPECT_NO_MENU")]
+    ProspectNoMenu,
+    #[serde(rename = "PROSPECT_RESEARCH_TOO_LARGE")]
+    ProspectResearchTooLarge,
     #[serde(rename = "PUNCH_DIRECTION_CHANGED")]
     PunchDirectionChanged,
     #[serde(rename = "PUNCH_IN_FUTURE")]
@@ -725,6 +771,16 @@ pub enum ErrorCode {
     ReturnOverReceived,
     #[serde(rename = "REWARD_IN_COMBO")]
     RewardInCombo,
+    #[serde(rename = "RIDER_EXISTS")]
+    RiderExists,
+    #[serde(rename = "RIDER_LINK_ENDED")]
+    RiderLinkEnded,
+    #[serde(rename = "RIDER_NOT_HERE")]
+    RiderNotHere,
+    #[serde(rename = "RIDER_ORDER_MOVED")]
+    RiderOrderMoved,
+    #[serde(rename = "RIDER_PAGE_OFF")]
+    RiderPageOff,
     #[serde(rename = "RULES_NOT_SET")]
     RulesNotSet,
     #[serde(rename = "RULE_LINE_NOT_DELETED")]
@@ -735,6 +791,8 @@ pub enum ErrorCode {
     SalaryMissing,
     #[serde(rename = "SECTION_HAS_OPEN_TICKETS")]
     SectionHasOpenTickets,
+    #[serde(rename = "SECTION_IS_DEFAULT")]
+    SectionIsDefault,
     #[serde(rename = "SESSION_NONE")]
     SessionNone,
     #[serde(rename = "SESSION_REVOKED")]
@@ -941,10 +999,12 @@ impl std::fmt::Display for ErrorCode {
             Self::AccSubtypeMismatch => write!(f, "ACC_SUBTYPE_MISMATCH"),
             Self::AccUnbalanced => write!(f, "ACC_UNBALANCED"),
             Self::ActivationCodeInvalid => write!(f, "ACTIVATION_CODE_INVALID"),
+            Self::ActivationCodeOtherApp => write!(f, "ACTIVATION_CODE_OTHER_APP"),
             Self::ActivationCodeUsed => write!(f, "ACTIVATION_CODE_USED"),
             Self::AddonOnPaid => write!(f, "ADDON_ON_PAID"),
             Self::AdjustmentKindInvalid => write!(f, "ADJUSTMENT_KIND_INVALID"),
             Self::AdjustmentNotFound => write!(f, "ADJUSTMENT_NOT_FOUND"),
+            Self::AdvanceNoteTooLong => write!(f, "ADVANCE_NOTE_TOO_LONG"),
             Self::AdvanceNotFound => write!(f, "ADVANCE_NOT_FOUND"),
             Self::AdvanceOverCap => write!(f, "ADVANCE_OVER_CAP"),
             Self::AllocationNotOpen => write!(f, "ALLOCATION_NOT_OPEN"),
@@ -985,6 +1045,7 @@ impl std::fmt::Display for ErrorCode {
             Self::BookingSeatedTableTaken => write!(f, "BOOKING_SEATED_TABLE_TAKEN"),
             Self::BookingSeatedTooSmall => write!(f, "BOOKING_SEATED_TOO_SMALL"),
             Self::BranchesRequired => write!(f, "BRANCHES_REQUIRED"),
+            Self::BranchInUse => write!(f, "BRANCH_IN_USE"),
             Self::BranchNotFound => write!(f, "BRANCH_NOT_FOUND"),
             Self::BranchNoLocation => write!(f, "BRANCH_NO_LOCATION"),
             Self::BranchOtherOrg => write!(f, "BRANCH_OTHER_ORG"),
@@ -1042,11 +1103,15 @@ impl std::fmt::Display for ErrorCode {
             Self::DealUnitsOverlap => write!(f, "DEAL_UNITS_OVERLAP"),
             Self::DeductionIsAnAmount => write!(f, "DEDUCTION_IS_AN_AMOUNT"),
             Self::DeliveryFeeChanged => write!(f, "DELIVERY_FEE_CHANGED"),
+            Self::DeliveryItemOff => write!(f, "DELIVERY_ITEM_OFF"),
             Self::DeliveryPastPreparing => write!(f, "DELIVERY_PAST_PREPARING"),
+            Self::DeliveryTotalChanged => write!(f, "DELIVERY_TOTAL_CHANGED"),
+            Self::DeliveryZoneNotFound => write!(f, "DELIVERY_ZONE_NOT_FOUND"),
             Self::DeviceCodeTaken => write!(f, "DEVICE_CODE_TAKEN"),
             Self::DeviceCredentialRequired => write!(f, "DEVICE_CREDENTIAL_REQUIRED"),
             Self::DeviceHasCredential => write!(f, "DEVICE_HAS_CREDENTIAL"),
             Self::DeviceOtherBranch => write!(f, "DEVICE_OTHER_BRANCH"),
+            Self::DeviceRetired => write!(f, "DEVICE_RETIRED"),
             Self::DeviceRevoked => write!(f, "DEVICE_REVOKED"),
             Self::DiagChecksum => write!(f, "DIAG_CHECKSUM"),
             Self::DiagChunkTooLarge => write!(f, "DIAG_CHUNK_TOO_LARGE"),
@@ -1092,6 +1157,9 @@ impl std::fmt::Display for ErrorCode {
             Self::HalfDayOneDate => write!(f, "HALF_DAY_ONE_DATE"),
             Self::HalfDayWhichHalf => write!(f, "HALF_DAY_WHICH_HALF"),
             Self::HalfOnlyForHalfDay => write!(f, "HALF_ONLY_FOR_HALF_DAY"),
+            Self::HandInChanged => write!(f, "HAND_IN_CHANGED"),
+            Self::HandInOver => write!(f, "HAND_IN_OVER"),
+            Self::HandInShort => write!(f, "HAND_IN_SHORT"),
             Self::IdempotencyKeyReused => write!(f, "IDEMPOTENCY_KEY_REUSED"),
             Self::IdentityChoiceRequired => write!(f, "IDENTITY_CHOICE_REQUIRED"),
             Self::IdentityLockedAfterMerge => write!(f, "IDENTITY_LOCKED_AFTER_MERGE"),
@@ -1135,6 +1203,7 @@ impl std::fmt::Display for ErrorCode {
             Self::LoyaltyWindowBeforeSale => write!(f, "LOYALTY_WINDOW_BEFORE_SALE"),
             Self::LoyaltyWindowClosed => write!(f, "LOYALTY_WINDOW_CLOSED"),
             Self::LoyaltyWindowFuture => write!(f, "LOYALTY_WINDOW_FUTURE"),
+            Self::MadarOnly => write!(f, "MADAR_ONLY"),
             Self::ManagerAccountNeeded => write!(f, "MANAGER_ACCOUNT_NEEDED"),
             Self::ManagerRequestAbove => write!(f, "MANAGER_REQUEST_ABOVE"),
             Self::MarginBelowMin => write!(f, "MARGIN_BELOW_MIN"),
@@ -1203,6 +1272,9 @@ impl std::fmt::Display for ErrorCode {
             Self::PaymentMethodUnavailable => write!(f, "PAYMENT_METHOD_UNAVAILABLE"),
             Self::PaymentNotDraft => write!(f, "PAYMENT_NOT_DRAFT"),
             Self::PaymentNotPosted => write!(f, "PAYMENT_NOT_POSTED"),
+            Self::PayoutFromSupplierPayment => write!(f, "PAYOUT_FROM_SUPPLIER_PAYMENT"),
+            Self::PayoutNotYours => write!(f, "PAYOUT_NOT_YOURS"),
+            Self::PayoutTillClosed => write!(f, "PAYOUT_TILL_CLOSED"),
             Self::PayrollNotApproved => write!(f, "PAYROLL_NOT_APPROVED"),
             Self::PayrollPaidNoReopen => write!(f, "PAYROLL_PAID_NO_REOPEN"),
             Self::PayslipAlreadyPaid => write!(f, "PAYSLIP_ALREADY_PAID"),
@@ -1218,6 +1290,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PeriodStatusMove => write!(f, "PERIOD_STATUS_MOVE"),
             Self::PhoneBelongsToAnother => write!(f, "PHONE_BELONGS_TO_ANOTHER"),
             Self::PhoneNotRegistered => write!(f, "PHONE_NOT_REGISTERED"),
+            Self::PhoneOrdersOff => write!(f, "PHONE_ORDERS_OFF"),
             Self::PhoneTaken => write!(f, "PHONE_TAKEN"),
             Self::PickAColleague => write!(f, "PICK_A_COLLEAGUE"),
             Self::PickSomeoneElse => write!(f, "PICK_SOMEONE_ELSE"),
@@ -1233,6 +1306,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PoNotSendable => write!(f, "PO_NOT_SENDABLE"),
             Self::PoNotToApprove => write!(f, "PO_NOT_TO_APPROVE"),
             Self::PreferencesInvalid => write!(f, "PREFERENCES_INVALID"),
+            Self::PrepaidNotCash => write!(f, "PREPAID_NOT_CASH"),
             Self::PriceLineInvalid => write!(f, "PRICE_LINE_INVALID"),
             Self::PrivacyNotAccepted => write!(f, "PRIVACY_NOT_ACCEPTED"),
             Self::ProductionAppOnly => write!(f, "PRODUCTION_APP_ONLY"),
@@ -1245,6 +1319,13 @@ impl std::fmt::Display for ErrorCode {
             Self::ProductionVoidWindow => write!(f, "PRODUCTION_VOID_WINDOW"),
             Self::ProductionWrongStatus => write!(f, "PRODUCTION_WRONG_STATUS"),
             Self::ProductionZeroOutput => write!(f, "PRODUCTION_ZERO_OUTPUT"),
+            Self::ProspectBadArea => write!(f, "PROSPECT_BAD_AREA"),
+            Self::ProspectBadChannel => write!(f, "PROSPECT_BAD_CHANNEL"),
+            Self::ProspectBadStage => write!(f, "PROSPECT_BAD_STAGE"),
+            Self::ProspectImageHost => write!(f, "PROSPECT_IMAGE_HOST"),
+            Self::ProspectLostReason => write!(f, "PROSPECT_LOST_REASON"),
+            Self::ProspectNoMenu => write!(f, "PROSPECT_NO_MENU"),
+            Self::ProspectResearchTooLarge => write!(f, "PROSPECT_RESEARCH_TOO_LARGE"),
             Self::PunchDirectionChanged => write!(f, "PUNCH_DIRECTION_CHANGED"),
             Self::PunchInFuture => write!(f, "PUNCH_IN_FUTURE"),
             Self::PunchTooOld => write!(f, "PUNCH_TOO_OLD"),
@@ -1271,11 +1352,17 @@ impl std::fmt::Display for ErrorCode {
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
             Self::ReturnOverReceived => write!(f, "RETURN_OVER_RECEIVED"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
+            Self::RiderExists => write!(f, "RIDER_EXISTS"),
+            Self::RiderLinkEnded => write!(f, "RIDER_LINK_ENDED"),
+            Self::RiderNotHere => write!(f, "RIDER_NOT_HERE"),
+            Self::RiderOrderMoved => write!(f, "RIDER_ORDER_MOVED"),
+            Self::RiderPageOff => write!(f, "RIDER_PAGE_OFF"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
             Self::RuleLineOrphaned => write!(f, "RULE_LINE_ORPHANED"),
             Self::SalaryMissing => write!(f, "SALARY_MISSING"),
             Self::SectionHasOpenTickets => write!(f, "SECTION_HAS_OPEN_TICKETS"),
+            Self::SectionIsDefault => write!(f, "SECTION_IS_DEFAULT"),
             Self::SessionNone => write!(f, "SESSION_NONE"),
             Self::SessionRevoked => write!(f, "SESSION_REVOKED"),
             Self::SettingOutOfRange => write!(f, "SETTING_OUT_OF_RANGE"),

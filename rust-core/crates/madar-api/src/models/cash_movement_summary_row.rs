@@ -15,6 +15,35 @@ use serde::{Deserialize, Serialize};
 pub struct CashMovementSummaryRow {
     #[serde(rename = "amount")]
     pub amount: i64,
+    /// On a pay-out, in `GET /tills/{id}/report`: may THIS caller fix the amount (or cancel it), and its type and note?
+    #[serde(
+        rename = "can_fix_amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub can_fix_amount: Option<Option<bool>>,
+    #[serde(
+        rename = "can_fix_labels",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub can_fix_labels: Option<Option<bool>>,
+    #[serde(
+        rename = "cancel_reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cancel_reason: Option<Option<String>>,
+    #[serde(
+        rename = "cancelled",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cancelled: Option<Option<bool>>,
     #[serde(
         rename = "corrects_id",
         default,
@@ -31,6 +60,22 @@ pub struct CashMovementSummaryRow {
     pub corrects_kind: Option<Option<String>>,
     #[serde(rename = "created_at")]
     pub created_at: String,
+    /// It has a history (`GET …/cash-movements/{id}/history`).
+    #[serde(
+        rename = "edited",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub edited: Option<Option<bool>>,
+    /// As on [`CashMovement`]; sent only when true of the row.
+    #[serde(
+        rename = "fixes_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub fixes_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "kind")]
@@ -62,6 +107,14 @@ pub struct CashMovementSummaryRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub payout_type: Option<Option<String>>,
+    /// Its amount was fixed: a newer row stands for it.
+    #[serde(
+        rename = "replaced",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub replaced: Option<Option<bool>>,
 }
 
 impl CashMovementSummaryRow {
@@ -75,9 +128,15 @@ impl CashMovementSummaryRow {
     ) -> CashMovementSummaryRow {
         CashMovementSummaryRow {
             amount,
+            can_fix_amount: None,
+            can_fix_labels: None,
+            cancel_reason: None,
+            cancelled: None,
             corrects_id: None,
             corrects_kind: None,
             created_at,
+            edited: None,
+            fixes_id: None,
             id,
             kind,
             moved_by_name,
@@ -85,6 +144,7 @@ impl CashMovementSummaryRow {
             payout_item_id: None,
             payout_item_name: None,
             payout_type: None,
+            replaced: None,
         }
     }
 }
