@@ -14,7 +14,7 @@ The FIELD releases (v0.19.1, v0.20.1, v0.20.3, v0.21.7, v0.22.1, v0.23.0, v0.24.
 v0.26.0, v0.27.0, v0.28.0, v0.30.0; features `v0191` … `v0300`, grouped as `field`) also decode
 `MadarRust/tests/fixtures/field_till_api/` (captured by MadarRust
 `scripts/field_till_golden/capture.sh`), and run every menu row's `pricing` through the
-`madar_catalog` of the madar-shared tag their core pins (`@SHARED_TAG@`). Their
+`madar_catalog` of the madar-shared their core pins (`@SHARED_PIN@`). Their
 `--regen-envelopes` runs the release core's own `replay_fixture` test.
 
 ```

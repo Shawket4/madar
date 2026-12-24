@@ -1,9 +1,10 @@
 /// The shop's own riders at the till: the strip of who is out, the sheet that
 /// sends orders with one, and the pane that takes the cash when they are back.
 ///
-/// Presentation only. Who has what, what they owe, and why a count cannot be
-/// taken are the core's answers (`riders()`, `riderCount()`): every edit asks
-/// again and draws what comes back. With nobody out the strip takes no room.
+/// Presentation only. Who has what, what they said at the doors, what they
+/// owe, and why a count cannot be taken are the core's answers (`riders()`,
+/// `riderCount()`): every edit asks again and draws what comes back. With
+/// nobody out the strip takes no room.
 library;
 
 import 'dart:async';
@@ -28,6 +29,21 @@ String _orders(MadarBridge bridge, int n) =>
 /// "Ahmed · 3" while they have orders, else the name alone.
 String _nameAndCount(RiderView r) =>
     r.ordersOut == 0 ? r.name : '${r.name} · ${r.ordersOut}';
+
+/// "2 of 3 done" once they say how it goes at the doors; null before.
+String? _doneOf(MadarBridge bridge, RiderView r) => (r.done ?? 0) == 0
+    ? null
+    : bridge
+          .tr(key: 'riders.done_of')
+          .replaceAll('{done}', '${r.done}')
+          .replaceAll('{count}', '${r.ordersOut}');
+
+/// "1 coming back"; null when nothing is.
+String? _comingBack(MadarBridge bridge, RiderView r) => (r.comingBack ?? 0) == 0
+    ? null
+    : bridge
+          .tr(key: 'riders.coming_back')
+          .replaceAll('{count}', '${r.comingBack}');
 
 /// "Out 42m".
 String _outFor(MadarBridge bridge, RiderView r) => switch (r.outSince) {
@@ -85,6 +101,11 @@ final shopUsesRidersProvider = Provider<bool>(
       ref.watch(ridersProvider).any((r) => r.onList || r.ordersOut > 0),
 );
 
+/// Ring [phone] from this device, where it can.
+void _call(WidgetRef ref, String phone) => unawaited(
+  ref.read(externalLinkOpenerProvider)(Uri(scheme: 'tel', path: phone)),
+);
+
 /// Print the slip for an order's bag, again.
 void printBagSlip(WidgetRef ref, String orderId) {
   final bridge = ref.read(bridgeProvider);
@@ -108,9 +129,11 @@ void printBagSlip(WidgetRef ref, String orderId) {
 // ── The strip ────────────────────────────────────────────────────────────
 
 /// Who is out with orders: a chip each, "Ahmed · 3" over the cash they bring
-/// and how long they have been gone. A tap opens their pane. After them, who
-/// is back and delivered today: how many orders and the delivery fees, which
-/// is what they are paid by when the day closes. Zero height with neither.
+/// and how long they have been gone; "Ahmed · 2 of 3 done" as they say how it
+/// goes, and a warning when something comes back. A tap opens their pane.
+/// After them, who is back and delivered today: how many orders and the
+/// delivery fees, which is what they are paid by when the day closes. Zero
+/// height with neither.
 class RidersStrip extends ConsumerWidget {
   const RidersStrip({
     this.padding = EdgeInsetsDirectional.zero,
@@ -185,10 +208,14 @@ class _RiderChip extends ConsumerWidget {
     final colors = context.madarColors;
     final out = _isOut(rider);
     final since = rider.outSince;
+    final done = _doneOf(bridge, rider);
+    final back = _comingBack(bridge, rider);
+    final warns = rider.unsaved || back != null;
     final detail = rider.unsaved
         ? bridge.tr(key: 'riders.not_saved')
         : out
         ? [
+            ?back,
             _money(context, ref, rider.cashMinor),
             if (since != null) bridge.formatElapsedSince(rfc3339: since),
           ].join(' · ')
@@ -201,13 +228,13 @@ class _RiderChip extends ConsumerWidget {
       selected: selected,
       label: [
         rider.name,
-        if (out) _orders(bridge, rider.ordersOut),
+        if (out) done ?? _orders(bridge, rider.ordersOut),
         if (out) detail else _today(context, ref, rider),
       ].join('. '),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: rider.unsaved
+        color: warns
             ? colors.warningBg
             : out
             ? colors.surfaceAlt
@@ -217,7 +244,7 @@ class _RiderChip extends ConsumerWidget {
           side: BorderSide(
             color: selected
                 ? colors.accent
-                : rider.unsaved
+                : warns
                 ? colors.warning
                 : colors.border,
             width: selected ? 2 : 1,
@@ -228,7 +255,10 @@ class _RiderChip extends ConsumerWidget {
           key: ValueKey('rider-chip:${rider.id}'),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 150, maxWidth: 240),
+            constraints: BoxConstraints(
+              minWidth: 150,
+              maxWidth: MediaQuery.textScalerOf(context).scale(320),
+            ),
             child: Padding(
               padding: const EdgeInsetsDirectional.symmetric(
                 horizontal: Space.md,
@@ -241,12 +271,12 @@ class _RiderChip extends ConsumerWidget {
                   MadarGlyphIcon(
                     rider.unsaved
                         ? MadarGlyph.alertTriangle
+                        : back != null
+                        ? MadarGlyph.undo
                         : out
                         ? MadarGlyph.bike
                         : MadarGlyph.user,
-                    color: rider.unsaved
-                        ? colors.warning
-                        : colors.textSecondary,
+                    color: warns ? colors.warning : colors.textSecondary,
                   ),
                   Flexible(
                     child: Column(
@@ -254,7 +284,9 @@ class _RiderChip extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         MadarClippedText(
-                          _nameAndCount(rider),
+                          done == null
+                              ? _nameAndCount(rider)
+                              : '${rider.name} · $done',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: MadarType.title.copyWith(
@@ -266,7 +298,7 @@ class _RiderChip extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: MadarType.bodySm.copyWith(
-                            color: rider.unsaved
+                            color: warns
                                 ? colors.warning
                                 : colors.textSecondary,
                           ),
@@ -290,8 +322,8 @@ class _RiderChip extends ConsumerWidget {
 /// whose orders another one takes.
 typedef _SendFor = ({String? orderId, String? fromRider});
 
-/// The orders the sheet offers: a rider's own when they change hands, else
-/// every one that may go. Local rows.
+/// The orders the sheet offers: what a rider still has in the bag when it
+/// changes hands, else every one that may go. Local rows.
 final FutureProviderFamily<List<DeliveryOrderView>, _SendFor>
 _sendableProvider = FutureProvider.autoDispose
     .family<List<DeliveryOrderView>, _SendFor>((ref, target) async {
@@ -304,11 +336,19 @@ _sendableProvider = FutureProvider.autoDispose
           status: 'confirmed,preparing,ready,out_for_delivery',
         );
         if (target.fromRider case final from?) {
+          final count = bridge.riderCount(riderId: from, lines: const []);
+          final handedOver = {
+            for (final r in count?.rows ?? const <CountRow>[])
+              if (r.doorAt != null && r.line.outcome == _delivered) r.order.id,
+          };
           // As their pane lists them: the first to leave first.
           String left(DeliveryOrderView o) => '${o.outAt ?? ''} ${o.createdAt}';
           return [
             for (final o in rows)
-              if (o.riderId == from && (o.withRider ?? false)) o,
+              if (o.riderId == from &&
+                  (o.withRider ?? false) &&
+                  !handedOver.contains(o.id))
+                o,
           ]..sort((a, b) => left(a).compareTo(left(b)));
         }
         final zone = rows
@@ -336,9 +376,19 @@ _sendableProvider = FutureProvider.autoDispose
 
 @immutable
 class _SendState {
-  const _SendState({this.riderId, this.picked, this.busy = false, this.error});
+  const _SendState({
+    this.riderId,
+    this.addedId,
+    this.picked,
+    this.busy = false,
+    this.error,
+  });
 
   final String? riderId;
+
+  /// Whoever was added to the list from this sheet: their phone is still to
+  /// connect, and they are standing there.
+  final String? addedId;
 
   /// The ticked orders; null: every order the sheet offers.
   final Set<String>? picked;
@@ -349,11 +399,13 @@ class _SendState {
 
   _SendState copyWith({
     String? Function()? riderId,
+    String? addedId,
     Set<String>? picked,
     bool busy = false,
     UiText? error,
   }) => _SendState(
     riderId: riderId == null ? this.riderId : riderId(),
+    addedId: addedId ?? this.addedId,
     picked: picked ?? this.picked,
     busy: busy,
     error: error,
@@ -365,8 +417,8 @@ class _SendNotifier extends Notifier<_SendState> {
 
   final _SendFor target;
 
-  /// What was sent and got no answer.
-  ({RiderView rider, Set<String> orders})? _unanswered;
+  /// What was sent and got no answer, and what to say when it had landed.
+  ({RiderView rider, Set<String> orders, VoidCallback say})? _unanswered;
 
   @override
   _SendState build() {
@@ -384,6 +436,9 @@ class _SendNotifier extends Notifier<_SendState> {
 
   void pickRider(String id) => state = state.copyWith(riderId: () => id);
 
+  void pickAdded(String id) =>
+      state = state.copyWith(riderId: () => id, addedId: id);
+
   void toggle(DeliveryOrderView order, List<DeliveryOrderView> offered) {
     final picked = {
       for (final o in offered)
@@ -394,22 +449,40 @@ class _SendNotifier extends Notifier<_SendState> {
   }
 
   /// Send [orders] with [rider]. No answer keeps everything: the same tap
-  /// sends the same thing.
-  Future<bool> send(RiderView rider, List<DeliveryOrderView> orders) {
-    _unanswered = (rider: rider, orders: {for (final o in orders) o.id});
-    return _run(
+  /// sends the same thing. [showCode] connects their phone: the toast offers
+  /// it while none is.
+  Future<bool> send(
+    RiderView rider,
+    List<DeliveryOrderView> orders, {
+    required VoidCallback showCode,
+  }) async {
+    final toast = ref.read(appToastProvider.notifier);
+    final bridge = ref.read(bridgeProvider);
+    final offer = rider.app == false;
+    void say() => toast.show(
+      bridge.tr(key: 'riders.sent').replaceAll('{name}', rider.name),
+      tone: ChipTone.success,
+      icon: 'bicycle',
+      actionLabel: bridge.tr(key: 'riders.show_code'),
+      action: offer ? showCode : null,
+      seconds: offer ? 10 : 2.6,
+    );
+    _unanswered = (
+      rider: rider,
+      orders: {for (final o in orders) o.id},
+      say: say,
+    );
+    final sent = await _run(
       (bridge) => bridge.sendWithRider(
         riderId: rider.id,
         orderIds: [for (final o in orders) o.id],
         fromRider: target.fromRider,
       ),
-      done: _sent(rider),
+      done: say,
     );
+    // The rows may have said so while the call was still out.
+    return sent || (ref.mounted && landed());
   }
-
-  String Function(MadarBridge bridge) _sent(RiderView rider) =>
-      (bridge) =>
-          bridge.tr(key: 'riders.sent').replaceAll('{name}', rider.name);
 
   /// The answer was lost, and the rows say the orders left with that rider
   /// after all: said now, and there is nothing left to do here.
@@ -423,13 +496,7 @@ class _SendNotifier extends Notifier<_SendState> {
     };
     if (!theirs.containsAll(asked.orders)) return false;
     _unanswered = null;
-    ref
-        .read(appToastProvider.notifier)
-        .show(
-          _sent(asked.rider)(bridge),
-          tone: ChipTone.success,
-          icon: 'bicycle',
-        );
+    asked.say();
     return true;
   }
 
@@ -444,17 +511,14 @@ class _SendNotifier extends Notifier<_SendState> {
 
   Future<bool> _run(
     Future<void> Function(MadarBridge bridge) act, {
-    String Function(MadarBridge bridge)? done,
+    VoidCallback? done,
   }) async {
     if (state.busy) return false;
     state = state.copyWith(busy: true);
     final bridge = ref.read(bridgeProvider);
-    final toast = ref.read(appToastProvider.notifier);
     try {
       await act(bridge);
-      if (done != null) {
-        toast.show(done(bridge), tone: ChipTone.success, icon: 'bicycle');
-      }
+      done?.call();
       return true;
     } on MadarError catch (e) {
       if (!ref.mounted) return false;
@@ -557,7 +621,15 @@ class _SendSheet extends ConsumerWidget {
             glyph: MadarGlyph.bike,
             enabled: picked.isNotEmpty,
             loading: state.busy,
-            onTap: () => unawaited(run(() => notifier.send(rider, picked))),
+            onTap: () => unawaited(
+              run(
+                () => notifier.send(
+                  rider,
+                  picked,
+                  showCode: _codeLater(context, rider),
+                ),
+              ),
+            ),
           ),
         if (tapped != null && tapped.status != 'out_for_delivery')
           MadarButton(
@@ -574,7 +646,10 @@ class _SendSheet extends ConsumerWidget {
           riders: riders,
           selectedId: rider?.id,
           onPick: notifier.pickRider,
+          onAdded: notifier.pickAdded,
         ),
+        if (rider != null && rider.id == state.addedId && rider.app == false)
+          _ConnectButton(rider: rider),
         MadarCard.column(
           flush: true,
           children: [
@@ -626,11 +701,13 @@ class _RiderTiles extends ConsumerWidget {
     required this.riders,
     required this.selectedId,
     required this.onPick,
+    required this.onAdded,
   });
 
   final List<RiderView> riders;
   final String? selectedId;
   final ValueChanged<String> onPick;
+  final ValueChanged<String> onAdded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -669,7 +746,7 @@ class _RiderTiles extends ConsumerWidget {
                 glyph: MadarGlyph.plus,
                 onTap: () async {
                   final added = await _showRiderForm(context);
-                  if (added != null) onPick(added.id);
+                  if (added != null) onAdded(added.id);
                 },
               ),
             ),
@@ -875,12 +952,36 @@ class _RiderFormState extends ConsumerState<_RiderForm> {
     if (ok && mounted) MadarSheet.close<RiderView>(context);
   }
 
+  Future<void> _disconnect(RiderView rider) async {
+    final bridge = ref.read(bridgeProvider);
+    final sure = await showMadarConfirm(
+      context,
+      title: bridge
+          .tr(key: 'riders.disconnect_title')
+          .replaceAll('{name}', rider.name),
+      body: bridge.tr(key: 'riders.disconnect_body'),
+      confirmLabel: bridge.tr(key: 'riders.disconnect'),
+      cancelLabel: bridge.tr(key: 'common.cancel'),
+    );
+    if (!sure || !mounted) return;
+    await ref
+        .read(_riderFormProvider.notifier)
+        .run((bridge) => bridge.disconnectRiderPhone(riderId: rider.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final bridge = ref.bridge;
     final colors = context.madarColors;
     final (:busy, :error) = ref.watch(_riderFormProvider);
-    final rider = widget.rider;
+    // As they stand now: their phone may connect while this is open.
+    final rider = widget.rider == null
+        ? null
+        : ref
+                  .watch(ridersProvider)
+                  .where((r) => r.id == widget.rider!.id)
+                  .firstOrNull ??
+              widget.rider;
     return SingleChildScrollView(
       key: const ValueKey('rider-form'),
       padding: const EdgeInsetsDirectional.all(Space.xl),
@@ -927,6 +1028,31 @@ class _RiderFormState extends ConsumerState<_RiderForm> {
               onTap: () => unawaited(_save()),
             ),
           ),
+          if (rider != null && (rider.app ?? false))
+            Row(
+              spacing: Space.sm,
+              children: [
+                MadarGlyphIcon(MadarGlyph.checkCircle, color: colors.success),
+                Expanded(
+                  child: Text(
+                    bridge
+                        .tr(key: 'riders.phone_connected')
+                        .replaceAll('{name}', rider.name),
+                    style: MadarType.body.copyWith(color: colors.textPrimary),
+                  ),
+                ),
+                MadarButton(
+                  key: const ValueKey('rider-disconnect'),
+                  label: bridge.tr(key: 'riders.disconnect'),
+                  size: MadarButtonSize.compact,
+                  variant: MadarButtonVariant.secondary,
+                  enabled: !busy,
+                  onTap: () => unawaited(_disconnect(rider)),
+                ),
+              ],
+            )
+          else if (rider != null)
+            _ConnectButton(rider: rider),
           if (rider != null)
             MadarButton(
               label: bridge
@@ -1005,12 +1131,29 @@ class _CountNotifier extends Notifier<_CountState> {
         : _CountState(lines: marks.lines);
   }
 
-  /// [line] changes; every other row stays as the core drew it.
-  void setLine(RiderCountView view, CountLine line) {
+  /// The teller says what became of one order, and that stands. Every other
+  /// row goes back as the core drew it, for the core to draw again.
+  void say(
+    RiderCountView view,
+    String orderId,
+    String outcome, {
+    CountMethod? by,
+    int? part,
+  }) {
     if (state.busy) return;
     final lines = [
-      for (final r in view.rows)
-        if (r.line.orderId == line.orderId) line else r.line,
+      for (final CountRow(:line) in view.rows)
+        if (line.orderId == orderId)
+          CountLine(
+            orderId: orderId,
+            outcome: outcome,
+            method: by?.name,
+            cashMinor: part,
+            prepaid: line.prepaid,
+            touched: true,
+          )
+        else
+          line,
     ];
     _marks[riderId] = (at: _now(), lines: lines);
     state = _CountState(
@@ -1123,8 +1266,16 @@ class _CountNotifier extends Notifier<_CountState> {
       return taken;
     } on MadarError catch (e) {
       if (!ref.mounted) return null;
-      final error = _failure(ref, e);
       final refused = !isTransportError(e);
+      // It was booked and only the answer was lost: the rows came while the
+      // call was still out, when [letGo] could not say it.
+      final booked = refused ? null : bridge.riderCountBooked(riderId: riderId);
+      if (booked != null) {
+        state = const _CountState();
+        _say(booked, toast, delivered: true);
+        return booked;
+      }
+      final error = _failure(ref, e);
       if (refused) _marks[riderId] = (at: _now(), lines: sent.lines);
       state = _CountState(
         lines: sent.lines,
@@ -1207,8 +1358,8 @@ Future<void> showRiderPane(BuildContext context, String riderId) =>
       builder: (_) => RiderPane(riderId: riderId),
     );
 
-/// A rider is back: their orders, filled in the way the customers said, and
-/// one bar that takes the cash.
+/// A rider is back: their orders, filled in as they said at the doors or else
+/// as the customers said, and one bar that takes the cash.
 class RiderPane extends ConsumerStatefulWidget {
   const RiderPane({required this.riderId, this.onClose, super.key});
 
@@ -1332,21 +1483,17 @@ class _PaneHeader extends ConsumerWidget {
   final RiderView rider;
 
   Future<void> _more(BuildContext context) async {
+    final handedOver = (rider.done ?? 0) - (rider.comingBack ?? 0);
     final act = await showMadarSheet<_More>(
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (_) => const _MoreSheet(),
+      builder: (_) => _MoreSheet(hasBag: handedOver < rider.ordersOut),
     );
     if (act == null || !context.mounted) return;
     await switch (act) {
       _More.change => _showSend(context, (orderId: null, fromRider: rider.id)),
-      _More.code => showMadarSheet<void>(
-        context,
-        size: SheetSize.hug,
-        maxWidth: Responsive.sheetCompactMaxWidth,
-        builder: (_) => _CodeSheet(rider: rider),
-      ),
+      _More.code => _showCode(context, rider),
       _More.edit => _showRiderForm(context, rider: rider),
     };
   }
@@ -1383,11 +1530,7 @@ class _PaneHeader extends ConsumerWidget {
                   key: const ValueKey('rider-call'),
                   glyph: MadarGlyph.phone,
                   semanticLabel: MadarFormat.ltr(phone),
-                  onTap: () => unawaited(
-                    ref.read(externalLinkOpenerProvider)(
-                      Uri(scheme: 'tel', path: phone),
-                    ),
-                  ),
+                  onTap: () => _call(ref, phone),
                 ),
               MadarGlyphTile(
                 key: const ValueKey('rider-more'),
@@ -1399,7 +1542,7 @@ class _PaneHeader extends ConsumerWidget {
           ),
           Text(
             [
-              _orders(bridge, rider.ordersOut),
+              _doneOf(bridge, rider) ?? _orders(bridge, rider.ordersOut),
               _outFor(bridge, rider),
               if (rider.phone case final phone?) MadarFormat.ltr(phone),
             ].where((s) => s.isNotEmpty).join(' · '),
@@ -1415,7 +1558,10 @@ class _PaneHeader extends ConsumerWidget {
 enum _More { change, code, edit }
 
 class _MoreSheet extends ConsumerWidget {
-  const _MoreSheet();
+  const _MoreSheet({required this.hasBag});
+
+  /// Something is still in their bag, for another rider to take.
+  final bool hasBag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1425,8 +1571,8 @@ class _MoreSheet extends ConsumerWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final (act, key, glyph) in const [
-            (_More.change, 'riders.change', MadarGlyph.move),
+          for (final (act, key, glyph) in [
+            if (hasBag) (_More.change, 'riders.change', MadarGlyph.move),
             (_More.code, 'riders.show_code', MadarGlyph.scan),
             (_More.edit, 'riders.edit', MadarGlyph.edit),
           ])
@@ -1442,7 +1588,14 @@ class _MoreSheet extends ConsumerWidget {
   }
 }
 
-/// One order of the count: what became of it, and how it was paid.
+/// "Customer said Cash".
+String? _customerSaid(MadarBridge bridge, CountRow row) => switch (row.said) {
+  final said? => bridge.tr(key: 'riders.said').replaceAll('{method}', said),
+  null => null,
+};
+
+/// One order of the count: what became of it, how it was paid, and what was
+/// said at the door.
 class _CountTile extends ConsumerWidget {
   const _CountTile({required this.riderId, required this.row});
 
@@ -1454,9 +1607,36 @@ class _CountTile extends ConsumerWidget {
     final bridge = ref.bridge;
     final o = row.order;
     final part = row.line.cashMinor;
+    final said = row.riderSaid;
+    final at = switch (row.doorAt) {
+      // Unbreakable: a narrow row must not leave its AM on the next line.
+      final at? =>
+        bridge
+            .formatTime(rfc3339: at, style: TimeStyle.time)
+            .replaceAll(' ', '\u00A0'),
+      null => null,
+    };
+    // Two words that differ stand side by side; where they agree the time is
+    // all there is to add. Each part keeps its own direction: a method's Latin
+    // name would pull the time after it to the wrong side of an Arabic row.
+    final detail = [
+      if (part != null)
+        '${bridge.tr(key: 'riders.part_cash')} ${_money(context, ref, part)}',
+      if (said != null) ...[
+        if (row.line.outcome == _delivered) ?_customerSaid(bridge, row),
+        said,
+        ?at,
+      ] else if (at != null)
+        '${bridge.tr(key: 'delivery.status.delivered')} $at',
+    ].map(MadarFormat.isolate).join(' · ');
     final status = switch (row.line.outcome) {
+      // Only the teller knows that the bag is here.
       _back => MadarStatus(
-        bridge.tr(key: 'riders.back'),
+        bridge.tr(
+          key: row.line.touched == false
+              ? 'riders.not_delivered'
+              : 'riders.back',
+        ),
         tone: MadarTone.warning,
         glyph: MadarGlyph.undo,
       ),
@@ -1488,10 +1668,8 @@ class _CountTile extends ConsumerWidget {
       minor: o.totalMinor,
       currency: ref.watch(_currency),
       status: status,
-      detail: part == null
-          ? null
-          : '${bridge.tr(key: 'riders.part_cash')} '
-                '${_money(context, ref, part)}',
+      detail: detail.isEmpty ? null : detail,
+      detailLines: 3,
       onTap: () => unawaited(
         showMadarSheet<void>(
           context,
@@ -1529,14 +1707,15 @@ class _Amount extends ConsumerWidget {
         if (!m.isCash) m.name,
     };
     final cash = view.methods.where((m) => m.isCash).firstOrNull;
-    // Whose money may have come in cash after all. Not what was paid before
-    // the order left.
+    // Whose money may have come in cash after all, an order taken to be on
+    // the road included. Not what was paid before the order left.
     final perhapsCash = view.overMinor > 0 && cash != null
         ? [
             for (final r in view.rows)
-              if (r.line.outcome == _delivered &&
-                  r.line.prepaid == null &&
-                  notCash.contains(r.line.method))
+              if (r.line.prepaid == null &&
+                  (r.line.outcome == _stillOut ||
+                      r.line.outcome == _delivered &&
+                          notCash.contains(r.line.method)))
                 r,
           ]
         : const <CountRow>[];
@@ -1581,15 +1760,8 @@ class _Amount extends ConsumerWidget {
                 glyph: MadarGlyph.banknote,
                 variant: MadarButtonVariant.secondary,
                 size: MadarButtonSize.compact,
-                onTap: () => notifier.setLine(
-                  view,
-                  CountLine(
-                    orderId: r.order.id,
-                    outcome: _delivered,
-                    method: cash!.name,
-                    prepaid: r.line.prepaid,
-                  ),
-                ),
+                onTap: () =>
+                    notifier.say(view, r.order.id, _delivered, by: cash),
               ),
           ] else if (view.overMinor > 0)
             Text(
@@ -1716,16 +1888,9 @@ class _LineSheet extends ConsumerWidget {
         : null;
     void say(String outcome, {CountMethod? by, int? part}) => ref
         .read(_countProvider(riderId).notifier)
-        .setLine(
-          view,
-          CountLine(
-            orderId: orderId,
-            outcome: outcome,
-            method: by?.name,
-            cashMinor: part,
-            prepaid: line.prepaid,
-          ),
-        );
+        .say(view, orderId, outcome, by: by, part: part);
+    final customer = _customerSaid(bridge, row);
+    final phone = row.order.customerPhone;
     return SingleChildScrollView(
       key: ValueKey('count-line:$orderId'),
       padding: const EdgeInsetsDirectional.symmetric(vertical: Space.xl),
@@ -1759,19 +1924,24 @@ class _LineSheet extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: Space.sm,
               children: [
+                if (customer != null || row.riderSaid != null)
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: [
+                      if (customer != null)
+                        MadarTag(label: customer, tone: MadarTone.accent),
+                      if (row.riderSaid case final said?)
+                        MadarTag(
+                          key: const ValueKey('rider-said'),
+                          label: said,
+                          tone: MadarTone.warning,
+                        ),
+                    ],
+                  ),
                 MadarSectionHeader(
                   text: bridge.tr(key: 'delivery.status.delivered'),
                 ),
-                if (row.said case final said?)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: MadarTag(
-                      label: bridge
-                          .tr(key: 'riders.said')
-                          .replaceAll('{method}', said),
-                      tone: MadarTone.accent,
-                    ),
-                  ),
                 Wrap(
                   spacing: Space.sm,
                   runSpacing: Space.sm,
@@ -1836,11 +2006,24 @@ class _LineSheet extends ConsumerWidget {
             ],
           ),
           _Inset(
-            child: MadarButton(
-              label: bridge.tr(key: 'slip.print'),
-              glyph: MadarGlyph.printer,
-              variant: MadarButtonVariant.ghost,
-              onTap: () => printBagSlip(ref, orderId),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (phone.isNotEmpty)
+                  MadarButton(
+                    key: const ValueKey('customer-call'),
+                    label: MadarFormat.ltr(phone),
+                    glyph: MadarGlyph.phone,
+                    variant: MadarButtonVariant.ghost,
+                    onTap: () => _call(ref, phone),
+                  ),
+                MadarButton(
+                  label: bridge.tr(key: 'slip.print'),
+                  glyph: MadarGlyph.printer,
+                  variant: MadarButtonVariant.ghost,
+                  onTap: () => printBagSlip(ref, orderId),
+                ),
+              ],
             ),
           ),
         ],
@@ -1874,7 +2057,39 @@ final FutureProviderFamily<RiderLinkView, String> _linkProvider = FutureProvider
 /// The widest the code is drawn: a phone's camera at arm's length.
 const double _codeMax = 300;
 
-/// The code that opens the rider's page on their own phone.
+Future<void> _showCode(BuildContext context, RiderView rider) =>
+    showMadarSheet<void>(
+      context,
+      size: SheetSize.hug,
+      maxWidth: Responsive.sheetCompactMaxWidth,
+      builder: (_) => _CodeSheet(rider: rider),
+    );
+
+/// [rider]'s code, for a toast to open: the sheet it was raised from is gone by
+/// then, the app's own navigator is not.
+VoidCallback _codeLater(BuildContext context, RiderView rider) {
+  final app = Navigator.of(context, rootNavigator: true).context;
+  return () => unawaited(_showCode(app, rider));
+}
+
+class _ConnectButton extends ConsumerWidget {
+  const _ConnectButton({required this.rider});
+
+  final RiderView rider;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MadarButton(
+    key: const ValueKey('rider-connect'),
+    label: ref.bridge.tr(key: 'riders.show_code'),
+    glyph: MadarGlyph.scan,
+    variant: MadarButtonVariant.secondary,
+    onTap: () => unawaited(_showCode(context, rider)),
+  );
+}
+
+/// The code that connects Tayar, the riders' app, on the rider's phone; that
+/// phone's own camera opens their page instead. It goes by itself once the
+/// phone is connected.
 class _CodeSheet extends ConsumerWidget {
   const _CodeSheet({required this.rider});
 
@@ -1885,6 +2100,21 @@ class _CodeSheet extends ConsumerWidget {
     final bridge = ref.bridge;
     final colors = context.madarColors;
     final link = ref.watch(_linkProvider(rider.id));
+    ref.listen(ridersProvider, (before, now) {
+      bool connected(List<RiderView>? all) =>
+          all?.any((r) => r.id == rider.id && (r.app ?? false)) ?? false;
+      if (connected(before) || !connected(now)) return;
+      ref
+          .read(appToastProvider.notifier)
+          .show(
+            bridge
+                .tr(key: 'riders.phone_connected')
+                .replaceAll('{name}', rider.name),
+            tone: ChipTone.success,
+            icon: 'checkmark.circle',
+          );
+      MadarSheet.close<void>(context);
+    });
     return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(

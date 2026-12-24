@@ -528,7 +528,7 @@ mod tests {
     #[test]
     fn order_view_says_who_has_it_and_whether_it_may_go() {
         let mut o = order("out_for_delivery", "outside", cart_with_lines(1));
-        o.delivery_ref = Some(Some("D-NIT-261223-0042".into()));
+        o.delivery_ref = Some(Some("D-OCT-261223-0042".into()));
         o.taken_by = Some(Some(uid(3)));
         o.prepaid_method = Some(Some("instapay".into()));
         o.rider_id = Some(Some(uid(5)));
@@ -746,7 +746,10 @@ mod tests {
         o.unit_number = Some(Some("4B".into()));
         o.floor = Some(Some("3".into()));
         let v = order_view(&o, "ar", 0);
-        assert_eq!(v.address.as_deref(), Some("وحدة \u{2068}4B\u{2069}, طابق 3"));
+        assert_eq!(
+            v.address.as_deref(),
+            Some("وحدة \u{2068}4B\u{2069}, طابق 3")
+        );
     }
 
     #[test]

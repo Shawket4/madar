@@ -41,6 +41,14 @@ pub struct OrderDeliveryInfo {
         skip_serializing_if = "Option::is_none"
     )]
     pub delivery_ref: Option<Option<String>>,
+    /// When the shop's rider gave it to the customer, as they said on their phone. Absent when they did not say; the count's time is not it.
+    #[serde(
+        rename = "door_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_at: Option<Option<String>>,
     #[serde(
         rename = "floor",
         default,
@@ -135,6 +143,7 @@ impl OrderDeliveryInfo {
             customer_phone,
             delivery_notes: None,
             delivery_ref: None,
+            door_at: None,
             floor: None,
             handed_in_at: None,
             handed_in_to: None,

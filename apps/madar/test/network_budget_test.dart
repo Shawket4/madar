@@ -54,6 +54,7 @@ const _networkCapable = <Symbol>{
   #updateRider,
   #stopRider,
   #riderLink,
+  #disconnectRiderPhone,
   #deliverySetPrepaid,
   #phoneOrderQuote,
   #placePhoneOrder,

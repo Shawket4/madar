@@ -1,8 +1,8 @@
 # Template. tool/old_client_api_check.sh copies this harness next to a temp
 # worktree of an OLD POS release and substitutes @MADAR_API@ with that
 # worktree's rust-core/crates/madar-api. Not a member of the rust-core workspace.
-# For a field release (v0.19+) it also substitutes @SHARED_TAG@ with the
-# madar-shared tag that release's madar-core pins; for an older release it
+# For a field release (v0.19+) it also substitutes @SHARED_PIN@ with how that
+# release's madar-core pins madar-shared; for an older release it
 # drops every line marked `# field-only`.
 [package]
 name = "old_client_api_check"
@@ -64,4 +64,4 @@ chrono = { version = "0.4", features = ["serde"] }
 # The menu-row readers a field release runs (`madar_catalog::feed::item_of` /
 # `option_of`): a row whose `pricing` its tag cannot read is DROPPED from that
 # till's prices, so every golden menu row must still read.
-madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "@SHARED_TAG@", optional = true } # field-only
+madar-catalog = { git = "https://github.com/Shawket4/madar-shared", @SHARED_PIN@, optional = true } # field-only

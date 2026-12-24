@@ -1,0 +1,50 @@
+name: tayar
+description: "Tayar by Madar: the phone app of a shop's own riders. A thin shell over the core behind lib/core/tayar_core.dart."
+publish_to: 'none'
+version: 0.1.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  # The signal coming back is worth asking the server again.
+  connectivity_plus: ^7.3.1
+  design_system: ^0.1.0
+  # Told of an order with the app closed. The build runs without its files too.
+  firebase_core: ^4.11.0
+  firebase_messaging: ^16.4.1
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.3.2
+  # The token that keeps this phone connected: the Keychain or the Keystore.
+  flutter_secure_storage: ^11.2.0
+  geolocator: ^14.0.3
+  go_router: ^18.0.1
+  maplibre_gl: ^0.28.1
+  # The camera that reads the till's code.
+  mobile_scanner: ^7.1.4
+  path_provider: ^2.1.5
+  # The core, in Rust. No other Madar bridge may be in this app with it.
+  rust_bridge_tayar: ^0.1.0
+  shared_preferences: ^2.5.3
+  # Calls, WhatsApp and Google Maps open in the phone's own apps.
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  # The clock of a ride, in the test's hands.
+  fake_async: ^1.3.3
+  flutter_test:
+    sdk: flutter
+  # A stand-in map for the widget tests.
+  maplibre_gl_platform_interface: ^0.28.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    # The demo's few streets, and the letters of every map (tool/map_glyphs.py).
+    - assets/map/
+    - assets/map/glyphs/Plex-Bold/
+    - assets/map/glyphs/Plex-Medium/

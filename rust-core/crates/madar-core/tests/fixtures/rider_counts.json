@@ -1,0 +1,112 @@
+{
+  "about": "How a rider's count opens. The core (riders_door_tests.rs) and the screens' fake of it (packages/features/checkout/test/riders_fake_test.dart) are both held to this table. An order: total 24000, no hint and nothing said unless it says so; `out` is minutes since it left. `door`: what the rider said, one minute ago, unless `ago` or `by` say otherwise. `opens`, in the order of `orders`: the outcome, then the method and the part in cash.",
+  "cases": [
+    {
+      "name": "an evening",
+      "orders": [
+        { "out": 50, "hint": "cash", "door": { "outcome": "delivered", "method": "instapay", "cash": 14000 } },
+        { "out": 45, "hint": "instapay", "total": 30000, "door": { "outcome": "delivered", "method": "cash" } },
+        { "out": 40, "hint": "cash", "door": { "outcome": "not_delivered", "reason": "no_answer" } },
+        { "out": 30, "hint": "cash" },
+        { "out": 4, "hint": "cash", "door": { "outcome": "delivered", "method": "cash" } }
+      ],
+      "opens": ["delivered instapay 14000", "delivered cash", "back", "still_out", "delivered cash"],
+      "expected": 68000,
+      "strip": { "cash": 92000, "done": 4, "coming_back": 1 }
+    },
+    {
+      "name": "nobody said anything: as the customers said, and one that just left is on the road",
+      "orders": [
+        { "out": 60 },
+        { "out": 50, "hint": "instapay" },
+        { "out": 40, "hint": "a_method_nobody_has" },
+        { "out": 3, "hint": "cash" }
+      ],
+      "opens": ["delivered cash", "delivered instapay", "delivered cash", "still_out"],
+      "expected": 48000,
+      "strip": { "cash": 72000, "done": 0, "coming_back": 0 }
+    },
+    {
+      "name": "a word beats the ten minutes",
+      "orders": [{ "out": 4, "hint": "instapay", "door": { "outcome": "delivered", "method": "cash" } }],
+      "opens": ["delivered cash"],
+      "expected": 24000,
+      "strip": { "cash": 24000, "done": 1, "coming_back": 0 }
+    },
+    {
+      "name": "silence means still out beside a word, and only there",
+      "orders": [
+        { "out": 60, "hint": "cash" },
+        { "out": 60, "hint": "cash", "door": { "outcome": "not_delivered", "reason": "refused" } }
+      ],
+      "opens": ["still_out", "back"],
+      "expected": 0,
+      "strip": { "cash": 24000, "done": 1, "coming_back": 1 }
+    },
+    {
+      "name": "paid before it left",
+      "orders": [
+        { "out": 60, "hint": "cash", "prepaid": "instapay", "door": { "outcome": "delivered" } },
+        { "out": 50, "prepaid": "instapay", "door": { "outcome": "not_delivered", "reason": "wrong_address" } }
+      ],
+      "opens": ["delivered instapay", "back"],
+      "expected": 0,
+      "strip": { "cash": 0, "done": 2, "coming_back": 1 }
+    },
+    {
+      "name": "the shop marked it paid after the rider took cash for it",
+      "orders": [{ "out": 60, "hint": "cash", "prepaid": "instapay", "door": { "outcome": "delivered", "method": "cash" } }],
+      "opens": ["delivered instapay"],
+      "expected": 0,
+      "strip": { "cash": 0, "done": 1, "coming_back": 0 }
+    },
+    {
+      "name": "the shop took the paid mark off after the door",
+      "orders": [{ "out": 60, "hint": "cash", "door": { "outcome": "delivered" } }],
+      "opens": ["delivered cash"],
+      "expected": 24000,
+      "strip": { "cash": 24000, "done": 1, "coming_back": 0 }
+    },
+    {
+      "name": "a method the shop does not take falls back to the customer's",
+      "orders": [{ "out": 60, "hint": "instapay", "door": { "outcome": "delivered", "method": "old_wallet" } }],
+      "opens": ["delivered instapay"],
+      "expected": 0,
+      "strip": { "cash": 0, "done": 1, "coming_back": 0 }
+    },
+    {
+      "name": "a part that is the whole order, or a part beside cash, is no part",
+      "orders": [
+        { "out": 60, "door": { "outcome": "delivered", "method": "instapay", "cash": 24000 } },
+        { "out": 50, "door": { "outcome": "delivered", "method": "cash", "cash": 100 } }
+      ],
+      "opens": ["delivered instapay", "delivered cash"],
+      "expected": 24000,
+      "strip": { "cash": 24000, "done": 2, "coming_back": 0 }
+    },
+    {
+      "name": "another rider's word, before the bag changed hands",
+      "orders": [{ "out": 60, "hint": "cash", "door": { "outcome": "not_delivered", "reason": "no_answer", "by": "another" } }],
+      "opens": ["delivered cash"],
+      "expected": 24000,
+      "strip": { "cash": 24000, "done": 0, "coming_back": 0 }
+    },
+    {
+      "name": "a word of the trip before: it came back and left again",
+      "orders": [
+        { "out": 60, "hint": "cash", "door": { "outcome": "not_delivered", "reason": "no_answer", "ago": 90 } },
+        { "out": 2, "hint": "cash", "door": { "outcome": "delivered", "method": "cash", "ago": 90 } }
+      ],
+      "opens": ["delivered cash", "still_out"],
+      "expected": 24000,
+      "strip": { "cash": 48000, "done": 0, "coming_back": 0 }
+    },
+    {
+      "name": "a word this till does not know",
+      "orders": [{ "out": 60, "hint": "cash", "door": { "outcome": "left_with_the_neighbours" } }],
+      "opens": ["delivered cash"],
+      "expected": 24000,
+      "strip": { "cash": 24000, "done": 0, "coming_back": 0 }
+    }
+  ]
+}

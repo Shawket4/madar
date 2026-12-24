@@ -1,0 +1,9 @@
+# flutter_rust_bridge_codegen config for TAYAR's bridge. Run via
+# tool/gen-bindings-tayar.sh (or `dart run melos run bridge_tayar`).
+# Keep the codegen CLI, this Dart package, and the madar-frb-tayar cargo dep on
+# the SAME version (2.13.0).
+rust_input: crate::api
+rust_root: ../../rust-core/crates/madar-frb-tayar
+dart_output: lib/src/generated
+dart_entrypoint_class_name: TayarRust
+enable_lifetime: false

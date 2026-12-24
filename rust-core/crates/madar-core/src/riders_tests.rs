@@ -39,7 +39,7 @@ pub(crate) fn row(n: u32, status: &str) -> Value {
     json!({
         "id": format!("00000000-0000-4000-8000-0000000d{n:04}"),
         "branch_id": BRANCH, "channel": "outside", "status": status,
-        "delivery_ref": format!("D-NIT-261224-{n:04}"),
+        "delivery_ref": format!("D-OCT-261224-{n:04}"),
         "customer_name": "Mona", "customer_phone": "+201001234567", "address_line": "7 Road 9",
         "cart": { "lines": [] }, "deductions_snapshot": [],
         "subtotal": 20_000, "delivery_fee": 4_000, "total": 24_000,
@@ -156,8 +156,37 @@ impl Shop {
         r
     }
 
+    /// Something new on an order's row, on the trip it is on.
+    fn turns(&self, n: u32, more: Value) {
+        let held = sync_pull::rows_of_type(&self.core.store, BRANCH, "delivery");
+        let mut r = held
+            .into_iter()
+            .find(|r| r["id"] == json!(id_of(n)))
+            .unwrap();
+        for (k, v) in more.as_object().into_iter().flatten() {
+            r[k] = v.clone();
+        }
+        self.row("delivery", r);
+    }
+
     fn ago(&self, minutes: i64) -> String {
         (self.core.corrected_now() - madar_time::Duration::minutes(minutes)).rfc3339()
+    }
+
+    /// The columns of what Ahmed said at a door a minute ago, `more` over them.
+    fn door(&self, outcome: &str, more: Value) -> Value {
+        let mut d = json!({
+            "door_outcome": outcome, "door_method": null, "door_cash": null, "door_reason": null,
+            "door_at": self.ago(1), "door_rider_id": AHMED,
+        });
+        for (k, v) in more.as_object().into_iter().flatten() {
+            d[k] = v.clone();
+        }
+        d
+    }
+
+    fn paid_at_the_door(&self, method: &str) -> Value {
+        self.door("delivered", json!({ "door_method": method }))
     }
 
     pub fn will_answer(&self, answers: impl IntoIterator<Item = Answer>) {
@@ -216,6 +245,28 @@ impl Shop {
 
 fn lines(v: &RiderCountView) -> Vec<CountLine> {
     v.rows.iter().map(|r| r.line.clone()).collect()
+}
+
+/// The rows once the teller has tapped every one of them.
+fn tapped(v: &RiderCountView) -> Vec<CountLine> {
+    let tap = |l| CountLine {
+        touched: Some(true),
+        ..l
+    };
+    lines(v).into_iter().map(tap).collect()
+}
+
+/// The teller taps row `n`: these lines come back to the core.
+fn tap(v: &RiderCountView, n: usize, outcome: &str, method: Option<&str>) -> Vec<CountLine> {
+    let mut l = lines(v);
+    l[n] = CountLine {
+        outcome: outcome.into(),
+        method: method.map(str::to_string),
+        cash_minor: None,
+        touched: Some(true),
+        ..l[n].clone()
+    };
+    l
 }
 
 fn outcomes(v: &RiderCountView) -> Vec<(&str, Option<&str>)> {
@@ -321,7 +372,7 @@ async fn a_count_opens_as_the_customers_said() {
     );
 
     // Half of the second one was in the hand; the first came back.
-    let mut l = lines(&v);
+    let mut l = tapped(&v);
     l[0].outcome = "back".into();
     l[1].cash_minor = Some(10_000);
     let v = s.recount(l.clone(), Some(12_000));
@@ -375,9 +426,7 @@ async fn an_open_count_follows_the_orders() {
     assert_eq!(v.rows[0].line.prepaid.as_deref(), Some("instapay"));
 
     // The teller has the last word: it was paid at the door after all.
-    let mut l = lines(&v);
-    l[0].method = Some("cash".into());
-    let v = s.recount(l, None);
+    let v = s.recount(tap(&v, 0, "delivered", Some("cash")), None);
     assert_eq!(v.expected_minor, 48_000);
 
     // The mark comes off again: whatever was picked over it no longer stands.
@@ -515,9 +564,7 @@ async fn a_count_not_answered_is_kept_and_sent_again() {
     s.out(1, AHMED, 60, json!({}));
     s.out(2, AHMED, 50, json!({ "payment_method_hint": "instapay" }));
     s.out(3, AHMED, 2, json!({}));
-    let mut l = lines(&s.count());
-    l[1].outcome = "back".into();
-    let v = s.recount(l, Some(20_000));
+    let v = s.recount(tap(&s.count(), 1, "back", None), Some(20_000));
     s.will_answer([None]);
     assert!(is_lost(s.take(&v, Some("owes")).await));
     assert!(s.rider(AHMED).unwrap().unsaved);
@@ -572,16 +619,7 @@ async fn a_count_not_answered_is_kept_and_sent_again() {
 
     // The order that came back goes out again: the old count says nothing of it.
     s.will_answer([None]);
-    let v = s.recount(
-        lines(&s.count())
-            .into_iter()
-            .map(|l| CountLine {
-                outcome: "back".into(),
-                ..l
-            })
-            .collect(),
-        None,
-    );
+    let v = s.recount(tap(&s.count(), 0, "back", None), None);
     assert!(is_lost(s.take(&v, None).await));
     s.out(3, AHMED, 1, json!({}));
     assert!(!s.rider(AHMED).unwrap().unsaved);
@@ -824,6 +862,37 @@ async fn methods_are_named_for_the_server_and_worded_for_the_teller() {
     assert_eq!(brief(s.count().methods), offered);
 }
 
+/// "Talabat Cash" is cash too, and may come first in the till's list. The first
+/// one offered is what a phone order pays by when nobody touches it.
+#[tokio::test]
+async fn the_shops_own_cash_is_offered_first() {
+    let s = Shop::open("en").await;
+    let method = |n: u8, name: &str, is_cash: bool| {
+        json!({ "id": format!("00000000-0000-0000-0000-0000000000{n:02x}"), "name": name,
+                "is_cash": is_cash, "is_active": true, "label_translations": null })
+    };
+    let methods = json!([
+        method(1, "talabat_cash", true),
+        method(2, "talabat_online", false),
+        method(3, "instapay", false),
+        method(4, "cash", true),
+    ]);
+    s.core
+        .store
+        .kv_put(crate::menu::K_PAYMENT_METHODS, &methods.to_string())
+        .unwrap();
+    let names: Vec<_> = s
+        .core
+        .delivery_methods()
+        .into_iter()
+        .map(|m| m.name)
+        .collect();
+    assert_eq!(
+        names,
+        ["cash", "instapay", "talabat_cash", "talabat_online"]
+    );
+}
+
 #[tokio::test]
 async fn the_riders_page_is_a_code_to_scan() {
     let s = Shop::open("en").await;
@@ -876,3 +945,6 @@ async fn an_older_servers_orders_still_list() {
     let held = s.core.list_delivery_orders(None).await.unwrap();
     assert_eq!((held.len(), held[0].with_rider), (1, Some(false)));
 }
+
+#[path = "riders_door_tests.rs"]
+mod door;

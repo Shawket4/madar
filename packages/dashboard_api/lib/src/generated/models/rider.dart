@@ -2,10 +2,11 @@
 // ignore_for_file: type=lint
 part of '../models.dart';
 
-/// Someone on the shop's staff who carries its orders. They sign in to nothing.
+/// Someone on the shop's staff who carries its orders.
 @immutable
 class Rider {
   const Rider({
+    this.app,
     required this.branchId,
     required this.id,
     required this.isActive,
@@ -15,12 +16,16 @@ class Rider {
   });
 
   factory Rider.fromJson(Map<String, Object?> json) => Rider(
+    app: decBoolN(json['app'], 'Rider.app'),
     branchId: decString(json['branch_id'], 'Rider.branch_id'),
     id: decString(json['id'], 'Rider.id'),
     isActive: decBool(json['is_active'], 'Rider.is_active'),
     name: decString(json['name'], 'Rider.name'),
     phone: decStringN(json['phone'], 'Rider.phone'),
   );
+
+  /// A phone with the riders' app is connected to them.
+  final bool? app;
 
   /// The branch they carry for.
   final String branchId;
@@ -40,6 +45,7 @@ class Rider {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (app != null || explicitNulls.contains('app')) 'app': app,
     'branch_id': branchId,
     'id': id,
     'is_active': isActive,

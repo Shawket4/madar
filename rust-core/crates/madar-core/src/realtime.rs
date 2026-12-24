@@ -102,13 +102,21 @@ struct Alert {
     tag: String,
 }
 
+/// A rider said at the door that an order was not handed over.
+const NOT_DELIVERED: &str = "delivery.not_delivered";
+
+/// How long the customer is worth calling about it, in minutes.
+const NOT_DELIVERED_IS_NEWS: i64 = 10;
+
 /// Decide whether an event warrants an alert (ping + notification), and build its
 /// localized title/body. Only NEW-work events alert — a fire/round/new-delivery/
-/// ready; bumps, settles, voids and plain updates refresh the board silently.
+/// ready, an order its rider could not hand over (somebody has to call); bumps,
+/// settles, voids and plain updates refresh the board silently.
 /// Pure + unit-tested. Returns `None` for non-alert events or undecodable data.
 fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Alert> {
     let key = match event_type {
         "delivery.created" => "notif.new_delivery",
+        NOT_DELIVERED => "notif.not_delivered",
         "ticket.fired" => "notif.new_ticket",
         "ticket.round_added" => "notif.new_round",
         "kitchen.fired" => "notif.new_kitchen",
@@ -153,6 +161,26 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
             title: crate::i18n::tr(locale, key),
             body,
             tag: alert_tag(event_type, &id),
+        });
+    }
+    if event_type == NOT_DELIVERED {
+        // All a call needs: "D42 · Omar · 01001234567 · Ahmed said nobody
+        // answered".
+        let why = pick(&["door_reason"]);
+        let rtl = crate::i18n::is_arabic(locale);
+        let body = [
+            pick(&["delivery_ref"]).map(|r| madar_delivery::carry::bag_number(&r)),
+            // Bare, an Arabic name in an English line pulls the number after it
+            // to its own left.
+            pick(&["customer_name"]).map(|n| crate::display::typed(&n, rtl)),
+            pick(&["customer_phone"]).map(|p| crate::customers::dialled(&p)),
+            pick(&["rider_name"])
+                .map(|rider| crate::riders::said_why(locale, &rider, why.as_deref())),
+        ];
+        return Some(Alert {
+            title: crate::i18n::tr(locale, key),
+            body: body.into_iter().flatten().collect::<Vec<_>>().join(" · "),
+            tag: alert_tag(event_type, &pick(&["id"])?),
         });
     }
     let mut id = pick(&["id", "order_id", "open_ticket_id", "msg_id"]).unwrap_or_default();
@@ -268,6 +296,8 @@ pub(crate) fn alert_tag(event_type: &str, id: &str) -> String {
 /// Ready is not forever: an unbump reopens the kitchen ticket (and its bill),
 /// and a new round reopens the bill, so the ready that follows alerts again.
 /// The LAN and server copies of ONE ready still share a tag and alert once.
+/// Nor is "not delivered": once an order's row no longer says it (taken back,
+/// or it went out again), the next time is news.
 fn alert_memory_effects(event_type: &str, data: &str) -> (Vec<String>, Vec<String>) {
     let mut forget = Vec::new();
     let mut remember = Vec::new();
@@ -305,6 +335,11 @@ fn alert_memory_effects(event_type: &str, data: &str) -> (Vec<String>, Vec<Strin
         "ticket.fired" | "ticket.round_added" => {
             if let Some(ot) = s("id") {
                 forget.push(alert_tag("ticket.ready", &ot));
+            }
+        }
+        "delivery.updated" if s("door_outcome").as_deref() != Some("not_delivered") => {
+            if let Some(id) = s("id") {
+                forget.push(alert_tag(NOT_DELIVERED, &id));
             }
         }
         _ => {}
@@ -411,9 +446,27 @@ pub(crate) struct AlertingListener {
     /// This device's stable id — events whose `origin` names it are its own
     /// work coming back, and never ping here.
     device_id: String,
+    /// How far this device's clock is behind the server's, in seconds.
+    skew: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl AlertingListener {
+    /// A till that was off, asleep or cut off hears "not delivered" late, by the
+    /// stream's replay or from its neighbours. The order's own row says what
+    /// became of it since. (`updated_at` is when the server took the word.)
+    fn is_old_news(&self, event: &RealtimeEvent) -> bool {
+        if event.event_type != NOT_DELIVERED {
+            return false;
+        }
+        let said = serde_json::from_str::<serde_json::Value>(&event.data)
+            .ok()
+            .and_then(|v| crate::time_compat::api_instant(v.get("updated_at")?.as_str()?));
+        let skew = self.skew.load(std::sync::atomic::Ordering::Relaxed);
+        let now = madar_time::OffsetDateTime::now_utc() + madar_time::Duration::seconds(skew);
+        said.is_some_and(|at| now - at > madar_time::Duration::minutes(NOT_DELIVERED_IS_NEWS))
+    }
+
+    #[allow(clippy::too_many_arguments)] // each is one thing the host hands over
     pub(crate) fn new(
         inner: Arc<dyn EventListener>,
         player: Arc<dyn RealtimePlayer>,
@@ -422,6 +475,7 @@ impl AlertingListener {
         tz: String,
         dedup: AlertMemory,
         device_id: String,
+        skew: Arc<std::sync::atomic::AtomicI64>,
     ) -> Self {
         Self {
             inner,
@@ -431,6 +485,7 @@ impl AlertingListener {
             tz,
             dedup,
             device_id,
+            skew,
         }
     }
 }
@@ -457,7 +512,7 @@ impl EventListener for AlertingListener {
         }
         // A teller both fires rounds and settles them, so the role alone would
         // ping the till at every round its own teller just sent.
-        if is_own_event(&event.data, &self.device_id) {
+        if is_own_event(&event.data, &self.device_id) || self.is_old_news(&event) {
             return;
         }
         let locale = self.locale.read().map(|g| g.clone()).unwrap_or_default();
@@ -899,6 +954,7 @@ impl SseParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use madar_time::ext::InstantExt;
 
     /// A `resync` means "your cursor is worthless" — most sharply after a
     /// backend restart, where our cursor belongs to the previous process
@@ -1333,6 +1389,7 @@ mod tests {
             "Africa/Cairo".into(),
             Arc::new(std::sync::Mutex::new(AlertDedup::new())),
             device.into(),
+            Arc::default(),
         );
         (l, board, player)
     }
@@ -1445,6 +1502,83 @@ mod tests {
         l.on_event(ev("kitchen.item_unbumped", serde_json::json!({ "id": "kt9", "source_type": "order", "source_id": "o9", "items": [] })));
         l.on_event(ev("kitchen.ticket_ready", serde_json::json!({ "id": "kt9", "source_type": "order", "source_id": "o9", "items": [] })));
         assert_eq!(pings(&player), 5);
+    }
+
+    /// Nobody opened the door: the cashier has a call to make, and the alert
+    /// holds the number. Once however often it is told, and again when the
+    /// order fails on a later trip.
+    #[test]
+    fn an_order_that_could_not_be_handed_over_rings_once() {
+        let order = |outcome: Option<&str>, why: Option<&str>| {
+            serde_json::json!({
+                "id": "o1", "status": "out_for_delivery", "delivery_ref": "D-OCT-261224-0042",
+                "customer_name": "Omar", "customer_phone": "201001234567",
+                "rider_name": "Ahmed", "door_outcome": outcome, "door_reason": why,
+            })
+        };
+        let failed = |why| ev(NOT_DELIVERED, order(Some("not_delivered"), why));
+        let worded = |locale: &str, why| {
+            let a = alert_for(NOT_DELIVERED, &failed(why).data, locale, "Africa/Cairo").unwrap();
+            (a.title, a.body)
+        };
+        assert_eq!(
+            worded("en", Some("no_answer")),
+            (
+                "Not delivered. Call the customer".into(),
+                "D42 · Omar · 01001234567 · Ahmed said nobody answered".into()
+            )
+        );
+        assert_eq!(
+            worded("ar", Some("refused")),
+            (
+                "لم يتم التسليم. اتصل بالعميل".into(),
+                "D42 · \u{2068}Omar\u{2069} · 01001234567 · قال \u{2068}Ahmed\u{2069}: رفض العميل الاستلام"
+                    .into()
+            )
+        );
+
+        let (l, board, player) = till("dev-A");
+        let said = |outcome| ev("delivery.updated", order(outcome, None));
+        l.on_event(said(Some("not_delivered")));
+        l.on_event(failed(Some("no_answer")));
+        l.on_event(failed(Some("no_answer")));
+        l.on_event(said(Some("not_delivered")));
+        l.on_event(failed(Some("refused")));
+        assert_eq!(pings(&player), 1, "told again, or with a better reason");
+        assert_eq!(
+            board.0.lock().unwrap().len(),
+            5,
+            "the strip re-reads each time"
+        );
+        // It went out again and its row says nothing of a door.
+        l.on_event(said(None));
+        l.on_event(failed(Some("no_answer")));
+        assert_eq!(pings(&player), 2);
+
+        for role in ["waiter", "kitchen"] {
+            let (l, _, player) = device_as(role, "dev-W");
+            l.on_event(failed(None));
+            assert_eq!(pings(&player), 0, "{role}: not theirs to call about");
+        }
+        assert!(
+            is_cloud_only(NOT_DELIVERED),
+            "a till with no internet hears it"
+        );
+        // A till that was cut off hears it with the internet, or the next
+        // morning from its neighbours. The board is drawn anew; nobody is rung.
+        for (minutes, rings) in [(70, 0), (14 * 60, 0), (1, 1)] {
+            let (l, board, player) = till("dev-A");
+            let at = madar_time::OffsetDateTime::now_utc() - madar_time::Duration::minutes(minutes);
+            let mut order = order(Some("not_delivered"), Some("no_answer"));
+            order["updated_at"] = serde_json::json!(at.rfc3339());
+            l.on_event(ev(NOT_DELIVERED, order));
+            assert_eq!(pings(&player), rings, "{minutes} minutes ago");
+            assert_eq!(board.0.lock().unwrap().len(), 1);
+        }
+        assert_eq!(
+            crate::changes::tables_for_event(NOT_DELIVERED),
+            [crate::changes::DELIVERY]
+        );
     }
 
     #[test]

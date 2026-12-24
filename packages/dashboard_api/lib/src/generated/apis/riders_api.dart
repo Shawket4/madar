@@ -58,7 +58,8 @@ class RidersApi {
 
   /// Change a rider, or stop them. The orders they still have stay theirs until
   /// the money is in. Stopping them, or a new number, ends the links to their
-  /// page made so far: that is what a lost phone needs.
+  /// page made so far: that is what a lost phone needs. Stopping them also
+  /// disconnects their phone; a new number does not.
   ///
   /// `PATCH /riders/{id}` (update_rider)
   Future<Rider> updateRider({
@@ -90,6 +91,22 @@ class RidersApi {
       response,
       'rider_link',
       (json) => decObject(json, 'rider_link', RiderLink.fromJson),
+    );
+  }
+
+  /// Disconnect a rider's phone, at the till.
+  ///
+  /// It is lost, or somebody else's now. One that is not connected stays so.
+  ///
+  /// `DELETE /riders/{id}/phone` (disconnect_rider_phone)
+  Future<Rider> disconnectRiderPhone({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'DELETE', path: '/riders/${pathSegment(id)}/phone'),
+    );
+    return decodeResponse(
+      response,
+      'disconnect_rider_phone',
+      (json) => decObject(json, 'disconnect_rider_phone', Rider.fromJson),
     );
   }
 }

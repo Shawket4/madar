@@ -225,4 +225,30 @@ void main() {
     await _pump(tester, plain, path: '/orders?order=$orderId');
     expect(find.byKey(const ValueKey('order-sheet-flow')), findsNothing);
   });
+
+  testWidgets("a shop's rider who never said when they were at the door: the "
+      'order is handed over, at no time', (tester) async {
+    for (final (doneAt, said) in [('2026-06-01T10:31:00Z', 2), (null, 1)]) {
+      final s = _server();
+      final orderId = OrderSeedIds.showcase('offline');
+      s.db[orderFlowUnitsTable].rows.add(
+        _unit(
+          s.db,
+          'u1',
+          kind: 'online',
+          step: 'handed_over',
+          more: {'order_id': orderId, 'done_at': doneAt},
+        ),
+      );
+      await _pump(tester, s, path: '/orders?order=$orderId');
+      // The step itself, and a line for it only where there is a time.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('order-sheet-flow')),
+          matching: find.text('Handed over'),
+        ),
+        findsNWidgets(said),
+      );
+    }
+  });
 }

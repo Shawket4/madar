@@ -62,6 +62,7 @@ class DashboardApi {
   late final RefundsApi refunds = RefundsApi(transport);
   late final ReportsApi reports = ReportsApi(transport);
   late final ReservationsApi reservations = ReservationsApi(transport);
+  late final RiderAppApi riderApp = RiderAppApi(transport);
   late final RiderPageApi riderPage = RiderPageApi(transport);
   late final RidersApi riders = RidersApi(transport);
   late final ShiftsApi shifts = ShiftsApi(transport);

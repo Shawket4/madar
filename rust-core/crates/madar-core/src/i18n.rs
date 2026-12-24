@@ -1795,9 +1795,25 @@ fn en(key: &str) -> Option<&'static str> {
         "riders.not_saved" => "Counted, not saved yet",
         "riders.offline" => "Riders need a connection.",
         "riders.today" => "Today: {orders} · delivery fees {amount}",
-        "riders.show_code" => "Show on their phone",
-        "riders.code_hint" => "Scan with the rider's camera. It shows their orders, addresses and what to collect, until {time}.",
+        "riders.show_code" => "Connect their phone",
+        "riders.code_hint" => "Scan it with Tayar, the riders' app, within 10 minutes. The phone's own camera opens their orders as a page instead, until {time}.",
         "riders.was_with" => "Was with {name}",
+        // What a rider said at the door, on their phone.
+        "riders.rider_said" => "{name} said {what}",
+        "riders.word_part" => "{method}, {amount} in cash",
+        "riders.word_paid" => "it was already paid",
+        "riders.word_no_answer" => "nobody answered",
+        "riders.word_refused" => "the customer refused it",
+        "riders.word_wrong_address" => "the address is wrong",
+        "riders.word_not_delivered" => "it was not delivered",
+        "riders.not_delivered" => "Not delivered",
+        "riders.done_of" => "{done} of {count} done",
+        "riders.coming_back" => "{count} coming back",
+        "riders.phone_connected" => "{name}'s phone is connected",
+        "riders.disconnect" => "Disconnect",
+        "riders.disconnect_title" => "Disconnect {name}'s phone?",
+        "riders.disconnect_body" => "Tayar signs out on it. A new code connects it again.",
+        "notif.not_delivered" => "Not delivered. Call the customer",
         // A caller's order, taken on the Sell screen.
         "phone_order.title" => "Phone order",
         "phone_order.new" => "New order",
@@ -3131,7 +3147,7 @@ fn en(key: &str) -> Option<&'static str> {
         "deal.units_overlap" => "An item can only count toward one deal.",
         "deal.staff_drink" => "This item is in a deal. Remove the deal before making it a staff drink.",
         "deal.reward" => "This item is in a deal, so it can't also be a reward.",
-        _ => return None,
+        _ => return crate::i18n_tayar::word(false, key),
     })
 }
 
@@ -4794,9 +4810,25 @@ fn ar(key: &str) -> Option<&'static str> {
         "riders.not_saved" => "تم العدّ ولم يُحفظ بعد",
         "riders.offline" => "يحتاج هذا إلى اتصال بالإنترنت.",
         "riders.today" => "اليوم: {orders} · رسوم التوصيل {amount}",
-        "riders.show_code" => "عرض على هاتف المندوب",
-        "riders.code_hint" => "امسح الرمز بكاميرا هاتف المندوب. يعرض الطلبات والعناوين والمبالغ المطلوبة حتى {time}.",
+        "riders.show_code" => "ربط هاتف المندوب",
+        "riders.code_hint" => "امسحه بتطبيق المندوبين «طيار» خلال 10 دقائق. أما كاميرا الهاتف نفسها فتفتح الطلبات كصفحة حتى {time}.",
         "riders.was_with" => "كان مع {name}",
+        // What a rider said at the door, on their phone.
+        "riders.rider_said" => "قال {name}: {what}",
+        "riders.word_part" => "{method}، منها {amount} نقدًا",
+        "riders.word_paid" => "كان مدفوعًا مسبقًا",
+        "riders.word_no_answer" => "لم يرد أحد",
+        "riders.word_refused" => "رفض العميل الاستلام",
+        "riders.word_wrong_address" => "العنوان غير صحيح",
+        "riders.word_not_delivered" => "لم يتم التسليم",
+        "riders.not_delivered" => "لم يتم التسليم",
+        "riders.done_of" => "تم {done} من {count}",
+        "riders.coming_back" => "{count} راجع",
+        "riders.phone_connected" => "تم ربط هاتف {name}",
+        "riders.disconnect" => "إلغاء الربط",
+        "riders.disconnect_title" => "إلغاء ربط هاتف {name}؟",
+        "riders.disconnect_body" => "يتم تسجيل الخروج من طيار على هذا الهاتف. يمكن ربطه مرة أخرى برمز جديد.",
+        "notif.not_delivered" => "لم يتم التسليم. اتصل بالعميل",
         // A caller's order, taken on the Sell screen.
         "phone_order.title" => "طلب بالهاتف",
         "phone_order.new" => "طلب جديد",
@@ -6106,7 +6138,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "deal.units_overlap" => "يُحتسب الصنف في عرض واحد فقط.",
         "deal.staff_drink" => "هذا الصنف ضمن عرض. أزل العرض قبل جعله مشروب موظف.",
         "deal.reward" => "هذا الصنف ضمن عرض، فلا يمكن أن يكون مكافأة أيضًا.",
-        _ => return None,
+        _ => return crate::i18n_tayar::word(true, key),
     })
 }
 

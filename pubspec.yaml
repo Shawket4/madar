@@ -9,6 +9,7 @@ workspace:
   - apps/madar
   - apps/dashboard
   - apps/staff
+  - apps/tayar
   - packages/app_core
   - packages/design_system
   - packages/app_update
@@ -29,6 +30,7 @@ workspace:
   - packages/dashboard_features/setup
   - packages/dashboard_features/admin
   - packages/rust_bridge_staff
+  - packages/rust_bridge_tayar
   - packages/staff_core
   - packages/features/dawam_auth
   - packages/features/dawam_clock
@@ -80,6 +82,9 @@ melos:
     bridge_staff:
       run: tool/gen-bindings-staff.sh
       description: Regenerate FRB bindings from madar-frb-staff (employee staff app).
+    bridge_tayar:
+      run: tool/gen-bindings-tayar.sh
+      description: Regenerate FRB bindings from madar-frb-tayar (the riders' app).
     gen_dashboard_api:
       run: python3 tool/gen_dashboard_api.py
       description: Regenerate packages/dashboard_api's Dart client, models and test fixtures from its spec/openapi.json.

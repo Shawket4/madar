@@ -14,6 +14,7 @@ class OrderDeliveryInfo {
     required this.customerPhone,
     this.deliveryNotes,
     this.deliveryRef,
+    this.doorAt,
     this.floor,
     this.handedInAt,
     this.handedInTo,
@@ -48,6 +49,7 @@ class OrderDeliveryInfo {
       json['delivery_ref'],
       'OrderDeliveryInfo.delivery_ref',
     ),
+    doorAt: decDateTimeN(json['door_at'], 'OrderDeliveryInfo.door_at'),
     floor: decStringN(json['floor'], 'OrderDeliveryInfo.floor'),
     handedInAt: decDateTimeN(
       json['handed_in_at'],
@@ -90,6 +92,10 @@ class OrderDeliveryInfo {
 
   /// Human-readable delivery reference (e.g. "D-DT-260614-0042").
   final String? deliveryRef;
+
+  /// When the shop's rider gave it to the customer, as they said on their
+  /// phone. Absent when they did not say; the count's time is not it.
+  final DateTime? doorAt;
 
   final String? floor;
 
@@ -134,6 +140,8 @@ class OrderDeliveryInfo {
       'delivery_notes': deliveryNotes,
     if (deliveryRef != null || explicitNulls.contains('delivery_ref'))
       'delivery_ref': deliveryRef,
+    if (doorAt != null || explicitNulls.contains('door_at'))
+      'door_at': encDateTimeN(doorAt),
     if (floor != null || explicitNulls.contains('floor')) 'floor': floor,
     if (handedInAt != null || explicitNulls.contains('handed_in_at'))
       'handed_in_at': encDateTimeN(handedInAt),

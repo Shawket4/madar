@@ -163,6 +163,53 @@ pub struct DeliveryOrder {
         skip_serializing_if = "Option::is_none"
     )]
     pub distance_source: Option<Option<String>>,
+    #[serde(
+        rename = "door_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_at: Option<Option<String>>,
+    /// The part they took in cash beside a method that is not cash.
+    #[serde(
+        rename = "door_cash",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_cash: Option<Option<i64>>,
+    /// How they say it was paid, by a payment method's name.
+    #[serde(
+        rename = "door_method",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_method: Option<Option<String>>,
+    /// What the rider said at the door, from their phone: `delivered` or `not_delivered`. A word and not a sale: `status` stays `out_for_delivery` until the money is counted. It is about the trip the order is on now (`madar_delivery::door::of_this_trip` says so).
+    #[serde(
+        rename = "door_outcome",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_outcome: Option<Option<String>>,
+    /// Why not: `no_answer`, `refused`, `wrong_address` or `other`.
+    #[serde(
+        rename = "door_reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_reason: Option<Option<String>>,
+    /// Whose word it is.
+    #[serde(
+        rename = "door_rider_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub door_rider_id: Option<Option<uuid::Uuid>>,
     /// Extra prep minutes the teller added on top of the branch base (multiples of 5).
     #[serde(rename = "extra_prep_minutes")]
     pub extra_prep_minutes: i32,
@@ -382,6 +429,12 @@ impl DeliveryOrder {
             discount_type: None,
             discount_value: None,
             distance_source: None,
+            door_at: None,
+            door_cash: None,
+            door_method: None,
+            door_outcome: None,
+            door_reason: None,
+            door_rider_id: None,
             extra_prep_minutes,
             floor: None,
             hand_in_id: None,

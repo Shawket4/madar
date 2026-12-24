@@ -1,0 +1,53 @@
+{
+ "about": "Real roads between made-up points, from OSRM's public demo on OpenStreetMap's data (ODbL), 2026-12-24. Half of maadi-1 and maadi-3 runs beside itself: down an avenue, round, and back.",
+ "roads": [
+  {
+   "name": "october-3",
+   "meters": 4060.2,
+   "seconds": 375.9,
+   "line": "wr{uDibz{D|@pAnC{BZf@p@jAvA|BFJJGz@s@bBqAl@a@n@[p@Ur@Qr@Kf@Kd@Sb@W^[nC}BbDkC|AqAf@QHAJAJBLBNDTPPXlAzBZh@Vb@~@`B`CjEtAbCXf@t@pALTPXJJXX^X^Vz@l@JHVVZZ\\b@FFRVTZDFv@pAjB~CdAfBZf@R\\P\\R\\`@r@Vf@D?DADEBE@G?G?G}@oAOUIMEU@UDU@AHQTSnGaFxBkBjAcALILCL?LD`BrCR\\xBxD~@`BrCbFLXL\\Pv@FXHr@Jn@P~@Rl@Vj@fAtBnCzE~@vABF@D@F?B@B@@BBB?@?B?BAB?B?B?XFdBPlDZzD^RB?OQAaCUBa@bAHJALIFOP_D"
+  },
+  {
+   "name": "october-4",
+   "meters": 4317.7,
+   "seconds": 367.9,
+   "line": "{pxuDcgw{DWTyBjBc@\\c@ZoD~AmAbAWRFJfBwAjD_BjA}@xDcDfBuAdDcCDCFCFAJAJ?J@Zh@~AtCBBB@BABA@C?C?E_AcBg@}@uAgCe@y@CCiBeDg@}@IMYi@oAyBgBeDoAwBcByCc@u@O_@Mo@My@KaBCUCUCUGSGQGOGOIO}@oAOUIMaBkC_C}EOUi@{@CA_@i@UYMQQQ[Y]SeAq@]Sc@a@QSIIEEOWU]_@o@i@_AsA}BqBoDuAcCKQOWYg@eAqBi@y@_@m@MQe@}@a@q@]m@g@_AUc@u@wAS_@M]Ka@Ia@Ea@C_@Ga@G]I_@K]M]M[Q]MSeC{ECE{DuGWc@[k@S]Ky@c@]q@c@iAc@[Ee@Gs@CI[ISOUOKGGGGOQGGIGQKKGIIIIU]u@uA"
+  },
+  {
+   "name": "nasr-4",
+   "meters": 1695.7,
+   "seconds": 151.5,
+   "line": "uxnvDwge~DwHl@[DaIn@sEZoG`@{@DeEXWgAgBcHgAiEwA{Fa@cBdBw@pB}@xBi@NC|@Sx@MCY{B^ODiBf@A?"
+  },
+  {
+   "name": "maadi-1",
+   "meters": 8142.5,
+   "seconds": 753.2,
+   "line": "kl{uDqc{}D@CBE^i@g@m@CG?GBGf@m@|AgBJKuAmBSW}HwJMKOGYG}@CKAKCKGIGCGBODODOFObGuPDOvCcI`@iALKHGDGDKl@{AFQrE{M^kALUNUROTMTIXEjD[\\Ep@Wb@B`@DbABh@@H?h@?n@DZ?n@@T@X?z@Db@@RBnBBhFJz@Bd@AvDAP?jE?l@?hA?|@?fe@^@?T???zA@tHF|G@pB@fB@j@?dPLhGDrCFxBBlA@xBOlCe@hBq@hAg@`@Qp@_@f@YfAq@|DsB?ICMCGCCIEmD|ByA`A}Ax@sAn@kBl@}B`@{BLoDBuDEeGGuKKY?mJM{UQ}OMi@Ms@WSCMAcBA?q@Ju@Jm@Hm@Dk@AU@[DSNYP[NWBM?MC[EUYeAMu@Kk@Ea@Ii@CYAa@@}@BUDKNKVQPQFOJYH[HOPQh@]PMJQTMLMFMBOB}@?ODKJInCoAJCL?N@bGr@j@H"
+  },
+  {
+   "name": "maadi-3",
+   "meters": 4341.9,
+   "seconds": 414.7,
+   "line": "o}xuDaex}DbA_DnBwFvAqDZw@bAgCzDiJb@iA|@sBTc@f@kAF]Ba@PUPYNYNWRa@`AeBvCwEb@u@R]P[d@y@f@y@LQLQNOPSRQTOTOlAm@PM@E?GAEEECCE?[R}@p@UNOLQNON_@`@KNKPOVOVqBhDgAfB_@n@mClEMRQNONQLYVWZWZS\\e@z@iE`Ka@bAWr@aAhCeDxJGRIRMVi@nAIPSb@Qh@M\\K^u@xCKf@Md@G\\K`@W~@K^K\\Od@GTGNQb@Sf@Wf@Wf@Yb@Yb@}BpCqC~CuCzDGH_@f@[b@EFLN`AqAlBkCXa@Z_@^c@\\_@^c@r@w@bBkB\\e@^e@Zg@R_@N[P_@Pa@Na@H[BEJ_@HSLGJGHIFKhA_E"
+  },
+  {
+   "name": "heliopolis-3",
+   "meters": 4204.7,
+   "seconds": 322.1,
+   "line": "gyuvDyeg~Ds@zAw@|AaAjB[n@Q^yArCMTMVwApCGJABe@`AOZmClFeEbIsI~PKPy@vA{@hAk@v@OROVKXIXIXGZKVQRm@h@eFpEg@`@yFzEi@f@e@j@a@n@]p@Yt@wBzFWn@aAlCg@zA[z@Wn@k@rA[t@k@zAo@`BSl@Ol@Kp@uApJc@dCYtAYhAWpAMp@Qz@]r@g@xBOr@WdAyA|G?D?F@DBDDBBBD?D?D?BCDCBC`BwHPy@VeA\\iCt@gDLk@Le@Je@D]Nc@JQNKNITAN@v@V~@ZJFLDN@f@sAHUd@mAj@wA^_A`@iAa@G"
+  },
+  {
+   "name": "heliopolis-4",
+   "meters": 2879,
+   "seconds": 221.4,
+   "line": "cptvDc{b~De@L?I?GAI?eCD?DAjAYj@lCf@fC\\|ADHDHDHDHBJFJFHHHHFJDJBJ@J?JAJCJEJGFGFGFGFGDIDGDIDIf@uALa@BI@IBI@I@IBI@IBIBIBIF_@DODWDSDQDSDQDQDSDSBQDSDODSDQBQDM@KBGBQDQ?ADQDQFQDQDQFQFODOFQPa@FOFQHOFOHOHQHOFOHOHOHQHMHO@EFKHMBGDGBGDGJUJQN]Zi@JSBEHOHQJSJSJQJSJSJQDIDKJSFKBGJQJSJQLSJSHOBGFILWHQJSJSJQJSJSLUHQDIDGHSJSHQJUHOJSFOP_@LURa@fCiFxC{FTe@Ri@Ni@Lk@F_@Ho@Da@@a@@k@?k@Ck@Aa@Cc@AGG{@Q_DXc@DEBCHEXKXA`@?^B\\D\\H\\JZNbAn@`BdA|AdAHO?C?A?CACACOMEECG?G?GiC{AAK?K?K?I~@yBoAs@"
+  },
+  {
+   "name": "centre-3",
+   "meters": 2885.4,
+   "seconds": 219.4,
+   "line": "gfnvDw}v}DZ\\dA`AlAlANcALeAPcAPcAHe@He@Nw@FYd@aCBGh@mCHa@H_@Ls@Lq@No@Nq@Lc@Ja@Nc@HYJ[Nc@Pa@Nc@N]LYNYVi@Vi@D?r@?FSHYdAb@fAx@`B`AHFJDFBJ@H?HAFCDBb@Xb@ZHFHDJDHDJBb@LTFTFj@Pj@Nb@J`@H\\H^Hh@Hh@J~B^RBRBXFXD^H^Hd@Ld@Nb@Nb@P`@P`@R`@Rt@^jAr@NHv@f@pAx@VNVNVLXLXJh@Nj@Lh@Jh@J`Bj@rAb@p@X`A\\p@VH[q@UsCaAyBu@[Q[QUS[UQMMMCYBm@@i@DwA@[@UNc@HUF]XkAJ_@Ji@l@RF_@"
+  }
+ ]
+}

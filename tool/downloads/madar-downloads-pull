@@ -52,7 +52,8 @@ DOWNLOADS = "https://downloads.madar-pos.cloud"
 # Tag prefix -> (product folder, file base name). The push path's names
 # (stage-downloads.sh); "v" last: it is a prefix of nothing else, checked after the rest.
 PRODUCTS = [("dash-v", "dashboard", "Madar-Dashboard"), ("staff-v", "dawam", "Dawam"),
-            ("kitchen-v", "kitchen", "Madar-Kitchen"), ("v", "pos", "Madar-POS")]
+            ("kitchen-v", "kitchen", "Madar-Kitchen"), ("tayar-v", "tayar", "Tayar"),
+            ("v", "pos", "Madar-POS")]
 OTA_OK = ("passed", "skipped-pre-ota")  # tool/ota/gate.ps1: the verdicts that publish the update
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")

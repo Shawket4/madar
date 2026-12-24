@@ -707,12 +707,20 @@ Class | Method | HTTP request | Description
 *ReservationsApi* | [**save_layout**](docs/ReservationsApi.md#save_layout) | **PUT** /floor/layout | 
 *ReservationsApi* | [**update_floor_table**](docs/ReservationsApi.md#update_floor_table) | **PATCH** /floor/tables/{id} | 
 *ReservationsApi* | [**update_section**](docs/ReservationsApi.md#update_section) | **PATCH** /floor/sections/{id} | 
+*RiderAppApi* | [**pair_rider_phone**](docs/RiderAppApi.md#pair_rider_phone) | **POST** /rider/pair | Connect a phone to a rider, by the code the till shows.
+*RiderAppApi* | [**rider_map**](docs/RiderAppApi.md#rider_map) | **GET** /rider/map | The branch's map file (PMTiles), to keep on the phone.
+*RiderAppApi* | [**rider_road**](docs/RiderAppApi.md#rider_road) | **POST** /rider/orders/{id}/road | The road from the rider to where this order goes.
+*RiderAppApi* | [**rider_state**](docs/RiderAppApi.md#rider_state) | **GET** /rider/state | Everything the app draws.
+*RiderAppApi* | [**say_at_the_door**](docs/RiderAppApi.md#say_at_the_door) | **PUT** /rider/orders/{id}/door | Say how it went at one door, or take it back.
+*RiderAppApi* | [**set_rider_push**](docs/RiderAppApi.md#set_rider_push) | **PUT** /rider/push | Where this phone's notifications go, and in which language.
+*RiderAppApi* | [**sign_out_rider_phone**](docs/RiderAppApi.md#sign_out_rider_phone) | **DELETE** /rider/phone | Sign this phone out.
 *RiderPageApi* | [**rider_page**](docs/RiderPageApi.md#rider_page) | **GET** /public/rider/page | Everything a rider's page draws. The key comes in `X-Rider-Token`.
 *RidersApi* | [**create_rider**](docs/RidersApi.md#create_rider) | **POST** /riders | Add a rider. The name of someone who was stopped starts them again.
+*RidersApi* | [**disconnect_rider_phone**](docs/RidersApi.md#disconnect_rider_phone) | **DELETE** /riders/{id}/phone | Disconnect a rider's phone, at the till.
 *RidersApi* | [**rider_link**](docs/RidersApi.md#rider_link) | **GET** /riders/{id}/link | The address of a rider's page, for a code to scan. It opens for a day.
 *RidersApi* | [**send_delivery_orders**](docs/RidersApi.md#send_delivery_orders) | **POST** /delivery-orders/send | A rider takes these orders. All of them or none: an order that moved since the screen was drawn refuses the lot and is named. With `from_rider` they change hands; an order keeps the time it left the shop.
 *RidersApi* | [**take_rider_hand_in**](docs/RidersApi.md#take_rider_hand_in) | **POST** /rider-hand-ins | Take a rider's money.
-*RidersApi* | [**update_rider**](docs/RidersApi.md#update_rider) | **PATCH** /riders/{id} | Change a rider, or stop them. The orders they still have stay theirs until the money is in. Stopping them, or a new number, ends the links to their page made so far: that is what a lost phone needs.
+*RidersApi* | [**update_rider**](docs/RidersApi.md#update_rider) | **PATCH** /riders/{id} | Change a rider, or stop them. The orders they still have stay theirs until the money is in. Stopping them, or a new number, ends the links to their page made so far: that is what a lost phone needs. Stopping them also disconnects their phone; a new number does not.
 *ShiftsApi* | [**close_shift**](docs/ShiftsApi.md#close_shift) | **POST** /shifts/{shift_id}/close | 
 *ShiftsApi* | [**force_close_shift**](docs/ShiftsApi.md#force_close_shift) | **POST** /shifts/{shift_id}/force-close | 
 *ShiftsApi* | [**get_current_shift**](docs/ShiftsApi.md#get_current_shift) | **GET** /shifts/branches/{branch_id}/current | 
@@ -1912,10 +1920,22 @@ Class | Method | HTTP request | Description
  - [RewardItemInput](docs/RewardItemInput.md)
  - [RewardsStats](docs/RewardsStats.md)
  - [Rider](docs/Rider.md)
+ - [RiderAppCount](docs/RiderAppCount.md)
+ - [RiderAppMap](docs/RiderAppMap.md)
+ - [RiderAppMethod](docs/RiderAppMethod.md)
+ - [RiderAppOrder](docs/RiderAppOrder.md)
+ - [RiderAppState](docs/RiderAppState.md)
+ - [RiderDoorInput](docs/RiderDoorInput.md)
+ - [RiderDoorWord](docs/RiderDoorWord.md)
  - [RiderInput](docs/RiderInput.md)
  - [RiderLink](docs/RiderLink.md)
  - [RiderPage](docs/RiderPage.md)
+ - [RiderPairInput](docs/RiderPairInput.md)
+ - [RiderPaired](docs/RiderPaired.md)
  - [RiderPatch](docs/RiderPatch.md)
+ - [RiderPushInput](docs/RiderPushInput.md)
+ - [RiderRoad](docs/RiderRoad.md)
+ - [RiderRoadInput](docs/RiderRoadInput.md)
  - [RiderStop](docs/RiderStop.md)
  - [RiderStopCustomer](docs/RiderStopCustomer.md)
  - [RiderStopLine](docs/RiderStopLine.md)

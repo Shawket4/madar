@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">طيار</string>
+    <string name="channel_orders">الأوردرات اللي معاك</string>
+    <string name="channel_orders_what">بيرن لما أوردر يبقى معاك أو يتغير أو يتلغي</string>
+</resources>

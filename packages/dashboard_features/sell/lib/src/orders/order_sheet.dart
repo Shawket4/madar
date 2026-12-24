@@ -474,7 +474,8 @@ class _OrderBody extends ConsumerWidget {
               ownerName: ownerName,
             ),
           ),
-        if (deliveryOrder != null) _DeliveryTimeline(order: deliveryOrder!),
+        if (deliveryOrder != null)
+          _DeliveryTimeline(order: deliveryOrder!, doorAt: o.delivery?.doorAt),
         // The order flow's steps (paid, preparing, ready, handed over);
         // nothing when the sale was never tracked.
         OrderFlowSteps(orderId: o.id),
@@ -830,9 +831,12 @@ const List<(String, String)> _steps = [
 ];
 
 class _DeliveryTimeline extends ConsumerWidget {
-  const _DeliveryTimeline({required this.order});
+  const _DeliveryTimeline({required this.order, required this.doorAt});
 
   final DeliveryOrder order;
+
+  /// When the shop's rider gave it to the customer, if they said so.
+  final DateTime? doorAt;
 
   DateTime? _stamp(String step) => switch (step) {
     'received' => order.createdAt,
@@ -840,9 +844,11 @@ class _DeliveryTimeline extends ConsumerWidget {
     'preparing' => order.preparingAt,
     'ready' => order.readyAt,
     'out_for_delivery' => order.outForDeliveryAt,
-    // Nobody records when a rider reached the door: `delivered_at` is then
-    // when the money was taken.
-    'delivered' when order.riderId == null => order.deliveredAt,
+    // With one of the shop's riders `delivered_at` is when the money was
+    // counted. One that came back and was collected left with nobody.
+    'delivered' when order.riderId == null || order.outForDeliveryAt == null =>
+      order.deliveredAt,
+    'delivered' => doorAt,
     _ => null,
   };
 

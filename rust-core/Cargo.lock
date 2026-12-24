@@ -2537,7 +2537,7 @@ dependencies = [
 [[package]]
 name = "madar-authz"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "argon2",
  "serde",
@@ -2548,7 +2548,7 @@ dependencies = [
 [[package]]
 name = "madar-catalog"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-money",
  "madar-units",
@@ -2607,7 +2607,7 @@ dependencies = [
 [[package]]
 name = "madar-dawam"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-time",
  "rust_decimal",
@@ -2618,7 +2618,7 @@ dependencies = [
 [[package]]
 name = "madar-delivery"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-time",
  "serde",
@@ -2647,7 +2647,7 @@ dependencies = [
 [[package]]
 name = "madar-flow"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-time",
  "serde",
@@ -2657,7 +2657,7 @@ dependencies = [
 [[package]]
 name = "madar-ids"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "serde",
 ]
@@ -2665,7 +2665,7 @@ dependencies = [
 [[package]]
 name = "madar-inventory"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-authz",
  "madar-time",
@@ -2679,7 +2679,7 @@ dependencies = [
 [[package]]
 name = "madar-loyalty"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "serde",
 ]
@@ -2687,7 +2687,7 @@ dependencies = [
 [[package]]
 name = "madar-menu"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "csv",
  "serde",
@@ -2696,7 +2696,7 @@ dependencies = [
 [[package]]
 name = "madar-money"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-authz",
  "madar-time",
@@ -2707,7 +2707,7 @@ dependencies = [
 [[package]]
 name = "madar-paging"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "serde",
 ]
@@ -2715,7 +2715,7 @@ dependencies = [
 [[package]]
 name = "madar-plan"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-authz",
  "serde",
@@ -2724,7 +2724,7 @@ dependencies = [
 [[package]]
 name = "madar-sync"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "serde",
  "serde_json",
@@ -2735,7 +2735,7 @@ dependencies = [
 [[package]]
 name = "madar-till"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "madar-money",
  "madar-time",
@@ -2745,7 +2745,7 @@ dependencies = [
 [[package]]
 name = "madar-time"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "jiff",
  "jiff-tzdb",
@@ -2756,7 +2756,7 @@ dependencies = [
 [[package]]
 name = "madar-units"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?rev=d4f33297439787fec7d8a4a39209f2187deea1f4#d4f33297439787fec7d8a4a39209f2187deea1f4"
+source = "git+https://github.com/Shawket4/madar-shared?rev=061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd#061aafbdb077ba51f8acf55c4dee0f0e9bbf55fd"
 dependencies = [
  "serde",
 ]
@@ -2826,6 +2826,14 @@ dependencies = [
  "flutter_rust_bridge",
  "madar-core",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "madar_frb_tayar"
+version = "0.1.0"
+dependencies = [
+ "flutter_rust_bridge",
+ "madar-core",
 ]
 
 [[package]]

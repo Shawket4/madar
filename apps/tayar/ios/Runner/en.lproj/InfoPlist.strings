@@ -1,0 +1,5 @@
+/* The name under the icon, and what the phone asks. */
+"CFBundleDisplayName" = "Tayar";
+"CFBundleName" = "Tayar";
+"NSCameraUsageDescription" = "Tayar uses the camera to scan the code on the till that connects this phone to your shop.";
+"NSLocationWhenInUseUsageDescription" = "Tayar shows you on the map and finds the road to the customer, only while the map is open.";

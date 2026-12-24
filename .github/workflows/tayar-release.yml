@@ -1,0 +1,504 @@
+name: Tayar release
+
+# Tayar by Madar (apps/tayar), the riders' phone app: com.madar.tayar on Android
+# and iOS alike. The same shape as staff-release.yml.
+#
+#   bump "version" in apps/tayar/pubspec.yaml, commit "Tayar X.Y.Z", then
+#   git tag tayar-vX.Y.Z && git push origin tayar-vX.Y.Z
+#   Android → signed APKs (what a rider installs, from downloads.madar-pos.cloud)
+#             and an app bundle (for Play, by hand, when there is one)
+#   iOS     → signed and uploaded to TestFlight
+#   Release → a GitHub Release with the Android files; it does not wait on iOS.
+# A tag whose version is not the pubspec's fails before anything builds. A suffix
+# (tayar-v1.0.0-beta.1) publishes a pre-release.
+#
+# A pull request that touches the app builds it too, with no secret needed:
+#   tayar-test-apk-PRODUCTION
+#                       a release APK for a real phone. It talks to PRODUCTION:
+#                       what is tapped on it at a door counts in a real shop.
+#                       (Its demo, "Try it without a shop", talks to nobody.)
+#                       The debug key signs it, and every machine has its own:
+#                       never give it to a rider, the next one would not install
+#                       over it.
+#   tayar-emulator-apk  a profile APK for an x86_64 emulator, which talks to a
+#                       backend on the emulator's own machine, port 8181.
+#   and an unsigned iOS build, to see that there is one.
+#
+# Secrets (repo → Settings → Secrets and variables → Actions):
+#   TAYAR_KEYSTORE_BASE64 / TAYAR_KEYSTORE_PASSWORD / TAYAR_KEY_PASSWORD /
+#   TAYAR_KEY_ALIAS                  — the app's Android key, made once and kept
+#   TAYAR_GOOGLE_SERVICES_JSON       — android/app/google-services.json, base64
+#   TAYAR_GOOGLE_SERVICE_INFO_PLIST  — ios/Runner/GoogleService-Info.plist, base64
+#   ASC_KEY_P8 / ASC_KEY_ID / ASC_ISSUER_ID / APPLE_TEAM_ID — as in deploy.yml
+# A tag without the Android key fails. Without a Firebase file the app works and
+# no push comes: a warning. The map needs no key at all.
+
+on:
+  push:
+    tags:
+      - "tayar-v*.*.*"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/tayar/**"
+      - "packages/rust_bridge_tayar/**"
+      - "rust-core/crates/madar-frb-tayar/**"
+      - ".github/workflows/tayar-release.yml"
+
+# Two tags in a row must not upload the same build number twice; a newer push to
+# a pull request makes the older build pointless.
+concurrency:
+  group: tayar-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Tag matches pubspec.yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          app=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' apps/tayar/pubspec.yaml)
+          [ -n "$app" ] || { echo "::error::no version in apps/tayar/pubspec.yaml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#tayar-v}"
+            # tayar-v1.0.0-beta.1 builds the pubspec's 1.0.0.
+            [ "${tag%%-*}" = "$app" ] || { echo "::error::Tag $GITHUB_REF_NAME, but pubspec.yaml says $app: bump it first."; exit 1; }
+          fi
+          echo "Tayar $app"
+
+  build-android:
+    name: Build Android
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      TAGGED: ${{ github.ref_type == 'tag' }}
+    steps:
+      - uses: actions/checkout@v7
+      # The Rust bridge for each Android ABI fills the runner's disk
+      # (staff-release.yml): drop the SDKs an Android build never uses.
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/powershell /usr/local/share/chromium /usr/local/share/boost \
+            /opt/microsoft /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go
+          docker image prune -af > /dev/null
+          df -h /
+      # madar-shared is private: with MADAR_SHARED_TOKEN set, cargo fetches it
+      # through the git CLI with the token; with the secret empty this is a no-op.
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+
+      # 21, not 17: the map's plugin is compiled for it.
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: tayar-android
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+          channel: stable
+          cache: true
+
+      - name: Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.TAYAR_GOOGLE_SERVICES_JSON }}
+        working-directory: apps/tayar
+        run: |
+          set -euo pipefail
+          if [ -z "${GOOGLE_SERVICES_JSON:-}" ]; then
+            echo "::warning::No TAYAR_GOOGLE_SERVICES_JSON: this build rings for nothing (push off)."
+            exit 0
+          fi
+          echo "$GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+          jq -e '[.client[].client_info.android_client_info.package_name] | index("com.madar.tayar")' \
+            android/app/google-services.json > /dev/null \
+            || { echo "::error::TAYAR_GOOGLE_SERVICES_JSON is not for com.madar.tayar."; exit 1; }
+
+      # Fail here, not 20 minutes later: without the keystore the build falls
+      # back to the debug key, and a phone never takes the next version over it.
+      # A pull request has no business with the key.
+      - name: Decode keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TAYAR_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TAYAR_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.TAYAR_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TAYAR_KEY_ALIAS }}
+        working-directory: apps/tayar
+        run: |
+          set -euo pipefail
+          missing=""
+          for v in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS; do
+            [ -z "${!v:-}" ] && missing="$missing TAYAR_$v"
+          done
+          if [ -n "$missing" ]; then
+            if [ "$TAGGED" = "true" ]; then
+              echo "::error::Missing release signing secret(s):$missing. A release must carry the app's own key, not a debug key."
+              exit 1
+            fi
+            echo "::warning::No signing secrets: this build is debug-signed, for a test only."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          keytool -list -keystore android/app/release.keystore \
+                -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1 \
+            || { echo "::error::Cannot open the keystore with TAYAR_KEYSTORE_PASSWORD / TAYAR_KEY_ALIAS."; exit 1; }
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=app/release.keystore
+          EOF
+
+      - name: Pub get
+        run: dart pub get
+
+      # One version code for every file, the APKs and the bundle alike. Flutter
+      # would add 2000 to the arm64 APK's, and a phone refuses to go back from
+      # there to a lower one from Play.
+      - name: Build APKs (one per ABI)
+        if: github.event_name != 'pull_request'
+        working-directory: apps/tayar
+        run: |
+          flutter build apk --release --split-per-abi \
+            --target-platform android-arm64,android-arm \
+            -P force-version-code-ignoring-abi=true \
+            --build-number=${{ github.run_number }}
+
+      - name: Build App Bundle (Play upload)
+        if: github.event_name != 'pull_request'
+        working-directory: apps/tayar
+        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+
+      # Catch a debug-signed "release" before it reaches a rider's phone.
+      - name: Verify release signing
+        if: github.ref_type == 'tag'
+        working-directory: apps/tayar
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            "$APKSIGNER" verify --print-certs "$apk" | tee /tmp/certs.txt
+            ! grep -qi "CN=Android Debug" /tmp/certs.txt || { echo "::error::$apk is DEBUG-signed."; exit 1; }
+          done
+          jarsigner -verify -verbose:summary -certs \
+            build/app/outputs/bundle/release/app-release.aab > /tmp/aab.txt 2>&1 || true
+          grep -q "jar verified" /tmp/aab.txt || { echo "::error::app-release.aab is not signed"; exit 1; }
+          ! grep -qi "CN=Android Debug" /tmp/aab.txt || { echo "::error::app-release.aab is DEBUG-signed."; exit 1; }
+
+      - name: Upload APKs
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tayar-android-apk
+          path: apps/tayar/build/app/outputs/flutter-apk/app-*-release.apk
+
+      - name: Upload AAB
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tayar-android-aab
+          path: apps/tayar/build/app/outputs/bundle/release/app-release.aab
+
+      # A pull request: one APK for a phone, and one for the emulator. The one
+      # for a phone has no MADAR_API: it talks to production, and says so.
+      - name: Build the test APK (arm64, PRODUCTION)
+        if: github.event_name == 'pull_request'
+        working-directory: apps/tayar
+        run: |
+          flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
+          mv build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Tayar-test-PRODUCTION-arm64.apk"
+
+      - name: Upload the test APK (PRODUCTION)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tayar-test-apk-PRODUCTION
+          path: ${{ runner.temp }}/Tayar-test-PRODUCTION-arm64.apk
+
+      - name: Build the emulator APK (x86_64)
+        if: github.event_name == 'pull_request'
+        working-directory: apps/tayar
+        run: |
+          flutter build apk --profile --target-platform android-x64 --build-number=${{ github.run_number }} \
+            --dart-define=MADAR_API=http://10.0.2.2:8181 --dart-define=MADAR_ENV=local
+
+      - name: Upload the emulator APK
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tayar-emulator-apk
+          path: apps/tayar/build/app/outputs/flutter-apk/app-profile.apk
+
+      # The manifest as the plugins left it, out of the very files: the place is
+      # read while the map is open, and never by anything that runs on.
+      - name: No location in the background
+        working-directory: apps/tayar
+        run: |
+          set -euo pipefail
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          for apk in build/app/outputs/flutter-apk/app-*.apk "$RUNNER_TEMP"/Tayar-*.apk; do
+            [ -f "$apk" ] || continue
+            "$AAPT2" dump xmltree --file AndroidManifest.xml "$apk" > "$RUNNER_TEMP/manifest.txt"
+            if grep -E "BACKGROUND_LOCATION|FOREGROUND_SERVICE|foregroundServiceType" "$RUNNER_TEMP/manifest.txt"; then
+              echo "::error::$apk may read the place with the app closed."; exit 1
+            fi
+          done
+
+      # Neither the key nor the Firebase config may outlive the job.
+      - name: Shred signing material
+        if: always()
+        working-directory: apps/tayar
+        run: |
+          shred -u android/app/release.keystore android/key.properties 2>/dev/null || true
+          shred -u android/app/google-services.json 2>/dev/null || true
+
+  build-ios:
+    name: Build iOS
+    needs: version
+    runs-on: macos-26
+    env:
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      TAYAR_PLIST: ${{ secrets.TAYAR_GOOGLE_SERVICE_INFO_PLIST }}
+      # geolocator without the API for "always", which this app never asks for.
+      # It is a Swift package, and those take a setting only from the command
+      # line; Flutter hands this one on. (The Podfile says it for CocoaPods.)
+      FLUTTER_XCODE_GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) BYPASS_PERMISSION_LOCATION_ALWAYS=1"
+    steps:
+      # Upload: a tag or a manual run, with the App Store Connect key. Anything
+      # else is built unsigned, to see that it builds.
+      - name: To TestFlight, or only built?
+        id: asc
+        run: |
+          missing=""
+          for v in ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            [ -z "${!v:-}" ] && missing="$missing $v"
+          done
+          upload=true
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            upload=false
+          elif [ -n "$missing" ]; then
+            echo "::warning::No TestFlight: missing secret(s):$missing"
+            upload=false
+          fi
+          echo "upload=$upload" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: tayar-ios
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+          channel: stable
+          cache: true
+
+      # The plist is git-ignored (public repo); the Xcode "Firebase Config"
+      # build step copies it into the app when it exists.
+      - name: Firebase config
+        run: |
+          set -euo pipefail
+          [ -n "$TAYAR_PLIST" ] || { echo "::warning::No TAYAR_GOOGLE_SERVICE_INFO_PLIST: push off."; exit 0; }
+          PL=apps/tayar/ios/Runner/GoogleService-Info.plist
+          echo "$TAYAR_PLIST" | base64 --decode > "$PL"
+          plutil -lint "$PL"
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$PL")" = "com.madar.tayar" ] \
+            || { echo "::error::TAYAR_GOOGLE_SERVICE_INFO_PLIST is not for com.madar.tayar."; exit 1; }
+
+      - name: Pub get
+        run: dart pub get
+
+      - name: Build unsigned
+        if: steps.asc.outputs.upload != 'true'
+        working-directory: apps/tayar
+        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
+
+      - name: App Store Connect key
+        if: steps.asc.outputs.upload == 'true'
+        run: |
+          set -euo pipefail
+          echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          grep -q "BEGIN PRIVATE KEY" "$RUNNER_TEMP/AuthKey.p8" \
+            || { echo "::error::ASC_KEY_P8 did not decode to a .p8 key."; exit 1; }
+
+      - name: Prepare the Xcode project
+        if: steps.asc.outputs.upload == 'true'
+        working-directory: apps/tayar
+        run: |
+          flutter build ios --release --config-only --build-number=${{ github.run_number }}
+          cd ios && pod install
+
+      # Archived UNSIGNED, then ad-hoc signed with the app's entitlements; the
+      # export below signs for the App Store. Why: tool/ios_adhoc_sign.sh.
+      - name: Archive (unsigned) + entitlements
+        if: steps.asc.outputs.upload == 'true'
+        working-directory: apps/tayar/ios
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -workspace Runner.xcworkspace -scheme Runner -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            GCC_PREPROCESSOR_DEFINITIONS="$FLUTTER_XCODE_GCC_PREPROCESSOR_DEFINITIONS"
+          "$GITHUB_WORKSPACE/tool/ios_adhoc_sign.sh" "$RUNNER_TEMP/Runner.xcarchive" Runner/Runner.entitlements
+
+      # geolocator's code that asks for "always", which the switch above compiles
+      # out. Looked for by its own name, not by Apple's: MapLibre's framework names
+      # Apple's call, and the map's plugin has an empty method of that name. (Were
+      # Apple to ask for a reason at an upload, it is about those two.)
+      - name: No "always" location of ours
+        run: |
+          set -euo pipefail
+          for app in apps/tayar/build/ios/iphoneos/Runner.app "$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"; do
+            [ -d "$app" ] || continue
+            named=$(find "$app" -type f -exec grep -l -a containsLocationAlwaysDescription {} + || true)
+            [ -z "$named" ] || { echo "::error::Can ask for the location at all times: $named"; exit 1; }
+          done
+
+      # destination=upload: the export IS the upload, no altool/Transporter.
+      - name: Upload to App Store Connect (TestFlight)
+        if: steps.asc.outputs.upload == 'true'
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Build **${{ github.run_number }}** of Tayar (\`com.madar.tayar\`) is on its way to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Shred key and config
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8" apps/tayar/ios/Runner/GoogleService-Info.plist 2>/dev/null || true
+
+  # iOS never holds a release back: it ships no file here, and a failed iOS job
+  # still fails the run, visibly. Android must succeed.
+  release:
+    name: Create GitHub Release
+    if: github.ref_type == 'tag'
+    needs: [build-android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      # tayar-v1.0.0-beta.1 is a pre-release; the "tayar-" prefix is no suffix.
+      - name: Pre-release?
+        id: meta
+        run: |
+          v="${GITHUB_REF_NAME#tayar-v}"
+          if [[ "$v" == *-* ]]; then echo "pre=true" >> "$GITHUB_OUTPUT"; else echo "pre=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Tayar by Madar ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          prerelease: ${{ steps.meta.outputs.pre == 'true' }}
+          # The repo's "Latest" release is the POS's.
+          make_latest: "false"
+          generate_release_notes: true
+          body: |
+            **app-arm64-v8a-release.apk** is what a rider installs (an old phone: armeabi-v7a). The same files are on https://downloads.madar-pos.cloud.
+            **app-release.aab** is the Play upload. Version code ${{ github.run_number }} in all of them. The iOS build of the same number goes to TestFlight from this run.
+          files: |
+            artifacts/tayar-android-apk/app-arm64-v8a-release.apk
+            artifacts/tayar-android-apk/app-armeabi-v7a-release.apk
+            artifacts/tayar-android-aab/app-release.aab
+
+      # The box of https://downloads.madar-pos.cloud PULLS every release
+      # (tool/downloads/madar-downloads-pull) once downloads.json is on it.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          path: src
+      - name: Stage for downloads.madar-pos.cloud
+        env:
+          TAG: ${{ github.ref_name }}
+        run: src/.github/scripts/stage-downloads.sh tayar Tayar "${GITHUB_REF_NAME#tayar-v}" artifacts
+      - name: Attach downloads.json for the box to pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: src/.github/scripts/attach-downloads.sh "$GITHUB_REF_NAME"

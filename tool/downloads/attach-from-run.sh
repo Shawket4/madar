@@ -26,6 +26,7 @@ case "$TAG" in
   dash-v*) P=dashboard; BASE=Madar-Dashboard; V="${TAG#dash-v}" ;;
   staff-v*) P=dawam; BASE=Dawam; V="${TAG#staff-v}" ;;
   kitchen-v*) P=kitchen; BASE=Madar-Kitchen; V="${TAG#kitchen-v}" ;;
+  tayar-v*) P=tayar; BASE=Tayar; V="${TAG#tayar-v}" ;;
   v*) P=pos; BASE=Madar-POS; V="${TAG#v}" ;;
   *) echo "run $RUN is not a release tag run (ref $TAG)" >&2; exit 1 ;;
 esac

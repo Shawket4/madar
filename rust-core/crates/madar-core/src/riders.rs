@@ -3,8 +3,9 @@
 //!
 //! The list and the orders are local rows (the `branch_settings` and `delivery`
 //! feed types); sending, counting and changing the list need the server. The
-//! rules are `madar_delivery::carry`'s, run by the server too: who has an order
-//! now, what they owe. The figures are worked out here; a screen adds nothing.
+//! rules are `madar_delivery`'s, run by the server too: who has an order now and
+//! what they owe (`carry`), and how a count opens by what the rider said at the
+//! door (`door`). The figures are worked out here; a screen adds nothing.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -12,6 +13,8 @@ use std::time::Duration;
 use madar_api::models::DeliveryOrder;
 use madar_delivery::api;
 use madar_delivery::carry::{self, Counted, Paid};
+use madar_delivery::door::{self, Opens, Outcome, Said, Unanswered};
+use madar_time::OffsetDateTime;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -50,13 +53,21 @@ pub struct RiderView {
     pub orders_out: i64,
     /// When the earliest of their orders left.
     pub out_since: Option<String>,
-    /// What they bring if every order goes as said.
+    /// What they bring: as they said at each door, the rest as the customers
+    /// said.
     pub cash_minor: i64,
     /// Delivered today at this branch: what a shop pays riders by.
     pub today_orders: i64,
     pub today_fees_minor: i64,
     /// A count was sent and never answered; their pane opens with it.
     pub unsaved: bool,
+    /// Of the orders they have, how many they said the end of.
+    pub done: Option<i64>,
+    /// And of those, how many were not handed over.
+    pub coming_back: Option<i64>,
+    /// A phone with Tayar, the riders' app, is connected to them. `None`: an
+    /// older server, which connects none.
+    pub app: Option<bool>,
 }
 
 /// What became of one order, as the teller says it.
@@ -72,6 +83,10 @@ pub struct CountLine {
     /// The order's "already paid" mark as this line was drawn. The core
     /// compares it with the order's own; a screen only hands it back.
     pub prepaid: Option<String>,
+    /// The teller tapped this row, so it stands. `false`: the core filled it
+    /// in, and does so again at every redraw. Absent: the teller's.
+    #[serde(default)]
+    pub touched: Option<bool>,
 }
 
 /// One order of the count, ready to draw.
@@ -82,6 +97,11 @@ pub struct CountRow {
     pub method_label: Option<String>,
     /// How the customer said they would pay.
     pub said: Option<String>,
+    /// What the rider said at the door, as a sentence, where it is not what
+    /// the customer said or not what this row says ("Ahmed said InstaPay").
+    pub rider_said: Option<String>,
+    /// When they said it.
+    pub door_at: Option<String>,
 }
 
 /// A method an order may be paid with here: its wire name, and its word in the
@@ -129,8 +149,9 @@ pub struct RiderTakenView {
     pub warnings: Vec<String>,
 }
 
-/// The address of a rider's page, as a code to scan. It is the key to the
-/// page: never printed, never logged.
+/// The address of a rider's page, as a code to scan: Tayar reads the key in it
+/// and connects, a phone's own camera opens the page. Never printed, never
+/// logged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RiderLinkView {
     /// The QR, as `order_flow::qr_rows` draws it.
@@ -392,19 +413,10 @@ impl MadarCore {
     /// The key an act on these orders goes out with, put into its body, and
     /// whether it went out before. The person is part of the act, as they are
     /// of the server's key: another teller's try is another act. So is how the
-    /// orders stand: the same bag sent with the same rider an hour later is
+    /// orders `stand`: the same bag sent with the same rider an hour later is
     /// another trip, whatever became of the first try.
-    fn keyed(
-        &self,
-        subject: &str,
-        mut body: Value,
-        orders: impl Iterator<Item = Uuid>,
-    ) -> CoreResult<(Value, bool)> {
+    fn keyed(&self, subject: &str, mut body: Value, stand: &Value) -> CoreResult<(Value, bool)> {
         let by = self.current_session().map(|s| s.user_id);
-        let branch = self.session_branch_id()?;
-        let stand: Vec<Option<i64>> = orders
-            .map(|id| sync_pull::held_seq(&self.store, &branch, "delivery", &id.to_string()))
-            .collect();
         if let Some(b) = body.as_object_mut() {
             b.remove("client_ref");
         }
@@ -432,14 +444,18 @@ impl MadarCore {
         ))
     }
 
-    /// The branch's list, as its settings row carries it: `(id, name, phone)`.
-    fn listed_riders(&self) -> Vec<(String, String, Option<String>)> {
+    /// The branch's list, as its settings row carries it.
+    fn listed_riders(&self) -> Vec<Listed> {
         let text = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_string);
         self.riders_value()
             .iter()
             .filter_map(|r| {
-                let phone = text(r, "phone").map(|p| crate::customers::dialled(&p));
-                Some((text(r, "id")?, text(r, "name")?, phone))
+                Some(Listed {
+                    id: text(r, "id")?,
+                    name: text(r, "name")?,
+                    phone: text(r, "phone").map(|p| crate::customers::dialled(&p)),
+                    app: r.get("app").and_then(Value::as_bool),
+                })
             })
             .collect()
     }
@@ -460,7 +476,7 @@ impl MadarCore {
         let id = json!(r.id);
         list.retain(|x| x.get("id") != Some(&id));
         if r.is_active {
-            list.push(json!({ "id": r.id, "name": r.name, "phone": r.phone }));
+            list.push(json!({ "id": r.id, "name": r.name, "phone": r.phone, "app": r.app }));
         }
         self.patch_branch_field(F_DELIVERY, &json!({ "riders": list }));
     }
@@ -480,6 +496,14 @@ impl MadarCore {
         self.put_rider(&serde_json::from_value(answer)?);
         Ok(())
     }
+}
+
+/// Someone on the branch's list.
+struct Listed {
+    id: String,
+    name: String,
+    phone: Option<String>,
+    app: Option<bool>,
 }
 
 /// A lost answer. The hosts word a bare `Offline` as a refused offline
@@ -521,6 +545,11 @@ impl Methods {
         self.0.iter().any(|m| m.name == name && m.is_cash)
     }
 
+    /// Whether one taken here now is cash; `None`: it is not taken.
+    fn takes(&self, name: &str) -> Option<bool> {
+        self.known(name).then(|| self.is_cash(name))
+    }
+
     /// `cash` where there is one, else the first cash method that is not an
     /// aggregator's.
     pub(crate) fn cash(&self) -> &str {
@@ -537,12 +566,16 @@ impl Methods {
     }
 }
 
+fn text(v: &Option<Option<String>>) -> Option<&str> {
+    v.as_ref()?.as_deref()
+}
+
 pub(crate) fn prepaid(o: &DeliveryOrder) -> Option<&str> {
-    o.prepaid_method.as_ref()?.as_deref()
+    text(&o.prepaid_method)
 }
 
 fn hint(o: &DeliveryOrder) -> Option<&str> {
-    o.payment_method_hint.as_ref()?.as_deref()
+    text(&o.payment_method_hint)
 }
 
 /// Who has the order now.
@@ -566,10 +599,45 @@ pub(crate) fn carrier_of_row(v: &Value) -> Option<Uuid> {
     .carrier()
 }
 
-fn instant(at: &Option<Option<String>>) -> Option<madar_time::OffsetDateTime> {
-    api_instant(at.as_ref()?.as_deref()?)
+fn instant(at: &Option<Option<String>>) -> Option<OffsetDateTime> {
+    api_instant(text(at)?)
 }
 
+/// What the rider who has it said at the door, on this trip. The row keeps an
+/// older word when the bag went out again from a till that knows none.
+fn word(o: &DeliveryOrder) -> Option<Said<'_>> {
+    let said = Said {
+        outcome: Outcome::parse(text(&o.door_outcome)?)?,
+        method: text(&o.door_method),
+        cash: o.door_cash.flatten(),
+        reason: text(&o.door_reason),
+        at: instant(&o.door_at)?,
+        by: o.door_rider_id.flatten()?,
+    };
+    door::of_this_trip(&said, carrier(o), instant(&o.out_for_delivery_at)).then_some(said)
+}
+
+/// What a rider said, as a sentence: "Ahmed said InstaPay".
+fn said_by(locale: &str, rider: &str, what: &str) -> String {
+    let name = crate::display::typed(rider, i18n::is_arabic(locale));
+    i18n::tr(locale, "riders.rider_said")
+        .replace("{name}", &name)
+        .replace("{what}", what)
+}
+
+/// Why it was not handed over (`door::REASONS`): "Ahmed said nobody answered".
+/// A code this build does not know says only that it was not.
+pub(crate) fn said_why(locale: &str, rider: &str, reason: Option<&str>) -> String {
+    let key = match reason {
+        Some("no_answer") => "riders.word_no_answer",
+        Some("refused") => "riders.word_refused",
+        Some("wrong_address") => "riders.word_wrong_address",
+        _ => "riders.word_not_delivered",
+    };
+    said_by(locale, rider, &i18n::tr(locale, key))
+}
+
+/// A line nobody has tapped.
 fn line(o: &DeliveryOrder, outcome: &str) -> CountLine {
     CountLine {
         order_id: o.id.to_string(),
@@ -577,6 +645,7 @@ fn line(o: &DeliveryOrder, outcome: &str) -> CountLine {
         method: None,
         cash_minor: None,
         prepaid: prepaid(o).map(str::to_string),
+        touched: Some(false),
     }
 }
 
@@ -588,26 +657,51 @@ fn as_said(o: &DeliveryOrder, methods: &Methods) -> CountLine {
     }
 }
 
-/// A line of the count over the order as it stands NOW. Drawn again as the
-/// order says when somebody marked it paid, or took that back, since; else the
-/// teller's word stands, as far as this shop can take it.
-fn redraw(l: &CountLine, o: &DeliveryOrder, methods: &Methods) -> CountLine {
-    if l.outcome != DELIVERED {
-        return line(o, if l.outcome == BACK { BACK } else { STILL_OUT });
+/// The line as the count opens with it (`door::opens`): by the rider's word,
+/// else as the customer said, else still out. `unsure`: silence on this order
+/// means it is still out.
+fn open(o: &DeliveryOrder, methods: &Methods, unsure: bool, now: OffsetDateTime) -> CountLine {
+    let asked = Unanswered {
+        total: o.total,
+        out_at: instant(&o.out_for_delivery_at),
+        said: word(o),
+        as_said: methods.pays(o),
+        prepaid: prepaid(o),
+    };
+    match door::opens(&asked, unsure, now, |m| methods.takes(m)) {
+        Opens::Delivered { method, cash } => CountLine {
+            method: Some(method.to_string()),
+            cash_minor: cash,
+            ..line(o, DELIVERED)
+        },
+        Opens::Back => line(o, BACK),
+        Opens::StillOut => line(o, STILL_OUT),
+    }
+}
+
+/// A line that was said over the order as it stands NOW, as far as this shop
+/// can take it. `None` when somebody marked the order paid, or took that back,
+/// since: it is then filled in again.
+fn redraw(l: &CountLine, o: &DeliveryOrder, methods: &Methods) -> Option<CountLine> {
+    let as_was = |outcome| CountLine {
+        touched: l.touched,
+        ..line(o, outcome)
+    };
+    match l.outcome.as_str() {
+        DELIVERED => {}
+        BACK => return Some(as_was(BACK)),
+        _ => return Some(as_was(STILL_OUT)),
     }
     let method = l.method.as_deref().filter(|m| {
         l.prepaid.as_deref() == prepaid(o) && (methods.known(m) || prepaid(o) == Some(*m))
-    });
-    let Some(method) = method else {
-        return as_said(o, methods);
-    };
-    CountLine {
+    })?;
+    Some(CountLine {
         method: Some(method.to_string()),
         cash_minor: l
             .cash_minor
             .filter(|c| !methods.is_cash(method) && carry::is_a_part(*c, o.total)),
-        ..line(o, DELIVERED)
-    }
+        ..as_was(DELIVERED)
+    })
 }
 
 fn paid(l: &CountLine, o: &DeliveryOrder, methods: &Methods) -> Paid {
@@ -626,28 +720,33 @@ impl MadarCore {
         let methods = Methods::of(&self.store);
         let kept: HashMap<String, KeptCount> = load(&self.store, K_COUNTS);
         let listed = self.listed_riders();
-        let gone: Vec<(String, String, Option<String>)> = orders
+        let gone: Vec<Listed> = orders
             .iter()
             .filter_map(|o| Some((carrier(o)?.to_string(), o)))
-            .filter(|(id, _)| !listed.iter().any(|l| l.0 == *id))
-            .map(|(id, o)| (id, o.rider_name.clone().flatten().unwrap_or_default(), None))
+            .filter(|(id, _)| !listed.iter().any(|l| l.id == *id))
+            .map(|(id, o)| Listed {
+                id,
+                name: o.rider_name.clone().flatten().unwrap_or_default(),
+                phone: None,
+                app: None,
+            })
             .collect();
         let tz = crate::timefmt::branch_tz(&self.store);
-        let today = madar_time::today_in(tz, self.corrected_now());
-        let (from, to) = crate::timefmt::local_day_bounds(tz, today);
+        let at = self.corrected_now();
+        let (from, to) = crate::timefmt::local_day_bounds(tz, madar_time::today_in(tz, at));
 
         let mut out: Vec<RiderView> = Vec::new();
-        for (on_list, (id, name, phone)) in listed
+        for (on_list, r) in listed
             .into_iter()
             .map(|l| (true, l))
             .chain(gone.into_iter().map(|g| (false, g)))
         {
-            if out.iter().any(|r| r.id == id) {
+            if out.iter().any(|x| x.id == r.id) {
                 continue;
             }
             let theirs: Vec<&DeliveryOrder> = orders
                 .iter()
-                .filter(|o| o.rider_id.flatten().is_some_and(|r| r.to_string() == id))
+                .filter(|o| o.rider_id.flatten().is_some_and(|x| x.to_string() == r.id))
                 .collect();
             let now: Vec<&&DeliveryOrder> =
                 theirs.iter().filter(|o| carrier(o).is_some()).collect();
@@ -660,17 +759,22 @@ impl MadarCore {
                 .iter()
                 .filter_map(|o| instant(&o.out_for_delivery_at))
                 .min();
-            let bring: Vec<Paid> = now
-                .iter()
-                .map(|o| paid(&as_said(o, &methods), o, &methods))
-                .collect();
+            // One they said nothing of yet brings what its customer said, on
+            // the road or not.
+            let settles = |o: &DeliveryOrder| match word(o) {
+                Some(_) => open(o, &methods, false, at),
+                None => as_said(o, &methods),
+            };
+            let bring: Vec<Paid> = now.iter().map(|o| paid(&settles(o), o, &methods)).collect();
+            let ends: Vec<Outcome> = now.iter().filter_map(|o| Some(word(o)?.outcome)).collect();
+            let back = ends.iter().filter(|e| **e == Outcome::NotDelivered);
             let unsaved = kept
-                .get(&id)
+                .get(&r.id)
                 .is_some_and(|k| now.iter().any(|o| k.line(&self.delivery_view(o)).is_some()));
             out.push(RiderView {
-                id,
-                name,
-                phone,
+                id: r.id,
+                name: r.name,
+                phone: r.phone,
                 on_list,
                 orders_out: now.len() as i64,
                 out_since: first.map(|t| t.rfc3339_own()),
@@ -678,6 +782,9 @@ impl MadarCore {
                 today_orders: today.len() as i64,
                 today_fees_minor: today.iter().map(|o| o.delivery_fee).sum(),
                 unsaved,
+                done: Some(ends.len() as i64),
+                coming_back: Some(back.count() as i64),
+                app: r.app,
             });
         }
         out.sort_by_cached_key(|r| {
@@ -706,9 +813,13 @@ impl MadarCore {
         orders
     }
 
-    /// The count for one rider. Empty `lines` opens it (the kept count, else
-    /// everything as said); `counted_minor` is the typed figure, `None` while
-    /// it is what is expected. `None`: they have nothing. Local.
+    /// The count for one rider. Empty `lines` opens it; `counted_minor` is the
+    /// typed figure, `None` while it is what is expected. `None`: they have
+    /// nothing. Local.
+    ///
+    /// Each row is, first that applies: as the teller tapped it, as it was in
+    /// a count that waits for its answer, as the rider said at the door, as
+    /// the customer said (see [`open`]).
     pub fn rider_count(
         &self,
         rider_id: String,
@@ -724,25 +835,32 @@ impl MadarCore {
         let views: Vec<DeliveryOrderView> = orders.iter().map(|o| self.delivery_view(o)).collect();
         let kept = load::<HashMap<String, KeptCount>>(&self.store, K_COUNTS)
             .remove(&rider_id)
-            .filter(|_| lines.is_empty() && rider.unsaved);
-        let counted_minor = counted_minor.or(kept.as_ref().map(|k| k.counted_minor));
+            .filter(|_| rider.unsaved);
+        let counted_minor = counted_minor.or(kept
+            .as_ref()
+            .filter(|_| lines.is_empty())
+            .map(|k| k.counted_minor));
         let now = self.corrected_now();
+        // A rider who says how it went has not reached the door they say
+        // nothing of.
+        let speaks = orders.iter().any(|o| word(o).is_some());
         let drawn = orders.iter().zip(&views).map(|(o, v)| {
-            let said = match &kept {
-                Some(k) => k.line(v),
-                None => lines.iter().find(|l| l.order_id == v.id),
-            };
-            match said {
-                Some(l) => redraw(l, o, &methods),
-                // Sent since the count was drawn, or only just: still on the road.
-                None if kept.is_some() || !lines.is_empty() => line(o, STILL_OUT),
-                None if instant(&o.out_for_delivery_at)
-                    .is_some_and(|at| carry::just_left(at, now)) =>
-                {
-                    line(o, STILL_OUT)
-                }
-                None => as_said(o, &methods),
+            let l = lines.iter().find(|l| l.order_id == v.id);
+            let tapped = l.filter(|l| l.touched != Some(false));
+            if let Some(l) = tapped.and_then(|l| redraw(l, o, &methods)) {
+                return l;
             }
+            // Counted already, and maybe booked: what is said since is late.
+            if let Some(k) = &kept {
+                return match k.line(v) {
+                    Some(l) => redraw(l, o, &methods).unwrap_or_else(|| as_said(o, &methods)),
+                    None => line(o, STILL_OUT),
+                };
+            }
+            // Drawn as still out, or sent since the count was drawn: so it
+            // stays until somebody says something of it.
+            let out = !lines.is_empty() && l.is_none_or(|l| l.outcome == STILL_OUT);
+            open(o, &methods, speaks || out, now)
         });
 
         let mut rows = Vec::with_capacity(orders.len());
@@ -770,6 +888,8 @@ impl MadarCore {
                 in_hand.push(p);
             }
             rows.push(CountRow {
+                rider_said: self.rider_said(&rider.name, o, &l, &methods),
+                door_at: word(o).map(|w| w.at.rfc3339_own()),
                 line: l,
                 order: view.clone(),
                 method_label,
@@ -810,7 +930,46 @@ impl MadarCore {
         })
     }
 
-    /// What an order may be paid with at this till, cash first. Local.
+    /// The rider's word on this order as a sentence, where it says something
+    /// the row does not: not how the customer said they would pay, or not what
+    /// the teller made of it.
+    fn rider_said(
+        &self,
+        rider: &str,
+        o: &DeliveryOrder,
+        l: &CountLine,
+        methods: &Methods,
+    ) -> Option<String> {
+        let w = word(o)?;
+        let is_cash = w.method.is_some_and(|m| methods.is_cash(m));
+        let part = w.cash.filter(|c| !is_cash && carry::is_a_part(*c, o.total));
+        let as_expected = w.outcome == Outcome::Delivered
+            && l.outcome == DELIVERED
+            && l.method.as_deref() == w.method.or(prepaid(o))
+            && l.method.as_deref() == Some(methods.pays(o))
+            && l.cash_minor == part;
+        if as_expected {
+            return None;
+        }
+        let locale = self.current_locale();
+        if w.outcome == Outcome::NotDelivered {
+            return Some(said_why(&locale, rider, w.reason));
+        }
+        let label = w.method.map(|m| self.payment_method_label(m.to_string()));
+        // The row has the part itself while it is the same one.
+        let what = match (label, part.filter(|_| l.cash_minor != part)) {
+            (Some(label), Some(c)) => i18n::tr(&locale, "riders.word_part")
+                .replace("{method}", &label)
+                .replace("{amount}", &self.money_words(c)),
+            (Some(label), None) => label,
+            (None, _) => i18n::tr(&locale, "riders.word_paid"),
+        };
+        Some(said_by(&locale, rider, &what))
+    }
+
+    /// What an order may be paid with at this till: the shop's own cash first,
+    /// an aggregator's methods last. What nobody touched is booked by the first
+    /// of them, and "Talabat Cash" is cash too. Local.
     pub fn delivery_methods(&self) -> Vec<CountMethod> {
         let known = crate::menu::cached_payment_methods(&self.store).unwrap_or_default();
         let mut offered: Vec<CountMethod> = self
@@ -831,7 +990,9 @@ impl MadarCore {
                 })
             })
             .collect();
-        offered.sort_by_key(|m| !m.is_cash);
+        let methods = Methods::of(&self.store);
+        let own = methods.cash();
+        offered.sort_by_key(|m| (m.name.starts_with("talabat"), !m.is_cash, m.name != own));
         offered
     }
 
@@ -864,11 +1025,13 @@ impl MadarCore {
                 .transpose()?,
         };
         let subject = format!("send:{rider_id}");
-        let (body, again) = self.keyed(
-            &subject,
-            serde_json::to_value(&input)?,
-            input.order_ids.iter().copied(),
-        )?;
+        let branch = self.session_branch_id()?;
+        let stand: Vec<Option<i64>> = input
+            .order_ids
+            .iter()
+            .map(|id| sync_pull::held_seq(&self.store, &branch, "delivery", &id.to_string()))
+            .collect();
+        let (body, again) = self.keyed(&subject, serde_json::to_value(&input)?, &json!(stand))?;
         let sent = self
             .live_act(
                 Method::POST,
@@ -946,13 +1109,17 @@ impl MadarCore {
             .find(|r| r.id == rider_id)
             .map(|r| r.name)
             .unwrap_or_default();
+        let left_at: HashMap<String, String> = orders
+            .iter()
+            .map(|o| self.delivery_view(o))
+            .filter_map(|v| Some((v.id, v.out_at?)))
+            .collect();
         let subject = format!("count:{rider_id}");
-        let named = input.lines.iter().map(|l| l.order_id);
-        let (body, again) = self.keyed(
-            &subject,
-            serde_json::to_value(&input)?,
-            named.chain(input.back.iter().copied()),
-        )?;
+        // By the trip each order is on and not by its row: what the rider says
+        // at the door may arrive between two tries of the same count.
+        let named = input.lines.iter().map(|l| &l.order_id).chain(&input.back);
+        let stand: Vec<Option<&String>> = named.map(|id| left_at.get(&id.to_string())).collect();
+        let (body, again) = self.keyed(&subject, serde_json::to_value(&input)?, &json!(stand))?;
         keep_count(
             &self.store,
             &rider_id,
@@ -961,11 +1128,7 @@ impl MadarCore {
                 lines,
                 expected_minor,
                 counted_minor,
-                left_at: orders
-                    .iter()
-                    .map(|o| self.delivery_view(o))
-                    .filter_map(|v| Some((v.id, v.out_at?)))
-                    .collect(),
+                left_at,
             }),
         );
         let sent = self
@@ -1057,6 +1220,9 @@ impl MadarCore {
                 today_orders: 0,
                 today_fees_minor: 0,
                 unsaved: false,
+                done: None,
+                coming_back: None,
+                app: Some(rider.app),
             }))
     }
 
@@ -1089,7 +1255,26 @@ impl MadarCore {
         .await
     }
 
-    /// The code that opens the rider's page on their own phone.
+    /// Sign the riders' app out on their phone: a lost one, or another
+    /// person's now. A new code connects it again.
+    pub async fn disconnect_rider_phone(&self, rider_id: String) -> Result<(), CoreError> {
+        let id = parse_uuid("rider_id", &rider_id)?;
+        let answer = self
+            .live_act(
+                Method::DELETE,
+                &format!("/riders/{id}/phone"),
+                None,
+                "riders.offline",
+                None,
+            )
+            .await
+            .map_err(|r| r.error)?;
+        self.put_rider(&serde_json::from_value(answer)?);
+        Ok(())
+    }
+
+    /// The code that connects Tayar on the rider's phone, or opens their page
+    /// in its browser.
     pub async fn rider_link(&self, rider_id: String) -> Result<RiderLinkView, CoreError> {
         let id = parse_uuid("rider_id", &rider_id)?;
         let answer = self

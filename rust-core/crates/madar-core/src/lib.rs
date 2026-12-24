@@ -91,6 +91,7 @@ mod filestore;
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
 pub mod i18n;
+mod i18n_tayar;
 pub(crate) mod integrity;
 /// Kitchen Display System — station feed + per-line bump (kitchen topic consumer).
 pub mod kds;
@@ -183,6 +184,8 @@ pub mod synced;
 #[cfg(test)]
 mod t10_tests;
 pub mod tap;
+/// Tayar, the riders' phone app: a core of its own, beside `MadarCore`.
+pub mod tayar;
 pub mod teller_pick;
 #[cfg(test)]
 mod testkit;
@@ -4283,6 +4286,7 @@ impl MadarCore {
             self.branch_timezone(),
             self.alert_memory.clone(),
             self.lan_device_id(),
+            self.clock_skew_secs.clone(),
         ));
         // Every event (cloud or LAN) also nudges a changefeed pull, and the
         // connection edge drives the core's fallback poll.

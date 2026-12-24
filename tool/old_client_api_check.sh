@@ -109,10 +109,11 @@ wanted() {
   return 1
 }
 
-# The madar-shared tag a release's madar-core pins (its madar-catalog line).
-shared_tag() {
-  grep -m1 -oE 'madar-catalog = \{[^}]*tag = "[^"]+"' "$1/rust-core/crates/madar-core/Cargo.toml" \
-    | grep -oE 'tag = "[^"]+"' | cut -d'"' -f2
+# How a release's madar-core pins madar-shared (its madar-catalog line): its
+# `tag = "…"`, or the `rev = "…"` of one cut before the tag was.
+shared_pin() {
+  grep -m1 -oE 'madar-catalog = \{[^}]*(tag|rev) = "[^"]+"' "$1/rust-core/crates/madar-core/Cargo.toml" \
+    | grep -oE '(tag|rev) = "[^"]+"'
 }
 
 # A field release's own envelopes: its core's `replay_fixture` test writes
@@ -168,10 +169,10 @@ for spec in "${RELEASES[@]}"; do
     continue
   fi
   if [[ "$FIELD_FEATURES" == *" $feat "* ]]; then
-    tag="$(shared_tag "$wt")"
-    [ -n "$tag" ] || { echo "FAIL: $label pins no madar-shared tag" >&2; status=1; continue; }
-    echo "    madar-shared $tag"
-    sed -e "s#@MADAR_API@#$wt/rust-core/crates/madar-api#" -e "s#@SHARED_TAG@#$tag#" \
+    pin="$(shared_pin "$wt")"
+    [ -n "$pin" ] || { echo "FAIL: $label pins no madar-shared" >&2; status=1; continue; }
+    echo "    madar-shared $pin"
+    sed -e "s#@MADAR_API@#$wt/rust-core/crates/madar-api#" -e "s#@SHARED_PIN@#$pin#" \
       "$h/Cargo.toml.in" >"$h/Cargo.toml"
     dirs="$GOLDEN_DIR:$FIELD_GOLDEN_DIR"
   else

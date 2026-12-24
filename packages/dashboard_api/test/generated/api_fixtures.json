@@ -669,6 +669,7 @@
    ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
+   "branch_phone": "text",
    "default_duration_minutes": 7,
    "enabled": true,
    "horizon_days": 7,
@@ -1326,6 +1327,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3223,6 +3230,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3879,6 +3892,7 @@
     "customer_phone": "text",
     "delivery_notes": "text",
     "delivery_ref": "text",
+    "door_at": "2026-10-08T07:00:00.000Z",
     "floor": "text",
     "handed_in_at": "2026-10-08T07:00:00.000Z",
     "handed_in_to": "text",
@@ -4150,6 +4164,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -4533,6 +4553,7 @@
    "supplier_name": "text"
   },
   "create_rider": {
+   "app": true,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
@@ -5766,6 +5787,14 @@
    ],
    "to": "2026-10-08"
   },
+  "disconnect_rider_phone": {
+   "app": true,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_active": true,
+   "name": "text",
+   "phone": "text"
+  },
   "discounts_audit": {
    "by_issuer": [
     {
@@ -6313,6 +6342,12 @@
     "discount_type": "text",
     "discount_value": 7,
     "distance_source": "text",
+    "door_at": "2026-10-08T07:00:00.000Z",
+    "door_cash": 7,
+    "door_method": "text",
+    "door_outcome": "text",
+    "door_reason": "text",
+    "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "extra_prep_minutes": 7,
     "floor": "text",
     "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -7280,6 +7315,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8605,6 +8646,7 @@
     "customer_phone": "text",
     "delivery_notes": "text",
     "delivery_ref": "text",
+    "door_at": "2026-10-08T07:00:00.000Z",
     "floor": "text",
     "handed_in_at": "2026-10-08T07:00:00.000Z",
     "handed_in_to": "text",
@@ -11450,6 +11492,12 @@
     "discount_type": "text",
     "discount_value": 7,
     "distance_source": "text",
+    "door_at": "2026-10-08T07:00:00.000Z",
+    "door_cash": 7,
+    "door_method": "text",
+    "door_outcome": "text",
+    "door_reason": "text",
+    "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "extra_prep_minutes": 7,
     "floor": "text",
     "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -15958,6 +16006,52 @@
    "waive_reason": "text",
    "waived_at": "2026-10-08T07:00:00.000Z"
   },
+  "pair_rider_phone": {
+   "state": {
+    "branch_name": "text",
+    "counts": [
+     {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "text",
+      "cash_counted": 7,
+      "cash_expected": 7,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "orders": 7
+     }
+    ],
+    "currency": "text",
+    "map": {
+     "bytes": 7,
+     "etag": "text"
+    },
+    "methods": [
+     {
+      "is_cash": true,
+      "name": "text"
+     }
+    ],
+    "newer": "text",
+    "orders": [
+     {
+      "cancelled": true,
+      "collect": 7,
+      "lines": [],
+      "number": "text",
+      "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "out_at": "2026-10-08T07:00:00.000Z",
+      "total": 7
+     }
+    ],
+    "rider_name": "text",
+    "server_time": "2026-10-08T07:00:00.000Z",
+    "shop_lat": 1.5,
+    "shop_lng": 1.5,
+    "shop_name": "text",
+    "shop_phone": "text",
+    "timezone": "text"
+   },
+   "token": "text"
+  },
   "patch_base": {
    "base": {
     "created_at": "2026-10-08T07:00:00.000Z",
@@ -20363,6 +20457,71 @@
    ],
    "timezone": "text"
   },
+  "rider_road": {
+   "line": "text",
+   "meters": 1.5,
+   "seconds": 1.5
+  },
+  "rider_state": {
+   "branch_name": "text",
+   "counts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "text",
+     "cash_counted": 7,
+     "cash_expected": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "orders": 7,
+     "short": "text"
+    }
+   ],
+   "currency": "text",
+   "map": {
+    "bytes": 7,
+    "etag": "text"
+   },
+   "methods": [
+    {
+     "ar": "text",
+     "en": "text",
+     "is_cash": true,
+     "name": "text"
+    }
+   ],
+   "newer": "text",
+   "orders": [
+    {
+     "cancelled": true,
+     "collect": 7,
+     "customer": {
+      "name": "text",
+      "phone": "text"
+     },
+     "door": {
+      "outcome": "text"
+     },
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_n": 7,
+     "lines": [],
+     "number": "text",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "out_at": "2026-10-08T07:00:00.000Z",
+     "pays_by": {
+      "name": "text"
+     },
+     "prepaid": "text",
+     "said": "text",
+     "total": 7
+    }
+   ],
+   "rider_name": "text",
+   "server_time": "2026-10-08T07:00:00.000Z",
+   "shop_lat": 1.5,
+   "shop_lng": 1.5,
+   "shop_name": "text",
+   "shop_phone": "text",
+   "timezone": "text"
+  },
   "roster": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "date_sets": [
@@ -20617,6 +20776,66 @@
    "till_close_report_effective": "show",
    "version": 7
   },
+  "say_at_the_door": {
+   "branch_name": "text",
+   "counts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "text",
+     "cash_counted": 7,
+     "cash_expected": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "orders": 7,
+     "short": "text"
+    }
+   ],
+   "currency": "text",
+   "map": {
+    "bytes": 7,
+    "etag": "text"
+   },
+   "methods": [
+    {
+     "ar": "text",
+     "en": "text",
+     "is_cash": true,
+     "name": "text"
+    }
+   ],
+   "newer": "text",
+   "orders": [
+    {
+     "cancelled": true,
+     "collect": 7,
+     "customer": {
+      "name": "text",
+      "phone": "text"
+     },
+     "door": {
+      "outcome": "text"
+     },
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_n": 7,
+     "lines": [],
+     "number": "text",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "out_at": "2026-10-08T07:00:00.000Z",
+     "pays_by": {
+      "name": "text"
+     },
+     "prepaid": "text",
+     "said": "text",
+     "total": 7
+    }
+   ],
+   "rider_name": "text",
+   "server_time": "2026-10-08T07:00:00.000Z",
+   "shop_lat": 1.5,
+   "shop_lng": 1.5,
+   "shop_name": "text",
+   "shop_phone": "text",
+   "timezone": "text"
+  },
   "schedule_supplier_payments": [
    {
     "allocated": 7,
@@ -20768,6 +20987,12 @@
      "discount_type": "text",
      "discount_value": 7,
      "distance_source": "text",
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_cash": 7,
+     "door_method": "text",
+     "door_outcome": "text",
+     "door_reason": "text",
+     "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "extra_prep_minutes": 7,
      "floor": "text",
      "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20986,6 +21211,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21122,6 +21353,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21206,6 +21443,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21758,6 +22001,12 @@
      "discount_type": "text",
      "discount_value": 7,
      "distance_source": "text",
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_cash": 7,
+     "door_method": "text",
+     "door_outcome": "text",
+     "door_reason": "text",
+     "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "extra_prep_minutes": 7,
      "floor": "text",
      "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -23001,6 +23250,7 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_rider": {
+   "app": true,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
@@ -29727,6 +29977,12 @@
    "discount_type": "text",
    "discount_value": 7,
    "distance_source": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_cash": 7,
+   "door_method": "text",
+   "door_outcome": "text",
+   "door_reason": "text",
+   "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "extra_prep_minutes": 7,
    "floor": "text",
    "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -30888,6 +31144,12 @@
     "discount_type": "text",
     "discount_value": 7,
     "distance_source": "text",
+    "door_at": "2026-10-08T07:00:00.000Z",
+    "door_cash": 7,
+    "door_method": "text",
+    "door_outcome": "text",
+    "door_reason": "text",
+    "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "extra_prep_minutes": 7,
     "floor": "text",
     "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -31655,6 +31917,12 @@
      "discount_type": "text",
      "discount_value": 7,
      "distance_source": "text",
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_cash": 7,
+     "door_method": "text",
+     "door_outcome": "text",
+     "door_reason": "text",
+     "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "extra_prep_minutes": 7,
      "floor": "text",
      "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34603,6 +34871,7 @@
    "customer_phone": "text",
    "delivery_notes": "text",
    "delivery_ref": "text",
+   "door_at": "2026-10-08T07:00:00.000Z",
    "floor": "text",
    "handed_in_at": "2026-10-08T07:00:00.000Z",
    "handed_in_to": "text",
@@ -34795,6 +35064,7 @@
     "customer_phone": "text",
     "delivery_notes": "text",
     "delivery_ref": "text",
+    "door_at": "2026-10-08T07:00:00.000Z",
     "floor": "text",
     "handed_in_at": "2026-10-08T07:00:00.000Z",
     "handed_in_to": "text",
@@ -35342,6 +35612,12 @@
      "discount_type": "text",
      "discount_value": 7,
      "distance_source": "text",
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_cash": 7,
+     "door_method": "text",
+     "door_outcome": "text",
+     "door_reason": "text",
+     "door_rider_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "extra_prep_minutes": 7,
      "floor": "text",
      "hand_in_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -38283,6 +38559,7 @@
    ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
+   "branch_phone": "text",
    "default_duration_minutes": 7,
    "enabled": true,
    "horizon_days": 7,
@@ -40585,11 +40862,149 @@
    "to": "2026-10-08"
   },
   "Rider": {
+   "app": true,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "name": "text",
    "phone": "text"
+  },
+  "RiderAppCount": {
+   "at": "2026-10-08T07:00:00.000Z",
+   "by": "text",
+   "cash_counted": 7,
+   "cash_expected": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "orders": 7,
+   "short": "text"
+  },
+  "RiderAppMap": {
+   "bytes": 7,
+   "etag": "text"
+  },
+  "RiderAppMethod": {
+   "ar": "text",
+   "en": "text",
+   "is_cash": true,
+   "name": "text"
+  },
+  "RiderAppOrder": {
+   "cancelled": true,
+   "collect": 7,
+   "customer": {
+    "address_line": "text",
+    "floor": "text",
+    "landmark": "text",
+    "lat": 1.5,
+    "lng": 1.5,
+    "name": "text",
+    "note": "text",
+    "phone": "text",
+    "place_name": "text",
+    "unit_number": "text"
+   },
+   "door": {
+    "cash": 7,
+    "method": "text",
+    "outcome": "text",
+    "reason": "text"
+   },
+   "door_at": "2026-10-08T07:00:00.000Z",
+   "door_n": 7,
+   "lines": [
+    {
+     "name": "text",
+     "qty": 7
+    }
+   ],
+   "number": "text",
+   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "out_at": "2026-10-08T07:00:00.000Z",
+   "pays_by": {
+    "ar": "text",
+    "en": "text",
+    "name": "text"
+   },
+   "prepaid": "text",
+   "said": "text",
+   "total": 7
+  },
+  "RiderAppState": {
+   "branch_name": "text",
+   "counts": [
+    {
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "text",
+     "cash_counted": 7,
+     "cash_expected": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "orders": 7,
+     "short": "text"
+    }
+   ],
+   "currency": "text",
+   "map": {
+    "bytes": 7,
+    "etag": "text"
+   },
+   "methods": [
+    {
+     "ar": "text",
+     "en": "text",
+     "is_cash": true,
+     "name": "text"
+    }
+   ],
+   "newer": "text",
+   "orders": [
+    {
+     "cancelled": true,
+     "collect": 7,
+     "customer": {
+      "name": "text",
+      "phone": "text"
+     },
+     "door": {
+      "outcome": "text"
+     },
+     "door_at": "2026-10-08T07:00:00.000Z",
+     "door_n": 7,
+     "lines": [],
+     "number": "text",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "out_at": "2026-10-08T07:00:00.000Z",
+     "pays_by": {
+      "name": "text"
+     },
+     "prepaid": "text",
+     "said": "text",
+     "total": 7
+    }
+   ],
+   "rider_name": "text",
+   "server_time": "2026-10-08T07:00:00.000Z",
+   "shop_lat": 1.5,
+   "shop_lng": 1.5,
+   "shop_name": "text",
+   "shop_phone": "text",
+   "timezone": "text"
+  },
+  "RiderDoorInput": {
+   "ago_ms": 7,
+   "n": 7,
+   "out_at": "2026-10-08T07:00:00.000Z",
+   "word": {
+    "cash": 7,
+    "method": "text",
+    "outcome": "text",
+    "reason": "text"
+   }
+  },
+  "RiderDoorWord": {
+   "cash": 7,
+   "method": "text",
+   "outcome": "text",
+   "reason": "text"
   },
   "RiderInput": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -40624,10 +41039,77 @@
    ],
    "timezone": "text"
   },
+  "RiderPairInput": {
+   "app_version": "text",
+   "install_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "key": "text",
+   "lang": "text",
+   "model": "text",
+   "platform": "text"
+  },
+  "RiderPaired": {
+   "state": {
+    "branch_name": "text",
+    "counts": [
+     {
+      "at": "2026-10-08T07:00:00.000Z",
+      "by": "text",
+      "cash_counted": 7,
+      "cash_expected": 7,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "orders": 7
+     }
+    ],
+    "currency": "text",
+    "map": {
+     "bytes": 7,
+     "etag": "text"
+    },
+    "methods": [
+     {
+      "is_cash": true,
+      "name": "text"
+     }
+    ],
+    "newer": "text",
+    "orders": [
+     {
+      "cancelled": true,
+      "collect": 7,
+      "lines": [],
+      "number": "text",
+      "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "out_at": "2026-10-08T07:00:00.000Z",
+      "total": 7
+     }
+    ],
+    "rider_name": "text",
+    "server_time": "2026-10-08T07:00:00.000Z",
+    "shop_lat": 1.5,
+    "shop_lng": 1.5,
+    "shop_name": "text",
+    "shop_phone": "text",
+    "timezone": "text"
+   },
+   "token": "text"
+  },
   "RiderPatch": {
    "is_active": true,
    "name": "text",
    "phone": "text"
+  },
+  "RiderPushInput": {
+   "lang": "text",
+   "token": "text"
+  },
+  "RiderRoad": {
+   "line": "text",
+   "meters": 1.5,
+   "seconds": 1.5
+  },
+  "RiderRoadInput": {
+   "lat": 1.5,
+   "lng": 1.5
   },
   "RiderStop": {
    "cancelled": true,

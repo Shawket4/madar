@@ -771,16 +771,26 @@ pub enum ErrorCode {
     ReturnOverReceived,
     #[serde(rename = "REWARD_IN_COMBO")]
     RewardInCombo,
+    #[serde(rename = "RIDER_APP_OFF")]
+    RiderAppOff,
+    #[serde(rename = "RIDER_CODE_OLD")]
+    RiderCodeOld,
     #[serde(rename = "RIDER_EXISTS")]
     RiderExists,
     #[serde(rename = "RIDER_LINK_ENDED")]
     RiderLinkEnded,
     #[serde(rename = "RIDER_NOT_HERE")]
     RiderNotHere,
+    #[serde(rename = "RIDER_NO_MAP")]
+    RiderNoMap,
+    #[serde(rename = "RIDER_NO_ROAD")]
+    RiderNoRoad,
     #[serde(rename = "RIDER_ORDER_MOVED")]
     RiderOrderMoved,
     #[serde(rename = "RIDER_PAGE_OFF")]
     RiderPageOff,
+    #[serde(rename = "RIDER_SIGNED_OUT")]
+    RiderSignedOut,
     #[serde(rename = "RULES_NOT_SET")]
     RulesNotSet,
     #[serde(rename = "RULE_LINE_NOT_DELETED")]
@@ -1352,11 +1362,16 @@ impl std::fmt::Display for ErrorCode {
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
             Self::ReturnOverReceived => write!(f, "RETURN_OVER_RECEIVED"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
+            Self::RiderAppOff => write!(f, "RIDER_APP_OFF"),
+            Self::RiderCodeOld => write!(f, "RIDER_CODE_OLD"),
             Self::RiderExists => write!(f, "RIDER_EXISTS"),
             Self::RiderLinkEnded => write!(f, "RIDER_LINK_ENDED"),
             Self::RiderNotHere => write!(f, "RIDER_NOT_HERE"),
+            Self::RiderNoMap => write!(f, "RIDER_NO_MAP"),
+            Self::RiderNoRoad => write!(f, "RIDER_NO_ROAD"),
             Self::RiderOrderMoved => write!(f, "RIDER_ORDER_MOVED"),
             Self::RiderPageOff => write!(f, "RIDER_PAGE_OFF"),
+            Self::RiderSignedOut => write!(f, "RIDER_SIGNED_OUT"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
             Self::RuleLineOrphaned => write!(f, "RULE_LINE_ORPHANED"),

@@ -639,8 +639,10 @@ class _OrdersSeed {
     DateTime? stamp(int step, int minutes) =>
         reached >= step ? at.add(Duration(minutes: minutes)) : null;
     // A phone order: written down by a cashier, carried by one of the shop's
-    // riders, and sold when their money was counted.
+    // riders, who said on their phone when they handed it over, and sold when
+    // their money was counted.
     final counted = byPhone ? at.add(const Duration(minutes: 52)) : null;
+    final atTheDoor = byPhone ? at.add(const Duration(minutes: 31)) : null;
     final ref =
         'DLV-${date.substring(5).replaceAll('-', '')}${branchKey == 'zamalek' ? 'Z' : 'H'}$n';
     final materialised = status != 'cancelled' && reached >= 3;
@@ -682,6 +684,10 @@ class _OrdersSeed {
       takenBy: byPhone ? SeedIds.user('mariam') : null,
       riderId: byPhone ? mockUuid('rider:$branchKey:ahmed') : null,
       riderName: byPhone ? 'Ahmed Fathy' : null,
+      doorOutcome: byPhone ? 'delivered' : null,
+      doorMethod: byPhone ? method : null,
+      doorAt: atTheDoor,
+      doorRiderId: byPhone ? mockUuid('rider:$branchKey:ahmed') : null,
       handInId: byPhone ? mockUuid('hand-in:$id') : null,
       cancelledAt: status == 'cancelled'
           ? at.add(const Duration(minutes: 9))
@@ -723,6 +729,7 @@ class _OrdersSeed {
             deliveryRef: ref,
             takenByName: byPhone ? _names['mariam'] : null,
             riderName: byPhone ? 'Ahmed Fathy' : null,
+            doorAt: atTheDoor,
             handedInAt: counted,
             handedInTo: byPhone ? _names['adham'] : null,
           ).toJson(),

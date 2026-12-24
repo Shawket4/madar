@@ -6,6 +6,8 @@
 // `build/render/riders-*.png`, at the phone, both tablets and a Windows till,
 // EN and AR. Without it the same boards are laid out and checked for overflow.
 
+import 'dart:async';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -234,6 +236,15 @@ RidersCore _evening({bool arabic = false}) {
   );
 }
 
+/// The same evening with Ahmed's phone connected and two doors behind them: one
+/// paid otherwise than said, one coming back, one still to reach.
+RidersCore _told({bool arabic = false}) => _evening(arabic: arabic)
+  ..phones = {'a': true, 'o': false, 'k': false}
+  ..doors.addAll(const {
+    'D34': DoorWord.delivered(method: 'InstaPay', cash: 14000),
+    'D36': DoorWord.notDelivered('no_answer'),
+  });
+
 void main() {
   setUpAll(_loadFonts);
 
@@ -381,9 +392,55 @@ void main() {
     expect(_key('paid:Cash'), findsNothing);
     await _tap(tester, _key('paid:InstaPay'));
     expect(find.text('Already paid (InstaPay)'), findsOneWidget);
+    // The slip on the bag says COLLECT: a new one prints, and no kitchen paper.
+    expect(core.slips, ['D42']);
     await _tap(tester, paid);
     await _tap(tester, _key('paid:none'));
     expect(core.sent, ['prepaid:D42:InstaPay', 'prepaid:D42:null']);
+    expect(core.slips, ['D42', 'D42']);
+    expect(core.kitchen, isEmpty);
+  });
+
+  testWidgets('already paid, saved without an answer: the new slip prints '
+      'once, when the row says so', (tester) async {
+    final core = RidersCore(
+      orders: [streetOrder('D42')],
+      people: {'a': 'Ahmed'},
+    );
+    await _pump(tester, core, size: _landscape);
+    final paid = find.widgetWithText(
+      MadarButton,
+      '${coreWord('phone_order.already_paid')}…',
+    );
+    await _tap(tester, paid);
+    core.refuse = const MadarError.transient(detail: '');
+    await _tap(tester, _key('paid:InstaPay'));
+    _tick(tester);
+    await _settle(tester);
+    expect(core.slips, isEmpty, reason: 'not saved, as far as anybody knows');
+    core.orders = [streetOrder('D42', prepaid: 'InstaPay')];
+    for (var i = 0; i < 2; i++) {
+      _tick(tester);
+      await _settle(tester);
+    }
+    expect(core.slips, ['D42']);
+    expect(core.kitchen, isEmpty);
+    // The sheet that asked is still open, on the order as it was.
+    Navigator.of(tester.element(_key('paid:InstaPay'))).pop();
+    await _settle(tester);
+
+    // The row says so before the call gives up.
+    await _tap(tester, paid);
+    core
+      ..refuse = const MadarError.transient(detail: '')
+      ..hold = Completer<void>();
+    await _tap(tester, _key('paid:none'));
+    core.orders = [streetOrder('D42')];
+    _tick(tester);
+    await _settle(tester);
+    core.hold!.complete();
+    await _settle(tester);
+    expect(core.slips, ['D42', 'D42']);
   });
 
   group('paper on Accept', () {
@@ -500,6 +557,49 @@ void main() {
       );
     },
   };
+
+  /// And with what they say at the doors.
+  final told = <String, Future<void> Function(WidgetTester, RidersCore)>{
+    'told-queue': (tester, core) async {},
+    'told-pane': (tester, core) => _tap(tester, _key('rider-chip:a')),
+    'told-more': (tester, core) async {
+      await _tap(tester, _key('rider-chip:a'));
+      await _tap(tester, _key('different-amount'));
+      await _typeAmount(tester, '340');
+    },
+    'told-line': (tester, core) async {
+      await _tap(tester, _key('rider-chip:a'));
+      await _tap(tester, _key('count-row:D34'));
+    },
+    'told-back': (tester, core) async {
+      await _tap(tester, _key('rider-chip:a'));
+      await _tap(tester, _key('count-row:D36'));
+    },
+    'told-form': (tester, core) async {
+      await _tap(tester, _key('rider-chip:a'));
+      await _tap(tester, _key('rider-more'));
+      await _tap(tester, _key('rider-act:edit'));
+    },
+    'told-form-none': (tester, core) async {
+      final chip = _key('rider-chip:k');
+      if (!tester.any(chip)) {
+        final along = Offset(core.arabic ? 400 : -400, 0);
+        await tester.drag(_key('riders-strip'), along);
+        await _settle(tester);
+      }
+      await _tap(tester, chip);
+    },
+    'told-new': (tester, core) async {
+      await _openSend(tester, core);
+      await _tap(tester, _key('rider-tile:new'));
+      await tester.enterText(
+        _key('rider-name'),
+        core.arabic ? 'مصطفى' : 'Mostafa',
+      );
+      await tester.pump();
+      await _tap(tester, find.text(core.word('common.save')));
+    },
+  };
   for (final (device, size) in const [
     ('phone', _phone),
     ('portrait', _portrait),
@@ -508,10 +608,15 @@ void main() {
     ('windows', _windows),
   ]) {
     for (final arabic in [false, true]) {
-      for (final MapEntry(key: scene, value: open) in scenes.entries) {
+      for (final MapEntry(key: scene, value: open) in {
+        ...scenes,
+        ...told,
+      }.entries) {
         final name = '$scene-$device-${arabic ? 'ar' : 'en'}';
         testWidgets('board $name', (tester) async {
-          final core = _evening(arabic: arabic);
+          final core = told.containsKey(scene)
+              ? _told(arabic: arabic)
+              : _evening(arabic: arabic);
           await _pump(tester, core, size: size);
           await open(tester, core);
           await _shoot(tester, name);
@@ -522,14 +627,26 @@ void main() {
 
   // Large text on a phone, and the figure typed with the keyboard up on a
   // tablet, where the pane is left a strip.
-  for (final scene in ['queue', 'order', 'send', 'pane-more', 'line']) {
+  for (final scene in [
+    'queue',
+    'order',
+    'send',
+    'pane-more',
+    'line',
+    'told-queue',
+    'told-pane',
+    'told-line',
+    'told-form',
+  ]) {
     for (final arabic in [false, true]) {
       testWidgets('board $scene, text x1.6 ${arabic ? 'ar' : 'en'}', (
         tester,
       ) async {
         tester.platformDispatcher.textScaleFactorTestValue = 1.6;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        final core = _evening(arabic: arabic);
+        final core = told.containsKey(scene)
+            ? _told(arabic: arabic)
+            : _evening(arabic: arabic);
         // "Out for delivery" and "Mark ready" beside a total overflow the
         // table's own phone row at this size, with or without riders.
         core.orders = [
@@ -537,7 +654,7 @@ void main() {
             if (o.id != 'D38' && o.id != 'D37') o,
         ];
         await _pump(tester, core);
-        await scenes[scene]!(tester, core);
+        await (scenes[scene] ?? told[scene]!)(tester, core);
         await _shoot(tester, '$scene-large-${arabic ? 'ar' : 'en'}');
       });
     }

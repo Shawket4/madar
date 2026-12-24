@@ -673,29 +673,63 @@ void main() {
     }
   });
 
-  testWidgets('nobody records when a rider reached the door: Delivered has no '
-      'time then, and has one for every other delivery', (tester) async {
+  // An order the shop's own rider carried has every stamp on its row; the
+  // time at Delivered is when the customer had it, or none.
+  for (final (kase, change, shown)
+      in <(String, void Function(Map, Map), String?)>[
+        ('they said they delivered it', (order, sale) {}, 'door_at'),
+        ('they said nothing', (order, sale) => sale['door_at'] = null, null),
+        (
+          'it came back and was collected',
+          (order, sale) {
+            order['out_for_delivery_at'] = null;
+            sale['door_at'] = null;
+          },
+          'delivered_at',
+        ),
+      ]) {
+    testWidgets('with a rider, $kase: Delivered shows ${shown ?? 'no time'}', (
+      tester,
+    ) async {
+      final s = ordersServer();
+      final date = MockClock.cairoDate(
+        s.db.clock.now.subtract(const Duration(days: 1)),
+      );
+      final sale = OrderSeedIds.deliverySale('zamalek', date, 1);
+      final order = s.db['delivery_orders'].find(
+        s.db['orders'].find(sale)!['delivery_order_id']! as String,
+      )!;
+      final stamps = {
+        for (final step in ['door_at', 'delivered_at']) step: order[step]!,
+      };
+      change(order, s.db['order_details'].find(sale)!['delivery']! as Map);
+      final h = await _open(tester, sale, server: s.server, db: s.db);
+      final fmt = h.container.read(formatProvider);
+      expect(inKey('order-sheet-timeline', find.text('Delivered')), findsOne);
+      for (final MapEntry(key: step, value: at) in stamps.entries) {
+        expect(
+          inKey('order-sheet-timeline', find.text(fmt.fmtDateTimeFull(at))),
+          step == shown ? findsOne : findsNothing,
+          reason: step,
+        );
+      }
+    });
+  }
+
+  testWidgets('another delivery has the time it was delivered', (tester) async {
     final s = ordersServer();
     final date = MockClock.cairoDate(
       s.db.clock.now.subtract(const Duration(days: 1)),
     );
-    final byRider = OrderSeedIds.deliverySale('zamalek', date, 1);
-    final other = OrderSeedIds.deliverySale('heliopolis', date, 2);
-    final h = await _open(tester, byRider, server: s.server, db: s.db);
-    final fmt = h.container.read(formatProvider);
-    Map<String, Object?> delivery(String sale) => s.db['delivery_orders'].find(
+    final sale = OrderSeedIds.deliverySale('heliopolis', date, 2);
+    final order = s.db['delivery_orders'].find(
       s.db['orders'].find(sale)!['delivery_order_id']! as String,
     )!;
-    // The order has every one of these stamps, shown or not.
-    Finder time(String sale, String step) => inKey(
-      'order-sheet-timeline',
-      find.text(fmt.fmtDateTimeFull(delivery(sale)[step]!)),
-    );
-    expect(inKey('order-sheet-timeline', find.text('Delivered')), findsOne);
-    expect(time(byRider, 'out_for_delivery_at'), findsOne);
-    expect(time(byRider, 'delivered_at'), findsNothing);
-    await h.go('/orders?order=$other');
-    expect(time(other, 'delivered_at'), findsOne);
+    final h = await _open(tester, sale, server: s.server, db: s.db);
+    final at = h.container
+        .read(formatProvider)
+        .fmtDateTimeFull(order['delivered_at']);
+    expect(inKey('order-sheet-timeline', find.text(at)), findsOne);
   });
 
   for (final size in [DashSize.phone, DashSize.desktop]) {

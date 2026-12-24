@@ -162,7 +162,7 @@ async fn one_paper_for_each_printer_with_all_that_goes_there() {
         "well done — one box",
         "2x Croissant",
         "warm",
-        "D-NIT-261224-0042",
+        "D-OCT-261224-0042",
     ] {
         assert!(grill.contains(on_it), "{on_it:?} in\n{grill}");
     }
