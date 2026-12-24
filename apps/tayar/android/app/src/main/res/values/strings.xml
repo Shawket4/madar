@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the phone itself says of the app; the app's own words are the core's
+     (i18n_tayar.rs). Arabic in values-ar. -->
+<resources>
+    <string name="app_name">Tayar</string>
+    <string name="channel_orders">Orders with you</string>
+    <string name="channel_orders_what">Rings when an order is with you, changes or is cancelled</string>
+</resources>

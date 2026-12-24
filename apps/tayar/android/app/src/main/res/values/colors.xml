@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The kit's paper and ink (packages/design_system, tokens/colors.dart). -->
+<resources>
+    <color name="ic_launcher_background">#0D1A1E</color>
+    <color name="splash_ground">#F1F3F3</color>
+    <color name="splash_mark">#0D1A1E</color>
+</resources>

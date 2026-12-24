@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The kit's bike (tool/icons.py). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <group android:translateX="80.000" android:translateY="78.667" android:scaleX="5.3333" android:scaleY="5.3333">
+        <path android:pathData="M2.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z" android:strokeColor="@color/splash_mark" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M14.5 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z" android:strokeColor="@color/splash_mark" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M6 16 10 8h4l4 8M10 8l4 8M13 5h3" android:strokeColor="@color/splash_mark" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+</vector>

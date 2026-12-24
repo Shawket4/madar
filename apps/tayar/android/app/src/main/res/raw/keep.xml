@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The order's sound is named in a string (MainActivity.kt): the shrinker of a
+     release build cannot see that and would throw it out. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/order"/>

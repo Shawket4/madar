@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start screen before Android 12: the same bike on the same ground. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_ground"/>
+    <item android:drawable="@drawable/splash" android:gravity="center"/>
+</layer-list>
