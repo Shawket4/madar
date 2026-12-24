@@ -68,7 +68,8 @@ def pictures():
 def lost_words(out):
     """The translations the core's build dropped (build.rs): a screen asking for one would show its key."""
     key = re.compile(r'^\s*"([a-z0-9_]+(?:\.[a-z0-9_]+)+)" =>', re.M)
-    kept = list(out.rglob('tapp-core-*/out/i18n.rs'))
+    # Cargo's folder for a build script: name-hash/ up to 1.98, name/hash/ in newer ones.
+    kept = [*out.rglob('tapp-core-*/out/i18n.rs'), *out.rglob('tapp-core/*/out/i18n.rs')]
     if not kept:
         sys.exit(f'no words of the edition under {out}: was the core built there?')
     kept = max(kept, key=lambda p: p.stat().st_mtime)
