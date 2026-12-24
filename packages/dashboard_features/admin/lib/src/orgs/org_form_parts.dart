@@ -32,13 +32,6 @@ String orgModuleLabel(Translator t, String m) => switch (m) {
   _ => t('dawam.moduleDawam'),
 };
 
-/// What a rate field lets through: digits (Latin or Arabic), one decimal
-/// mark, a sign (so "-1" can be refused in words, as the web's number input
-/// lets it be typed).
-final List<TextInputFormatter> percentInputFormatters = [
-  FilteringTextInputFormatter.allow(RegExp('[-0-9.٠-٩٫]')),
-];
-
 /// The currency field reads upper case (the web's `uppercase` class); here
 /// the value is upper case too, so what is shown is what is sent.
 class UpperCaseFormatter extends TextInputFormatter {

@@ -127,4 +127,27 @@ void main() {
     expect(find.textContaining('635.005'), findsOneWidget);
     expect(find.textContaining('+'), findsWidgets);
   });
+
+  testWidgets('what was used with no cost is a dash, and is said, not zero', (
+    tester,
+  ) async {
+    final s = reportsServer();
+    s.server.on(
+      'GET',
+      '/reports/orgs/{org_id}/consumption',
+      (_) => MockResponse.ok(const [
+        {
+          'org_ingredient_id': 'milk',
+          'ingredient_name': 'Milk',
+          'unit': 'l',
+          'consumed_qty': 4,
+          'consumed_value': null,
+        },
+      ]),
+    );
+    final h = await pumpReport(tester, '/reports/stock?tab=consumption', on: s);
+    final card = _card(tester, h.t('inventory.reports.consumedValue'));
+    expect(card.valueText, '—');
+    expect(find.text('1 ingredient has no cost, not counted'), findsOneWidget);
+  });
 }

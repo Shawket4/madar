@@ -12,6 +12,7 @@ import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show ApiFilePart, Org, UpdateOrgRequest, UploadLogoMultipart;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
@@ -112,6 +113,14 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
 
   /// The checks of the web's schema. Name, slug and currency are NOT
   /// trimmed here (ADM-ORG-059); the wizard's are.
+  /// The limit as typed: a whole number of at most four digits, else null.
+  int? get _factoriesN {
+    final n = dashParseNumber(_maxFactories);
+    return n == null || n < 0 || n > 9999 || n != n.roundToDouble()
+        ? null
+        : n.toInt();
+  }
+
   Map<String, String> _validate() {
     final t = _t;
     final required = t('common.requiredField');
@@ -123,7 +132,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
       'serviceCharge': ?percentError(_serviceCharge, t),
       if (_timezone.isEmpty) 'timezone': required,
       if (_modules.isEmpty) 'modules': t('dawam.modulesAtLeastOne'),
-      if (!RegExp(r'^\d{0,4}$').hasMatch(_maxFactories.trim()))
+      if (_maxFactories.trim().isNotEmpty && _factoriesN == null)
         'maxFactories': t('orgs.maxFactoriesInvalid'),
     };
   }
@@ -177,9 +186,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
               ),
               serviceChargeTaxable: _serviceChargeTaxable,
               requireTableForOrders: _requireTable,
-              maxFactories: sendFactories && factories.isNotEmpty
-                  ? int.parse(factories)
-                  : null,
+              maxFactories: sendFactories ? _factoriesN : null,
               explicitNulls: {
                 if (footer.isEmpty) 'receipt_footer',
                 if (sendFactories && factories.isEmpty) 'max_factories',
@@ -208,6 +215,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
   ) async {
     final picked = container.read(selectedOrgProvider);
     if (picked?.id != _org.id) return;
+    container.invalidate(publicBrandProvider);
     await container
         .read(selectedOrgProvider.notifier)
         .select(_org.id, logoUrl: logoUrl);
@@ -233,6 +241,9 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
             ),
           );
       invalidate();
+      // Still being prepared: the answer has the old address, and the picker
+      // shows the picture just chosen.
+      if (updated.logoUrl == _org.logoUrl) return null;
       await _syncPickedOrg(container, updated.logoUrl);
       return updated.logoUrl;
     } on Object catch (e) {
@@ -314,7 +325,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
         signed: true,
       ),
       direction: TextDirection.ltr,
-      formatters: percentInputFormatters,
+      formatters: dashAmountInput,
     );
     final serviceTaxable = OrgSwitchBox(
       label: t('orgs.serviceChargeTaxable'),
@@ -397,7 +408,7 @@ class _OrgDialogState extends ConsumerState<OrgDialog> {
                   signed: true,
                 ),
                 direction: TextDirection.ltr,
-                formatters: percentInputFormatters,
+                formatters: dashAmountInput,
                 onChanged: (v) => _taxRate = v,
               ),
             ),

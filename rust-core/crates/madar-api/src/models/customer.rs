@@ -68,6 +68,7 @@ pub struct Customer {
         skip_serializing_if = "Option::is_none"
     )]
     pub notes: Option<Option<String>>,
+    /// Sales, without the ones voided or refunded in full (as is `last_order_at`).
     #[serde(rename = "orders_count")]
     pub orders_count: i64,
     #[serde(
@@ -88,7 +89,7 @@ pub struct Customer {
     /// Where the customer first came from: `pos`, `online`, `loyalty`, `booking`, `table_qr`, `aggregator` or `dashboard`.
     #[serde(rename = "source", skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
-    /// Sum of completed sales, minor units.
+    /// What those sales came to, less what was given back, minor units.
     #[serde(rename = "total_spent")]
     pub total_spent: i64,
     #[serde(rename = "updated_at")]

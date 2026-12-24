@@ -598,6 +598,34 @@ void main() {
     expect(_menu, findsOneWidget);
   });
 
+  for (final printed in [true, false]) {
+    testWidgets('a printer slow to answer: the page waits for it, then '
+        '${printed ? 'steps back' : 'says the paper did not come out'}', (
+      tester,
+    ) async {
+      await _mount(tester, bridge: _Fake());
+      final job = Completer<PrintState>();
+      unawaited(
+        showDonePage(_hostContext(tester), _counter().withPrintJob(job.future)),
+      );
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 12));
+      await _settle(tester);
+      expect(_page, findsOneWidget);
+      job.complete(printed ? PrintState.printed : PrintState.failed);
+      await _settle(tester);
+      if (!printed) {
+        expect(
+          _inPage(find.text(coreWord('receipt.print_failed'))),
+          findsOneWidget,
+        );
+      }
+      await tester.pump(const Duration(seconds: 7));
+      await _settle(tester);
+      expect(_page, printed ? findsNothing : findsOneWidget);
+    });
+  }
+
   testWidgets('no printer: the page waits, as the card does', (tester) async {
     await _mount(tester, bridge: _Fake());
     unawaited(

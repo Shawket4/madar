@@ -140,9 +140,15 @@ fn swaps_in_place_keeps_previous_and_verifies_unseen() {
 fn restart_mode_starts_the_new_build_for_the_person() {
     let base = temp("restart");
     let c = case(&base, "0.21.9+30", "0.22.0+40", "stay", Mode::Restart);
+    // An earlier try failed and nobody pressed OK on it.
+    fs::write(c.args.result_file(), r#"{"result":"blocked"}"#).unwrap();
     let o = run(&c.args, &fast());
     assert_eq!(o.result, "updated", "{o:?}");
     assert_eq!(version_of(&c.args.install), "core 0.22.0+40");
+    assert!(
+        !c.args.root.join("read-at-start.json").exists(),
+        "the new build read an older try's result"
+    );
 }
 
 #[test]

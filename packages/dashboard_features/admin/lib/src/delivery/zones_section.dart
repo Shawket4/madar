@@ -58,8 +58,14 @@ class ZonesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
-    final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.deliverySettingsEdit)),
+    final (canAdd, canEdit, canDelete) = ref.watch(
+      authzProvider.select(
+        (a) => (
+          a.can(Cap.deliverySettingsCreate),
+          a.can(Cap.deliverySettingsEdit),
+          a.can(Cap.deliverySettingsDelete),
+        ),
+      ),
     );
     final q = ref.watch(deliveryZonesProvider(branchId));
     final zones = q.value ?? const <DeliveryZone>[];
@@ -70,7 +76,7 @@ class ZonesSection extends ConsumerWidget {
     }
     void open(DeliveryZone? z) =>
         showZoneDialog(context, branchId: branchId, zone: z, zones: zones);
-    final add = !canEdit
+    final add = !canAdd
         ? null
         : DashButton(
             key: const ValueKey('dzn-new'),
@@ -106,23 +112,25 @@ class ZonesSection extends ConsumerWidget {
               onRetry: () => ref.invalidate(deliveryZonesProvider(branchId)),
               onRowTap: canEdit ? (z) => open(z.zone) : null,
               rowSemanticLabel: (z) => zoneLabel(t, z.number),
-              rowActions: !canEdit
+              rowActions: !canEdit && !canDelete
                   ? null
                   : (context, z) => DashRowMenu(
                       key: ValueKey('dzn-menu-${z.zone.id}'),
                       name: z.zone.name,
                       acts: [
-                        DashAct(
-                          label: t('common.edit'),
-                          icon: 'pencil',
-                          run: () => open(z.zone),
-                        ),
-                        DashAct(
-                          label: t('common.delete'),
-                          icon: 'trash-2',
-                          danger: true,
-                          run: () => _remove(context, ref, z.zone),
-                        ),
+                        if (canEdit)
+                          DashAct(
+                            label: t('common.edit'),
+                            icon: 'pencil',
+                            run: () => open(z.zone),
+                          ),
+                        if (canDelete)
+                          DashAct(
+                            label: t('common.delete'),
+                            icon: 'trash-2',
+                            danger: true,
+                            run: () => _remove(context, ref, z.zone),
+                          ),
                       ],
                     ),
               empty: DashEmptyState(

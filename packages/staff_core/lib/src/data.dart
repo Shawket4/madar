@@ -274,6 +274,9 @@ class Shift {
   }
 
   bool get covered => coverBy != null;
+
+  /// Nothing of it is worked: on half a day off the other half is (RQ-8).
+  bool get wholeLeave => leave != null && !halfLeave;
 }
 
 class Flag {
@@ -781,6 +784,10 @@ class DawamStore extends ChangeNotifier {
   bool canApprove = false;
   bool canSchedule = false;
 
+  /// Seeing the roster is not changing it, nor publishing it.
+  bool canEditRoster = false;
+  bool canPublishRoster = false;
+
   /// Sets or dismisses public holidays: the owner's (decision #3). Everyone
   /// else reads them.
   bool decidesHolidays = false;
@@ -841,8 +848,10 @@ class DawamStore extends ChangeNotifier {
 
   double holidayMult = 2;
   double advanceCapPct = 50;
-  int managerBonusLimit = 1 << 40;
-  int managerDeductLimit = 1 << 40;
+
+  /// Above it my line waits for the owner (AD-5); null = no limit.
+  int? managerBonusLimit;
+  int? managerDeductLimit;
 
   /// Paid through Dawam (the server says). Off: no estimate on the Pay tab.
   bool onPayroll = true;
@@ -944,6 +953,9 @@ class DawamStore extends ChangeNotifier {
     canTeam = tabs['team'] == true;
     canApprove = tabs['approvals'] == true;
     canSchedule = tabs['schedule'] == true;
+    final caps = (v['caps'] as List<dynamic>?) ?? const [];
+    canEditRoster = caps.contains('hr.schedule.edit');
+    canPublishRoster = caps.contains('hr.schedule.publish');
     decidesHolidays = v['decides_holidays'] == true;
     myBranches = (v['my_branches'] as List<dynamic>).cast<String>();
     insideNow = v['inside'] as bool?;
@@ -1358,10 +1370,8 @@ class DawamStore extends ChangeNotifier {
     final st = v['settings'] as J;
     holidayMult = (st['holiday_mult'] as num).toDouble();
     advanceCapPct = (st['advance_cap_pct'] as num).toDouble();
-    // Two limits (AD-5), both the server's; an older server sends one.
-    final limit = st['adjustment_limit'] as int?;
-    managerBonusLimit = limit ?? 1 << 40;
-    managerDeductLimit = (st['deduction_limit'] as int?) ?? limit ?? 1 << 40;
+    managerBonusLimit = st['adjustment_limit'] as int?;
+    managerDeductLimit = st['deduction_limit'] as int?;
     onPayroll = v['on_payroll'] != false;
     missingSalaryCount = _int(v['missing_salary_count']);
     rulesSaved = st['rules_saved'] != false;
@@ -1533,6 +1543,7 @@ class DawamStore extends ChangeNotifier {
       trIn('en', 'staff.privacy_open_failed'),
       trIn('ar', 'staff.privacy_open_failed'),
     );
+    final asked = _signIn;
     final String json;
     try {
       json = await backend.act({'action': 'accept_privacy'});
@@ -1541,6 +1552,7 @@ class DawamStore extends ChangeNotifier {
     } on Object {
       throw failed();
     }
+    if (asked != _signIn) return;
     _applySafely(json);
     if (!privacyAccepted) throw failed();
     // "Always" location is asked now, right after the notice that explains
@@ -1567,8 +1579,11 @@ class DawamStore extends ChangeNotifier {
   Future<void> restore() async {
     final u = backend.restoredUser();
     if (u == null) return;
+    final asked = _signIn;
     try {
-      _applySafely(await backend.snapshot(refresh: false));
+      final json = await backend.snapshot(refresh: false);
+      if (asked != _signIn) return;
+      _applySafely(json);
       unawaited(refresh());
     } on Object {
       me = null;
@@ -1579,7 +1594,13 @@ class DawamStore extends ChangeNotifier {
   /// The sign-out still finishing, which the next sign-in waits for.
   Future<void> _signingOut = Future<void>.value();
 
+  /// Raised by [signOut]. Whatever was asked for before it is the last
+  /// person's: its answer, picture or refusal, is dropped.
+  int _signIn = 0;
+
   void signOut() {
+    _signIn++;
+    _fetching = null;
     stop();
     _trackingOn = false;
     _trackedFence = null;
@@ -1602,21 +1623,28 @@ class DawamStore extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
+    final asked = _signIn;
     lastFetch = clock();
     loading = true;
     notifyListeners();
     try {
-      _applySafely(await backend.snapshot(refresh: true));
+      final json = await backend.snapshot(refresh: true);
+      if (asked != _signIn) return;
+      _applySafely(json);
     } on DawamSignedOut catch (e) {
+      if (asked != _signIn) return;
       failures.add(loc(e));
       signOut();
       return;
     } on DawamError catch (e) {
+      if (asked != _signIn) return;
       // The server refused (a server without Dawam, a blip): say so, and
       // keep showing what the phone already has.
       failures.add(loc(e));
       try {
-        _applySafely(await backend.snapshot(refresh: false));
+        final json = await backend.snapshot(refresh: false);
+        if (asked != _signIn) return;
+        _applySafely(json);
       } on Object {
         // nothing saved yet either
       }
@@ -1666,9 +1694,13 @@ class DawamStore extends ChangeNotifier {
   /// True when the core answered with a picture (reached the server or not).
   Future<bool> _fetch() {
     lastFetch = clock();
-    return _fetching ??= _run(
-      backend.sync,
-    ).whenComplete(() => _fetching = null);
+    final running = _fetching;
+    if (running != null) return running;
+    late final Future<bool> mine;
+    mine = _run(backend.sync).whenComplete(() {
+      if (identical(_fetching, mine)) _fetching = null;
+    });
+    return _fetching = mine;
   }
 
   /// While on shift, a ping every 15 minutes, queued by the core offline
@@ -1737,26 +1769,30 @@ class DawamStore extends ChangeNotifier {
   /// the screens can't read keeps the last picture; it is never a refusal:
   /// the server did accept it. True when the core answered with a picture.
   Future<bool> _run(Future<String> Function() op) async {
+    final asked = _signIn;
     final String json;
     try {
       json = await op();
     } on DawamSignedOut catch (e) {
-      signOut();
+      final late = asked != _signIn;
+      if (!late) signOut();
       if (awaitingAnswer) rethrow;
-      failures.add(loc(e));
+      if (!late) failures.add(loc(e));
       return false;
     } on DawamError catch (e) {
+      final late = asked != _signIn;
       if (awaitingAnswer) {
-        _rereadSoon();
+        if (!late) _rereadSoon();
         rethrow;
       }
-      failures.add(loc(e));
+      if (!late) failures.add(loc(e));
       return false;
     } on Object catch (e) {
       if (awaitingAnswer) throw DawamError('$e', '$e');
-      failures.add('$e');
+      if (asked == _signIn) failures.add('$e');
       return false;
     }
+    if (asked != _signIn) return false;
     _applySafely(json);
     return true;
   }
@@ -1765,12 +1801,17 @@ class DawamStore extends ChangeNotifier {
   /// again (no network): a refusal for want of a connection turns the
   /// offline banner and the disabled buttons on at once (E2E S-120, S-167,
   /// S-236), not at the next poll.
-  void _rereadSoon() => unawaited(
-    backend
-        .snapshot(refresh: false)
-        .then(_applySafely)
-        .catchError((Object _) {}),
-  );
+  void _rereadSoon() {
+    final asked = _signIn;
+    unawaited(
+      backend
+          .snapshot(refresh: false)
+          .then((json) {
+            if (asked == _signIn) _applySafely(json);
+          })
+          .catchError((Object _) {}),
+    );
+  }
 
   /// The screen that started this call waits for the server's answer.
   static bool get awaitingAnswer => Zone.current[awaitAnswerKey] == true;
@@ -1869,8 +1910,13 @@ class DawamStore extends ChangeNotifier {
 
   Future<void> clockOut(Shift s) => _actAt({'action': 'clock_out'});
   Future<void> openCover(Shift s) => _actAt({'action': 'cover', 'shift': s.id});
-  Future<void> punchFor(Shift s, String reason) =>
-      _act({'action': 'punch_for', 'shift': s.id, 'reason': reason});
+  Future<void> punchFor(Shift s, String reason) => _act({
+    'action': 'punch_for',
+    'shift': s.id,
+    'reason': reason,
+    // [s] as the sheet opened on it: a repeat is refused, never reversed.
+    'direction': s.inAt == null ? 'in' : 'out',
+  });
 
   /// Returns what the server made of it ([Filed]), for the screen's words.
   Future<Filed?> file(

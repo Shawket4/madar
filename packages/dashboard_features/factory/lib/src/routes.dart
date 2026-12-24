@@ -90,7 +90,13 @@ void _prefetchOrders(DashPrefetcher warm, Scope s) {
   _prefetchLocations(warm, s);
   final b = s.branchId;
   if (b != null) {
-    warm(productionOrdersProvider((branchId: b, limit: ordersWindow)));
+    warm(
+      productionOrdersProvider((
+        branchId: b,
+        status: null,
+        limit: ordersWindow,
+      )),
+    );
   }
 }
 

@@ -418,25 +418,16 @@ void main() {
     });
 
     testWidgets('OFFR-CMB-022 a combos editor without menu.items.delete is '
-        'refused: the words, and the row stays', (tester) async {
+        'not offered Delete', (tester) async {
       final s = serverWithCaps([
         'menu.items.read',
         'menu.categories.read',
         'menu.combos.edit',
       ]);
       final h = await pumpCombos(tester, seeded: s);
-      await rowAct(h, _iced, 'Delete');
-      await h.tap(
-        find.descendant(
-          of: find.byType(DashConfirmDialog),
-          matching: find.text('Delete'),
-        ),
-      );
-      expect(callsTo(h, deleteApi, method: 'DELETE').single.status, 403);
-      await h.expectToast(
-        h.refusalWords(MockResponse.denied('menu.items.delete')),
-      );
-      expect(shownNames(tester), _all);
+      await h.tap(rowMenu(_iced));
+      expect(find.text(h.t('common.open')), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
     });
 
     testWidgets('OFFR-CMB-022 a failed delete toasts the transport\'s words', (

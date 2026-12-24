@@ -7,6 +7,7 @@
 library;
 
 export 'src/core.dart';
+export 'src/edition.dart';
 export 'src/failure.dart';
 export 'src/generated/api/approvals.dart';
 export 'src/generated/api/bookings.dart';

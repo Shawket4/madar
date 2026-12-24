@@ -812,7 +812,7 @@ void registerPayrollMocks(MockServer server, MockDb db) {
     final slips = db[payslipsTable].rows.where(
       (s) => s['payroll_period_id'] == p['id'],
     );
-    if (current == 'generated' && target == 'draft') {
+    if ((current == 'generated' || current == 'paid') && target == 'draft') {
       if (reason == null) req.badRequest('Reopening needs a reason');
       if (slips.any(
         (s) => s['paid_at'] != null && s['paid_method'] != 'none',

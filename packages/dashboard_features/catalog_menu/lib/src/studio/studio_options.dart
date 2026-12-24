@@ -100,16 +100,21 @@ class StudioOptionsSection extends ConsumerWidget {
                   width: _priceWidth,
                   child: labelled(
                     priceLabel,
-                    DashTextInput(
-                      value: r.price,
-                      enabled: !readOnly,
-                      mono: true,
-                      textAlign: TextAlign.end,
-                      semanticLabel: priceLabel,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                    DashFormField<String>(
+                      errorText: dashNumberProblem(context, r.price),
+                      builder: (context, invalid) => DashTextInput(
+                        value: r.price,
+                        invalid: invalid,
+                        inputFormatters: dashAmountInput,
+                        enabled: !readOnly,
+                        mono: true,
+                        textAlign: TextAlign.end,
+                        semanticLabel: priceLabel,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        onChanged: (v) => set(i, r.copyWith(price: v)),
                       ),
-                      onChanged: (v) => set(i, r.copyWith(price: v)),
                     ),
                   ),
                 );
@@ -213,26 +218,33 @@ class StudioOptionsSection extends ConsumerWidget {
                   if (r.ingredientId.isNotEmpty) ...[
                     SizedBox(
                       width: Space.xxl * 4 + Space.lg,
-                      child: DashTextInput(
-                        value: r.quantity,
-                        enabled: !readOnly,
-                        mono: true,
-                        placeholder: '0.000',
-                        textAlign: TextAlign.end,
-                        semanticLabel: t('common.quantity'),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        trailing: Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            end: Space.sm,
+                      child: DashFormField<String>(
+                        errorText: dashNumberProblem(context, r.quantity),
+                        builder: (context, invalid) => DashTextInput(
+                          value: r.quantity,
+                          invalid: invalid,
+                          inputFormatters: dashAmountInput,
+                          enabled: !readOnly,
+                          mono: true,
+                          placeholder: '0.000',
+                          textAlign: TextAlign.end,
+                          semanticLabel: t('common.quantity'),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
                           ),
-                          child: Text(
-                            unitWord(t, r.unit),
-                            style: DashType.small.copyWith(color: c.textMuted),
+                          trailing: Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              end: Space.sm,
+                            ),
+                            child: Text(
+                              unitWord(t, r.unit),
+                              style: DashType.small.copyWith(
+                                color: c.textMuted,
+                              ),
+                            ),
                           ),
+                          onChanged: (v) => set(i, r.copyWith(quantity: v)),
                         ),
-                        onChanged: (v) => set(i, r.copyWith(quantity: v)),
                       ),
                     ),
                     if (lineCost != null)

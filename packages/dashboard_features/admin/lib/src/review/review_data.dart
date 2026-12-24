@@ -136,6 +136,7 @@ const Map<String, Map<String, DashTone>> _details = {
   'pos.sign_in': {
     'author_deleted': DashTone.warning,
     'author_inactive': DashTone.warning,
+    'author_moved': DashTone.warning,
   },
 };
 

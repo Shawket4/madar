@@ -205,7 +205,7 @@ class _DocDialogState extends ConsumerState<DocDialog> {
               from: null,
               to: null,
               q: null,
-              limit: 200,
+              limit: payablesAll,
               offset: 0,
             )),
           );

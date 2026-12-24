@@ -277,7 +277,9 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
         : null;
     // Only the owner decides a holiday (decision #3): for anyone else an
     // undecided one is news, not something waiting on them.
-    final review = sugg.length + (store.decidesHolidays ? hols.length : 0);
+    final edits = store.canEditRoster;
+    final review =
+        (edits ? sugg.length : 0) + (store.decidesHolidays ? hols.length : 0);
     final actions = <Widget>[
       if (!thisWeek)
         MadarChip(
@@ -287,52 +289,54 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
             _day = null;
           }),
         ),
-      if (held && !pub)
+      if (held && !pub && store.canPublishRoster)
         MadarButton(
           label: tr('staff.publish_week'),
           glyph: MadarGlyph.check,
           size: MadarButtonSize.compact,
           onTap: () => _publish(branch, ws),
         ),
-      MadarButton(
-        label: tr('staff.coverage_needs'),
-        glyph: MadarGlyph.users,
-        size: MadarButtonSize.compact,
-        variant: MadarButtonVariant.secondary,
-        onTap: () => showDawamSheet<void>(
-          context,
-          title: tr('staff.coverage_needs'),
-          builder: (ctx, ref, store) => CoverageSheet(branch: branch),
-        ),
-      ),
-      // What needs a decision (holidays, suggestions) waits one tap away,
-      // so the board keeps the room.
-      MadarButton(
-        label: review > 0
-            ? '${tr('staff.suggestions')} · $review'
-            : tr('staff.suggestions'),
-        glyph: MadarGlyph.sparkle,
-        size: MadarButtonSize.compact,
-        variant: MadarButtonVariant.secondary,
-        onTap: () => showDawamSheet<void>(
-          context,
-          title: tr('staff.to_review'),
-          builder: (ctx, ref, store) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.lg,
-            children: [
-              for (final h in hols) _HolidayPrompt(h),
-              _Suggestions(branch: branch),
-              Text(
-                tr('staff.limits_48_h_a_week_12'),
-                style: MadarType.bodySm.copyWith(
-                  color: ctx.madarColors.textMuted,
-                ),
-              ),
-            ],
+      if (edits)
+        MadarButton(
+          label: tr('staff.coverage_needs'),
+          glyph: MadarGlyph.users,
+          size: MadarButtonSize.compact,
+          variant: MadarButtonVariant.secondary,
+          onTap: () => showDawamSheet<void>(
+            context,
+            title: tr('staff.coverage_needs'),
+            builder: (ctx, ref, store) => CoverageSheet(branch: branch),
           ),
         ),
-      ),
+      // What needs a decision (holidays, suggestions) waits one tap away,
+      // so the board keeps the room.
+      if (edits || hols.isNotEmpty)
+        MadarButton(
+          label: review > 0
+              ? '${tr('staff.suggestions')} · $review'
+              : tr('staff.suggestions'),
+          glyph: MadarGlyph.sparkle,
+          size: MadarButtonSize.compact,
+          variant: MadarButtonVariant.secondary,
+          onTap: () => showDawamSheet<void>(
+            context,
+            title: tr('staff.to_review'),
+            builder: (ctx, ref, store) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.lg,
+              children: [
+                for (final h in hols) _HolidayPrompt(h),
+                if (store.canEditRoster) _Suggestions(branch: branch),
+                Text(
+                  tr('staff.limits_48_h_a_week_12'),
+                  style: MadarType.bodySm.copyWith(
+                    color: ctx.madarColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
     ];
     final branches = [
       if (store.myBranches.length > 1)
@@ -427,8 +431,8 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
               rows: rows,
               day: heads[day],
               cardsAt: cardsAt,
-              onTapCard: _edit,
-              onTapEmpty: _add,
+              onTapCard: edits ? _edit : null,
+              onTapEmpty: edits ? _add : null,
             ),
           ),
         ],
@@ -439,9 +443,9 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
         days: heads,
         cardsAt: cardsAt,
         focus: focus,
-        onTapCard: _edit,
-        onTapEmpty: _add,
-        onDrop: _drop,
+        onTapCard: edits ? _edit : null,
+        onTapEmpty: edits ? _add : null,
+        onDrop: edits ? _drop : null,
       );
     }
 
@@ -461,7 +465,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
               bar,
               if (away != null) NoticeBanner(text: away, tone: ChipTone.info),
               Expanded(child: body),
-              if (!phone)
+              if (!phone && edits)
                 Text(
                   tr('staff.roster_drag_hint'),
                   style: MadarType.bodySm.copyWith(color: c.textMuted),
@@ -486,6 +490,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
   /// One board edit, waited for (H2-04): the server's words on a refusal
   /// (the sheet that asked stays open), [ok] once it is taken, then [done].
   Future<void> _save(
+    WidgetRef ref,
     Future<void> Function() call, {
     required String ok,
     VoidCallback? done,
@@ -525,16 +530,19 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
             branch: _branch(_store),
           ),
           ok: tr('staff.moved_to', {'date': dayLabel(day)}),
+          alone: false,
         ),
       );
     } else {
       final to = emp == null ? null : _store.emps[emp];
       unawaited(
-        _save(
+        attempt(
+          ref,
           () => _store.assign(s, emp, branch: _branch(_store)),
           ok: to == null
               ? tr('staff.open_shift_posted')
               : tr('staff.given_to', {'name': name(to)}),
+          alone: false,
         ),
       );
     }
@@ -593,6 +601,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
               glyph: MadarGlyph.close,
               title: tr('staff.cancel_open_shift'),
               onTap: () => _save(
+                ref,
                 () => store.cancelOpen(s),
                 ok: tr('staff.day_saved'),
                 done: close,
@@ -610,6 +619,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                     onTap: () => t.id == s.tpl
                         ? close()
                         : _save(
+                            ref,
                             () => store.moveShift(
                               s,
                               dateOnly(s.date),
@@ -641,6 +651,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                     glyph: MadarGlyph.refresh,
                     title: tr('staff.block_times'),
                     onTap: () => _save(
+                      ref,
                       () => store.setTimes(s, null, null),
                       ok: tr('staff.times_saved'),
                       done: close,
@@ -650,6 +661,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                   glyph: MadarGlyph.minus,
                   title: tr('staff.remove_this_shift'),
                   onTap: () => _save(
+                    ref,
                     () => store.removeBlock(s, branch: branch),
                     ok: tr('staff.day_saved'),
                     done: close,
@@ -659,6 +671,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                   glyph: MadarGlyph.close,
                   title: tr('staff.day_off'),
                   onTap: () => _save(
+                    ref,
                     () => store.setDay(e.id, s.date, null, branch),
                     ok: tr('staff.day_saved'),
                     done: close,
@@ -669,6 +682,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                     glyph: MadarGlyph.calendar,
                     title: tr('staff.back_to_pattern'),
                     onTap: () => _save(
+                      ref,
                       () => store.resetDay(e.id, s.date),
                       ok: tr('staff.day_saved'),
                       done: close,
@@ -690,6 +704,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                         ? cantWorkWords(firstName(p), s.date.weekday)
                         : null,
                     onTap: () => _save(
+                      ref,
                       () => store.giveShift(s, p.id),
                       ok: tr('staff.given_to', {'name': name(p)}),
                       done: close,
@@ -699,6 +714,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                   glyph: MadarGlyph.plus,
                   title: tr('staff.open_shift_anyone_claims'),
                   onTap: () => _save(
+                    ref,
                     () => store.assign(s, null, branch: branch),
                     ok: tr('staff.open_shift_posted'),
                     done: close,
@@ -759,6 +775,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                 glyph: MadarGlyph.calendar,
                 title: tr('staff.back_to_pattern'),
                 onTap: () => _save(
+                  ref,
                   () => store.resetDay(emp, d),
                   ok: tr('staff.day_saved'),
                   done: () => Navigator.of(ctx).maybePop(),
@@ -807,6 +824,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
                 final id = who;
                 unawaited(
                   _save(
+                    ref,
                     () => id == null
                         ? store.postOpen(branch, d, tpl)
                         // Beside whatever else they work that day (a split day).

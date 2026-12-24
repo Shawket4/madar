@@ -17,7 +17,7 @@ pub struct LabourDay {
     pub branch_id: uuid::Uuid,
     #[serde(rename = "date")]
     pub date: String,
-    /// From the clock: worked minutes at each person's minute rate, plus the overtime premium. The payslip stays the final word.
+    /// From the clock: worked minutes at each person's minute rate, plus the overtime and public holiday premiums, and confirmed covers as payroll pays them. The payslip stays the final word.
     #[serde(rename = "labour_piastres")]
     pub labour_piastres: i64,
     /// Labour as a share of sales, basis points (null with no sales).

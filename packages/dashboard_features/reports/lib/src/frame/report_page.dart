@@ -22,6 +22,7 @@ final reportAccessProvider = Provider<ReportAccess>((ref) {
   final authz = ref.watch(authzProvider);
   return (
     can: authz.can,
+    canEverywhere: authz.canEverywhere,
     modules: ref.watch(orgModulesProvider).modules,
     features: ref.watch(planFeaturesProvider),
   );

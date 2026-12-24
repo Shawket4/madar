@@ -185,11 +185,13 @@ class ReceiptPaper extends ConsumerWidget {
             spacing: _paperGap,
             children: [
               _Mono(
-                storeName.trim().isEmpty ? 'MADAR' : storeName.toUpperCase(),
+                storeName.trim().isEmpty && !kEdition
+                    ? 'MADAR'
+                    : storeName.toUpperCase(),
                 size: _storeSize,
                 weight: FontWeight.w700,
               ),
-              if (r.isDelivery && r.deliveryChannel != null)
+              if (!kEdition && r.isDelivery && r.deliveryChannel != null)
                 _Mono(
                   '— ${(r.deliveryChannel == 'in_mall' ? tr('delivery.in_mall') : tr('receipt.delivery')).toUpperCase()} —',
                   size: _metaSize,
@@ -257,7 +259,7 @@ class ReceiptPaper extends ConsumerWidget {
             ],
           ),
           const _Rule(),
-          if (r.isDelivery) ...[
+          if (!kEdition && r.isDelivery) ...[
             if (r.customerName != null)
               _MoneyRow(left: tr('receipt.customer'), right: r.customerName!),
             if (r.customerPhone != null)
@@ -334,7 +336,7 @@ class ReceiptPaper extends ConsumerWidget {
           // older sale must read the rate that actually applied to it).
           if (r.taxMinor > 0)
             _MoneyRow(left: vatLabel(tr, r.taxRate), right: _money(r.taxMinor)),
-          if (r.deliveryFeeMinor > 0)
+          if (!kEdition && r.deliveryFeeMinor > 0)
             _MoneyRow(
               left: tr('receipt.delivery_fee'),
               right: _money(r.deliveryFeeMinor),
@@ -408,7 +410,7 @@ class ReceiptPaper extends ConsumerWidget {
           // (the same rows, from the core).
           if (_trackQr(bridge, r.localOrderId) case final qr?) _TrackQr(qr),
           // As printed: only when the device prints it (Settings › Printer).
-          if (device.receiptStub) ...[
+          if (!kEdition && device.receiptStub) ...[
             Padding(
               padding: const EdgeInsetsDirectional.only(top: Space.sm),
               child: Center(
@@ -431,6 +433,7 @@ class ReceiptPaper extends ConsumerWidget {
 /// The tracking QR this receipt prints, or null when it prints none (the
 /// branch's order flow or its receipt QR is off, or the sale is not in it).
 FlowReceiptQr? _trackQr(MadarBridge bridge, String orderId) {
+  if (kEdition) return null;
   try {
     return bridge.orderFlowReceiptQr(orderId: orderId);
     // A core that cannot answer prints none.
@@ -556,7 +559,7 @@ class _LineBlock extends StatelessWidget {
       0,
       (sum, m) => sum + (m.priceMinor > 0 ? m.priceMinor : 0),
     );
-    final perUnit = line.lineTotalMinor % qty == 0
+    final perUnit = line.rewardLabel == null && line.lineTotalMinor % qty == 0
         ? line.lineTotalMinor ~/ qty
         : null;
     final base = perUnit == null ? null : perUnit - paid;
@@ -580,6 +583,8 @@ class _LineBlock extends StatelessWidget {
             right: money(line.lineTotalMinor),
             bold: true,
           ),
+        if (line.rewardLabel case final reward?)
+          _MoneyRow(left: '  ★ $reward', right: ''),
         // A staff drink: the line above is its NORMAL price; the pool's comp
         // is a line discount under it (already off the subtotal), exactly as
         // the printed receipt has it. The label and the figure are the core's.

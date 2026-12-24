@@ -49,13 +49,14 @@ List<MenuItemRecipe> sizeRecipe(MenuItemFull item, String sizeLabel) => [
     if (r.sizeLabel == sizeLabel && r.orgIngredientId != null) r,
 ];
 
-/// A menu recipe as a factory recipe: each line times the batch, leaf-rounded
-/// like every scaled quantity.
+/// A menu recipe as a factory recipe: each line's amount before yield loss
+/// (the server adds the loss) times the batch, leaf-rounded like every scaled
+/// quantity.
 List<BomLineInput> bomFromRecipe(List<MenuItemRecipe> lines, double batch) => [
   for (final r in lines)
     BomLineInput(
       orgIngredientId: r.orgIngredientId!,
-      quantity: scaleQty(r.quantityUsed, batch, 1),
+      quantity: scaleQty(r.usableQuantity, batch, 1),
       unit: r.ingredientUnit,
     ),
 ];
@@ -104,10 +105,15 @@ class MoveDialog extends ConsumerWidget {
   ) async {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider);
-    final keys = ref.read(factoryAttemptKeysProvider);
+    final keys = cell.keys;
     final bus = ref.read(realtimeBusProvider);
     final size = item.sizes.firstWhere((z) => z.label == s.sizeLabel);
-    final act = {'move': item.id, 'size': size.id, 'product': product.id};
+    final act = {
+      'move': item.id,
+      'size': size.id,
+      'product': product.id,
+      'batch': batch,
+    };
     MoveForm busy(bool b) => (
       itemId: s.itemId,
       sizeLabel: s.sizeLabel,
@@ -118,30 +124,36 @@ class MoveDialog extends ConsumerWidget {
     );
     cell.set(busy(true));
     try {
-      await api.production.createProductionBom(
-        orgId: place.orgId,
-        body: CreateBomRequest(
+      // One save with both steps: tried again it is the same factory recipe,
+      // though the menu recipe it was read from may be replaced by now.
+      await keys.save(
+        act,
+        () => CreateBomRequest(
           outputItemId: product.id,
           outputQty: batch,
           lines: bomFromRecipe(sizeRecipe(item, size.label), batch),
           clientRef: keys.keyFor(act),
         ),
+        (body) async {
+          await api.production.createProductionBom(
+            orgId: place.orgId,
+            body: body,
+          );
+          if (!s.replace) return;
+          await api.menu.putSizeRecipe(
+            sizeId: size.id,
+            body: PutRecipeRequest(
+              lines: [
+                RecipeLineInput(
+                  ingredientId: product.id,
+                  quantity: 1,
+                  unit: product.unit,
+                ),
+              ],
+            ),
+          );
+        },
       );
-      keys.settle(act);
-      if (s.replace) {
-        await api.menu.putSizeRecipe(
-          sizeId: size.id,
-          body: PutRecipeRequest(
-            lines: [
-              RecipeLineInput(
-                ingredientId: product.id,
-                quantity: 1,
-                unit: product.unit,
-              ),
-            ],
-          ),
-        );
-      }
       bus.invalidate(factoryPathFamilies);
       if (!context.mounted) return;
       DashToast.success(
@@ -162,6 +174,9 @@ class MoveDialog extends ConsumerWidget {
     final c = context.madarColors;
     final s = ref.watch(moveFormProvider(place.orgId));
     final cell = ref.read(moveFormProvider(place.orgId).notifier);
+    final canReplace = ref.watch(
+      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+    );
     final items =
         ref.watch(factoryMenuItemsProvider(place.orgId)).value ?? const [];
     final item = s.itemId == null
@@ -275,7 +290,7 @@ class MoveDialog extends ConsumerWidget {
                   FigureText(
                     qtyWithUnit(
                       f,
-                      scaleQty(r.quantityUsed, batch, 1),
+                      scaleQty(r.usableQuantity, batch, 1),
                       r.ingredientUnit,
                     ),
                   ),
@@ -290,20 +305,21 @@ class MoveDialog extends ConsumerWidget {
             style: DashType.small.copyWith(color: c.textMuted),
           ),
         ],
-        DashCheckboxField(
-          key: const ValueKey('move-replace'),
-          value: s.replace,
-          onChanged: (v) => cell.set(copy(replace: v)),
-          label: t.f(
-            'factory.move.replace',
-            'Also change the menu recipe to 1 {{unit}} of the product',
-            args: {'unit': f.fmtUnit(product?.unit ?? 'pcs')},
+        if (canReplace)
+          DashCheckboxField(
+            key: const ValueKey('move-replace'),
+            value: s.replace,
+            onChanged: (v) => cell.set(copy(replace: v)),
+            label: t.f(
+              'factory.move.replace',
+              'Also change the menu recipe to 1 {{unit}} of the product',
+              args: {'unit': f.fmtUnit(product?.unit ?? 'pcs')},
+            ),
+            description: t.f(
+              'factory.move.replaceHint',
+              'Branches then need the product in stock to sell it. Leave this off until the factory is sending it.',
+            ),
           ),
-          description: t.f(
-            'factory.move.replaceHint',
-            'Branches then need the product in stock to sell it. Leave this off until the factory is sending it.',
-          ),
-        ),
       ],
     );
   }

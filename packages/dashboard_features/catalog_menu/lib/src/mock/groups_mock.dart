@@ -925,7 +925,7 @@ class GroupsBackend {
       'id': id,
       'ingredient_id': ingId,
       'ingredient_name': _data.ingredientName(ingId),
-      'quantity': jsNumber('${l['quantity']}'),
+      'quantity': typedNumber('${l['quantity']}'),
       'usable_quantity': _data.usableOf(ingId, l['quantity']),
       'unit': l['unit'],
       'size_label': l['size_label'],

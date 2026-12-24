@@ -25,8 +25,14 @@ fn main() {
         } else {
             v["version"].as_str().unwrap_or("0.0.0+0")
         };
+        let root = std::path::Path::new(root);
         let _ = std::fs::create_dir_all(root);
-        let _ = std::fs::write(std::path::Path::new(root).join("boot-ok"), version);
+        // The real app reads the last result before it writes the marker.
+        let _ = std::fs::copy(
+            root.join("last-result.json"),
+            root.join("read-at-start.json"),
+        );
+        let _ = std::fs::write(root.join("boot-ok"), version);
     }
     if verify || behavior != "stay" {
         return;

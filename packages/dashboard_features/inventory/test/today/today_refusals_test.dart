@@ -10,6 +10,7 @@ import 'package:dashboard_inventory/src/today/today_parts.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../caps_support.dart';
 import 'support.dart';
 
 final MockResponse _notHere = MockResponse.forbidden(
@@ -198,6 +199,21 @@ void main() {
       tester.widget<DashButton>(byKey('today-log-waste')).onPressed,
       isNotNull,
     );
+  });
+
+  testWidgets('who may record waste but not see it has the button, and is told '
+      'nothing about today\'s waste', (tester) async {
+    final s = todayServer();
+    grantWithout(s.server, Persona.owner, {'inventory.waste.read'});
+    final h = await pumpToday(
+      tester,
+      server: s.server,
+      db: s.db,
+      branch: SeedIds.zamalek,
+    );
+    expect(byKey('today-log-waste'), findsOneWidget);
+    expect(h.server.callsTo(wasteRoute), isEmpty);
+    expect(find.text('No waste logged today'), findsNothing);
   });
 
   testWidgets('a 403 on low stock in Arabic: the server\'s words, Arabic UI', (

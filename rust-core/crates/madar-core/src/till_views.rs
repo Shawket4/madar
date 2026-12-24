@@ -88,12 +88,16 @@ pub(crate) fn movement_kind(kind: Option<&str>, amount_minor: i64) -> String {
 }
 
 /// The "cash sales" line of the drawer arithmetic — the remainder of the
-/// report's own expected figure once the float and the pay-ins/outs are
-/// taken out, so the lines always add up to the figure above them (offline
-/// too, when it is the queued cash the core added).
+/// report's own expected figure once every line shown beside it is taken out
+/// (float, pay-ins/outs, tips, cash on refunded sales, cash given back), so
+/// the lines always add up to the figure above them (offline too, when it is
+/// the queued cash the core added).
 pub fn cash_sales_minor(report: &till::TillReportView) -> i64 {
     report.expected_cash_minor - report.opening_cash_minor - report.cash_in_minor
         + report.cash_out_minor
+        - report.cash_tips_minor
+        - report.cash_in_refunded_sales_minor
+        + report.refunds_issued_cash_minor
 }
 
 /// Whether a settled sale's tax was INCLUDED in its prices, read from the
@@ -240,6 +244,7 @@ impl MadarCore {
                 from: None,
                 to: None,
                 order_type: None,
+                service_mode: None,
                 exclude_items: None,
                 channel: None,
                 // The list decodes into models::Order (no items): asking for

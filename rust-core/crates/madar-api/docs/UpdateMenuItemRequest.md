@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **base_price** | Option<**i64**> |  | [optional]
 **category_id** | Option<**uuid::Uuid**> |  | [optional]
-**description** | Option<**String**> |  | [optional]
+**description** | Option<**String**> | `null` removes it; left out = kept. | [optional]
 **description_translations** | Option<**serde_json::Value**> |  | [optional]
 **image_url** | Option<**String**> |  | [optional]
 **is_active** | Option<**bool**> |  | [optional]

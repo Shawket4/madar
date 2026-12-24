@@ -1,7 +1,7 @@
 /// THE shared control kit — system v2.
 ///
 /// One button, one field, one card, one row, one chip, one segment, for the
-/// whole app. Flat teal primary on a paper surface; an ink-tinted (sunk)
+/// whole app. Flat ink primary on a paper surface; an ink-tinted (sunk)
 /// secondary; a filled danger. No gradients, no glows, no hairline-outline
 /// buttons — the old kit had all three and they are gone. Four heights carry
 /// everything: 44 for small things, 52–56 for the things you press all day,
@@ -137,12 +137,12 @@ extension MadarToneX on MadarTone {
 
 /// Emphasis of a [MadarButton].
 enum MadarButtonVariant {
-  /// The one terminal action on the surface: flat teal. At most one per
+  /// The one terminal action on the surface: flat ink. At most one per
   /// screen or sheet.
   primary,
 
   /// The alternative to the primary: the sunk grey with ink text. Quiet on
-  /// purpose — two teal buttons side by side make the reader stop and choose,
+  /// purpose — two ink buttons side by side make the reader stop and choose,
   /// which is exactly what a secondary action must not do.
   secondary,
 
@@ -150,7 +150,7 @@ enum MadarButtonVariant {
   /// gone; it renders the sunk fill.
   outline,
 
-  /// A link-weight action: no fill, teal text. "Add tip", "Not now".
+  /// A link-weight action: no fill, ink text. "Add tip", "Not now".
   ghost,
 
   /// Destructive confirm. Reads as loud as primary, on purpose.
@@ -900,8 +900,8 @@ class MadarGlyphTile extends StatelessWidget {
 // ── Text field ───────────────────────────────────────────────────────────
 
 /// THE text field: 52 tall on the surface with a 1.5px edge; focused, the
-/// edge turns teal and a 3px teal-wash ring sits outside it. A leading
-/// glyph tints teal while focused.
+/// edge turns ink and a 3px ink-wash ring sits outside it. A leading
+/// glyph tints ink while focused.
 ///
 /// The ring repaints off the [FocusNode] through a [ListenableBuilder], never
 /// `setState`: focus changes on every keystroke's worth of caret work and
@@ -1423,7 +1423,9 @@ class _MadarAmountFieldState extends State<MadarAmountField>
 
   void _changed(String value) {
     final minor = amountTextToMinor(value);
-    _lastEmitted = minor;
+    // What the owner is told and hands back: a lone point is 0 to it, and must
+    // not read as a new amount that empties the field.
+    _lastEmitted = widget.onAmount == null ? (minor ?? 0) : minor;
     widget.onAmount?.call(minor);
     widget.onAmountMinor?.call(minor ?? 0);
   }
@@ -1598,7 +1600,7 @@ class MadarCard extends StatelessWidget {
   /// Makes the whole card a press target (a queue card, a menu tile).
   final VoidCallback? onTap;
 
-  /// A 2px teal edge — the tile that is in the cart, the method that is
+  /// A 2px ink edge — the tile that is in the cart, the method that is
   /// chosen.
   final bool selected;
 
@@ -1659,6 +1661,7 @@ class MadarRow extends StatelessWidget {
   const MadarRow({
     required this.title,
     this.subtitle,
+    this.subtitleLines = 1,
     this.glyph,
     this.leading,
     this.bar,
@@ -1677,6 +1680,9 @@ class MadarRow extends StatelessWidget {
 
   /// Meta under the title — who, when, how much.
   final String? subtitle;
+
+  /// How many lines [subtitle] may take before it is cut.
+  final int subtitleLines;
 
   /// A leading glyph in the secondary text colour.
   final MadarGlyph? glyph;
@@ -1756,7 +1762,7 @@ class MadarRow extends StatelessWidget {
                   if (subtitle != null)
                     MadarClippedText(
                       subtitle!,
-                      maxLines: 1,
+                      maxLines: subtitleLines,
                       overflow: TextOverflow.ellipsis,
                       style: MadarType.bodySm.copyWith(
                         color: colors.textSecondary,
@@ -1933,7 +1939,7 @@ class MadarHairline extends StatelessWidget {
 
 /// THE chip: a 44 pill on the sunk grey; on, it fills with ink. A category,
 /// a filter, a reason. [MadarChip.tile] is the squarer 52 version that
-/// carries a figure — a party size, a minute count — and fills TEAL when on,
+/// carries a figure — a party size, a minute count — and fills INK when on,
 /// because choosing a number is choosing, not filtering.
 class MadarChip extends StatelessWidget {
   const MadarChip({

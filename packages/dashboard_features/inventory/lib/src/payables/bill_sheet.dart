@@ -31,6 +31,7 @@ import '../shared/page_parts.dart' show FactGrid;
 import '../shared/reason_dialog.dart';
 import 'allocations_dialog.dart';
 import 'bill_dialog.dart';
+import 'opening_balance_dialog.dart';
 import 'payables_data.dart';
 import 'payables_format.dart';
 import 'payables_logic.dart';
@@ -293,7 +294,13 @@ class _BillSheetState extends ConsumerState<BillSheet> {
             variant: DashButtonVariant.outline,
             onPressed: _busy
                 ? null
-                : () => showDocDialog(context, orgId: d.orgId, doc: d),
+                : () => d.kind == DocKind.opening
+                      ? showOpeningBalanceDialog(
+                          context,
+                          orgId: d.orgId,
+                          doc: d,
+                        )
+                      : showDocDialog(context, orgId: d.orgId, doc: d),
           ),
         if (isPosted && isBill && canCreate)
           DashButton(

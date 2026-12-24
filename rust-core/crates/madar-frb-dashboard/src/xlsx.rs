@@ -343,6 +343,9 @@ fn sheet_name(raw: &str, index: usize, taken: &mut Vec<String>) -> String {
         .collect();
     let base = if clean.trim().is_empty() {
         format!("Sheet{}", index + 1)
+    } else if clean.eq_ignore_ascii_case("history") {
+        // Excel keeps "History" for itself and refuses the file.
+        "History log".to_owned()
     } else {
         clean
     };
@@ -1116,6 +1119,7 @@ mod tests {
             "Orders SeptOct 2"
         );
         assert_eq!(sheet_name("", 2, &mut taken), "Sheet3");
+        assert_eq!(sheet_name("History", 2, &mut taken), "History log");
         assert_eq!(
             sheet_name(&"ا".repeat(40), 3, &mut taken).chars().count(),
             31

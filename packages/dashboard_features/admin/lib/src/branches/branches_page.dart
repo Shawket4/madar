@@ -125,10 +125,9 @@ class _BranchesPageState extends ConsumerState<BranchesPage>
     ref.watch(publicBrandProvider);
     final authz = ref.watch(authzProvider);
     final modules = ref.watch(orgModulesProvider);
-    final canEdit = authz.can(Cap.branchesEdit);
-    final seesDevices =
-        modules.has(OrgModule.pos) &&
-        authz.canAny(const [Cap.branchesEdit, Cap.tillOpen]);
+    final canAdd = authz.can(Cap.branchesCreate);
+    final seesVersions =
+        modules.has(OrgModule.pos) && authz.can(Cap.branchesEdit);
     final list = ref.watch(branchesProvider);
     // Branches, then warehouses, then factories; each keeps the server's order.
     final held = list.value ?? const <Branch>[];
@@ -163,7 +162,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage>
       });
     }
 
-    final add = !canEdit
+    final add = !canAdd
         ? null
         : DashButton(
             key: const ValueKey('branches-new'),
@@ -176,12 +175,12 @@ class _BranchesPageState extends ConsumerState<BranchesPage>
       dates: false,
       child: QueryOverlay(
         param: 'new',
-        enabled: canEdit,
+        enabled: canAdd,
         open: _new,
         child: QueryOverlay(
           param: 'versions',
           clears: const ['days', 'old'],
-          enabled: seesDevices,
+          enabled: seesVersions,
           open: (context, _) => showAppVersions(
             context,
             branchId: null,
@@ -201,7 +200,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage>
                   ),
                   primary: add,
                   more: [
-                    if (seesDevices)
+                    if (seesVersions)
                       DashAct(
                         label: t('devices.clients.title'),
                         icon: 'history',

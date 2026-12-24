@@ -35,6 +35,30 @@ DashButton button(WidgetTester t, String label) =>
 Finder get trigger => find.byKey(const ValueKey('fin-target-trigger'));
 
 void main() {
+  testWidgets(
+    'someone who may not edit the menu reads the flag and the target, '
+    'with nothing to press',
+    (t) async {
+      final s = finServer(persona: Persona.manager);
+      authzCaps(s.server, Persona.manager, drop: {'menu.items.edit'});
+      s.db.lazyTable(finTargetsTable, () => []);
+      final h = await pumpFin(
+        t,
+        persona: Persona.manager,
+        server: s.server,
+        db: s.db,
+      );
+      expect(pageText('Default 60%'), findsOneWidget);
+      expect(trigger, findsNothing);
+      await h.tap(find.byKey(const ValueKey('fin-flagged-only')));
+      await h.tap(find.byType(FinFlagChip).first);
+      expect(find.textContaining('target'), findsWidgets);
+      for (final label in ['Fix', 'Dismiss', 'Snooze']) {
+        expect(find.widgetWithText(DashButton, label), findsNothing);
+      }
+    },
+  );
+
   group('flags', () {
     testWidgets('REP-FIN-029/034/035 a flag is a toned pill; its popover '
         'says why and offers Fix, Dismiss and Snooze', (t) async {
@@ -209,27 +233,51 @@ void main() {
 
     testWidgets('REP-FIN-030 a refused Fix still navigates and shows no '
         'toast', (t) async {
-      final h = await pumpFin(t, persona: Persona.manager);
+      final s = finServer();
+      s.server.fail(
+        'POST',
+        decisionsRoute,
+        MockResponse.error(400, 'This item is gone.'),
+      );
+      final h = await pumpFin(t, server: s.server, db: s.db);
       h.allowUnmatched = true;
       final r = rowWith(h, 'below_target');
       await openFlag(h, r, 'below_target');
       await h.tap(find.widgetWithText(DashButton, 'Fix'));
       expect(h.location.path, '/menu/pricing');
       await h.flushTimers();
-      expect(find.text('Something went wrong'), findsNothing);
+      expect(find.text('This item is gone.'), findsNothing);
     });
 
-    testWidgets('REP-FIN-033 a refused decision (the manager may not edit '
-        'the menu) toasts "Something went wrong" and closes', (t) async {
-      final h = await pumpFin(t, persona: Persona.manager);
+    testWidgets('REP-FIN-033 a refused decision says why and closes', (
+      t,
+    ) async {
+      final s = finServer();
+      s.server.fail(
+        'POST',
+        decisionsRoute,
+        MockResponse.error(400, 'This item is gone.'),
+      );
+      final h = await pumpFin(t, server: s.server, db: s.db);
       final r = rowWith(h, served(h).rows.expand((x) => x.flags).first.kind);
       final kind = r.flags.first.kind;
       await openFlag(h, r, kind);
       await h.tap(find.widgetWithText(DashButton, 'Dismiss'));
-      await h.expectToast('Something went wrong');
+      await h.expectToast('This item is gone.');
       expect(find.widgetWithText(DashButton, 'Dismiss'), findsNothing);
       // Nothing was silenced.
       expect(chipOf(r, kind), findsOneWidget);
+    });
+
+    testWidgets('the manager, who may not edit the menu, reads a flag; '
+        'nothing is offered or sent that would be refused', (t) async {
+      final h = await pumpFin(t, persona: Persona.manager);
+      final r = rowWith(h, 'below_target');
+      await openFlag(h, r, 'below_target');
+      expect(find.widgetWithText(DashButton, 'Dismiss'), findsNothing);
+      expect(find.widgetWithText(DashButton, 'Snooze'), findsNothing);
+      expect(find.widgetWithText(DashButton, 'Fix'), findsNothing);
+      expect(callsTo(h, decisionsRoute, method: 'POST'), isEmpty);
     });
   });
 
@@ -427,26 +475,56 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('REP-FIN-041 a failed save toasts "Something went wrong" and '
-        'stays open', (t) async {
+    testWidgets('REP-FIN-041 a failed save says why and stays open', (t) async {
       final s = finServer();
       s.server.fail('PUT', targetsRoute, MockResponse.error(500, 'boom'));
       final h = await pumpFin(t, server: s.server, db: s.db);
       await h.tap(trigger);
       await h.enterText(find.byKey(const ValueKey('fin-target-org')), '70');
       await h.tap(find.widgetWithText(DashButton, 'Save'));
-      await h.expectToast('Something went wrong');
+      await h.expectToast('boom');
       expect(find.byType(FinTargetForm), findsOneWidget);
       expect(button(t, 'Save').onPressed, isNotNull);
     });
 
-    testWidgets('REP-FIN-041 the manager may not move the target: refused, '
-        'the same words', (t) async {
-      final h = await pumpFin(t, persona: Persona.manager);
+    testWidgets('REP-FIN-041 the manager may not move the target: it is only '
+        'read', (t) async {
+      await pumpFin(t, persona: Persona.manager);
+      expect(pageText('Branch target 72%'), findsOneWidget);
+      expect(trigger, findsNothing);
+    });
+
+    testWidgets('someone who edits the menu at one branch moves that branch\'s '
+        'target, not the shop\'s', (t) async {
+      final s = finServer();
+      s.server.on(
+        'GET',
+        '/authz/me',
+        (req) => MockResponse.ok({
+          'user_id': Persona.owner.userId,
+          'capabilities': Persona.owner.capabilities.toList(),
+          'everywhere': [
+            for (final c in Persona.owner.capabilities)
+              if (c != Cap.menuItemsEdit) c,
+          ],
+          'ask_manager': <String>[],
+          'limits': <String, Object>{},
+          'owner': false,
+          'platform': false,
+          'role_kinds': ['branch_manager'],
+          'epoch': 1,
+          'spec_version': 2,
+        }),
+      );
+      final h = await pumpFin(
+        t,
+        server: s.server,
+        db: s.db,
+        branchId: SeedIds.zamalek,
+      );
       await h.tap(trigger);
-      await h.enterText(find.byKey(const ValueKey('fin-target-org')), '70');
-      await h.tap(find.widgetWithText(DashButton, 'Save'));
-      await h.expectToast('Something went wrong');
+      expect(find.byKey(const ValueKey('fin-target-branch')), findsOneWidget);
+      expect(find.byKey(const ValueKey('fin-target-org')), findsNothing);
     });
 
     testWidgets('REP-FIN-040 (divergence) the org default saved before a '
@@ -479,7 +557,7 @@ void main() {
         });
       });
       await h.tap(find.widgetWithText(DashButton, 'Save'));
-      await h.expectToast('Something went wrong');
+      await h.expectToast('boom');
       expect(find.byType(FinTargetForm), findsOneWidget);
       expect(callsTo(h, ledgerRoute), hasLength(ledgers + 1));
       expect(callsTo(h, targetsRoute), hasLength(targets + 1));

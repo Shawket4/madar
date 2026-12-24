@@ -31,11 +31,13 @@ typedef RosterRow = ({
 
 /// `employee_id` → their rows, the newest `effective_from` winning: the
 /// list arrives newest first, so the FIRST row seen for a slot is the one in
-/// force and later ones are superseded history.
+/// force and later ones are superseded history. A row with an end was ended
+/// when the pattern changed: it is not the usual any more.
 Map<String, RosterRow> rosterOf(Iterable<ScheduleAssignment> rows) {
   final every = <String, ScheduleAssignment>{};
   final days = <String, List<ScheduleAssignment?>>{};
   for (final a in rows) {
+    if (a.effectiveTo != null) continue;
     final week = days.putIfAbsent(a.employeeId, () => List.filled(7, null));
     final d = a.dayOfWeek;
     if (d == null) {
@@ -107,9 +109,9 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
 
   String? _busyCell;
 
-  /// Assign or clear one slot. A slot holds one shift, so replacing drops the
-  /// existing row first; otherwise both would resolve and the person would
-  /// be scheduled twice that day.
+  /// Assign or clear one slot. A slot holds one shift, so the new row takes
+  /// the existing one's place in one request: a refusal leaves the person on
+  /// the shift they had.
   Future<void> _setCell(
     String employeeId,
     int? dayOfWeek,
@@ -122,23 +124,24 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
     final staff = ref.read(staffRevisionsProvider.notifier);
     setState(() => _busyCell = '$employeeId:${dayOfWeek ?? 'all'}');
     try {
-      if (existing != null) await api.staff.deleteAssignment(id: existing.id);
       if (shiftId != null) {
         await api.staff.createAssignment(
           body: CreateAssignmentRequest(
             employeeId: employeeId,
             workShiftId: shiftId,
             dayOfWeek: dayOfWeek,
+            replaces: existing?.id,
             explicitNulls: const {'day_of_week'},
           ),
         );
+      } else if (existing != null) {
+        await api.staff.deleteAssignment(id: existing.id);
       }
     } on Object catch (e) {
       if (mounted) DashToast.error(context, attendanceErrorText(e, t, f));
     } finally {
-      // Read again whatever happened: a replace whose new shift is refused
-      // has already dropped the old row on the server. The Dawam roster
-      // shows the pattern too, so all of /staff.
+      // Read again whatever happened. The Dawam roster shows the pattern
+      // too, so all of /staff.
       staff.invalidateStaff();
       if (mounted) setState(() => _busyCell = null);
     }
@@ -252,6 +255,7 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
           t,
           employees,
           active,
+          shiftsQ.value ?? const [],
           rosterOf(rosterQ.value ?? const []),
         );
       }
@@ -290,6 +294,7 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
     Translator t,
     List<Employee> employees,
     List<WorkShift> active,
+    List<WorkShift> shifts,
     Map<String, RosterRow> roster,
   ) {
     final c = context.madarColors;
@@ -376,7 +381,7 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
               ],
             ),
             for (final (i, e) in employees.indexed)
-              _row(i, e, active, roster[e.id], cellW, line),
+              _row(i, e, active, shifts, roster[e.id], cellW, line),
           ],
         );
 
@@ -401,6 +406,7 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
     int i,
     Employee e,
     List<WorkShift> active,
+    List<WorkShift> shifts,
     RosterRow? entry,
     double cellW,
     BorderSide line,
@@ -414,8 +420,18 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
       for (final s in active)
         if (s.branchId == null || e.branchIds.contains(s.branchId)) s,
     ];
+    // The every-day shift works only the weekdays it runs on.
+    final runsOn = shifts
+        .where((s) => s.id == entry?.everyDay?.workShiftId)
+        .firstOrNull
+        ?.validDays;
     Widget cell(int? weekday) {
       final own = weekday == null ? entry?.everyDay : entry?.byWeekday[weekday];
+      final everyDay =
+          weekday != null &&
+              (runsOn == null || runsOn.isEmpty || runsOn.contains(weekday))
+          ? entry?.everyDay
+          : null;
       return Container(
         width: cellW,
         height: RosterMetrics.row,
@@ -426,7 +442,7 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
           key: ValueKey('roster-${e.id}-${weekday ?? 'all'}'),
           weekday: weekday,
           assignment: own,
-          inherited: weekday == null ? null : entry?.everyDay,
+          inherited: everyDay,
           shifts: offeredOn(theirs, weekday),
           busy: _busyCell == '${e.id}:${weekday ?? 'all'}',
           label:
@@ -434,7 +450,7 @@ class _UsualTabState extends ConsumerState<UsualTab> with StaffRefetchOnFocus {
               '${t(weekday == null ? 'staff.everyDay' : weekdayKeys[weekday])}',
           readOnly: !canEdit,
           onPick: (shiftId) =>
-              shiftId == null && weekday != null && entry?.everyDay != null
+              shiftId == null && weekday != null && everyDay != null
               ? _restOn(e.id, weekday, entry!, active)
               : _setCell(e.id, weekday, own, shiftId),
         ),

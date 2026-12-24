@@ -213,14 +213,14 @@ void main() {
       expect(studioText(h.t('menu.studio.recipe.setCost')), findsOneWidget);
     });
 
-    testWidgets('MENU-STUDIO-035 an own cell keeps digits and one point', (
+    testWidgets('MENU-STUDIO-035 an own cell keeps the number as typed', (
       tester,
     ) async {
       final h = await pumpStudio(tester);
       final c = cell(h, 'Full cream milk', 'Regular');
       expect(c, findsOneWidget);
-      await h.enterText(c, '1,5a.2');
-      expect(editableIn(tester, c).controller.text, '1.52');
+      await h.enterText(c, '1,5a');
+      expect(editableIn(tester, c).controller.text, '1,5');
       // The unit word after it; "—" placeholder on an empty cell.
       expect(
         find.descendant(
@@ -364,7 +364,7 @@ void main() {
         expect(studioText('${h.t('common.price')} (EGP)'), findsOneWidget);
         expect(editableIn(tester, price(h, 'Regular')).controller.text, '115');
         await h.enterText(price(h, 'Regular'), '12,5x');
-        expect(editableIn(tester, price(h, 'Regular')).controller.text, '12.5');
+        expect(editableIn(tester, price(h, 'Regular')).controller.text, '12,5');
         expect(saveBar, findsOneWidget);
       },
     );
@@ -1048,6 +1048,45 @@ void main() {
       );
       await h.tap(find.text(h.t('common.save')).last);
       await h.expectToast(h.refusalWords(refusal));
+    });
+  });
+
+  group('the number typed is the number saved', () {
+    for (final (typed, piastres) in [
+      ('1250', 125000),
+      ('12,5', 1250),
+      ('1,250', 125000),
+      ('1,250.00', 125000),
+      ('١٢٥٠', 125000),
+    ]) {
+      testWidgets('a price of "$typed"', (tester) async {
+        final h = await pumpStudio(tester);
+        await h.enterText(price(h, 'Regular'), typed);
+        await tapSave(h);
+        final sizes = (lastBody(h, 'PUT', sizesT) as Map)['sizes']! as List;
+        await h.flushTimers();
+        expect((sizes.first as Map)['price'], piastres);
+      });
+    }
+
+    testWidgets('1,250 ml of milk', (tester) async {
+      final h = await pumpStudio(tester);
+      await h.enterText(cell(h, 'Full cream milk', 'Regular'), '1,250');
+      await tapSave(h);
+      final lines = (lastBody(h, 'PUT', recipeT) as Map)['lines']! as List;
+      await h.flushTimers();
+      expect((lines.first as Map)['quantity'], 1250);
+    });
+
+    testWidgets('an amount that is no number is refused beside its box, never '
+        'saved as a recipe without it', (tester) async {
+      final h = await pumpStudio(tester);
+      await h.enterText(cell(h, 'Full cream milk', 'Regular'), '1.2.3');
+      expect(find.text('"1.2.3" isn\'t a number'), findsOneWidget);
+      await h.enterText(price(h, 'Regular'), '20');
+      await tapSave(h);
+      expect(h.server.callsTo(sizesT, method: 'PUT'), isEmpty);
+      await h.flushTimers();
     });
   });
 }

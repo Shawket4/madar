@@ -48,24 +48,29 @@ void main() {
     });
   });
 
-  test('OFFR-DSC-028/030 blank is 0; junk reads negative; off the 0.5 step '
-      'is refused', () {
-    expect(_valueError('percentage', ''), isNull);
-    expect(_valueError('percentage', '-'), 'discounts.valueNegative');
-    expect(_valueError('percentage', '12.3'), 'discounts.valueStep');
-    expect(_valueError('fixed', '10.25'), 'discounts.valueStep');
-    expect(_valueError('percentage', '12.5'), isNull);
-    expect(_valueError('percentage', '101'), 'discounts.percentRange');
-    expect(
-      validateDiscount(name: '', dtype: 'fixed', value: '1').name,
-      'common.requiredField',
-    );
-    expect(
-      validateDiscount(name: ' ', dtype: 'fixed', value: '1').name,
-      isNull,
-      reason: 'the rule is only "not empty"',
-    );
-  });
+  test(
+    'OFFR-DSC-028/030 blank is refused, never 0; junk reads negative; off the 0.5 step '
+    'is refused',
+    () {
+      expect(_valueError('percentage', ''), 'common.requiredField');
+      expect(_valueError('fixed', ' '), 'common.requiredField');
+      expect(_valueError('percentage', '0'), isNull);
+      expect(_valueError('percentage', '-'), 'discounts.valueNegative');
+      expect(_valueError('percentage', '12.3'), 'discounts.valueStep');
+      expect(_valueError('fixed', '10.25'), 'discounts.valueStep');
+      expect(_valueError('percentage', '12.5'), isNull);
+      expect(_valueError('percentage', '101'), 'discounts.percentRange');
+      expect(
+        validateDiscount(name: '', dtype: 'fixed', value: '1').name,
+        'common.requiredField',
+      );
+      expect(
+        validateDiscount(name: ' ', dtype: 'fixed', value: '1').name,
+        isNull,
+        reason: 'the rule is only "not empty"',
+      );
+    },
+  );
 
   test('4.1 rates: fractionToPercent, percentToFraction, formatRate', () {
     expect(fractionToPercent(0.14), 14);

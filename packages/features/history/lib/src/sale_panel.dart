@@ -354,6 +354,7 @@ class _Totals extends StatelessWidget {
     final discount = detail?.discountMinor ?? receipt?.discountMinor ?? 0;
     final tax = detail?.taxMinor ?? order.taxMinor;
     final service = receipt?.serviceChargeMinor ?? 0;
+    final delivery = receipt?.deliveryFeeMinor ?? 0;
     final tip = receipt?.tipMinor ?? 0;
     // The sale's OWN tax: inclusive or not is read from its figures, and no
     // rate is printed — today's branch rate is not what an old sale paid.
@@ -361,7 +362,7 @@ class _Totals extends StatelessWidget {
       subtotalMinor: subtotal,
       discountMinor: discount,
       serviceMinor: service,
-      deliveryMinor: receipt?.deliveryFeeMinor ?? 0,
+      deliveryMinor: delivery,
       taxMinor: tax,
       totalMinor: order.totalMinor,
     );
@@ -395,6 +396,8 @@ class _Totals extends StatelessWidget {
           ),
         if (service > 0) line(t('history.service'), service),
         if (!inclusive) line(vatLabel, tax),
+        if (!kEdition && delivery > 0)
+          line(t('receipt.delivery_fee'), delivery),
         MadarSummaryLine(
           label: t('order.total'),
           minor: order.totalMinor,
@@ -533,16 +536,14 @@ class _Actions extends ConsumerWidget {
             refunds.refundableRemainingMinor <= 0 &&
             refundedMinor > 0);
     final canAward =
+        !kEdition &&
         ref.watch(historyProvider.select((s) => s.loyaltyOffered)) &&
         state != SaleState.voided &&
         state != SaleState.failed &&
         // A sale refunded in full earns nothing (MONEY-6; the server refuses
         // it too). A partly refunded one earns on what stayed, server-side.
         !fullyRefunded &&
-        bridge.loyaltyAwardWindowOpen(
-          orderCreatedAt: o.createdAt,
-          now: DateTime.now().toUtc().toIso8601String(),
-        );
+        bridge.loyaltyAwardWindowOpen(orderCreatedAt: o.createdAt);
     String t(String key) => historyTr(bridge, key);
     // A sale that has given money back cannot be voided (TILL-5): the server
     // refuses it, and the core refuses it here first. Said in the server's
@@ -913,7 +914,8 @@ final NotifierProvider<_VoidFormNotifier, _VoidFormState> _voidFormProvider =
 /// The refund sheet's amount after a pick changes: the picked units' shares,
 /// within what is left ([cap]). With nothing picked it is what is left — the
 /// figure the sheet opened with — not the last sum, which a money-only refund
-/// would otherwise have used without anyone choosing it.
+/// would otherwise have used without anyone choosing it. With everything picked
+/// the last piastres the shares round away go back too.
 @visibleForTesting
 int refundAmountForPicks({
   required List<RefundableLineView>? lines,
@@ -922,10 +924,17 @@ int refundAmountForPicks({
 }) {
   if (picked.isEmpty) return cap;
   var sum = 0;
+  var sold = 0;
+  var all = true;
   for (final l in lines ?? const <RefundableLineView>[]) {
-    sum += l.unitShareMinor * (picked[l.orderItemId] ?? 0);
+    final qty = picked[l.orderItemId] ?? 0;
+    sum += l.unitShareMinor * qty;
+    sold += l.soldQty;
+    all = all && qty >= l.refundableQty;
   }
-  return sum > cap ? cap : sum;
+  // Each unit rounds away less than one piastre; more than that is a service
+  // charge or a delivery fee, which no item gives back.
+  return sum > cap || (all && cap - sum < sold) ? cap : sum;
 }
 
 /// How much goes back, by what route, and why. Pops `true` on success.
@@ -972,10 +981,14 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   bool _busy = false;
   UiText? _error;
 
-  /// What the SERVER says is still refundable, once earlier refunds are
-  /// counted. Null while it loads, or when nothing could be read — the
-  /// endpoint checks again anyway, so the sale's total is a safe start.
+  /// What is still refundable, once earlier refunds are counted. Null while it
+  /// loads ([_checking]: nothing goes back until then), or when it could not
+  /// be read, which the sheet says: the cash is out before the server refuses.
   int? _remainingMinor;
+  bool _checking = false;
+
+  /// The cashier typed an amount: what is left no longer replaces it.
+  bool _typed = false;
 
   int get _cap => _remainingMinor ?? widget.order.totalMinor;
 
@@ -993,6 +1006,32 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     } on MadarError catch (_) {
       // Offline and never opened: a money-only refund still works.
     }
+  }
+
+  Future<void> _loadRemaining() async {
+    int? left;
+    try {
+      final prior = await ref
+          .read(bridgeProvider)
+          .listOrderRefunds(orderId: widget.order.id);
+      left = prior.refundableRemainingMinor;
+    } on Object catch (_) {
+      // Unread, as offline for a sale of another till: the sheet says so.
+    }
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _remainingMinor = left;
+      if (_picked.isNotEmpty) {
+        _amountMinor = refundAmountForPicks(
+          lines: _lines,
+          picked: _picked,
+          cap: _cap,
+        );
+      } else if (!_typed) {
+        _amountMinor = _cap;
+      }
+    });
   }
 
   void _pick(RefundableLineView line, int qty) {
@@ -1025,12 +1064,15 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     } on MadarError catch (_) {
       _plan = null;
     }
-    // The panel usually has this already; asking again costs a cached read
-    // and covers the sheet being opened from somewhere that did not.
+    // The panel usually has this already; pressed before it does, the sheet
+    // asks for itself.
     final prior = ref.read(historyProvider).refunds;
     if (prior != null && prior.orderId == widget.order.id) {
       _remainingMinor = prior.refundableRemainingMinor;
       _amountMinor = prior.refundableRemainingMinor;
+    } else {
+      _checking = true;
+      unawaited(_loadRemaining());
     }
     unawaited(_loadLines());
   }
@@ -1044,7 +1086,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   Future<void> _confirm() async {
     final bridge = ref.read(bridgeProvider);
     final minor = _amountMinor;
-    if (minor <= 0) return;
+    if (_checking || minor <= 0) return;
     final reason = _reason;
     if (reason == null) {
       setState(() => _error = const UiText.key('history.reason_required'));
@@ -1211,11 +1253,17 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                   MadarAmountField(
                     amountMinor: _amountMinor,
                     onAmountMinor: (v) => setState(() {
+                      _typed = true;
                       _amountMinor = v;
                       _error = null;
                     }),
                     currencyCode: currency,
                   ),
+                  if (!_checking && _remainingMinor == null)
+                    NoticeBanner(
+                      text: t('history.refund_unchecked'),
+                      icon: 'exclamationmark.triangle',
+                    ),
                   // An old sale's refund still leaves TODAY's drawer; say so
                   // before the money moves.
                   if (_plan?.crossesTill ?? false)
@@ -1286,7 +1334,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                         child: MadarButton(
                           label: t('history.refund_confirm'),
                           glyph: MadarGlyph.receipt,
-                          loading: _busy,
+                          loading: _busy || _checking,
                           onTap: () => unawaited(_confirm()),
                         ),
                       ),
@@ -1412,12 +1460,13 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
                     glyph: MadarGlyph.note,
                     enabled: !form.busy,
                   ),
-                  Text(
-                    t('history.void_stock'),
-                    style: MadarType.bodySm.copyWith(
-                      color: colors.textSecondary,
+                  if (!kEdition)
+                    Text(
+                      t('history.void_stock'),
+                      style: MadarType.bodySm.copyWith(
+                        color: colors.textSecondary,
+                      ),
                     ),
-                  ),
                   if (form.error case final error?)
                     NoticeBanner(
                       text: error.of(ref.bridge),

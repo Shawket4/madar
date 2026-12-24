@@ -16,20 +16,19 @@ void main() {
     expect(translatedName('Latte', const {'en': 'Latte'}, 'ar'), 'Latte');
   });
 
-  test('cleans typed quantities to digits and one dot', () {
-    expect(cleanDecimal('12,5'), '12.5');
-    expect(cleanDecimal('1a2.3.4'), '12.34');
-    expect(cleanDecimal('—'), '');
-  });
-
   test('formats quantities and pounds as the web prints numbers', () {
     expect(fmtQty(180), '180');
     expect(fmtQty(0.33333), '0.333');
     expect(fmtQty(2.0005), '2.001');
     expect(egpText(4550), '45.5');
     expect(egpText(11500), '115');
-    expect(jsParseFloat('45 EGP'), 45);
-    expect(jsNumber(''), 0);
-    expect(jsNumber('4x').isNaN, isTrue);
+  });
+
+  test('reads a typed number by the one rule, and guesses nothing', () {
+    expect(typedNumber('12,5'), 12.5);
+    expect(typedNumber('1,250'), 1250);
+    for (final no in ['', '45 EGP', '4x', '1.2.3']) {
+      expect(typedNumber(no).isNaN, isTrue, reason: no);
+    }
   });
 }

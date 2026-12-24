@@ -377,8 +377,7 @@ impl MadarCore {
                 return crate::held::retire_cart(&self.store, ring.key, &now);
             }
             self.retire_draft_in(None)?;
-            cart::clear(&self.store, None)?;
-            cart::forget_kitchen_notes(&self.store, None)
+            cart::clear(&self.store, None)
         });
     }
 

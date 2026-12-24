@@ -6,6 +6,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 
 /// `HH:MM[:SS]` → `HH:MM` (`hhmm`); empty for null.
 String hhmm(String? v) => (v ?? '').length >= 5 ? v!.substring(0, 5) : v ?? '';
@@ -158,8 +159,8 @@ List<int> coverageHours(Iterable<String> usedKeys) {
 
 /// A typed cell: an integer 0–200; empty, unreadable or 0 is no need (null).
 int? readCoverageCell(String v) {
-  final n = num.tryParse(v.trim());
-  if (n == null || !n.isFinite) return null;
+  final n = dashParseNumber(v);
+  if (n == null) return null;
   final i = n.truncate().clamp(0, 200);
   return i == 0 ? null : i;
 }

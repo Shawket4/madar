@@ -312,6 +312,68 @@ async fn what_this_approver_cannot_cover_stays_listed_with_its_reason() {
     assert_eq!(core.store.refused_ops().unwrap().len(), 1);
 }
 
+/// The server checks the PIN itself, act by act. The one act this manager may
+/// not approve stays listed with the reason, and the ones after it still go.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_act_the_server_says_they_may_not_approve_does_not_stop_the_rest() {
+    let stub = Stub::start(|r| {
+        if r.path.starts_with("/auth/approver") {
+            return Some(
+                if r.json()["capability"] == "refunds.create" {
+                    StubResponse::json(
+                        403,
+                        json!({ "error": "This is over what this manager may approve.", "code": "APPROVER_CANNOT" }),
+                    )
+                } else {
+                    StubResponse::json(
+                        200,
+                        json!({ "user_id": MANAGER, "name": "Mona", "approval_token": "signed",
+                                "approval_id": uuid::Uuid::new_v4().to_string() }),
+                    )
+                }
+                .on_auth(),
+            );
+        }
+        r.path
+            .starts_with("/authz/flags/bulk-review")
+            .then(|| StubResponse::json(200, json!({ "resolved": [7], "pending": [] })))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.hold_pump_for_good().await;
+    core.set_online(true);
+    refused(
+        &core,
+        "refund_order",
+        json!({"order_id":"o1","amount_minor":900}),
+        "refunds.create",
+    );
+    refused(
+        &core,
+        "void_order",
+        json!({"order_id":"o2","amount_minor":500}),
+        "orders.void",
+    );
+    cache_flag(
+        &core,
+        7,
+        "orders.discount.manual_amount",
+        "unauthorized_offline",
+    );
+
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
+    assert_eq!(res.authorized.len(), 2, "{res:?}");
+    assert_eq!(res.left.len(), 1, "{:?}", res.left);
+    assert_eq!(res.left[0].capability, "refunds.create");
+    assert_eq!(
+        res.left[0].why,
+        "This is over what this manager may approve."
+    );
+}
+
 #[tokio::test]
 async fn an_approver_who_covers_nothing_clears_nothing_and_the_list_is_intact() {
     let stub = Stub::start(|_| None).await;

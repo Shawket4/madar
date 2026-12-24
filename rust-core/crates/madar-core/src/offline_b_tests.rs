@@ -695,8 +695,8 @@ async fn the_boards_read_offline_from_the_synced_rows() {
         .expect("one bill open");
     assert_eq!(
         (notice.open_bills_count, notice.open_bills_amount_minor),
-        (2, 8_400),
-        "the notice counts the rows"
+        (1, 4_200),
+        "the bill paid here is not left open"
     );
 }
 
@@ -1095,6 +1095,214 @@ async fn a_group_detached_on_the_dashboard_leaves_the_sheet_with_the_pull() {
     assert!(stub.requests("/catalog").is_empty() && stub.requests("/menu-items").is_empty());
 }
 
+/// A pull that serves `items()` as the branch's menu, and one category row.
+async fn menu_feed(items: std::sync::Arc<std::sync::Mutex<serde_json::Value>>) -> Stub {
+    Stub::start(move |r| {
+        if !r.path.starts_with("/sync/pull") {
+            return None;
+        }
+        let types: Vec<&str> = crate::sync_pull::REQUIRED_TYPES.to_vec();
+        let mut data = serde_json::Map::new();
+        for t in &types {
+            data.insert(t.to_string(), serde_json::json!([]));
+        }
+        data.insert("menu_item".into(), items.lock().unwrap().clone());
+        data.insert(
+            "category".into(),
+            serde_json::json!([{ "id": uid("drinks"), "name": "Cold drinks", "name_translations": {},
+                "is_active": true, "display_order": 1, "seq": 3 }]),
+        );
+        Some(StubResponse::json(
+            200,
+            serde_json::json!({"full": true, "next": 9, "has_more": false,
+                "server_time": "2026-09-14T10:00:00Z", "types": types, "data": data,
+                "ledger_window": {"from": "2026-09-12T10:00:00Z"}}),
+        ))
+    })
+    .await
+}
+
+/// A `menu_item` feed row; `sizes` are (label, price, on at this branch).
+fn feed_item(name: &str, sizes: &[(&str, i64, bool)]) -> serde_json::Value {
+    let sizes: Vec<_> = sizes
+        .iter()
+        .map(|(label, price, on)| {
+            serde_json::json!({ "id": uid(&format!("{name}-{label}")), "label": label,
+                "price": price, "is_available": on })
+        })
+        .collect();
+    serde_json::json!({ "id": uid(name), "name": name, "name_translations": {},
+        "category_id": uid("drinks"), "kind": "item", "meal": null, "combo": null,
+        "image_hash": null, "channel_prices": {}, "sizes": sizes, "modifier_groups": [], "seq": 7 })
+}
+
+/// The same item as the last catalogue refresh stored it; `sizes` are
+/// (label, catalogue price, this branch's own price).
+fn stored_item(name: &str, sizes: &[(&str, i64, Option<i64>)]) -> serde_json::Value {
+    let one = sizes.iter().find(|s| s.0 == "one_size");
+    let lowest = sizes.iter().map(|s| s.1).min().unwrap();
+    let shown: Vec<_> = sizes
+        .iter()
+        .filter(|s| s.0 != "one_size")
+        .map(|(label, price, branch)| {
+            serde_json::json!({ "id": uid(&format!("{name}-{label}")), "label": label,
+                "price_override": branch.unwrap_or(*price), "is_active": true })
+        })
+        .collect();
+    let priced: Vec<_> = sizes
+        .iter()
+        .map(|(label, price, branch)| {
+            serde_json::json!({ "label": label, "price": price, "is_active": true,
+                "branch_price": branch.filter(|_| *label != "one_size") })
+        })
+        .collect();
+    let branch_price = one.and_then(|s| s.2);
+    serde_json::json!({ "id": uid(name), "name": name, "name_translations": {},
+        "description": "Kept", "description_translations": {}, "category_id": uid("drinks"),
+        "base_price": branch_price.unwrap_or(lowest), "is_active": true, "kind": "item",
+        "sizes": shown, "addon_slots": [], "allowed_addon_ids": [], "optional_fields": [],
+        "recipes": [{ "ingredient_name": "Sugar", "ingredient_unit": "g", "quantity_used": 5 }],
+        "pricing": { "id": uid(name), "branch_price": branch_price, "sizes": priced } })
+}
+
+/// A price, a size, a name or an item switched off in the dashboard is on the
+/// grid and in the cart with the pull, not on the next manual sync.
+#[tokio::test]
+async fn the_menu_and_its_prices_follow_the_pull() {
+    let feed = std::sync::Arc::new(std::sync::Mutex::new(serde_json::json!([
+        feed_item("Cola", &[("one_size", 3_500, true)]),
+        feed_item("Water", &[("one_size", 1_200, true)]),
+        feed_item(
+            "Latte",
+            &[
+                ("Small", 5_500, true),
+                ("Medium", 6_500, true),
+                ("Large", 8_000, true)
+            ]
+        ),
+        feed_item("Cookie", &[("one_size", 2_500, true)]),
+        feed_item("Juice", &[("one_size", 4_000, true)]),
+    ])));
+    let stub = menu_feed(feed.clone()).await;
+    let core = testkit::online_core(&stub.base, "").await;
+    let stored = serde_json::json!([
+        stored_item("Cola", &[("one_size", 3_500, None)]),
+        stored_item("Water", &[("one_size", 1_000, Some(1_200))]),
+        stored_item(
+            "Latte",
+            &[
+                ("Small", 5_500, None),
+                ("Medium", 6_500, None),
+                ("Large", 7_500, Some(8_000))
+            ]
+        ),
+        stored_item("Cookie", &[("one_size", 2_500, None)]),
+        stored_item("Juice", &[("one_size", 4_000, None)]),
+    ])
+    .to_string();
+    core.store.kv_put(menu::K_MENU_ITEMS, &stored).unwrap();
+    core.store.kv_put(menu::K_ADDONS, "[]").unwrap();
+    core.store
+        .kv_put(
+            menu::K_CATEGORIES,
+            &serde_json::json!([{ "id": uid("drinks"), "name": "Drinks", "is_active": true }])
+                .to_string(),
+        )
+        .unwrap();
+    core.pull(true).await.unwrap();
+    assert_eq!(
+        core.store.kv_get(menu::K_MENU_ITEMS).unwrap().unwrap(),
+        stored,
+        "a feed that says the same rewrites nothing"
+    );
+    assert_eq!(core.list_categories().unwrap()[0].name, "Cold drinks");
+    let on_sale = |name: &str| {
+        let items = core.list_menu_items().unwrap();
+        items.into_iter().find(|i| i.name == name && i.is_active)
+    };
+    let rings = |name: &str, size: Option<&str>| {
+        core.cart_add_configured(
+            None,
+            uid(name),
+            size.map(Into::into),
+            vec![],
+            vec![],
+            1,
+            None,
+        )
+        .unwrap()
+        .into_iter()
+        .rfind(|l| l.name == name)
+        .unwrap()
+        .unit_price_minor
+    };
+    assert_eq!(rings("Cola", None), 3_500);
+
+    *feed.lock().unwrap() = serde_json::json!([
+        feed_item("Cola", &[("one_size", 5_000, true)]),
+        feed_item("Water", &[("one_size", 1_500, true)]),
+        // Medium removed, Small re-priced, the branch's own Large re-priced,
+        // a new Mega.
+        feed_item(
+            "Latte",
+            &[
+                ("Small", 6_000, true),
+                ("Large", 9_000, true),
+                ("Mega", 9_900, true)
+            ]
+        ),
+        // The Cookie is switched off for the shop, the Juice for this branch.
+        feed_item("Juice", &[("one_size", 4_000, false)]),
+        feed_item("Tea", &[("one_size", 2_000, true)]),
+    ]);
+    core.pull(true).await.unwrap();
+
+    assert_eq!(
+        core.cart_lines(None).unwrap()[0].unit_price_minor,
+        3_500,
+        "a line already in the cart keeps the price it was added at"
+    );
+    core.cart_clear(None).unwrap();
+    for (name, size, price) in [
+        ("Cola", None, 5_000),
+        ("Water", None, 1_500),
+        ("Latte", Some("Small"), 6_000),
+        ("Latte", Some("Large"), 9_000),
+        ("Latte", Some("Mega"), 9_900),
+        ("Tea", None, 2_000),
+    ] {
+        let shown = on_sale(name).unwrap_or_else(|| panic!("{name} is on sale"));
+        let shown = size.map_or(shown.base_price_minor, |l| {
+            let z = shown.sizes.iter().find(|z| z.label == l && z.is_active);
+            z.unwrap().price_minor
+        });
+        assert_eq!(
+            (shown, rings(name, size)),
+            (price, price),
+            "{name} {size:?}"
+        );
+        core.cart_clear(None).unwrap();
+    }
+    let latte = on_sale("Latte").unwrap();
+    assert!(latte
+        .sizes
+        .iter()
+        .any(|z| z.label == "Medium" && !z.is_active));
+    assert_eq!(latte.recipes.len(), 1, "what the feed has not, stays");
+    assert_eq!(latte.description.as_deref(), Some("Kept"));
+    assert!(on_sale("Cookie").is_none() && on_sale("Juice").is_none());
+    assert!(stub.requests("/menu-items").is_empty(), "no network read");
+
+    // Switched on again: it comes back whole.
+    feed.lock()
+        .unwrap()
+        .as_array_mut()
+        .unwrap()
+        .push(feed_item("Cookie", &[("one_size", 2_500, true)]));
+    core.pull(true).await.unwrap();
+    assert_eq!(on_sale("Cookie").unwrap().recipes.len(), 1);
+}
+
 /// A group deleted on the dashboard is soft-deleted (`is_active=false`) and
 /// its attachment row stays: the feed and `/catalog/sync` drop it, but the
 /// legacy `/menu-items` slot view does not, so the menu mirror still carries
@@ -1245,6 +1453,7 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
         refunds_issued_cash_minor: 0,
         refunds_issued_count: 0,
         cash_in_refunded_sales_minor: 0,
+        cash_tips_minor: 0,
         total_tax_minor: 0,
         total_service_charge_minor: 0,
         service_charge_waived_count: 0,
@@ -1336,16 +1545,17 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
             Ok(())
         })
         .unwrap();
-    let mut got = crate::ledger::views::tills_to_check(&store).unwrap();
+    let mut got = crate::ledger::views::tills_to_check(&store, false).unwrap();
     got.sort();
-    assert_eq!(
-        got,
-        vec![
-            "closed-disagreed".to_string(),
-            "closed-unreviewed".into(),
-            "open".into()
-        ]
-    );
+    let mut want = vec!["closed-disagreed", "closed-unreviewed", "open"];
+    if crate::EDITION {
+        want.insert(0, "closed-clean");
+    }
+    assert_eq!(got, want);
+    let mut closed = crate::ledger::views::tills_to_check(&store, true).unwrap();
+    closed.sort();
+    want.pop();
+    assert_eq!(closed, want);
 }
 
 /// LAN: a waiter's fire mirrored from a peer tablet shows on this device's
@@ -1379,6 +1589,30 @@ async fn a_peers_mirrored_fire_and_settle_overlay_the_bills() {
         core.list_open_tickets().await.unwrap().is_empty(),
         "the peer settled it"
     );
+}
+
+/// A bill paid on another till while this one was off is listed at the time
+/// it was paid, not when this till heard of it.
+#[tokio::test]
+async fn a_peers_paid_bill_is_listed_at_the_time_it_was_paid() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_rows(&core, &[]);
+    let ticket = uid("peer-ticket");
+    let settle = serde_json::json!({"op": "settle_open_ticket", "teller_id": testkit::TELLER, "ticket_id": ticket,
+        "request": { "till_id": uid("peer-till"), "payment_method": "Cash", "total_amount": 5_000,
+                     "settled_at": "2026-09-13T18:05:00Z" }});
+    crate::mirror_replay_op(&core.store, &settle.to_string());
+    let at: String = core
+        .store
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT created_at FROM ledger_orders WHERE okey=?1",
+                [&ticket],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert!(at.starts_with("2026-09-13T18:05:00"), "{at}");
 }
 
 /// Discarding a dead sale removes its row with the op, in one transaction.
@@ -1979,6 +2213,7 @@ async fn a_peers_rounds_and_line_voids_overlay_the_bill() {
                 ..madar_api::models::OrderItemInput::new(1)
             }],
             uuid::Uuid::parse_str(&uid("round-3")).unwrap(),
+            None,
         ),
     };
     core.store
@@ -2008,7 +2243,7 @@ async fn a_peers_rounds_and_line_voids_overlay_the_bill() {
     let fed = serde_json::json!({"id": ticket, "branch_id": testkit::BRANCH, "status": "open", "subtotal": 1_800, "opened_at": "2026-09-13T09:00:00Z",
         "opened_by": testkit::TELLER, "items": [
             {"id": line, "line": {"name": "Tea", "qty": 1}, "line_total": 800, "round_number": 1, "round_fired_at": "2026-09-13T09:00:00Z", "voided": false},
-            {"id": uid("line-2"), "line": {"name": "Latte", "qty": 2}, "line_total": 1_000, "round_number": 2,
+            {"id": uid("line-2"), "menu_item_id": item, "line": {"name": "Latte", "qty": 2}, "line_total": 1_000, "round_number": 2,
              "round_fired_at": madar_time::OffsetDateTime::now_utc().rfc3339(), "voided": false}]});
     seed_rows(&core, &[("open_ticket", fed)]);
     let b = core
@@ -2288,6 +2523,102 @@ async fn a_till_not_held_here_is_filled_in_the_background() {
         1,
         "one fill, not one per read"
     );
+}
+
+/// A new tablet, its past tills listed by the history backfill: one closed till
+/// whose sale of 100.00 and report answer `status`.
+async fn past_till_without_its_sales(status: u16) -> (Stub, std::sync::Arc<crate::MadarCore>) {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
+    let id = |s: &str| uuid::Uuid::parse_str(s).unwrap();
+    let till = madar_api::models::Till {
+        id: id(PAST),
+        branch_id: id(testkit::BRANCH),
+        status: madar_api::models::TillStatus::Closed,
+        opening_cash: 20_000,
+        ..Default::default()
+    };
+    let tills = serde_json::to_value(madar_api::models::PaginatedTills {
+        data: vec![till.clone()],
+        page: 1,
+        per_page: 50,
+        total: 1,
+        total_pages: 1,
+    })
+    .unwrap();
+    let orders = serde_json::to_value(madar_api::models::PaginatedOrders {
+        data: vec![madar_api::models::Order {
+            id: id("00000000-0000-0000-0000-00000000fa60"),
+            branch_id: id(testkit::BRANCH),
+            till_id: id(PAST),
+            total_amount: 10_000,
+            subtotal: 10_000,
+            status: "completed".into(),
+            payment_method: "Cash".into(),
+            order_ref: Some(Some("REF-past-2".into())),
+            created_at: "2026-12-14T09:00:00Z".into(),
+            ..Default::default()
+        }],
+        page: 1,
+        per_page: 200,
+        total: 1,
+        total_pages: 1,
+        ..Default::default()
+    })
+    .unwrap();
+    let report = serde_json::to_value(madar_api::models::TillReportResponse {
+        till: Box::new(till),
+        total_payments: 10_000,
+        ..Default::default()
+    })
+    .unwrap();
+    let stub = Stub::start(move |r| {
+        let answer = |v: &serde_json::Value| Some(StubResponse::json(status, v.clone()));
+        if r.path.starts_with("/tills/branches/") {
+            Some(StubResponse::json(200, tills.clone()))
+        } else if r.path.starts_with("/orders?") && r.path.contains(PAST) {
+            answer(&orders)
+        } else if r.path.starts_with(&format!("/tills/{PAST}/report")) {
+            answer(&report)
+        } else {
+            None
+        }
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_online(true);
+    core.backfill_till_history(testkit::BRANCH).await;
+    assert_eq!(core.list_tills().await.unwrap()[0].id, PAST);
+    (stub, core)
+}
+
+/// A past till whose sales never came to this device is never a till without
+/// sales: online the first read brings them, offline or with a failing server
+/// the read says so, and there is no Z report of zeros to print.
+#[tokio::test]
+async fn a_past_till_without_its_sales_here_is_not_a_till_without_sales() {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
+    let (_stub, core) = past_till_without_its_sales(200).await;
+    core.set_online(false);
+    assert!(core.list_orders_for_till(PAST.into()).await.is_err());
+    assert!(core.till_report_for(PAST.into()).await.is_err());
+
+    core.set_online(true);
+    let report = core.till_report_for(PAST.into()).await.unwrap();
+    assert_eq!(report.total_payments_minor, 10_000);
+    let orders = core.list_orders_for_till(PAST.into()).await.unwrap();
+    assert_eq!(orders.len(), 1);
+
+    // Once here, they are read offline too.
+    core.set_online(false);
+    assert!(core.till_report_for(PAST.into()).await.is_ok());
+    assert_eq!(
+        core.list_orders_for_till(PAST.into()).await.unwrap().len(),
+        1
+    );
+
+    let (_stub, core) = past_till_without_its_sales(503).await;
+    assert!(core.list_orders_for_till(PAST.into()).await.is_err());
+    assert!(core.till_report_for(PAST.into()).await.is_err());
 }
 
 /// The reads that are online by nature (a search across tills, a points
@@ -2808,9 +3139,20 @@ async fn an_offline_bill_shows_its_rounds_and_reprices_a_discount() {
     );
 
     core.cart_add(None, tea.clone(), "Tea".into(), 300).unwrap();
+    core.cart_set_note(None, Some("nut allergy".into()))
+        .unwrap();
     core.add_ticket_round(None, fired.ticket_id.clone())
         .await
         .unwrap();
+    let round = &core
+        .store
+        .list_active_of_types(&["ticket_add_round"])
+        .unwrap()[0];
+    let round: serde_json::Value = serde_json::from_str(&round.payload).unwrap();
+    assert_eq!(
+        round["request"]["notes"], "nut allergy",
+        "a later round takes the order's note along"
+    );
     let bill = core
         .list_open_tickets()
         .await
@@ -3765,6 +4107,80 @@ async fn a_customer_taken_off_a_bill_is_removed_after_its_settle() {
     assert!(payload(removal[0])["customer_id"].is_null());
     assert!(removal[0].seq < settle.seq, "the removal goes first");
     assert!(core.order_customer(hers).unwrap().is_none());
+}
+
+/// The server was told of a pick and the feed has not brought the bill back
+/// yet: taking them off is still an act to send, or the paid sale is theirs.
+#[tokio::test]
+async fn a_customer_taken_off_before_the_feed_shows_them_is_still_removed() {
+    const MONA: &str = "00000000-0000-0000-0000-0000000000a1";
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    grant_customers(&core, &["customers.attach"]);
+    seed_customer(&core, serde_json::json!({"id": MONA, "name": "Mona"}));
+    let bill = uid("bill-stale");
+    seed_rows(&core, &[("open_ticket", open_bill(&bill, Some(None)))]);
+    let queued = || {
+        let ops = core.store.list_active().unwrap();
+        ops.into_iter()
+            .filter(|o| o.op_type == "set_ticket_customer")
+            .collect::<Vec<_>>()
+    };
+
+    // Never sent: nothing to take back.
+    core.set_ticket_customer(bill.clone(), Some(MONA.into()))
+        .unwrap();
+    core.set_ticket_customer(bill.clone(), None).unwrap();
+    assert!(queued().is_empty());
+    assert_eq!(core.ticket_customer_choice(&bill), None);
+
+    core.set_ticket_customer(bill.clone(), Some(MONA.into()))
+        .unwrap();
+    let pick = queued().remove(0);
+    core.store.mark_acked(pick.seq, None).unwrap();
+    core.note_ticket_customer_sent(&pick.payload, Some(9));
+    core.set_ticket_customer(bill.clone(), None).unwrap();
+    let removal = queued().remove(0);
+    let body: serde_json::Value = serde_json::from_str(&removal.payload).unwrap();
+    assert!(body["customer_id"].is_null(), "{body}");
+    assert_eq!(core.ticket_customer_choice(&bill), Some(None));
+}
+
+/// A sale this till put on Mona and another till moved to Omar is Omar's visit
+/// here too, once the feed says so.
+#[tokio::test]
+async fn a_sale_moved_to_another_customer_is_their_visit() {
+    const MONA: &str = "00000000-0000-0000-0000-0000000000a1";
+    const OMAR: &str = "00000000-0000-0000-0000-0000000000a2";
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    core.open_till(0, None).await.unwrap();
+    grant_customers(&core, &["customers.attach"]);
+    seed_customer(&core, serde_json::json!({"id": MONA, "name": "Mona"}));
+    seed_customer(&core, serde_json::json!({"id": OMAR, "name": "Omar"}));
+    core.cart_add(None, uid("item-latte"), "Latte".into(), 1_000)
+        .unwrap();
+    let okey = core
+        .checkout(None, sale_input(None, None))
+        .await
+        .unwrap()
+        .local_order_id;
+    core.attach_customer(okey.clone(), Some(MONA.into()))
+        .unwrap();
+    let visits = |who: &str| core.local_visits(None).get(who).map_or(0, Vec::len);
+    assert_eq!((visits(MONA), visits(OMAR)), (1, 0), "still queued: hers");
+
+    core.store
+        .with_conn(|c| {
+            c.execute("UPDATE outbox SET status='acked'", [])?;
+            c.execute(
+                "UPDATE ledger_orders SET raw=json_set(raw,'$.customer_id',?2) WHERE okey=?1",
+                [okey.as_str(), OMAR],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!((visits(MONA), visits(OMAR)), (0, 1));
 }
 
 /// The cart's customer, through the one core call every pick and the cart's
@@ -6054,4 +6470,81 @@ async fn the_profiles_of_a_real_history_agree_with_themselves() {
         });
         std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap() + "\n").unwrap();
     }
+}
+
+/// A round waiting here is on its bill until the server's bill has it: another
+/// tablet's later round, even of the same item, does not stand for it.
+#[tokio::test]
+async fn a_waiting_round_stays_on_the_bill_when_another_tablet_adds_one() {
+    const BILL: &str = "00000000-0000-0000-0000-0000000005f1";
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let latte = uuid::Uuid::new_v4().to_string();
+    let put = |ty: &str, id: &str, data: serde_json::Value| {
+        core.store
+            .with_conn(|c| {
+                Ok(c.execute(
+                    "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,1,?4)",
+                    rusqlite::params![ty, id, testkit::BRANCH, data.to_string()],
+                )?)
+            })
+            .unwrap();
+    };
+    let later =
+        (madar_time::OffsetDateTime::now_utc() + madar_time::Duration::seconds(5)).rfc3339();
+    // The server's bill: a 200.00 dinner, then these rounds.
+    let server_has = |rounds: &[(&str, i64)]| {
+        let mut items = vec![("dinner", 20_000, "2026-06-19T10:00:00Z")];
+        items.extend(
+            rounds
+                .iter()
+                .map(|(id, total)| (*id, *total, later.as_str())),
+        );
+        let subtotal: i64 = items.iter().map(|i| i.1).sum();
+        let items: Vec<serde_json::Value> = items
+            .iter()
+            .enumerate()
+            .map(|(n, (id, total, at))| {
+                serde_json::json!({
+                    "id": uuid::Uuid::new_v4(), "menu_item_id": uuid::Uuid::parse_str(id).ok(),
+                    "line": { "name": id, "qty": 1 }, "line_total": total,
+                    "round_number": n + 1, "round_fired_at": at, "voided": false
+                })
+            })
+            .collect();
+        put(
+            "open_ticket",
+            BILL,
+            serde_json::json!({
+                "id": BILL, "branch_id": testkit::BRANCH, "status": "open", "ready": false,
+                "opened_by": testkit::TELLER, "subtotal": subtotal,
+                "opened_at": "2026-06-19T10:00:00Z", "items": items
+            }),
+        );
+    };
+    let owed = async || core.list_open_tickets().await.unwrap()[0].subtotal_minor;
+    let round_two_is = |unit: String| {
+        put(
+            "order_flow",
+            &unit,
+            serde_json::json!({
+                "id": unit, "kind": "round", "step": "preparing", "started_at": later,
+                "open_ticket_id": BILL, "round_number": 2
+            }),
+        );
+    };
+
+    server_has(&[]);
+    core.cart_add(None, latte.clone(), "Latte".into(), 7_000)
+        .unwrap();
+    core.add_ticket_round(None, BILL.into()).await.unwrap();
+    assert_eq!(owed().await, 27_000);
+    server_has(&[("tea", 3_000)]);
+    assert_eq!(owed().await, 30_000, "200.00 + 30.00 + 70.00");
+    // This till's round landed too; its answer is not here yet.
+    server_has(&[("tea", 3_000), (&latte, 7_000)]);
+    assert_eq!(owed().await, 30_000, "not twice");
+    // The other tablet's round is a latte as well, and the flow says whose.
+    server_has(&[(&latte, 7_000)]);
+    round_two_is(uuid::Uuid::new_v4().to_string());
+    assert_eq!(owed().await, 34_000, "two lattes were ordered");
 }

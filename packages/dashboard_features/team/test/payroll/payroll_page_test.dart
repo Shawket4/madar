@@ -246,12 +246,12 @@ void main() {
     final adham = SeedIds.employee('adham');
     expect(method(), 'cash');
     s.db['employees'].update(adham, {'pay_method': 'wallet'});
-    h.container.read(staffRevisionsProvider.notifier).invalidateEmployees();
+    h.container.read(staffRevisionsProvider.notifier).invalidateStaff();
     await h.settle();
     expect(method(), 'wallet');
     await h.tap(inTop(find.text('Bank transfer')));
     s.db['employees'].update(adham, {'pay_method': 'cash'});
-    h.container.read(staffRevisionsProvider.notifier).invalidateEmployees();
+    h.container.read(staffRevisionsProvider.notifier).invalidateStaff();
     await h.settle();
     expect(method(), 'bank');
     await press(h, 'Mark paid');
@@ -295,6 +295,28 @@ void main() {
     },
   );
 
+  testWidgets('a Paid month in which nobody was owed anything reopens', (
+    tester,
+  ) async {
+    final s = payrollServer();
+    final h = await pumpPayroll(tester, s: s);
+    await approveMonth(h);
+    for (final slip in s.db['payslips'].rows) {
+      slip['paid_method'] = 'none';
+    }
+    for (final p in s.db['payroll_periods'].rows) {
+      if (p['status'] == 'generated') p['status'] = 'paid';
+    }
+    h.container.read(staffRevisionsProvider.notifier).invalidateStaff();
+    await h.settle();
+    expect(phasePill('Paid'), findsOneWidget);
+    await pageAct(h, 'Reopen');
+    await type<DashTextField>(h, 'Reason', 'Wrong deduction');
+    await press(h, 'Reopen');
+    await h.expectToast('Payroll reopened');
+    expect(phasePill('Open'), findsOneWidget);
+  });
+
   testWidgets(
     'TEAM-PAY-008 / TEAM-ALL-024 pay lists: three sheets, nets above zero',
     (tester) async {
@@ -323,6 +345,32 @@ void main() {
     },
   );
 
+  testWidgets('TEAM-PAY-008 someone paid by bank who left is still on the bank '
+      'list, account and all', (tester) async {
+    final adham = SeedIds.employee('adham');
+    final s = payrollServer(
+      edit: (db) => db['employees'].update(adham, {
+        'pay_method': 'bank',
+        'pay_account': 'EG38 0019',
+      }),
+    );
+    final h = await pumpPayroll(tester, s: s);
+    await approveMonth(h);
+    s.db['employees'].update(adham, {'employment_status': 'terminated'});
+    await pageRefresh(h);
+    await h.exportVia('Excel', inPage(find.byType(DashExportButton)));
+    await h.settle();
+    expect(
+      [
+        for (final sheet in h.exports.built.single.sheets)
+          for (final row in sheet.rows)
+            if (row.first == 'Adham Reda') (sheet.name, row[1]),
+      ],
+      [('Bank transfer', 'EG38 0019')],
+    );
+    await h.flushTimers();
+  });
+
   testWidgets('TEAM-ALL-024 nothing to pay: "Nothing to export", no file', (
     tester,
   ) async {
@@ -346,6 +394,8 @@ void main() {
     await pageAct(h, 'The whole month as CSV');
     expect(h.server.callsTo(csvT), hasLength(1));
     expect(h.files.saved.single.filename, 'payroll-2026-10-01.csv');
+    // The mark Excel needs to read Arabic names.
+    expect(h.files.saved.single.bytes.take(3), [0xEF, 0xBB, 0xBF]);
   });
 
   testWidgets('TEAM-PAY-009 a failed CSV toasts', (tester) async {
@@ -468,6 +518,18 @@ void main() {
     expect(h.server.callsTo(currentT), isEmpty);
     expect(h.server.callsTo(linesT), hasLength(1));
     expect(pageText(h.t('dawam.addPayLine')), findsOneWidget);
+  });
+
+  testWidgets('See payroll at one branch only opens the lists, never the run '
+      'the server refuses', (tester) async {
+    final s = payrollServer();
+    answerAuthz(s.server, const ['hr.payroll.read'], everywhere: const []);
+    final h = await pumpPayroll(tester, s: s);
+    for (final tab in ['Payslips', 'History']) {
+      expect(pageText(tab), findsNothing, reason: tab);
+    }
+    expect(h.server.callsTo(currentT), isEmpty);
+    expect(h.server.callsTo(linesT), hasLength(1));
   });
 
   testWidgets('TEAM-PAY-022 loading: skeleton, never the empty words', (

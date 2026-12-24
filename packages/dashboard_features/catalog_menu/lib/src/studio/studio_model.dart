@@ -12,6 +12,7 @@ import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart' show egpToPiastres;
+import 'package:dashboard_kit/dashboard_kit.dart' show dashAmountRefused;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../recipes/recipe_model.dart' show recipeCostLine, recipeCostOf;
@@ -166,7 +167,7 @@ List<SizeBlock> withBase(List<SizeBlock> blocks, RecipeBaseOut? base) => [
           if (!taken.contains(l.ingredientId))
             GridLine(
               ingredientId: l.ingredientId,
-              quantity: jsNumberText(jsNumber(l.usableQuantity)),
+              quantity: jsNumberText(typedNumber(l.usableQuantity)),
               unit: l.unit,
               source: LineSource.base,
             ),
@@ -248,7 +249,7 @@ List<SizeBlock> toSizeBlocks(StudioAggregate s) {
               // unchanged, the server keeps the stored line (D3b).
               GridLine(
                 ingredientId: r.ingredientId,
-                quantity: jsNumberText(jsParseFloat(r.usableQuantity)),
+                quantity: jsNumberText(typedNumber(r.usableQuantity)),
                 unit: r.unit,
                 source: LineSource.fromWire(r.source),
               ),
@@ -302,7 +303,7 @@ rules.RecipeCost? estimateLines(
 ) => recipeCostOf([
   for (final l in lines)
     if (l.quantity.trim().isNotEmpty)
-      recipeCostLine(catalog[l.ingredientId], jsNumber(l.quantity), l.unit),
+      recipeCostLine(catalog[l.ingredientId], typedNumber(l.quantity), l.unit),
 ]);
 
 /// What the grid's footer shows for one column.
@@ -356,7 +357,7 @@ ColumnCost columnCost(
           complete: !server.incomplete,
         );
   if (cost == null) return const CostIncomplete();
-  final egp = jsNumber(b.price);
+  final egp = typedNumber(b.price);
   final price = egp.isFinite ? egpToPiastres(egp) : 0;
   return CostKnown(
     piastres: cost.piastres,
@@ -560,6 +561,11 @@ bool studioMinOverMax(
   (a) => !doseGroupIds.contains(a.groupId) && attachMinOverMax(a),
 );
 
+/// The item offers none of a choice that has add-ons: the choice itself could
+/// then not be saved.
+bool attachOffersNone(AttachDraft a) =>
+    a.allOptions.isNotEmpty && (a.includedOptionIds?.isEmpty ?? false);
+
 /// `modifiersSig`.
 String modifiersSig(List<AttachDraft> attached) => jsonEncode([
   for (final a in attached)
@@ -629,7 +635,7 @@ List<OptionRow> toOptionRows(StudioAggregate s) => [
         ingredientId: line?.ingredientId ?? '',
         quantity: line == null
             ? ''
-            : jsNumberText(jsParseFloat(line.usableQuantity)),
+            : jsNumberText(typedNumber(line.usableQuantity)),
         unit: line?.unit ?? 'g',
       );
     }(),
@@ -790,11 +796,7 @@ class Pristine {
 /// The first rule a save breaks, as its i18n key and arguments.
 typedef StudioProblem = ({String key, Map<String, Object?> args});
 
-/// JavaScript's `Number.isFinite(parseFloat(x)) && x >= 0`.
-bool _validPrice(String text) {
-  final p = jsParseFloat(text);
-  return p.isFinite && p >= 0;
-}
+bool _validPrice(String text) => typedNumber(text) >= 0;
 
 /// The save's validation (the first failure is toasted; nothing is written).
 StudioProblem? validateStudio({
@@ -819,6 +821,12 @@ StudioProblem? validateStudio({
       return (key: 'menu.studio.validate.priceFor', args: {'name': label});
     }
   }
+  if (hasUnreadable(blocks) ||
+      rows.any(
+        (r) => r.ingredientId.isNotEmpty && dashAmountRefused(r.quantity),
+      )) {
+    return (key: 'inputs.unreadable', args: const {});
+  }
   for (final s in steps) {
     if (!s.isPreset && s.title.trim().isEmpty && s.titleAr.trim().isEmpty) {
       return (key: 'menu.studio.validate.stepName', args: const {});
@@ -833,6 +841,10 @@ StudioProblem? validateStudio({
         key: 'menu.studio.validate.priceFor',
         args: {'name': r.name.trim()},
       );
+    }
+    // Sent, it would say saved and keep the old deduction.
+    if (r.ingredientId.isNotEmpty && !typedNumber(r.quantity).isFinite) {
+      return (key: 'menu.studio.validate.dose', args: {'name': r.name.trim()});
     }
   }
   return null;
@@ -868,8 +880,10 @@ PutSizesRequest sizesPayload(List<SizeBlock> blocks) => PutSizesRequest(
   sizes: [
     for (final (i, b) in blocks.indexed)
       SizeInput(
+        // Says a new label is a RENAME: the size's branch prices and dose go along.
+        id: b.id,
         label: b.label.trim(),
-        price: egpToPiastres(jsParseFloat(b.price)),
+        price: egpToPiastres(typedNumber(b.price)),
         sort: i,
         isActive: true,
       ),
@@ -944,7 +958,7 @@ PutItemOptionsRequest optionsPayload(List<OptionRow> rows) =>
       options: [
         for (final r in rows)
           () {
-            final qty = jsParseFloat(r.quantity);
+            final qty = typedNumber(r.quantity);
             final List<OptionRecipeLineInput>? recipe;
             if (r.ingredientId.isEmpty) {
               recipe = const [];
@@ -962,7 +976,7 @@ PutItemOptionsRequest optionsPayload(List<OptionRow> rows) =>
             return ItemOptionInput(
               id: r.id,
               name: r.name.trim(),
-              price: egpToPiastres(jsParseFloat(r.price)),
+              price: egpToPiastres(typedNumber(r.price)),
               isActive: r.isActive,
               recipe: recipe,
               explicitNulls: const {'recipe'},

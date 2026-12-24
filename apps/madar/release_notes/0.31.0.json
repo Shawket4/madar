@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Phone orders and your own riders: where the branch has switched it on, take an order by phone, give it to a rider, and count the money when they are back. Prices, items and sections changed in the dashboard now reach the till by themselves. Working without internet is safer: sales, table moves, points and notes are sent once and in order, and one refused record no longer holds up the rest. A sale is on the tablet's disk the moment it is paid, so a power cut loses nothing. A counted drawer keeps its figures. Refunds share the discount and the tax the way the sale had them. Parked orders, free drinks and rewards stay as agreed when the menu changes meanwhile. Arabic papers print from the right. Numbers typed in Arabic digits or with a comma are read correctly.",
+    "ar": "طلبات التليفون وطيارين المحل: لو الفرع مفعّلها، خد الطلب بالتليفون، اديه لطيار، وعدّ الفلوس لما يرجع. الأسعار والأصناف والأقسام اللي بتتغير من لوحة التحكم بقت توصل للكاشير لوحدها. الشغل من غير إنترنت بقى أأمن: المبيعات ونقل الترابيزات والنقط والملاحظات بتتبعت مرة واحدة وبالترتيب، ولو حاجة اترفضت مش بتوقف الباقي. البيعة بتتسجل على التابلت أول ما تتدفع، فقطع الكهربا ما بيضيعش حاجة. الدرج بعد الجرد بيفضل زي ما اتعد. المرتجع بياخد نصيبه من الخصم والضريبة زي الفاتورة. الطلبات المركونة والمشروبات المجانية والمكافآت بتفضل زي ما اتفقتوا عليها حتى لو المنيو اتغيرت. الورق العربي بيتطبع من اليمين. والأرقام بالعربي أو بالفاصلة بتتقري صح."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

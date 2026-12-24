@@ -32,6 +32,10 @@ fn captures_survive_on_disk_and_back_off_instead_of_being_lost() {
 
     madar_core::obs::set_device_scope(Some("dev-1"), Some("branch-9"), Some("teller"));
     madar_core::obs::capture_bg_error("lan.accept", "tcp accept: too many open files");
+    // On the disk before the next one: a write waits for the disk, and two
+    // reports taken in one go share one upload attempt, which only backs off
+    // the first (the other is tried after the idle wait).
+    assert_eq!(wait_for(&store, 1), 1);
     // The background tasks are infinite loops: a second identical report from the
     // same site inside the cooldown window must be suppressed, or one dead socket
     // would emit thousands of events a day.

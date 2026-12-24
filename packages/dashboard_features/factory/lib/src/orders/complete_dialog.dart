@@ -156,8 +156,13 @@ class CompleteDialog extends ConsumerWidget {
     double scrap,
   ) async {
     final t = ref.read(tProvider);
+    // A used figure that is no number is not "as planned".
+    if ([form.scrap, ...form.used.values].any(dashAmountRefused)) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     final api = ref.read(apiProvider).production;
-    final keys = ref.read(factoryAttemptKeysProvider);
+    final keys = cell.keys;
     final bus = ref.read(realtimeBusProvider);
     final inputs = _typedInputs(form);
     final act = {
@@ -200,6 +205,7 @@ class CompleteDialog extends ConsumerWidget {
       }
     } on Object catch (e) {
       cell.update((s) => s.copyWith(busy: false));
+      if (isStaleRefusal(e)) bus.invalidate(factoryPathFamilies);
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
     }
   }

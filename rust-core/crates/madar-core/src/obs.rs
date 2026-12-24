@@ -113,6 +113,10 @@ fn now_ms() -> i64 {
 /// Anything blank means DISABLED. An unparseable DSN also means disabled: a typo
 /// in a config file must degrade to "no telemetry", never to a failed boot.
 fn resolve_dsn() -> Option<Dsn> {
+    // The edition reports to nobody.
+    if crate::EDITION {
+        return None;
+    }
     let raw = std::env::var("MADAR_SENTRY_DSN")
         .ok()
         .filter(|s| !s.trim().is_empty())

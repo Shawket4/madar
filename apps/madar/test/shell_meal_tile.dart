@@ -24,6 +24,7 @@ class _MealShellBridge extends _FakeBridge {
     itemId: 'latte',
     qty: 1,
     addons: [],
+    doses: [],
     optionalFieldIds: [],
   );
 

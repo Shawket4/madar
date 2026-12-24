@@ -389,10 +389,12 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
     if (next == prev) return;
     state = next;
     // The PARK edge, not a connectivity edge: a token refused mid-till, with
-    // the till online all along, crosses no reconnect. The core reports a
-    // park only while online, so a park that happened offline surfaces here
-    // on the way back.
-    if (next.authPaused && !prev.authPaused) {
+    // the till online all along, crosses no reconnect. Asked only once the
+    // till shows online, because the shell drops the request before that: a
+    // park told while it still says "checking" surfaces when it is back.
+    if (next.authPaused &&
+        next.isOnline &&
+        !(prev.authPaused && prev.isOnline)) {
       ref.read(reauthRequestProvider.notifier).request();
     }
   }

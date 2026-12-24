@@ -61,6 +61,7 @@ TicketView _ticket(String id, String table) => TicketView(
 class _Fake implements MadarBridge {
   final List<(String, String)> swaps = [];
   final List<String> seated = [];
+  final List<String?> emptied = [];
 
   @override
   dynamic noSuchMethod(Invocation i) {
@@ -105,6 +106,14 @@ class _Fake implements MadarBridge {
       swaps.add((a[#tableA]! as String, a[#tableB]! as String));
       return Future<void>.value();
     }
+    if (n == #cartClear) {
+      emptied.add(a[#tableId] as String?);
+      return Future<void>.value();
+    }
+    if (n == #clearTable || n == #mirrorTableStatus) {
+      return Future<void>.value();
+    }
+    if (n == #voidTicket) return Future<bool>.value(false);
     if (n == #seatTable) {
       seated.add(a[#tableId]! as String);
       return Future<void>.value();
@@ -258,6 +267,18 @@ void main() {
     await _settle(tester);
     expect(fake.swaps, [('t2', 't5')]);
     expect(c.read(appToastProvider)?.actionLabel, coreWord('order.undo'));
+  });
+
+  testWidgets('a table whose bill is voided, or that is cleared, keeps '
+      'nothing rung up for the next party', (tester) async {
+    final fake = _Fake();
+    final c = await _mount(tester, const BillScreen(ticketId: 'tk-2'), fake);
+    final order = c.read(orderProvider.notifier);
+    await order.voidTicket('tk-2', 'customer_left');
+    expect(fake.emptied, ['t2']);
+    await order.clearTable('t5');
+    expect(fake.emptied, ['t2', 't5']);
+    await _settle(tester);
   });
 
   testWidgets('Seat & take order seats and opens the table order', (

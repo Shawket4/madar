@@ -128,9 +128,11 @@ pub struct _ProfileLineView {
     pub name: String,
     pub size_label: Option<String>,
     pub addons: Vec<AddonSelection>,
+    /// The doses, in the amounts they were sold in.
+    pub doses: Vec<crate::api::cart::DoseSelection>,
     pub optional_field_ids: Vec<String>,
     pub qty: i64,
-    /// Size · add-ons, in the cart line's words.
+    /// Size · add-ons · doses · options, in the cart line's words.
     pub words: String,
     /// The menu still sells the item.
     pub available: bool,

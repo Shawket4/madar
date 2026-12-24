@@ -143,6 +143,18 @@ void main() {
       );
       expect(late.left, closeTo(30 / 1440 * 100, 1e-9));
     });
+    test('8 PM is on the 8 PM line, also on the days the clocks change', () {
+      for (final day in ['2027-04-30', '2027-10-29', '2027-05-07']) {
+        final s = timelineSpan(
+          localInstant(day, '20:00', _tz),
+          localInstant(day, '21:00', _tz),
+          day,
+          (open: 12 * 60, close: 23 * 60),
+          _tz,
+        );
+        expect(s.left, closeTo(8 / 11 * 100, 1e-9));
+      }
+    });
     test('a block is never narrower than 1.5 % and never leaves the row', () {
       final tiny = timelineSpan(
         DateTime.parse('2026-09-10T16:30:00Z'),

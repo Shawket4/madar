@@ -17,6 +17,11 @@ const List<String> inventoryPathFamilies = [
   '/stocktakes',
   '/purchasing',
   '/reports',
+  // An ingredient's cost is in every food cost figure.
+  '/costing',
+  '/menu-items',
+  '/recipes',
+  '/insights',
 ];
 
 /// `invalidateInventory()`: every read under [inventoryPathFamilies] —

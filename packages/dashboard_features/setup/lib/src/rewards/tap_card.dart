@@ -467,6 +467,7 @@ class _StandRowState extends ConsumerState<_StandRow> {
     // rather than show an empty picker.
     final gone =
         deviceId != null &&
+        devices.hasValue &&
         !devices.isLoading &&
         !tills.any((d) => d.id == deviceId);
     final label = DashType.small.copyWith(color: c.textSecondary);
@@ -538,6 +539,12 @@ class _StandRowState extends ConsumerState<_StandRow> {
           ],
         ),
         if (gone) Text(t('rewards.tap.tillGoneHint'), style: label),
+        if (devices.failedFirst)
+          DashErrorState(
+            message: errorMessage(devices.error, t),
+            retrying: devices.isLoading,
+            onRetry: () => ref.invalidate(pmDevicesProvider(stand.branchId)),
+          ),
       ],
     );
 

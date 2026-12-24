@@ -69,6 +69,7 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
 
   @override
   TapQuestionState build() {
+    if (kEdition) return const TapQuestionState();
     ref
       ..listen(tapTickProvider, (_, _) => _reread())
       ..onDispose(() => _clock?.cancel());
@@ -114,6 +115,7 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
   /// Accept the tap being asked about: the core asks the server, and the
   /// customer it answers with goes on the sale on screen. Never adds points.
   Future<void> accept() async {
+    if (kEdition) return;
     final tap = state.taps.firstOrNull;
     if (tap == null || state.busy) return;
     final bridge = _bridge;
@@ -237,12 +239,12 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
     final order = ref.read(orderProvider.notifier);
     switch (ref.read(saleOnScreenProvider)) {
       case BillOnScreen(:final ticketId):
-        return order.setBillCustomer(ticketId, customer);
+        return order.setBillCustomer(ticketId, customer.id);
       case CartOnScreen(:final tableId):
         final cart = cartProvider(tableId);
         final ticket = cartTicket(ref.read(orderProvider), ref.read(cart));
         return ticket != null
-            ? order.setBillCustomer(ticket.id, customer)
+            ? order.setBillCustomer(ticket.id, customer.id)
             : ref.read(cart.notifier).setCustomer(customer);
     }
   }

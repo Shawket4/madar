@@ -204,6 +204,7 @@ TillReportView _report({
   refundsIssuedCashMinor: 0,
   refundsIssuedCount: 0,
   cashInRefundedSalesMinor: 0,
+  cashTipsMinor: 0,
   cashMovementsNetMinor: 11000,
   cashInMinor: 20000,
   cashOutMinor: 9000,

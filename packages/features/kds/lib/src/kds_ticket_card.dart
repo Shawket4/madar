@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-/// Age escalation thresholds (minutes) — fresh teal → amber → red.
+/// Age escalation thresholds (minutes) — fresh ink → amber → red.
 const int kdsAgeWarnMinutes = 5;
 const int kdsAgeDangerMinutes = 10;
 
@@ -102,7 +102,7 @@ class KdsTicketCard extends ConsumerWidget {
                       glyph: MadarGlyph.check,
                     ),
                   )
-                // Secondary, not primary: a wall of eight teal buttons is
+                // Secondary, not primary: a wall of eight ink buttons is
                 // noise, and the header's tint already says which card is
                 // urgent. It is still the only button on the card.
                 : MadarButton(

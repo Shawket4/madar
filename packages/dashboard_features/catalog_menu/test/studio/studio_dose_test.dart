@@ -460,6 +460,22 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('a size renamed and its dose typed in one Save: the dose goes '
+      'to the new name', (tester) async {
+    final h = await pumpStudio(
+      tester,
+      key: 'frappe',
+      seeded: withDoses([toppings]),
+    );
+    await show(tester, block(toppings));
+    await h.enterText(sizeField(toppings, 'Regular'), '14');
+    await h.enterText(sizeField(toppings, 'Large'), '18');
+    await h.enterText(studioLabel(h.t('menu.sizeLabel')).last, 'L');
+    await tapSave(h);
+    await h.expectToast(h.t('common.savedChanges'));
+    expect(lastBody(h, 'PUT', doseT)['by_size'], {'Regular': 14, 'L': 18});
+  });
+
   testWidgets('DOSE-STU-016 the preview dials a dose as an amount inside '
       "the size's range, never as a chip", (tester) async {
     final s = withDoses(

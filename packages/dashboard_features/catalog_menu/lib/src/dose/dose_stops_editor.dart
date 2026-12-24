@@ -11,7 +11,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'dose_model.dart';
@@ -109,10 +108,7 @@ class DoseStopsEditor extends ConsumerWidget {
           errorText: errors[StopField.amount(i)],
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           // A finer amount than the dial is refused in words, never rounded.
-          inputFormatters: [
-            dashLatinDigits,
-            FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
-          ],
+          inputFormatters: dashAmountInput,
           onChanged: (v) => _set(i, s.copyWith(amount: v)),
           onSubmitted: onSubmit == null ? null : (_) => onSubmit!(),
         ),

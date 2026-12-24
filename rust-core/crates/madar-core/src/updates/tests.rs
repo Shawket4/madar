@@ -448,6 +448,58 @@ async fn a_whole_update_downloads_resumes_after_a_cut_and_stages() {
     );
 }
 
+/// Only a till with Beta updates on takes a beta, and there is no downgrade: one
+/// downloaded before the switch went off is let go, now and at the next start.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_downloaded_beta_is_dropped_when_beta_updates_goes_off() {
+    let zip = good_build();
+    let mut r = release("0.22.0", 41, &zip);
+    r.prerelease = true;
+    let mut routes = routes_for(&r, &zip, channel(&release("0.21.9", 30, &zip), &signer()));
+    routes.insert(
+        "/updates/pos/windows/beta.json".into(),
+        channel(&r, &signer()),
+    );
+    let srv = serve(routes, None);
+    let rig = make_rig("beta-off", &srv.base, "0.21.9", 30);
+    let till = &rig.updater;
+    let start = |beta: bool| {
+        till.configure(
+            Host {
+                app: "pos".into(),
+                version: "0.21.9".into(),
+                build: 30,
+                base: srv.base.clone(),
+                beta,
+            },
+            Some(rig.paths.clone()),
+        );
+        till.status(false).state
+    };
+    let stage = async || {
+        till.set_beta(true);
+        till.check().await;
+        assert_eq!(till.download().await.state, "ready");
+    };
+
+    stage().await;
+    assert_eq!(till.check().await.state, "ready", "wanted: it stays");
+    till.set_beta(false);
+    assert!(!rig.paths.staged_json().exists());
+    assert_eq!(till.check().await.state, "up_to_date");
+
+    stage().await;
+    assert_eq!(start(true), "ready");
+    assert_eq!(start(false), "idle", "switched off, then closed");
+    assert!(!rig.paths.staged_json().exists());
+
+    // A store only a newer build can write: this till needs it to sell at all.
+    stage().await;
+    till.set_newer_store(true);
+    till.set_beta(false);
+    assert_eq!(start(false), "ready");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_wrong_sha_is_refused_and_nothing_is_staged() {
     let zip = good_build();

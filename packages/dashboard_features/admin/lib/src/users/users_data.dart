@@ -127,6 +127,17 @@ String effectAt(CapabilityAccess row, String? branchId) {
   return 'inherit';
 }
 
+/// The words of "inherit" at the chosen branch: a setting for all branches is
+/// what counts there until the branch has its own, else what the roles say.
+String inheritKey(CapabilityAccess row, String? branchId) {
+  if (branchId != null) {
+    final everywhere = effectAt(row, null);
+    if (everywhere == 'allow') return 'access.inheritAllowed';
+    if (everywhere == 'deny') return 'access.inheritDenied';
+  }
+  return row.fromRoles.isNotEmpty ? 'access.inheritOn' : 'access.inheritOff';
+}
+
 /// The machine codes `locked_reason` carries (ADM-USR-039).
 const Set<String> lockedReasonCodes = {
   'self',

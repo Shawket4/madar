@@ -58,6 +58,7 @@ class _CoreBridge implements MadarBridge {
       refundsIssuedCashMinor: 0,
       refundsIssuedCount: 0,
       cashInRefundedSalesMinor: 0,
+      cashTipsMinor: 0,
       cashMovementsNetMinor: net,
       cashInMinor: movements
           .where((m) => m.amountMinor > 0)

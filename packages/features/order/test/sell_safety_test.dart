@@ -11,6 +11,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_order/src/item_detail_sheet.dart';
+import 'package:feature_order/src/order_providers.dart' show followCartLine;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,22 @@ const _latte = CartLineView(
   lineTotalMinor: 6000,
 );
 
+/// [_latte] counted [qty] times, going its own [way] (`#in`, `#out`) or not.
+CartLineView _latteAs(int qty, {String way = ''}) => CartLineView(
+  dealCutMinor: 0,
+  kind: 'item',
+  parts: const [],
+  key: '${_latte.key}$way',
+  itemId: 'latte',
+  name: 'Latte',
+  sizeLabel: 'Large',
+  addons: const [],
+  optionals: const [],
+  unitPriceMinor: 6000,
+  qty: qty,
+  lineTotalMinor: 6000 * qty,
+);
+
 const _totals = CartTotals(
   itemCount: 1,
   subtotalMinor: 6000,
@@ -96,6 +113,9 @@ class _Fake implements MadarBridge {
   List<CartLineView> lines = [_latte];
   CartMeta meta = const CartMeta(name: '');
 
+  /// The meta the parked order took with it.
+  CartMeta parked = const CartMeta(name: '');
+
   final Completer<bool> holdGate = Completer<bool>();
   final Completer<DraftSwitchView> switchGate = Completer<DraftSwitchView>();
   final Completer<TicketFiredView> fireGate = Completer<TicketFiredView>();
@@ -114,10 +134,20 @@ class _Fake implements MadarBridge {
   int discards = 0;
   ApprovalView? discardedWith;
   int fires = 0;
+
+  /// The cart's two notes, gone once it is fired.
+  String? orderNote;
+  String? kitchenNote;
+
+  /// The notes each line's chits were asked with.
+  final List<(String?, String?)> chitNotes = [];
   int removes = 0;
   int adds = 0;
   int draftReads = 0;
   int clears = 0;
+
+  /// The line and the count the last edit was saved to.
+  (String, int)? replaced;
 
   /// The edit the core refuses (an item gone from the menu).
   bool refuseReplace = false;
@@ -192,6 +222,8 @@ class _Fake implements MadarBridge {
       holds += 1;
       return holdGate.future.then((v) {
         lines = [];
+        parked = meta;
+        meta = const CartMeta(name: '');
         return v;
       });
     }
@@ -199,17 +231,33 @@ class _Fake implements MadarBridge {
       switches += 1;
       switchedWith = a[#approval] as ApprovalView?;
       return switchGate.future.then((v) {
-        meta = const CartMeta(name: 'Omar', draftId: 'd-1');
+        meta = cartMetaWith(parked, name: 'Omar', draftId: 'd-1');
         return v;
       });
     }
     if (name == #fireTicket) {
       fires += 1;
-      return fireGate.future;
+      return fireGate.future.then((v) {
+        orderNote = kitchenNote = null;
+        return v;
+      });
+    }
+    if (name == #cartNote) return Future<String?>.value(orderNote);
+    if (name == #cartKitchenNote) return Future<String?>.value(kitchenNote);
+    if (name == #kitchenRoundChits) {
+      chitNotes.add((a[#orderNote] as String?, a[#kitchenNote] as String?));
+      return <CartLineChit>[];
     }
     if (name == #cartRemove) {
       removes += 1;
       lines = [];
+      return Future<List<CartLineView>>.value(lines);
+    }
+    if (name == #cartRestoreRemoved) {
+      lines = [_latte];
+      return Future<List<CartLineView>>.value(lines);
+    }
+    if (name == #cartClearLineModes) {
       return Future<List<CartLineView>>.value(lines);
     }
     if (name == #cartAddConfigured) {
@@ -217,6 +265,7 @@ class _Fake implements MadarBridge {
       return Future<List<CartLineView>>.value(lines);
     }
     if (name == #cartReplaceConfigured) {
+      replaced = (a[#lineKey] as String, a[#qty] as int);
       if (refuseReplace) {
         return Future<Never>.error(
           const MadarError.validation(field: 'item', detail: 'unknown item'),
@@ -224,7 +273,7 @@ class _Fake implements MadarBridge {
       }
       return Future<List<CartLineView>>.value(lines);
     }
-    if (name == #listItemModifierGroups) {
+    if (name == #listItemModifierGroups || name == #previewConfiguredLine) {
       return Future<Never>.error(
         const MadarError.offline(detail: 'catalog unreachable'),
       );
@@ -602,6 +651,23 @@ void main() {
     expect(bridge.fires, 1);
   });
 
+  test("a fired round's chits carry the order's notes", () async {
+    final bridge = _Fake()
+      ..orderNote = 'Allergy: nuts'
+      ..kitchenNote = 'Together';
+    final c = _container(bridge);
+    final cart = c.read(cartProvider('t1').notifier);
+    await cart.load();
+    bridge.fireGate.complete(
+      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+    );
+
+    await cart.fireOrAddRound();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(bridge.chitNotes, [('Allergy: nuts', 'Together')]);
+  });
+
   test('an edit the core refuses keeps the original line', () async {
     final bridge = _Fake()..refuseReplace = true;
     final c = _container(bridge);
@@ -625,6 +691,153 @@ void main() {
     final sheet = c.read(itemConfigProvider(args).notifier);
     expect(await sheet.commit(notes: null), isFalse);
     expect(c.read(itemConfigProvider(args)).committing, isFalse);
+  });
+
+  group('the customer on the order', () {
+    Future<(_Fake, ProviderContainer, CartNotifier)> open(
+      List<CartLineView> lines,
+    ) async {
+      final bridge = _Fake()
+        ..lines = lines
+        ..meta = const CartMeta(
+          name: 'Mona',
+          customerId: 'c-mona',
+          customerName: 'Mona',
+        );
+      final c = _container(bridge);
+      final cart = c.read(cartProvider(null).notifier);
+      await cart.load();
+      return (bridge, c, cart);
+    }
+
+    test('stays through a change to a cart that is still empty', () async {
+      final (bridge, _, cart) = await open([]);
+      await cart.setDineIn(dineIn: true);
+      expect(bridge.meta.customerId, 'c-mona');
+      expect(bridge.meta.name, 'Mona');
+    });
+
+    test('goes with the last line, and comes back with its Undo', () async {
+      final (bridge, c, cart) = await open([_latte]);
+      await cart.swipeRemove(_latte);
+      expect(bridge.meta.customerId, isNull);
+      expect(bridge.meta.name, isEmpty);
+
+      c.read(appToastProvider.notifier).runAction();
+      await pumpEventQueue();
+      expect(bridge.lines, [_latte]);
+      expect(bridge.meta.customerId, 'c-mona');
+      expect(bridge.meta.name, 'Mona');
+    });
+
+    test('never comes back over whoever was picked since', () async {
+      final (bridge, c, cart) = await open([_latte]);
+      await cart.swipeRemove(_latte);
+      await cart.updateMeta((m) => cartMetaWith(m, customerId: 'c-omar'));
+      c.read(appToastProvider.notifier).runAction();
+      await pumpEventQueue();
+      expect(bridge.lines, [_latte]);
+      expect(bridge.meta.customerId, 'c-omar');
+    });
+  });
+
+  group('Dine in goes with its order', () {
+    Future<(_Fake, ProviderContainer, CartNotifier)> dineIn() async {
+      final bridge = _Fake();
+      final c = _container(bridge);
+      final cart = c.read(cartProvider(null).notifier);
+      await cart.load();
+      await cart.setDineIn(dineIn: true);
+      expect(c.read(dineInProvider(null)), isTrue);
+      return (bridge, c, cart);
+    }
+
+    test('parked with it and back with it, never on the next one', () async {
+      final (bridge, c, cart) = await dineIn();
+      bridge.holdGate.complete(false);
+      await cart.hold();
+      expect(c.read(dineInProvider(null)), isFalse, reason: 'the next one');
+
+      bridge.switchGate.complete(
+        const DraftSwitchView(
+          lines: [_latte],
+          name: 'Omar',
+          createdAt: '2026-09-13T09:00:00Z',
+          tableTaken: false,
+          notices: [],
+        ),
+      );
+      await c.read(orderProvider.notifier).resumeDraft('d-1');
+      expect(c.read(dineInProvider(null)), isTrue, reason: "Omar's again");
+    });
+
+    test('a cleared order takes it along', () async {
+      final (_, c, cart) = await dineIn();
+      await cart.clear();
+      expect(c.read(dineInProvider(null)), isFalse);
+    });
+
+    test('a cart read again after a restart still says it', () async {
+      final (bridge, _, _) = await dineIn();
+      final again = _container(bridge);
+      await again.read(cartProvider(null).notifier).load();
+      expect(again.read(dineInProvider(null)), isTrue);
+    });
+  });
+
+  // The edit page stays up beside the cart on a tablet, so the line's own + and
+  // its Dine in are pressed with the page open. Its save must not undo them.
+  group('an edit page open beside the cart', () {
+    Future<(_Fake, ProviderContainer, ItemConfigNotifier)> open() async {
+      final bridge = _Fake()..lines = [_latteAs(2)];
+      final c = _container(bridge);
+      await c.read(cartProvider(null).notifier).load();
+      final page = itemConfigProvider(
+        ItemSheetArgs(item: _item, addons: const [], editLine: _latteAs(2)),
+      );
+      c.listen(page, (_, _) {});
+      await c.read(page.notifier).startPricing();
+      return (bridge, c, c.read(page.notifier));
+    }
+
+    test('saves its own count when the cart did not change', () async {
+      final (bridge, _, page) = await open();
+      page.setQty(3);
+      await page.commit(notes: null);
+      expect(bridge.replaced, (_latte.key, 3));
+    });
+
+    test('saves the count and the way the cart gave the line since', () async {
+      final (bridge, c, page) = await open();
+      final cart = c.read(cartProvider(null).notifier);
+      bridge.lines = [_latteAs(4)];
+      await cart.load();
+      bridge.lines = [_latteAs(4, way: '#in')];
+      await cart.load();
+      await page.commit(notes: null);
+      expect(bridge.replaced, ('${_latte.key}#in', 4));
+    });
+
+    test('counts past 99, as the cart does, and never under one', () async {
+      final (_, c, page) = await open();
+      page.setQty(151);
+      expect(c.read(itemConfigProvider(page.arg)).qty, 151);
+      page.setQty(0);
+      expect(c.read(itemConfigProvider(page.arg)).qty, 1);
+    });
+
+    test('follows the line into its twin, and never to another line', () {
+      final both = [_latteAs(2), _latteAs(3, way: '#in')];
+      expect(followCartLine(_latte.key, both, [_latteAs(5, way: '#in')]), (
+        key: '${_latte.key}#in',
+        qty: 5,
+      ));
+      // Taken off: its twin did not change, so the save is still refused.
+      expect(followCartLine(_latte.key, both, [_latteAs(3, way: '#in')]), (
+        key: _latte.key,
+        qty: null,
+      ));
+    });
   });
 
   test('options that cannot be read are not "no options"', () async {

@@ -191,6 +191,7 @@ fn pick(slot: &str, item: &str, size: Option<&str>, addons: &[&str]) -> ComboPic
                 qty: 1,
             })
             .collect(),
+        doses: vec![],
         optional_field_ids: vec![],
         notes: None,
     }
@@ -404,6 +405,7 @@ fn the_combo_vectors_price_through_the_cores_mirror() {
                         qty: o["quantity"].as_i64().unwrap(),
                     })
                     .collect(),
+                doses: vec![],
                 optional_field_ids: sel["optionals"]
                     .as_array()
                     .unwrap()
@@ -994,7 +996,7 @@ async fn the_refusals_are_whole_sentences_in_the_tills_language() {
             .replace("{slot}", "Drink")
     );
     // No meal for this item.
-    match core.item_meal_draft(BURGER.into(), None, vec![], vec![], 1, None) {
+    match core.item_meal_draft(BURGER.into(), None, vec![], vec![], vec![], 1, None) {
         Err(crate::CoreError::Validation { field, detail }) => {
             assert_eq!(
                 (field.as_str(), detail.as_str()),
@@ -1259,12 +1261,20 @@ async fn make_it_a_meal_offers_the_difference_and_turns_the_line_into_the_combo(
 
     // The item sheet's own "make it a meal", before the item is in the cart.
     let d = core
-        .item_meal_draft(LATTE.into(), Some("Small".into()), vec![], vec![], 1, None)
+        .item_meal_draft(
+            LATTE.into(),
+            Some("Small".into()),
+            vec![],
+            vec![],
+            vec![],
+            1,
+            None,
+        )
         .unwrap();
     assert_eq!(d.line_key, None);
     // An item with no meal is refused in words.
     let err = core
-        .item_meal_draft(BURGER.into(), None, vec![], vec![], 1, None)
+        .item_meal_draft(BURGER.into(), None, vec![], vec![], vec![], 1, None)
         .unwrap_err();
     assert!(
         format!("{err:?}").contains(&en("meal.target_invalid")),
@@ -1296,7 +1306,7 @@ async fn the_meal_offer_follows_the_sheets_config_and_names_its_saving() {
         qty: 1,
     }];
     let large = core
-        .meal_offer_for(LATTE.into(), Some("Large".into()), oat, vec![])
+        .meal_offer_for(LATTE.into(), Some("Large".into()), oat, vec![], vec![])
         .expect("a Large oat latte has a meal");
     assert_eq!((large.delta_minor, large.saving_minor), (10000, 6000));
     assert_eq!(
@@ -1307,13 +1317,13 @@ async fn the_meal_offer_follows_the_sheets_config_and_names_its_saving() {
     // Small: a smaller size is no credit in the combo (15000), but alone it
     // is only 4500 → +10500; list 12000 + 4000 + 4500 = 20500 → saves 5500.
     let small = core
-        .meal_offer_for(LATTE.into(), Some("Small".into()), vec![], vec![])
+        .meal_offer_for(LATTE.into(), Some("Small".into()), vec![], vec![], vec![])
         .expect("a Small latte has a meal");
     assert_eq!((small.delta_minor, small.saving_minor), (10500, 5500));
 
     // No meal on the burger, whatever the sheet holds.
     assert!(core
-        .meal_offer_for(BURGER.into(), None, vec![], vec![])
+        .meal_offer_for(BURGER.into(), None, vec![], vec![], vec![])
         .is_none());
 
     // Arabic: the hint and the saving read in the till's language.

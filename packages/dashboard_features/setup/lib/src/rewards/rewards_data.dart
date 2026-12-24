@@ -8,6 +8,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -164,25 +165,25 @@ ProgramValues programFromWire(LoyaltySettings s) => ProgramValues({
   'terms': s.terms ?? '',
 });
 
-final RegExp _wholeDigits = RegExp(r'^\d+$');
 const int _int32Max = 2147483647;
+
+/// A typed whole number, or null.
+int? wholeOf(String text) {
+  final n = dashParseNumber(text);
+  return n == null || n != n.roundToDouble() ? null : n.toInt();
+}
 
 /// `optionalPositiveInt`: empty, or a whole number above zero.
 bool optionalPositiveInt(String v) {
-  final s = v.trim();
-  if (s.isEmpty) return true;
-  final n = int.tryParse(s);
-  return _wholeDigits.hasMatch(s) && n != null && n > 0 && n <= _int32Max;
+  if (v.trim().isEmpty) return true;
+  final n = wholeOf(v);
+  return n != null && n > 0 && n <= _int32Max;
 }
 
 /// `intOrNull`: the parsed whole number above zero, or null.
 int? intOrNull(String v) {
-  final s = v.trim();
-  final n = num.tryParse(s);
-  if (s.isEmpty || n == null || n != n.truncateToDouble() || n <= 0) {
-    return null;
-  }
-  return n.toInt();
+  final n = wholeOf(v);
+  return n == null || n <= 0 ? null : n;
 }
 
 /// The optional whole-number fields.
@@ -201,16 +202,16 @@ Map<String, String> validateProgram(ProgramValues v) {
   }
   final rateText = v.text('earn_egp_per_point').trim();
   // `z.coerce.number()`: an empty field is 0.
-  final rate = rateText.isEmpty ? 0 : double.tryParse(rateText);
+  final rate = rateText.isEmpty ? 0 : dashParseNumber(rateText);
   if (rate == null || rate < 0.01 || rate > 1000000) {
     e['earn_egp_per_point'] = 'loyalty.errors.earnRate';
   }
   final costText = v.text('default_reward_cost').trim();
-  final cost = costText.isEmpty ? 0 : num.tryParse(costText);
+  final cost = costText.isEmpty ? 0 : dashParseNumber(costText);
   if (cost == null || cost != cost.truncateToDouble() || cost <= 0) {
     e['default_reward_cost'] = 'loyalty.errors.positiveInt';
   }
-  final days = int.tryParse(v.text('birthday_gift_days').trim());
+  final days = wholeOf(v.text('birthday_gift_days'));
   if (days == null || days < 7 || days > 60) {
     e['birthday_gift_days'] = 'loyalty.errors.giftDays';
   }
@@ -294,7 +295,7 @@ LoyaltySettings programToWire(
 }) {
   final birthday = v.flag('birthday_enabled');
   final winback = v.flag('winback_enabled');
-  final rate = double.tryParse(v.text('earn_egp_per_point').trim()) ?? 0;
+  final rate = dashParseNumber(v.text('earn_egp_per_point')) ?? 0;
   return LoyaltySettings(
     allowNegativeBalance: saved.allowNegativeBalance,
     balanceCap: v.flag('balance_cap_enabled')
@@ -305,12 +306,12 @@ LoyaltySettings programToWire(
     birthdayMessage: birthday ? _orNull(v.text('birthday_message')) : null,
     birthdayMessageAr: birthday ? _orNull(v.text('birthday_message_ar')) : null,
     birthdayGift: v.text('birthday_gift'),
-    birthdayGiftDays: int.parse(v.text('birthday_gift_days').trim()),
+    birthdayGiftDays: wholeOf(v.text('birthday_gift_days'))!,
     birthdayRewardAmount: birthday && v.text('birthday_gift') == 'amount'
         ? intOrNull(v.text('birthday_reward_amount'))
         : null,
     branchId: branchId,
-    defaultRewardCost: num.parse(v.text('default_reward_cost').trim()).toInt(),
+    defaultRewardCost: wholeOf(v.text('default_reward_cost'))!,
     earnIncludeTax: v.flag('earn_include_tax'),
     earnOnDiscounted: v.flag('earn_on_discounted'),
     earnPiastresPerPoint: (rate * 100).round(),
@@ -347,7 +348,7 @@ LoyaltySettings? birthdayPreviewOf(ProgramValues v, LoyaltySettings saved) {
     'program_name': name.isEmpty ? saved.programName : name,
     'mode': v.mode,
     'birthday_gift': v.text('birthday_gift'),
-    'birthday_gift_days': int.tryParse(v.text('birthday_gift_days').trim()),
+    'birthday_gift_days': wholeOf(v.text('birthday_gift_days')),
     'birthday_reward_amount': v.text('birthday_gift') == 'amount'
         ? intOrNull(v.text('birthday_reward_amount'))
         : null,
@@ -385,10 +386,8 @@ bool rewardBlocking(RewardProblem? p) =>
 bool menuItemOfferable(MenuItem m) => m.isActive && m.deletedAt == null;
 
 int? rewardCostOf(String text) {
-  final n = num.tryParse(text.trim());
-  if (n == null || n != n.truncateToDouble()) return null;
-  final i = n.toInt();
-  return i > 0 && i <= rewardMaxCost ? i : null;
+  final i = wholeOf(text);
+  return i != null && i > 0 && i <= rewardMaxCost ? i : null;
 }
 
 List<RewardRow> rewardRowsFrom(List<RewardItem> items) => [
@@ -436,7 +435,7 @@ bool rewardsChanged(List<RewardRow> rows, List<RewardItem> saved) {
   if (rows.length != saved.length) return true;
   for (var i = 0; i < rows.length; i++) {
     if (rows[i].menuItemId != saved[i].menuItemId) return true;
-    final c = num.tryParse(rows[i].cost.trim());
+    final c = dashParseNumber(rows[i].cost);
     if (c == null || c != saved[i].costAmount) return true;
   }
   return false;

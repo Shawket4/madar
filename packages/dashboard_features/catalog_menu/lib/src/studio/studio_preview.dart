@@ -14,7 +14,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../dose/dose_model.dart' show amountText;
@@ -73,7 +72,7 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
   /// goes back to the size's start.
   void _dial(PreviewDial dial, String text) {
     _doseText[dial.optionId] = text;
-    final n = double.tryParse(text.trim());
+    final n = dashParseNumber(text);
     final doses = {..._sel.doses}..remove(dial.optionId);
     if (n != null && n.isFinite) doses[dial.optionId] = n;
     _change(_sel.copyWith(doses: doses));
@@ -226,28 +225,32 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
             row(g.name, [
               SizedBox(
                 width: Space.xxl * 4,
-                child: DashTextInput(
-                  key: ValueKey('preview-dose-${g.id}'),
-                  value: _doseText[dial.optionId] ?? '',
-                  semanticLabel: t(
-                    'modeling.preview.doseAmount',
-                    args: {'name': g.name},
+                child: DashFormField<String>(
+                  errorText: dashNumberProblem(
+                    context,
+                    _doseText[dial.optionId] ?? '',
                   ),
-                  // Empty = the size's start. Kept left to right: "16 g"
-                  // must not read "g 16" in Arabic. An optional dose left
-                  // empty sells none: "Not set".
-                  placeholder: dial.optional
-                      ? t('modeling.preview.doseNotSet')
-                      : '\u2066${[amount(dial.start, dial.places), if (dial.unit.isNotEmpty) dial.unit].join(' ')}\u2069',
-                  mono: true,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  builder: (context, invalid) => DashTextInput(
+                    key: ValueKey('preview-dose-${g.id}'),
+                    invalid: invalid,
+                    value: _doseText[dial.optionId] ?? '',
+                    semanticLabel: t(
+                      'modeling.preview.doseAmount',
+                      args: {'name': g.name},
+                    ),
+                    // Empty = the size's start. Kept left to right: "16 g"
+                    // must not read "g 16" in Arabic. An optional dose left
+                    // empty sells none: "Not set".
+                    placeholder: dial.optional
+                        ? t('modeling.preview.doseNotSet')
+                        : '\u2066${[amount(dial.start, dial.places), if (dial.unit.isNotEmpty) dial.unit].join(' ')}\u2069',
+                    mono: true,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: dashAmountInput,
+                    onChanged: (v) => _dial(dial, v),
                   ),
-                  inputFormatters: [
-                    dashLatinDigits,
-                    FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
-                  ],
-                  onChanged: (v) => _dial(dial, v),
                 ),
               ),
               Padding(

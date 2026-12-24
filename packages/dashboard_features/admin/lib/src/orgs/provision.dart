@@ -27,12 +27,12 @@ final RegExp emailPattern = RegExp(
 /// A percent typed into a rate field, as `z.coerce.number()` reads it:
 /// empty is 0, Latin or Arabic digits, null when it is not a number.
 double? parsePercentInput(String raw) {
-  if (raw.trim().isEmpty) return 0;
   return dashParseNumber(raw);
 }
 
 /// The 0..100 check of a rate field (`orgs.taxRateRange`), or null.
 String? percentError(String raw, Translator t) {
+  if (raw.trim().isEmpty) return t('common.requiredField');
   final n = parsePercentInput(raw);
   if (n == null || n.isNaN || n < 0 || n > kMaxPercent) {
     return t('orgs.taxRateRange');

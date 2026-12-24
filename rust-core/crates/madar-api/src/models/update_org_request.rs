@@ -106,6 +106,7 @@ pub struct UpdateOrgRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub plan: Option<Option<String>>,
+    /// `null` clears the footer; absent leaves it unchanged.
     #[serde(
         rename = "receipt_footer",
         default,

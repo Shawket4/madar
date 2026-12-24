@@ -13,12 +13,13 @@ import 'package:madar/app/observability.dart';
 import 'package:madar/app/shell.dart';
 import 'package:madar/app/splash_mark.dart';
 import 'package:madar/app/updates.dart';
+import 'package:rust_bridge/rust_bridge.dart' show kEdition;
 
 void main(List<String> args) {
   // The update helper (`--madar-verify-boot`) and the release gate
   // (`--madar-update-selftest`) start the till with no window: the core
   // only, then exit (windows/runner keeps the window hidden for these).
-  if (isHeadlessUpdateStart(args)) {
+  if (!kEdition && isHeadlessUpdateStart(args)) {
     unawaited(_headless(args));
     return;
   }
@@ -57,8 +58,12 @@ Future<void> _bootstrap(List<String> args) async {
       : view.physicalSize / view.devicePixelRatio;
   OrientationController.instance.setDeviceClass(size: size);
   // A launch shortcut or a run of failed boots opens diagnostics first.
-  await prepareDiagnostics(args);
-  runApp(const ProviderScope(child: _DiagnosticsGate(child: MadarApp())));
+  if (!kEdition) await prepareDiagnostics(args);
+  runApp(
+    const ProviderScope(
+      child: kEdition ? MadarApp() : _DiagnosticsGate(child: MadarApp()),
+    ),
+  );
 }
 
 /// While [DiagnosticsLauncher] holds a request, the diagnostic screen stands
@@ -108,8 +113,8 @@ class MadarApp extends ConsumerWidget {
                   ? error.retryLabel
                   : bootRetryFallback(),
               onRetry: () => ref.invalidate(bootProvider),
-              secondaryLabel: diagEntryLabel(),
-              onSecondary: diagEntryLabel() == null
+              secondaryLabel: kEdition ? null : diagEntryLabel(),
+              onSecondary: kEdition || diagEntryLabel() == null
                   ? null
                   : () => DiagnosticsLauncher.open(
                       const DiagRequest('boot_failure'),
@@ -134,7 +139,7 @@ class _BootApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Madar Cashier',
+      title: appTitle,
       debugShowCheckedModeBanner: false,
       // A mouse wheel scrolls a sideways strip too (Windows tills).
       scrollBehavior: const MadarScrollBehavior(),
@@ -167,7 +172,7 @@ class _ReadyScopeState extends State<_ReadyScope> {
 
   /// Windows over-the-air updates: checks, prompts, the install at close.
   /// An `off` build (every other platform, a debug build) arms nothing.
-  late UpdateController _updates;
+  UpdateController? _updates;
 
   /// Bumped by a reconfigure wipe: keys the shell so every screen, navigator
   /// and provider starts over exactly like a first launch.
@@ -180,9 +185,10 @@ class _ReadyScopeState extends State<_ReadyScope> {
     _updates = _createUpdates();
   }
 
-  UpdateController _createUpdates() =>
-      UpdateController(engine: PosUpdateEngine(widget.boot.core.bridge))
-        ..start();
+  UpdateController? _createUpdates() => kEdition
+      ? null
+      : (UpdateController(engine: PosUpdateEngine(widget.boot.core.bridge))
+          ..start());
 
   @override
   void didUpdateWidget(_ReadyScope oldWidget) {
@@ -193,7 +199,7 @@ class _ReadyScopeState extends State<_ReadyScope> {
       _connectivity?.dispose();
       _container.dispose();
       _container = _createContainer();
-      _updates.dispose();
+      _updates?.dispose();
       _updates = _createUpdates();
     }
   }
@@ -231,6 +237,7 @@ class _ReadyScopeState extends State<_ReadyScope> {
         connection.startBeat();
         container.read(deviceResetProvider.notifier).register(_resetDevice);
         // A diagnostics request the core answered in the background: say so.
+        if (kEdition) return;
         container.listen(syncTickProvider, (_, _) {
           final notice = widget.boot.core.bridge.diagTakeNotice();
           if (notice != null) {
@@ -265,19 +272,20 @@ class _ReadyScopeState extends State<_ReadyScope> {
   void dispose() {
     _connectivity?.dispose();
     _container.dispose();
-    _updates.dispose();
+    _updates?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return UpdateScope(
-      controller: _updates,
-      child: UncontrolledProviderScope(
-        container: _container,
-        child: MadarShell(key: ValueKey(_generation)),
-      ),
+    final shell = UncontrolledProviderScope(
+      container: _container,
+      child: MadarShell(key: ValueKey(_generation)),
     );
+    final updates = _updates;
+    return updates == null
+        ? shell
+        : UpdateScope(controller: updates, child: shell);
   }
 }
 
@@ -298,7 +306,12 @@ class _Splash extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(height: Space.lg + _barHeight),
-            SplashOrbit(dark: Theme.of(context).brightness == Brightness.dark),
+            if (kEdition)
+              const MadarSymbol(size: 120)
+            else
+              SplashOrbit(
+                dark: Theme.of(context).brightness == Brightness.dark,
+              ),
             const SizedBox(height: Space.lg),
             SizedBox(
               width: 120,

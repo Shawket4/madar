@@ -180,7 +180,7 @@ class _TellerFormState extends ConsumerState<_TellerForm>
           ],
         ),
         const SizedBox(height: Space.md),
-        // Identity moment — the bound branch as a tinted teal pill with a
+        // Identity moment — the bound branch as a tinted ink pill with a
         // quiet reconfigure link beneath.
         Column(
           spacing: Space.xs,

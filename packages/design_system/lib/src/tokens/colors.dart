@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 /// Two families. The WORK SURFACE is paper: a light ground, white cards, a
 /// sunk grey for secondary controls, ink text. The CHROME is ink: the rail,
 /// the top bar, the active tab, the outbox pill — dark in both themes, so the
-/// frame around the work never changes colour when the room does. Teal is
-/// the one primary; amber is attention; green is ready; red is money going
+/// frame around the work never changes colour when the room does. Ink is
+/// the one primary, and Madar's own colour; amber is attention; green is ready; red is money going
 /// the wrong way.
 ///
 /// Access via `context.madarColors` or `MadarColors.of(context)`.
@@ -121,8 +121,8 @@ class MadarColors extends ThemeExtension<MadarColors> {
 
   // ── Brand ────────────────────────────────────────────────────────────
 
-  /// Madar teal, for brand marks only (the rail's logo square, a sync glyph
-  /// on the chrome). Buttons and selections use [accent], never this.
+  /// Madar's own colour: ink (owner, 2026-12-24: teal is gone), so the same
+  /// as [accent]. It is ink on light: on the chrome use [onChrome].
   final Color brand;
 
   /// The mark's ink on a [brand] plate.
@@ -143,7 +143,7 @@ class MadarColors extends ThemeExtension<MadarColors> {
 
   /// Light: ink on paper.
   static const light = MadarColors(
-    bg: Color(0xFFF1F3F3),
+    bg: Color(int.fromEnvironment('BRAND_PAPER', defaultValue: 0xFFF1F3F3)),
     surface: Color(0xFFFFFFFF),
     surfaceAlt: Color(0xFFE4E9EA),
     surfaceRaised: Color(0xFFFFFFFF),
@@ -169,7 +169,7 @@ class MadarColors extends ThemeExtension<MadarColors> {
     chromeRaised: Color(0xFF1E353B),
     onChrome: Color(0xFFEAF0F1),
     onChromeMuted: Color(0xFF9DB0B6),
-    brand: Color(0xFF0F7A8A),
+    brand: Color(int.fromEnvironment('BRAND_INK', defaultValue: 0xFF0D1A1E)),
     onBrand: Color(0xFFFFFFFF),
   );
 
@@ -202,8 +202,8 @@ class MadarColors extends ThemeExtension<MadarColors> {
     chromeRaised: Color(0xFF173036),
     onChrome: Color(0xFFEAF0F1),
     onChromeMuted: Color(0xFF8FA4AB),
-    brand: Color(0xFF2AA7B8),
-    onBrand: Color(0xFF06191D),
+    brand: Color(0xFFD3DEE1),
+    onBrand: Color(0xFF0D1A1E),
     info: Color(0xFF6EA3F5),
     infoBg: Color(0xFF172F4D),
     chartViolet: Color(0xFFA48FE1),

@@ -78,10 +78,14 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     ref.listenManual(purchaseOrderProvider(widget.purchaseOrderId), (_, next) {
       final po = next.value;
       if (po == null) return;
+      _closedShort = po.closedShort ?? false;
       final sig = jsonEncode(po.toJson());
       if (sig == _filledFrom) return;
       final first = _filledFrom == null;
       _filledFrom = sig;
+      // A delivery with no answer may be in this one already: it stays as it
+      // was typed, so Receive again is that delivery and not the rest.
+      if (_keys.unanswered(_act)) return;
       void apply() {
         _receiving = {
           for (final l in po.lines)
@@ -97,8 +101,20 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     }, fireImmediately: true);
   }
 
-  static double _open(PurchaseOrderLine l) =>
-      l.quantityOrdered - l.quantityReceived;
+  /// The delivery as typed.
+  Map<String, Object?> get _act => {
+    'order': widget.purchaseOrderId,
+    'quantities': _receiving,
+    'totals': _totals,
+    'accepted': _accepted.toList()..sort(),
+    'note': _deliveryNote.trim(),
+    'over': _overNote.trim(),
+  };
+
+  bool _closedShort = false;
+
+  double _open(PurchaseOrderLine l) =>
+      poLineBackorder(l, closedShort: _closedShort);
 
   double? _typed(PurchaseOrderLine l) {
     final n = parseInputNumber(_receiving[l.id] ?? '');
@@ -106,8 +122,7 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
   }
 
   /// Typed more than is left on the line.
-  bool _over(PurchaseOrderLine l) =>
-      (_typed(l) ?? 0) > poLineBackorder(l) + 1e-9;
+  bool _over(PurchaseOrderLine l) => (_typed(l) ?? 0) > _open(l) + 1e-9;
 
   List<ReceiveLineInput> _payload(
     PurchaseOrderFull po, {
@@ -133,6 +148,11 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
 
   Future<void> _submit(PurchaseOrderFull po) async {
     final payables = ref.read(poPayablesProvider);
+    // Text that is no number is not "nothing arrived" or "no price".
+    if ([..._receiving.values, ..._totals.values].any(dashAmountRefused)) {
+      DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
+      return;
+    }
     final lines = _payload(po, payables: payables);
     if (lines.isEmpty) return;
     final note = payables && _deliveryNote.trim().isNotEmpty
@@ -145,26 +165,20 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     // Captured now: the lists refresh even if the dialog closes mid-save.
     final bus = ref.read(realtimeBusProvider);
     setState(() => _busy = true);
-    final act = {
-      'order': widget.purchaseOrderId,
-      'lines': [for (final l in lines) l.toJson()],
-      'note': note,
-      'over': over,
-    };
+    final api = ref.read(apiProvider).purchasing;
+    final act = _act;
     try {
-      await ref
-          .read(apiProvider)
-          .purchasing
-          .receivePurchaseOrder(
-            id: widget.purchaseOrderId,
-            body: ReceivePurchaseOrderRequest(
-              lines: lines,
-              deliveryNoteRef: note,
-              overNote: over,
-              clientRef: _keys.keyFor(act),
-            ),
-          );
-      _keys.settle(act);
+      await _keys.save(
+        act,
+        () => ReceivePurchaseOrderRequest(
+          lines: lines,
+          deliveryNoteRef: note,
+          overNote: over,
+          clientRef: _keys.keyFor(act),
+        ),
+        (body) =>
+            api.receivePurchaseOrder(id: widget.purchaseOrderId, body: body),
+      );
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       final page = widget.page;
@@ -212,7 +226,8 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     final payables = ref.watch(poPayablesProvider);
     final canApprove = ref.watch(poCanApproveProvider);
     final over = [
-      if (payables && po != null)
+      // Sent and not answered: more than what is left since, not than ordered.
+      if (payables && po != null && !_keys.unanswered(_act))
         for (final l in po.lines)
           if (_over(l)) l,
     ];

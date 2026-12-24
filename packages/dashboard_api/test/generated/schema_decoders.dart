@@ -20,6 +20,7 @@ final Map<String, Object Function(Map<String, Object?> json)> schemaDecoders = {
   'AddonInput': AddonInput.fromJson,
   'AddonItem': AddonItem.fromJson,
   'AddonItemIngredient': AddonItemIngredient.fromJson,
+  'AddonItemSizedIngredient': AddonItemSizedIngredient.fromJson,
   'AddonRequest': AddonRequest.fromJson,
   'AddonSalesRow': AddonSalesRow.fromJson,
   'AddonSlot': AddonSlot.fromJson,

@@ -10,6 +10,7 @@ class CreateAssignmentRequest {
     this.effectiveFrom,
     this.effectiveTo,
     required this.employeeId,
+    this.replaces,
     required this.workShiftId,
     this.explicitNulls = const {},
   });
@@ -36,6 +37,10 @@ class CreateAssignmentRequest {
           json['employee_id'],
           'CreateAssignmentRequest.employee_id',
         ),
+        replaces: decStringN(
+          json['replaces'],
+          'CreateAssignmentRequest.replaces',
+        ),
         workShiftId: decString(
           json['work_shift_id'],
           'CreateAssignmentRequest.work_shift_id',
@@ -56,6 +61,10 @@ class CreateAssignmentRequest {
 
   final String employeeId;
 
+  /// The person's assignment this one takes the place of. It is removed in
+  /// the same step, so a refusal leaves them on it.
+  final String? replaces;
+
   final String workShiftId;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -72,6 +81,8 @@ class CreateAssignmentRequest {
     if (effectiveTo != null || explicitNulls.contains('effective_to'))
       'effective_to': effectiveTo,
     'employee_id': employeeId,
+    if (replaces != null || explicitNulls.contains('replaces'))
+      'replaces': replaces,
     'work_shift_id': workShiftId,
   };
 

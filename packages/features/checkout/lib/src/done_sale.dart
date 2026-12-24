@@ -64,7 +64,10 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   /// name itself. Read off the OUTCOME: the Charge session may already be
   /// gone, and a fresh one knows nothing about the programme.
   bool get _offersPoints =>
-      _outcome.canAwardPoints && _outcome.loyaltyOffered && !_pointsAdded;
+      !kEdition &&
+      _outcome.canAwardPoints &&
+      _outcome.loyaltyOffered &&
+      !_pointsAdded;
 
   /// A tapped customer's points were added on their own: nothing to press.
   bool _pointsAdded = false;
@@ -74,7 +77,7 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   /// is said on the toast and Add points stays for the teller.
   Future<void> _afterPaid() async {
     final o = _outcome;
-    if (!mounted || !o.canAwardPoints || !o.loyaltyOffered) return;
+    if (kEdition || !mounted || !o.canAwardPoints || !o.loyaltyOffered) return;
     final member = o.loyaltyCustomerId;
     ref
         .read(lastSaleProvider.notifier)
@@ -127,7 +130,9 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     if (o.tableId != null) return;
     if (_print == PrintState.failed || _print == PrintState.noPrinter) return;
     _autoDismiss = Timer(_dismissAfter, () {
-      if (mounted) _finish(DoneCardResult.notYet);
+      // Paper still on its way: the printer's answer arms this again.
+      if (!mounted || _print == PrintState.printing) return;
+      _finish(DoneCardResult.notYet);
     });
   }
 
@@ -223,7 +228,7 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   /// Send every kitchen chit of the sale again, headed as a reprint, each to
   /// its own printer; a chit that fails says so on its own toast.
   Future<void> _reprintKitchen() async {
-    if (_kitchenChits.isEmpty || _kitchenPrinting) return;
+    if (kEdition || _kitchenChits.isEmpty || _kitchenPrinting) return;
     setState(() => _kitchenPrinting = true);
     final bridge = ref.read(bridgeProvider);
     final toasts = ref.read(appToastProvider.notifier);
@@ -249,6 +254,8 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     try {
       await bridge.clearTable(tableId: tableId);
       if (!mounted) return;
+      // The core emptied that table's cart; every open cart re-reads.
+      ref.read(cartsClearedTickProvider.notifier).bump();
       MadarHaptics.success();
       _finish(DoneCardResult.cleared);
     } on MadarError catch (e) {

@@ -177,14 +177,14 @@ void main() {
       expect(validateCombo(_lunch().copyWith(price: '99999')).isEmpty, isTrue);
     });
 
-    test('OFFR-CED-083 money boxes read like JavaScript\'s Number()', () {
+    test('OFFR-CED-083 money boxes read what a person types', () {
       String? priceError(String text) =>
           validateCombo(_lunch().copyWith(price: text)).price;
       expect(priceError(' 150 '), isNull);
-      expect(priceError('1,000'), ComboErrorKeys.money);
-      expect(priceError('١٥٠'), ComboErrorKeys.money);
+      expect(priceError('1,000'), isNull);
+      expect(priceError('١٥٠'), isNull);
       expect(_lunch().copyWith(price: '.5').toWire().price, 50);
-      expect(_lunch().copyWith(price: '1e2').toWire().price, 10000);
+      expect(_lunch().copyWith(price: '1,250').toWire().price, 125000);
       expect(_lunch().copyWith(price: '19.99').toWire().price, 1999);
     });
 

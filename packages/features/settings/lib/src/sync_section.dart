@@ -42,12 +42,12 @@ String outboxOpLabel(MadarBridge bridge, String op) {
     'ticket_add_round' => 'sync.op_ticket_add_round',
     'void_ticket' => 'sync.op_void_ticket',
     'settle_open_ticket' => 'sync.op_settle_open_ticket',
-    'award_loyalty_points' => 'sync.op_award_loyalty_points',
+    'award_loyalty_points' when !kEdition => 'sync.op_award_loyalty_points',
     'attach_customer' => 'sync.op_attach_customer',
     'set_ticket_customer' => 'sync.op_set_ticket_customer',
     'lan_mirror' => 'sync.op_lan_mirror',
     'drawer_opened' => 'sync.op_drawer_opened',
-    'record_discard' => 'sync.op_record_discard',
+    'record_discard' when !kEdition => 'sync.op_record_discard',
     _ => null,
   };
   if (key == null) return op.replaceAll('_', ' ');
@@ -403,7 +403,7 @@ class _HealthCard extends ConsumerWidget {
             child: MadarButton(
               label: bridge.tr(key: pushing ? 'sync.pushing' : 'sync.push'),
               glyph: MadarGlyph.refresh,
-              // One teal button per surface: the queue's is this one. Where
+              // One ink button per surface: the queue's is this one. Where
               // the section sits inside Settings or Me it is still the one
               // action that changes something on the server.
               variant: pendingCount > 0

@@ -26,6 +26,7 @@ part 'models/addon_ingredient.dart';
 part 'models/addon_input.dart';
 part 'models/addon_item.dart';
 part 'models/addon_item_ingredient.dart';
+part 'models/addon_item_sized_ingredient.dart';
 part 'models/addon_request.dart';
 part 'models/addon_sales_row.dart';
 part 'models/addon_slot.dart';

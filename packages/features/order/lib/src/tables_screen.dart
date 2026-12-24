@@ -14,6 +14,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/table_glyph.dart';
+import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -36,9 +37,12 @@ String? moveRefusalKey(
   FloorTableStateView to, {
   required String? from,
   required List<TicketView> tickets,
+  DateTime? now,
 }) {
   if (to.id == from) return 'err.move_same';
-  if (tableIsMoveTarget(to, from: from, tickets: tickets)) return null;
+  if (tableIsMoveTarget(to, from: from, tickets: tickets, now: now)) {
+    return null;
+  }
   return tableNeedsClearing(to) ? 'err.move_dirty' : 'err.move_booked';
 }
 
@@ -58,7 +62,13 @@ Future<bool> moveParty(
   final target = tables.where((t) => t.id == to).firstOrNull;
   final source = tables.where((t) => t.id == from).firstOrNull;
   if (target == null) return false;
-  final refusal = moveRefusalKey(target, from: from, tickets: s.openTickets);
+  final now = serverNow(ref.read(tillConnectionProvider));
+  final refusal = moveRefusalKey(
+    target,
+    from: from,
+    tickets: s.openTickets,
+    now: now,
+  );
   if (refusal != null) {
     notifier.showToast(
       bridge.tr(key: refusal),
@@ -70,7 +80,7 @@ Future<bool> moveParty(
   final ticket = s.openTickets
       .where((x) => x.tableId == to && isLiveTicket(x))
       .firstOrNull;
-  if (urgencyOf(target, ticket) != FloorUrgency.free) {
+  if (urgencyOf(target, ticket, now: now) != FloorUrgency.free) {
     final ok = await showMadarConfirm(
       context,
       title:
@@ -124,6 +134,7 @@ Future<TablePick?> showTablePickerSheet(
         return _TablePickerBody(
           layout: layout,
           tickets: s.openTickets,
+          now: serverNow(r.watch(tillConnectionProvider)),
           forMove: forMove,
           currentTableId: currentTableId,
           allowClear: allowClear,
@@ -145,6 +156,7 @@ class _TablePickerBody extends StatefulWidget {
   const _TablePickerBody({
     required this.layout,
     required this.tickets,
+    required this.now,
     required this.forMove,
     required this.currentTableId,
     required this.allowClear,
@@ -157,6 +169,7 @@ class _TablePickerBody extends StatefulWidget {
 
   final FloorLayoutView layout;
   final List<TicketView> tickets;
+  final DateTime now;
   final bool forMove;
   final String? currentTableId;
   final bool allowClear;
@@ -269,11 +282,13 @@ class _TablePickerBodyState extends State<_TablePickerBody> {
                 words: widget.words,
                 // The bills, so a table with one reads (and counts) as taken.
                 tickets: widget.tickets,
+                now: widget.now,
                 enabledOf: (t) => widget.forMove
                     ? tableIsMoveTarget(
                         t,
                         from: widget.currentTableId,
                         tickets: widget.tickets,
+                        now: widget.now,
                       )
                     // A table is pickable when nothing sits on it — or it's
                     // the order's OWN current table ("keep it" stays obvious).
@@ -286,6 +301,7 @@ class _TablePickerBodyState extends State<_TablePickerBody> {
                                           x.tableId == t.id && isLiveTicket(x),
                                     )
                                     .firstOrNull,
+                                now: widget.now,
                               ) ==
                               FloorUrgency.free,
                 selectedId: widget.currentTableId,
@@ -368,12 +384,16 @@ class TableStatusWords {
   final String Function(String rfc3339)? timeOf;
 
   /// The word for one table's current state.
-  String wordFor(FloorTableStateView t, {required bool occupied}) {
+  String wordFor(
+    FloorTableStateView t, {
+    required bool occupied,
+    DateTime? now,
+  }) {
     if (occupied || t.status == 'seated' || tableBookingSeated(t)) {
       return seated;
     }
     if (tableNeedsClearing(t, occupied: occupied)) return needsClearing;
-    if (tableIsReserved(t)) return reserved;
+    if (tableIsReserved(t, now: now)) return reserved;
     return t.status == 'held' ? held : free;
   }
 }
@@ -667,6 +687,7 @@ class FloorCanvas extends StatefulWidget {
     required this.seatsWord,
     required this.words,
     required this.onTap,
+    this.now,
     this.onLongPress,
     this.enabledOf,
     this.onDisabledTap,
@@ -680,6 +701,9 @@ class FloorCanvas extends StatefulWidget {
   final FloorSectionInfo? section;
   final List<FloorTableStateView> tables;
   final List<TicketView> tickets;
+
+  /// The server's time now ([serverNow]); null = the device's.
+  final DateTime? now;
   final String seatsWord;
 
   /// Translated state vocabulary for the cells (and their screen-reader
@@ -756,7 +780,7 @@ class _FloorCanvasState extends State<FloorCanvas> {
     TicketView? ticketOn(String tableId) => w.tickets
         .where((t) => t.tableId == tableId && isLiveTicket(t))
         .firstOrNull;
-    final now = DateTime.now();
+    final now = w.now ?? DateTime.now();
     // NO fill on purpose: the tables are what should read, not a slab under
     // them. A faint dot grid is the only ground; a hairline marks the edge.
     return DecoratedBox(
@@ -897,7 +921,11 @@ class _FloorCanvasState extends State<FloorCanvas> {
       locale: words.locale,
       semanticsState: state == TableGlyphState.ready && words.ready.isNotEmpty
           ? words.ready
-          : words.wordFor(t, occupied: ticket != null || t.heldOrderId != null),
+          : words.wordFor(
+              t,
+              occupied: ticket != null || t.heldOrderId != null,
+              now: now,
+            ),
       reservedChip: guest == null || guest.isEmpty
           ? null
           : (at == null ? guest : '$guest · ${MadarFormat.ltr(at)}'),

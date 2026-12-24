@@ -46,7 +46,7 @@ export default function App() {
 
   // The board re-reads local rows on every realtime event; this poll is the
   // fallback (and keeps the outbox count fresh), and keeps the section list
-  // current while a device is being set up. Local reads, no network.
+  // current. Local reads, no network.
   useEffect(() => {
     if (device.route !== "board" && device.route !== "sections") return;
     const id = setInterval(() => void refresh(), 3000);

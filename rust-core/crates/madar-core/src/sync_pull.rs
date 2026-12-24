@@ -224,12 +224,12 @@ pub(crate) fn freshness_within(
 /// exactly like one that has never pulled.
 pub(crate) fn catalog_freshness(store: &Store, branch: &str, _now_ms: i64) -> FreshnessView {
     // Deliberately NOT judged by age, unlike the pull stream. Nothing refreshes
-    // the catalog on a beat — it happens when a till opens, when someone syncs,
-    // or when the menu changes — so "older than a minute" is the normal, healthy
-    // state of every device in the field and would mean permanent staleness.
-    // What is worth reporting is a refresh that is FAILING, or one that has
-    // never succeeded on a device that has tried: that is a till selling from a
-    // menu, prices and a payment-method list that stopped moving.
+    // the catalog on a beat — it happens on a first boot and when someone syncs;
+    // in between, the pull keeps the menu and its prices current — so "older
+    // than a minute" is the normal, healthy state of every device in the field
+    // and would mean permanent staleness. What is worth reporting is a refresh
+    // that is FAILING, or one that has never succeeded on a device that has
+    // tried: recipes, descriptions and steps come with it alone.
     let (state, reason) = match stream_row(store, &catalog_stream_key(branch)) {
         // Never attempted. On a feed-complete branch the changefeed carries the
         // catalog and the refresh is a fallback, so this is not evidence of
@@ -436,6 +436,31 @@ pub(crate) fn feed_has_type(store: &Store, branch: &str, ty: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// The checksums name every type the server serves. One it began to send after
+/// this till's last snapshot counts from here on, once its rows are here whole
+/// (they match).
+fn learn_types(store: &Store, branch: &str, server: &Checksums) -> CoreResult<()> {
+    let key = format!("{K_TYPES}{branch}");
+    let Some(mut known) = store
+        .kv_get(&key)?
+        .and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
+    else {
+        return Ok(());
+    };
+    let mut new: Vec<String> = server
+        .keys()
+        .filter(|t| !known.contains(t))
+        .cloned()
+        .collect();
+    if new.is_empty() {
+        return Ok(());
+    }
+    let off = mismatched_types(server, &local_checksums(store, branch, &new));
+    new.retain(|t| !off.contains(t));
+    known.extend(new);
+    store.kv_put(&key, &serde_json::to_string(&known)?)
+}
+
 /// The allow-list for one availability owner from the synced
 /// `payment_availability` rows (`None` = no rows = unrestricted).
 pub(crate) fn availability_list(
@@ -567,36 +592,96 @@ pub(crate) fn fold_answer(
     id: &str,
     answer: &serde_json::Value,
 ) -> CoreResult<bool> {
+    store.with_tx_touch(|tx, touched| {
+        let folded = fold_answer_on(tx, branch, ty, id, answer)?;
+        if folded {
+            touched.push(crate::changes::table_for_sync_type(ty));
+        }
+        Ok(folded)
+    })
+}
+
+fn fold_answer_on(
+    tx: &rusqlite::Connection,
+    branch: &str,
+    ty: &str,
+    id: &str,
+    answer: &serde_json::Value,
+) -> CoreResult<bool> {
+    use rusqlite::OptionalExtension;
     let serde_json::Value::Object(fields) = answer else {
         return Ok(false);
     };
-    let folded = store.with_tx_touch(|tx, touched| {
-        use rusqlite::OptionalExtension;
-        let current: Option<String> = tx
-            .query_row(
-                "SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
-                rusqlite::params![branch, ty, id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(current) = current else {
-            return Ok(false);
-        };
-        let mut row: serde_json::Value = serde_json::from_str(&current)?;
-        let Some(obj) = row.as_object_mut() else {
-            return Ok(false);
-        };
-        for (k, v) in fields {
-            obj.insert(k.clone(), v.clone());
-        }
+    let current: Option<String> = tx
+        .query_row(
+            "SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+            rusqlite::params![branch, ty, id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let Some(current) = current else {
+        return Ok(false);
+    };
+    let mut row: serde_json::Value = serde_json::from_str(&current)?;
+    let Some(obj) = row.as_object_mut() else {
+        return Ok(false);
+    };
+    for (k, v) in fields {
+        obj.insert(k.clone(), v.clone());
+    }
+    tx.execute(
+        "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+        rusqlite::params![branch, ty, id, row.to_string()],
+    )?;
+    Ok(true)
+}
+
+/// The server's answer to work on a bill, put into the bill's row with the ack:
+/// from then on nothing queued is drawn over that row, and until the pull
+/// brought it again a paid bill owed once more and a new one was gone. `op` is
+/// the op's replay or queue name, `bill` the server's id of the bill it names,
+/// `seq` the feed position the answer includes.
+pub(crate) fn fold_bill_answer(
+    tx: &rusqlite::Connection,
+    op: &str,
+    bill: &str,
+    answer: &serde_json::Value,
+    seq: Option<i64>,
+) -> CoreResult<()> {
+    const TY: &str = "open_ticket";
+    let closed = match op {
+        "settle_open_ticket" => Some("settled"),
+        "void_ticket" | "void_open_ticket" => Some("voided"),
+        _ => None,
+    };
+    if let Some(status) = closed {
         tx.execute(
-            "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
-            rusqlite::params![branch, ty, id, row.to_string()],
+            "UPDATE sync_rows SET data=json_set(data,'$.status',?3) WHERE type=?1 AND id=?2",
+            rusqlite::params![TY, bill, status],
         )?;
-        touched.push(crate::changes::table_for_sync_type(ty));
-        Ok(true)
-    })?;
-    Ok(folded)
+        return Ok(());
+    }
+    // Anything but a whole bill (an older server's answer) changes nothing.
+    let Ok(view) = serde_json::from_value::<madar_api::models::OpenTicketView>(answer.clone())
+    else {
+        return Ok(());
+    };
+    let (branch, id) = (view.branch_id.to_string(), view.id.to_string());
+    // The feed has brought a later change of the bill than this answer.
+    if matches!((row_seq(tx, &branch, TY, &id)?, seq), (Some(have), Some(seq)) if have > seq) {
+        return Ok(());
+    }
+    if !fold_answer_on(tx, &branch, TY, &id, answer)?
+        && matches!(op, "open_ticket" | "fire_open_ticket")
+        && view.status == "open"
+    {
+        // At seq 0, so any copy of the feed's replaces it.
+        tx.execute(
+            "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,0,?4)",
+            rusqlite::params![TY, id, branch, answer.to_string()],
+        )?;
+    }
+    Ok(())
 }
 
 /// [`fold_answer`], and a row this device does not hold yet goes in whole (a
@@ -660,14 +745,46 @@ fn server_checksums(resp: &PullResponse) -> Checksums {
 /// Every type the POS syncs (§10.1): what a LAN peer may hand over too. The
 /// type lists, the ledger classification and the R-checksum are one copy with
 /// the server, in madar-shared (`madar_sync`).
-pub(crate) const SYNCED_TYPES: &[&str] = madar_sync::ALL_TYPES;
+pub(crate) const SYNCED_TYPES: &[&str] = if crate::EDITION {
+    EDITION_TYPES
+} else {
+    madar_sync::ALL_TYPES
+};
+/// What the edition's server sends, in its order (`addon_item` and `customer`
+/// after the ones a snapshot must list).
+const EDITION_TYPES: &[&str] = &[
+    "category",
+    "menu_item",
+    "payment_method",
+    "payment_availability",
+    "discount",
+    "branch_settings",
+    "device",
+    "teller",
+    "floor_section",
+    "floor_table",
+    "table_occupancy",
+    "table_transfer",
+    "open_ticket",
+    "booking",
+    "till",
+    "cash_movement",
+    "order",
+    "refund",
+    "addon_item",
+    "customer",
+];
 #[cfg(test)]
 pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
 /// The types a snapshot must list to count as COMPLETE (and move the cursor):
 /// the contract's original set. A type added later (`addon_item`, `customer`)
 /// is applied when a server sends it, but a server that predates it still
 /// completes — a till never waits on the customer list to open.
-pub(crate) const REQUIRED_TYPES: &[&str] = madar_sync::REQUIRED_TYPES;
+pub(crate) const REQUIRED_TYPES: &[&str] = if crate::EDITION {
+    EDITION_TYPES.split_at(EDITION_TYPES.len() - 2).0
+} else {
+    madar_sync::REQUIRED_TYPES
+};
 /// Types this client no longer reads. `bundle` (combos, removed 2026-09): the
 /// server still lists it with no rows so older tills complete their snapshot,
 /// and madar-shared v0.4.0 still names it required. This client stores what
@@ -1417,7 +1534,11 @@ impl PullFlight {
     }
 }
 
-pub(crate) async fn single_flight<F, Fut>(flight: &PullFlight, f: F) -> Result<u32, CoreError>
+pub(crate) async fn single_flight<F, Fut>(
+    flight: &PullFlight,
+    full: bool,
+    f: F,
+) -> Result<u32, CoreError>
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = Result<u32, CoreError>>,
@@ -1437,7 +1558,8 @@ where
         Ok(g) => g,
         Err(_) => {
             let g = flight.done.lock().await;
-            if g.0 >= want {
+            // "Download everything again" is never answered by an ordinary pull.
+            if !full && g.0 >= want {
                 // The pull we waited on went out at or after `want`, so our
                 // change is in it: its outcome is ours.
                 return g.1.clone().unwrap_or(Ok(0));
@@ -1481,6 +1603,7 @@ impl MadarCore {
             detail: "session branch is not a UUID".into(),
         })?;
         let mut request = madar_api::models::PullRequest::new(branch_id);
+        let wipes = self.wipe_count();
         request.device_id = uuid::Uuid::parse_str(&self.lan_device_id()).ok().map(Some);
         request.types = types.map(Some);
         request.protocol = Some(Some(SYNC_PROTOCOL));
@@ -1523,6 +1646,7 @@ impl MadarCore {
                 },
             )));
         }
+        self.not_wiped_since(wipes)?;
         Ok(content)
     }
 
@@ -1530,7 +1654,7 @@ impl MadarCore {
     pub(crate) async fn pull(&self, full: bool) -> Result<u32, CoreError> {
         // The token the pull goes out with (a refusal is judged against it).
         let pulled_with = self.api.bearer();
-        let res = single_flight(&self.scheduler.pull_flight, || self.pull_inner(full)).await;
+        let res = single_flight(&self.scheduler.pull_flight, full, || self.pull_inner(full)).await;
         if let Some(branch) = self.sync_branch() {
             record_pull_outcome(
                 &self.store,
@@ -1738,6 +1862,7 @@ impl MadarCore {
                     ),
                 );
             }
+            learn_types(&self.store, &branch, &server)?;
             // A till that just upgraded holds a cached settings row from before
             // the server sent it `kitchen_chit_print` (the key rides only to
             // clients new enough), and the (id, seq) checksums never notice. Ask
@@ -1971,7 +2096,7 @@ impl MadarCore {
         // The branch's deal rules (COMBOS_CONTRACT §5), in the `DealRule`
         // shape the rows already carry (branch-resolved `is_active`, the
         // channel switches in `sell`), once the server sends the type.
-        if feed_has_type(store, branch, "deal_rule") {
+        if !crate::EDITION && feed_has_type(store, branch, "deal_rule") {
             let deals: Vec<serde_json::Value> = rows_of_type(store, branch, "deal_rule")
                 .into_iter()
                 .map(|mut d| {
@@ -1984,6 +2109,34 @@ impl MadarCore {
             if let Ok(raw) = serde_json::to_string(&deals) {
                 let _ = store.kv_put(crate::menu::K_DEALS, &raw);
                 self.invalidate_catalog_cache();
+            }
+        }
+        // The menu itself: a price, a name, a size or an item switched off in
+        // the dashboard reaches the grid and the cart with the pull, not on the
+        // next manual sync. Lines already in a cart keep their price.
+        type WithFeed = fn(Option<&str>, &[serde_json::Value]) -> Option<String>;
+        let menu: [(&str, &str, WithFeed); 2] = [
+            (
+                "category",
+                crate::menu::K_CATEGORIES,
+                crate::menu::categories_with_feed,
+            ),
+            (
+                "menu_item",
+                crate::menu::K_MENU_ITEMS,
+                crate::menu::items_with_feed,
+            ),
+        ];
+        for (ty, key, with_feed) in menu {
+            if !feed_has_type(store, branch, ty) {
+                continue;
+            }
+            let current = store.kv_get(key).ok().flatten();
+            if let Some(raw) = with_feed(current.as_deref(), &rows_of_type(store, branch, ty)) {
+                if store.kv_put(key, &raw).is_ok() {
+                    self.invalidate_catalog_cache();
+                    store.emit_changes([crate::changes::CATALOG]);
+                }
             }
         }
         // The item sheet's modifier groups, from the `menu_item` rows (the
@@ -2044,7 +2197,8 @@ impl MadarCore {
 
     /// The signed-in person's effective grants from their synced teller row
     /// (a grant or a revocation reaches the till with the feed, offline sign-ins
-    /// included). A row without `permissions` (an older server) changes nothing.
+    /// included), and their name. A row without `permissions` (an older server)
+    /// changes no grant.
     pub(crate) fn adopt_feed_permissions(&self, branch: &str) {
         let Some(user) = self.current_session().map(|s| s.user_id) else {
             return;
@@ -2097,33 +2251,45 @@ impl MadarCore {
     }
 
     fn adopt_teller_row(&self, user: &str, row: &serde_json::Value) {
-        let user = user.to_string();
-
-        let Some(granted) = row.get("permissions").and_then(|p| p.as_array()).cloned() else {
+        // Their name as it is now: the "sign in again" sheet sends it with the
+        // PIN, and the server looks for a person of that name.
+        let name = row
+            .get("name")
+            .and_then(|n| n.as_str())
+            .filter(|n| !n.trim().is_empty());
+        let granted = row.get("permissions").and_then(|p| p.as_array());
+        if name.is_none() && granted.is_none() {
             return;
-        };
+        }
         // Architecture E rows also carry the resolved capabilities; an older
         // backend's row does not, and the legacy grid then answers `can`.
         let authz = grants_from_teller_row(row);
-        let entries: Vec<crate::session::PermissionEntry> = granted
-            .iter()
-            .filter_map(|p| p.as_str())
-            .filter_map(|p| p.split_once(':'))
-            .map(|(r, a)| crate::session::PermissionEntry {
-                resource: r.to_string(),
-                action: a.to_string(),
-                granted: true,
-            })
-            .collect();
+        let entries: Option<Vec<crate::session::PermissionEntry>> = granted.map(|granted| {
+            granted
+                .iter()
+                .filter_map(|p| p.as_str())
+                .filter_map(|p| p.split_once(':'))
+                .map(|(r, a)| crate::session::PermissionEntry {
+                    resource: r.to_string(),
+                    action: a.to_string(),
+                    granted: true,
+                })
+                .collect()
+        });
         let blob = {
             let mut g = self.session.write().unwrap_or_else(|e| e.into_inner());
             match g.as_mut() {
                 Some(s) if s.snapshot.user_id == user => {
-                    s.permissions = entries;
-                    if authz.is_some() {
-                        s.authz = authz;
+                    if let Some(name) = name {
+                        s.snapshot.display_name = name.to_string();
                     }
-                    s.snapshot.permissions_loaded = true;
+                    if let Some(entries) = entries {
+                        s.permissions = entries;
+                        if authz.is_some() {
+                            s.authz = authz;
+                        }
+                        s.snapshot.permissions_loaded = true;
+                    }
                     Some(s.to_blob())
                 }
                 _ => None,
@@ -2360,7 +2526,7 @@ mod tests {
         let f1 = {
             let (flight, pulls, gate) = (flight.clone(), pulls.clone(), gate.clone());
             tokio::spawn(async move {
-                single_flight(&flight, || async {
+                single_flight(&flight, false, || async {
                     pulls.fetch_add(1, Ordering::SeqCst);
                     gate.notified().await;
                     Ok(0)
@@ -2378,7 +2544,7 @@ mod tests {
         let f2 = {
             let (flight, pulls) = (flight.clone(), pulls.clone());
             tokio::spawn(async move {
-                single_flight(&flight, || async {
+                single_flight(&flight, false, || async {
                     pulls.fetch_add(1, Ordering::SeqCst);
                     Ok(0)
                 })
@@ -2413,7 +2579,7 @@ mod tests {
         for i in 0..4 {
             let (flight, pulls, gate) = (flight.clone(), pulls.clone(), gate.clone());
             tasks.push(tokio::spawn(async move {
-                single_flight(&flight, || async {
+                single_flight(&flight, false, || async {
                     pulls.fetch_add(1, Ordering::SeqCst);
                     if i == 0 {
                         gate.notified().await;
@@ -3132,7 +3298,7 @@ mod tests {
         let mk = |c: std::sync::Arc<std::sync::atomic::AtomicU32>| {
             let flight = flight.clone();
             async move {
-                single_flight(&flight, || async move {
+                single_flight(&flight, false, || async move {
                     c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                     Ok(1)
@@ -3152,7 +3318,7 @@ mod tests {
         let flight = std::sync::Arc::new(PullFlight::default());
         let other = PullFlight::default();
         let slow_fail = |f: std::sync::Arc<PullFlight>| async move {
-            single_flight(&f, || async {
+            single_flight(&f, false, || async {
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
                 Err(CoreError::Offline {
                     detail: "down".into(),
@@ -3169,7 +3335,7 @@ mod tests {
         // Another core pulls for itself even while this one is busy.
         let busy = flight.clone();
         let hold = tokio::spawn(async move {
-            single_flight(&busy, || async {
+            single_flight(&busy, false, || async {
                 tokio::time::sleep(std::time::Duration::from_millis(80)).await;
                 Ok(1)
             })
@@ -3177,7 +3343,12 @@ mod tests {
         });
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         let started = std::time::Instant::now();
-        assert_eq!(single_flight(&other, || async { Ok(7) }).await.unwrap(), 7);
+        assert_eq!(
+            single_flight(&other, false, || async { Ok(7) })
+                .await
+                .unwrap(),
+            7
+        );
         assert!(started.elapsed() < std::time::Duration::from_millis(60));
         assert_eq!(hold.await.unwrap().unwrap(), 1);
     }

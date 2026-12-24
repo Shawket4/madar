@@ -242,9 +242,10 @@ pub(crate) fn local_figures(
     }
 
     let orders: Vec<(String, Option<String>, String, i64, String, String)> = {
-        let mut st = conn.prepare(
-            "SELECT okey, server_id, status, total_amount, created_at, raw FROM ledger_orders WHERE branch_id = ?1",
-        )?;
+        let mut st = conn.prepare(&format!(
+            "SELECT o.okey, o.server_id, {}, o.total_amount, o.created_at, o.raw FROM ledger_orders o WHERE o.branch_id = ?1",
+            crate::ledger::ORDER_STATUS,
+        ))?;
         let v = st
             .query_map([branch], |r| {
                 Ok((
@@ -577,6 +578,21 @@ fn bill_lines(
                 continue;
             }
             let line = it.get("line").unwrap_or(&Value::Null);
+            // Counted as the paid order will be: without its add-ons, a combo
+            // as its items. `line_total` has it all in one figure, and stands
+            // only for a line whose own prices are not here.
+            let input = line.get("input").filter(|l| {
+                match l.pointer("/combo/picks").and_then(Value::as_array) {
+                    Some(picks) => picks.iter().all(|p| p["share"].is_i64()),
+                    None => l["unit_price"].is_i64(),
+                }
+            });
+            if let Some(input) = input {
+                if let Some(lines) = wire_lines(conn, std::slice::from_ref(input), None, catalog)? {
+                    out.extend(lines);
+                    continue;
+                }
+            }
             out.push(Line {
                 item_id: s(it, "menu_item_id").map(str::to_string),
                 item_name: s(line, "name")
@@ -1223,7 +1239,10 @@ mod tests {
                     "INSERT INTO sync_rows(type, id, branch_id, seq, data) VALUES('open_ticket', 'tk-1', ?1, 1, ?2)",
                     rusqlite::params![branch, serde_json::json!({"id": "tk-1", "items": [
                         {"menu_item_id": "00000000-0000-0000-0000-0000000000a1", "line_total": 500, "voided": false, "line": {"name": "Latte", "qty": 1}},
-                        {"menu_item_id": "00000000-0000-0000-0000-0000000000a2", "line_total": 300, "voided": true, "line": {"name": "Tea", "qty": 1}}
+                        {"menu_item_id": "00000000-0000-0000-0000-0000000000a2", "line_total": 300, "voided": true, "line": {"name": "Tea", "qty": 1}},
+                        {"menu_item_id": "00000000-0000-0000-0000-0000000000a1", "line_total": 650, "voided": false, "line": {"name": "Latte", "qty": 1,
+                            "input": {"menu_item_id": "00000000-0000-0000-0000-0000000000a1", "quantity": 1, "unit_price": 500,
+                                      "addons": [{"addon_item_id": "00000000-0000-0000-0000-0000000000d1", "quantity": 1, "unit_price": 150}]}}}
                     ]}).to_string()],
                 )?;
                 Ok(())
@@ -1270,10 +1289,11 @@ mod tests {
         assert_eq!(
             f.top_items,
             vec![
+                // Latte: 2 × 600 less one reward unit, + 2 synced bill lines of
+                // 500 (one's 150 of add-ons is not the drink's).
+                item(&a1, "Latte", 4, 1600),
                 // Tea: 1 × 300 (catalogue price) + 2 × 300 (peer) + 1 × 300 (queued round).
                 item(&a2, "Tea", 4, 1200),
-                // Latte: 2 × 600 less one reward unit, + 1 synced bill line of 500.
-                item(&a1, "Latte", 3, 1100),
             ]
         );
     }

@@ -188,7 +188,7 @@ void main() {
     expect(rod.borderRadius!.topLeft.x, 0);
   });
 
-  testWidgets('a NaN is a gap in the line; the area is a flat 12% fill', (
+  testWidgets('a NaN is a gap in the line; the area is a flat 7% fill', (
     tester,
   ) async {
     await _pump(tester, _line(_months.sublist(0, 5), [1, 2, double.nan, 4, 5]));
@@ -196,7 +196,7 @@ void main() {
     expect(bar.spots.where((s) => s.isNull()), hasLength(1));
     expect(bar.spots, hasLength(5));
     expect(bar.belowBarData.gradient, isNull);
-    expect(bar.belowBarData.color, _blue.withValues(alpha: 0.12));
+    expect(bar.belowBarData.color, _blue.withValues(alpha: 0.07));
     // 0…5 by Recharts: a step of 2.
     expect((_lineData(tester).minY, _lineData(tester).maxY), (0, 8));
   });

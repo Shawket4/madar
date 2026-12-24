@@ -32,16 +32,17 @@ DeliveryOrderView _order(String id, String status) => DeliveryOrderView(
   contactOverride: false,
 );
 
-TicketView _ticket(String id, String status, String at) => TicketView(
-  id: id,
-  ticketRef: id,
-  status: status,
-  ready: status == 'ready',
-  subtotalMinor: 1000,
-  openedAt: at,
-  queuedOffline: false,
-  lines: const [],
-);
+TicketView _ticket(String id, String status, String at, {bool ready = false}) =>
+    TicketView(
+      id: id,
+      ticketRef: id,
+      status: status,
+      ready: ready,
+      subtotalMinor: 1000,
+      openedAt: at,
+      queuedOffline: false,
+      lines: const [],
+    );
 
 class _Recorder implements MadarBridge {
   final calls = <String>[];
@@ -153,16 +154,30 @@ void main() {
         openTickets: [
           _ticket('c', 'open', '2026-09-10T19:30:00Z'),
           _ticket('a', 'open', '2026-09-10T19:00:00Z'),
-          _ticket('b', 'ready', '2026-09-10T19:20:00Z'),
+          _ticket('b', 'open', '2026-09-10T19:20:00Z', ready: true),
           _ticket('z', 'settled', '2026-09-10T18:00:00Z'),
         ],
       );
       expect(s.settleableTickets.map((t) => t.id), ['b', 'a', 'c']);
     });
 
+    test('a bill opened with no internet is on the list, in its turn', () {
+      final s = IncomingState(
+        openTickets: [
+          _ticket('c', 'open', '2026-09-10T19:30:00Z'),
+          _ticket('b', 'queued', '2026-09-10T19:20:00Z'),
+          _ticket('v', 'voided', '2026-09-10T18:00:00Z'),
+        ],
+      );
+      expect(s.settleableTickets.map((t) => t.id), ['b', 'c']);
+    });
+
     test('the badge counts what needs a human: new online + bills ready', () {
       final s = IncomingState(
-        openTickets: [_ticket('a', 'open', '1'), _ticket('b', 'ready', '2')],
+        openTickets: [
+          _ticket('a', 'open', '1'),
+          _ticket('b', 'open', '2', ready: true),
+        ],
         deliveryOrders: [
           _order('d1', 'received'),
           _order('d2', 'received'),

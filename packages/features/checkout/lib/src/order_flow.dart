@@ -90,6 +90,7 @@ class FlowStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (kEdition) return const SizedBox.shrink();
     final units = ref.watch(orderFlowUnitsProvider);
     if (units.isEmpty) return const SizedBox.shrink();
     final bridge = ref.bridge;
@@ -558,6 +559,7 @@ class FlowCloseAllButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (kEdition) return const SizedBox.shrink();
     // Re-read with the list: a round served meanwhile leaves the count.
     ref.watch(orderFlowUnitsProvider);
     final bridge = ref.bridge;

@@ -1130,6 +1130,7 @@ abstract class RustBridgeApi extends BaseApi {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -1177,6 +1178,8 @@ abstract class RustBridgeApi extends BaseApi {
     String? ticketRef,
     required int width,
     required PrinterBrand tillBrand,
+    String? orderNote,
+    String? kitchenNote,
   });
 
   Future<String?> crateApiBridgeMadarBridgeKitchenRoutingMode({
@@ -1356,7 +1359,6 @@ abstract class RustBridgeApi extends BaseApi {
   bool crateApiBridgeMadarBridgeLoyaltyAwardWindowOpen({
     required MadarBridge that,
     required String orderCreatedAt,
-    required String now,
   });
 
   Future<LoyaltyScanView> crateApiBridgeMadarBridgeLoyaltyLookup({
@@ -1397,6 +1399,7 @@ abstract class RustBridgeApi extends BaseApi {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   });
 
@@ -9636,6 +9639,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -9651,6 +9655,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           sse_encode_String(itemId, serializer);
           sse_encode_opt_String(sizeLabel, serializer);
           sse_encode_list_addon_selection(addons, serializer);
+          sse_encode_list_dose_selection(doses, serializer);
           sse_encode_list_String(optionalFieldIds, serializer);
           sse_encode_i_64(qty, serializer);
           sse_encode_opt_String(notes, serializer);
@@ -9671,6 +9676,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           itemId,
           sizeLabel,
           addons,
+          doses,
           optionalFieldIds,
           qty,
           notes,
@@ -9688,6 +9694,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           "itemId",
           "sizeLabel",
           "addons",
+          "doses",
           "optionalFieldIds",
           "qty",
           "notes",
@@ -9966,6 +9973,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     String? ticketRef,
     required int width,
     required PrinterBrand tillBrand,
+    String? orderNote,
+    String? kitchenNote,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -9980,6 +9989,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           sse_encode_opt_String(ticketRef, serializer);
           sse_encode_u_32(width, serializer);
           sse_encode_printer_brand(tillBrand, serializer);
+          sse_encode_opt_String(orderNote, serializer);
+          sse_encode_opt_String(kitchenNote, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -9991,7 +10002,16 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiBridgeMadarBridgeKitchenRoundChitsConstMeta,
-        argValues: [that, line, tableLabel, ticketRef, width, tillBrand],
+        argValues: [
+          that,
+          line,
+          tableLabel,
+          ticketRef,
+          width,
+          tillBrand,
+          orderNote,
+          kitchenNote,
+        ],
         apiImpl: this,
       ),
     );
@@ -10007,6 +10027,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           "ticketRef",
           "width",
           "tillBrand",
+          "orderNote",
+          "kitchenNote",
         ],
       );
 
@@ -11520,7 +11542,6 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   bool crateApiBridgeMadarBridgeLoyaltyAwardWindowOpen({
     required MadarBridge that,
     required String orderCreatedAt,
-    required String now,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -11531,7 +11552,6 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
             serializer,
           );
           sse_encode_String(orderCreatedAt, serializer);
-          sse_encode_String(now, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11543,7 +11563,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiBridgeMadarBridgeLoyaltyAwardWindowOpenConstMeta,
-        argValues: [that, orderCreatedAt, now],
+        argValues: [that, orderCreatedAt],
         apiImpl: this,
       ),
     );
@@ -11552,7 +11572,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TaskConstMeta get kCrateApiBridgeMadarBridgeLoyaltyAwardWindowOpenConstMeta =>
       const TaskConstMeta(
         debugName: "MadarBridge_loyalty_award_window_open",
-        argNames: ["that", "orderCreatedAt", "now"],
+        argNames: ["that", "orderCreatedAt"],
       );
 
   @override
@@ -11793,6 +11813,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   }) {
     return handler.executeSync(
@@ -11806,6 +11827,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           sse_encode_String(itemId, serializer);
           sse_encode_opt_String(sizeLabel, serializer);
           sse_encode_list_addon_selection(addons, serializer);
+          sse_encode_list_dose_selection(doses, serializer);
           sse_encode_list_String(optionalFieldIds, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
@@ -11818,7 +11840,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiBridgeMadarBridgeMealOfferForConstMeta,
-        argValues: [that, itemId, sizeLabel, addons, optionalFieldIds],
+        argValues: [that, itemId, sizeLabel, addons, doses, optionalFieldIds],
         apiImpl: this,
       ),
     );
@@ -11827,7 +11849,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TaskConstMeta get kCrateApiBridgeMadarBridgeMealOfferForConstMeta =>
       const TaskConstMeta(
         debugName: "MadarBridge_meal_offer_for",
-        argNames: ["that", "itemId", "sizeLabel", "addons", "optionalFieldIds"],
+        argNames: [
+          "that",
+          "itemId",
+          "sizeLabel",
+          "addons",
+          "doses",
+          "optionalFieldIds",
+        ],
       );
 
   @override
@@ -20731,8 +20760,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   CartMeta dco_decode_cart_meta(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return CartMeta(
       name: dco_decode_String(arr[0]),
       draftId: dco_decode_opt_String(arr[1]),
@@ -20743,7 +20772,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       covers: dco_decode_opt_box_autoadd_i_32(arr[6]),
       customerId: dco_decode_opt_String(arr[7]),
       customerName: dco_decode_opt_String(arr[8]),
-      orderEpoch: dco_decode_opt_box_autoadd_i_64(arr[9]),
+      dineIn: dco_decode_opt_box_autoadd_bool(arr[9]),
+      orderEpoch: dco_decode_opt_box_autoadd_i_64(arr[10]),
     );
   }
 
@@ -21162,16 +21192,17 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   ComboPickInput dco_decode_combo_pick_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return ComboPickInput(
       slotId: dco_decode_String(arr[0]),
       itemId: dco_decode_String(arr[1]),
       sizeLabel: dco_decode_opt_String(arr[2]),
       qty: dco_decode_i_64(arr[3]),
       addons: dco_decode_list_addon_selection(arr[4]),
-      optionalFieldIds: dco_decode_list_String(arr[5]),
-      notes: dco_decode_opt_String(arr[6]),
+      doses: dco_decode_list_dose_selection(arr[5]),
+      optionalFieldIds: dco_decode_list_String(arr[6]),
+      notes: dco_decode_opt_String(arr[7]),
     );
   }
 
@@ -22188,14 +22219,15 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   LastItemConfig dco_decode_last_item_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return LastItemConfig(
       sizeLabel: dco_decode_opt_String(arr[0]),
       addons: dco_decode_list_addon_selection(arr[1]),
-      optionalFieldIds: dco_decode_list_String(arr[2]),
-      words: dco_decode_String(arr[3]),
-      text: dco_decode_String(arr[4]),
+      doses: dco_decode_list_dose_selection(arr[2]),
+      optionalFieldIds: dco_decode_list_String(arr[3]),
+      words: dco_decode_String(arr[4]),
+      text: dco_decode_String(arr[5]),
     );
   }
 
@@ -24268,17 +24300,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   ProfileLineView dco_decode_profile_line_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return ProfileLineView(
       itemId: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       sizeLabel: dco_decode_opt_String(arr[2]),
       addons: dco_decode_list_addon_selection(arr[3]),
-      optionalFieldIds: dco_decode_list_String(arr[4]),
-      qty: dco_decode_i_64(arr[5]),
-      words: dco_decode_String(arr[6]),
-      available: dco_decode_bool(arr[7]),
+      doses: dco_decode_list_dose_selection(arr[4]),
+      optionalFieldIds: dco_decode_list_String(arr[5]),
+      qty: dco_decode_i_64(arr[6]),
+      words: dco_decode_String(arr[7]),
+      available: dco_decode_bool(arr[8]),
     );
   }
 
@@ -25484,8 +25517,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TillReportView dco_decode_till_report_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 40)
-      throw Exception('unexpected arr length: expect 40 but see ${arr.length}');
+    if (arr.length != 41)
+      throw Exception('unexpected arr length: expect 41 but see ${arr.length}');
     return TillReportView(
       tellerName: dco_decode_String(arr[0]),
       openedAt: dco_decode_String(arr[1]),
@@ -25505,28 +25538,29 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       refundsIssuedCashMinor: dco_decode_i_64(arr[15]),
       refundsIssuedCount: dco_decode_i_64(arr[16]),
       cashInRefundedSalesMinor: dco_decode_i_64(arr[17]),
-      totalTaxMinor: dco_decode_i_64(arr[18]),
-      totalServiceChargeMinor: dco_decode_i_64(arr[19]),
-      serviceChargeWaivedCount: dco_decode_i_64(arr[20]),
-      serviceChargeWaivedMinor: dco_decode_i_64(arr[21]),
-      cashMovementsNetMinor: dco_decode_i_64(arr[22]),
-      cashInMinor: dco_decode_i_64(arr[23]),
-      cashOutMinor: dco_decode_i_64(arr[24]),
-      paymentLines: dco_decode_list_till_report_payment_line(arr[25]),
-      cashMovements: dco_decode_list_till_report_cash_line(arr[26]),
-      fromServer: dco_decode_bool(arr[27]),
-      deviceCode: dco_decode_opt_String(arr[28]),
-      orderNumberFirst: dco_decode_opt_box_autoadd_i_64(arr[29]),
-      orderNumberLast: dco_decode_opt_box_autoadd_i_64(arr[30]),
-      reconciliation: dco_decode_list_reconciliation_line_view(arr[31]),
-      oldBillsCount: dco_decode_opt_box_autoadd_i_64(arr[32]),
-      openBillsCount: dco_decode_opt_box_autoadd_i_64(arr[33]),
-      heldOrdersLeftOpen: dco_decode_opt_box_autoadd_i_64(arr[34]),
-      heldOrdersLeftOpenTotalMinor: dco_decode_opt_box_autoadd_i_64(arr[35]),
-      openedWhileAnotherOpen: dco_decode_bool(arr[36]),
-      verification: dco_decode_String(arr[37]),
-      spotViews: dco_decode_list_spot_view_line_view(arr[38]),
-      byPerson: dco_decode_list_till_person_line_view(arr[39]),
+      cashTipsMinor: dco_decode_i_64(arr[18]),
+      totalTaxMinor: dco_decode_i_64(arr[19]),
+      totalServiceChargeMinor: dco_decode_i_64(arr[20]),
+      serviceChargeWaivedCount: dco_decode_i_64(arr[21]),
+      serviceChargeWaivedMinor: dco_decode_i_64(arr[22]),
+      cashMovementsNetMinor: dco_decode_i_64(arr[23]),
+      cashInMinor: dco_decode_i_64(arr[24]),
+      cashOutMinor: dco_decode_i_64(arr[25]),
+      paymentLines: dco_decode_list_till_report_payment_line(arr[26]),
+      cashMovements: dco_decode_list_till_report_cash_line(arr[27]),
+      fromServer: dco_decode_bool(arr[28]),
+      deviceCode: dco_decode_opt_String(arr[29]),
+      orderNumberFirst: dco_decode_opt_box_autoadd_i_64(arr[30]),
+      orderNumberLast: dco_decode_opt_box_autoadd_i_64(arr[31]),
+      reconciliation: dco_decode_list_reconciliation_line_view(arr[32]),
+      oldBillsCount: dco_decode_opt_box_autoadd_i_64(arr[33]),
+      openBillsCount: dco_decode_opt_box_autoadd_i_64(arr[34]),
+      heldOrdersLeftOpen: dco_decode_opt_box_autoadd_i_64(arr[35]),
+      heldOrdersLeftOpenTotalMinor: dco_decode_opt_box_autoadd_i_64(arr[36]),
+      openedWhileAnotherOpen: dco_decode_bool(arr[37]),
+      verification: dco_decode_String(arr[38]),
+      spotViews: dco_decode_list_spot_view_line_view(arr[39]),
+      byPerson: dco_decode_list_till_person_line_view(arr[40]),
     );
   }
 
@@ -26724,6 +26758,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_covers = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_customerId = sse_decode_opt_String(deserializer);
     var var_customerName = sse_decode_opt_String(deserializer);
+    var var_dineIn = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_orderEpoch = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CartMeta(
       name: var_name,
@@ -26735,6 +26770,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       covers: var_covers,
       customerId: var_customerId,
       customerName: var_customerName,
+      dineIn: var_dineIn,
       orderEpoch: var_orderEpoch,
     );
   }
@@ -27249,6 +27285,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_sizeLabel = sse_decode_opt_String(deserializer);
     var var_qty = sse_decode_i_64(deserializer);
     var var_addons = sse_decode_list_addon_selection(deserializer);
+    var var_doses = sse_decode_list_dose_selection(deserializer);
     var var_optionalFieldIds = sse_decode_list_String(deserializer);
     var var_notes = sse_decode_opt_String(deserializer);
     return ComboPickInput(
@@ -27257,6 +27294,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       sizeLabel: var_sizeLabel,
       qty: var_qty,
       addons: var_addons,
+      doses: var_doses,
       optionalFieldIds: var_optionalFieldIds,
       notes: var_notes,
     );
@@ -28525,12 +28563,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_sizeLabel = sse_decode_opt_String(deserializer);
     var var_addons = sse_decode_list_addon_selection(deserializer);
+    var var_doses = sse_decode_list_dose_selection(deserializer);
     var var_optionalFieldIds = sse_decode_list_String(deserializer);
     var var_words = sse_decode_String(deserializer);
     var var_text = sse_decode_String(deserializer);
     return LastItemConfig(
       sizeLabel: var_sizeLabel,
       addons: var_addons,
+      doses: var_doses,
       optionalFieldIds: var_optionalFieldIds,
       words: var_words,
       text: var_text,
@@ -32028,6 +32068,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_name = sse_decode_String(deserializer);
     var var_sizeLabel = sse_decode_opt_String(deserializer);
     var var_addons = sse_decode_list_addon_selection(deserializer);
+    var var_doses = sse_decode_list_dose_selection(deserializer);
     var var_optionalFieldIds = sse_decode_list_String(deserializer);
     var var_qty = sse_decode_i_64(deserializer);
     var var_words = sse_decode_String(deserializer);
@@ -32037,6 +32078,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       name: var_name,
       sizeLabel: var_sizeLabel,
       addons: var_addons,
+      doses: var_doses,
       optionalFieldIds: var_optionalFieldIds,
       qty: var_qty,
       words: var_words,
@@ -33510,6 +33552,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_refundsIssuedCashMinor = sse_decode_i_64(deserializer);
     var var_refundsIssuedCount = sse_decode_i_64(deserializer);
     var var_cashInRefundedSalesMinor = sse_decode_i_64(deserializer);
+    var var_cashTipsMinor = sse_decode_i_64(deserializer);
     var var_totalTaxMinor = sse_decode_i_64(deserializer);
     var var_totalServiceChargeMinor = sse_decode_i_64(deserializer);
     var var_serviceChargeWaivedCount = sse_decode_i_64(deserializer);
@@ -33557,6 +33600,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       refundsIssuedCashMinor: var_refundsIssuedCashMinor,
       refundsIssuedCount: var_refundsIssuedCount,
       cashInRefundedSalesMinor: var_cashInRefundedSalesMinor,
+      cashTipsMinor: var_cashTipsMinor,
       totalTaxMinor: var_totalTaxMinor,
       totalServiceChargeMinor: var_totalServiceChargeMinor,
       serviceChargeWaivedCount: var_serviceChargeWaivedCount,
@@ -34808,6 +34852,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_box_autoadd_i_32(self.covers, serializer);
     sse_encode_opt_String(self.customerId, serializer);
     sse_encode_opt_String(self.customerName, serializer);
+    sse_encode_opt_box_autoadd_bool(self.dineIn, serializer);
     sse_encode_opt_box_autoadd_i_64(self.orderEpoch, serializer);
   }
 
@@ -35153,6 +35198,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.sizeLabel, serializer);
     sse_encode_i_64(self.qty, serializer);
     sse_encode_list_addon_selection(self.addons, serializer);
+    sse_encode_list_dose_selection(self.doses, serializer);
     sse_encode_list_String(self.optionalFieldIds, serializer);
     sse_encode_opt_String(self.notes, serializer);
   }
@@ -35994,6 +36040,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_String(self.sizeLabel, serializer);
     sse_encode_list_addon_selection(self.addons, serializer);
+    sse_encode_list_dose_selection(self.doses, serializer);
     sse_encode_list_String(self.optionalFieldIds, serializer);
     sse_encode_String(self.words, serializer);
     sse_encode_String(self.text, serializer);
@@ -38947,6 +38994,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_String(self.name, serializer);
     sse_encode_opt_String(self.sizeLabel, serializer);
     sse_encode_list_addon_selection(self.addons, serializer);
+    sse_encode_list_dose_selection(self.doses, serializer);
     sse_encode_list_String(self.optionalFieldIds, serializer);
     sse_encode_i_64(self.qty, serializer);
     sse_encode_String(self.words, serializer);
@@ -39978,6 +40026,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_64(self.refundsIssuedCashMinor, serializer);
     sse_encode_i_64(self.refundsIssuedCount, serializer);
     sse_encode_i_64(self.cashInRefundedSalesMinor, serializer);
+    sse_encode_i_64(self.cashTipsMinor, serializer);
     sse_encode_i_64(self.totalTaxMinor, serializer);
     sse_encode_i_64(self.totalServiceChargeMinor, serializer);
     sse_encode_i_64(self.serviceChargeWaivedCount, serializer);
@@ -41898,6 +41947,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -41906,6 +41956,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     itemId: itemId,
     sizeLabel: sizeLabel,
     addons: addons,
+    doses: doses,
     optionalFieldIds: optionalFieldIds,
     qty: qty,
     notes: notes,
@@ -41958,12 +42009,15 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   /// like the per-line button (sweep TILL-U2): its station's printer, else
   /// the till printer (`target.host == null`). One chit per dish, a combo's
   /// dishes each their own way. Pair each with its target's printer.
+  /// `order_note` / `kitchen_note`: the cart's, read before the send clears it.
   List<CartLineChit> kitchenRoundChits({
     required CartLineView line,
     String? tableLabel,
     String? ticketRef,
     required int width,
     required PrinterBrand tillBrand,
+    String? orderNote,
+    String? kitchenNote,
   }) => RustBridge.instance.api.crateApiBridgeMadarBridgeKitchenRoundChits(
     that: this,
     line: line,
@@ -41971,6 +42025,8 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     ticketRef: ticketRef,
     width: width,
     tillBrand: tillBrand,
+    orderNote: orderNote,
+    kitchenNote: kitchenNote,
   );
 
   /// Where the branch expects a fired round to be seen: `kds`, `till`,
@@ -42234,17 +42290,14 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   /// Is this sale still inside its 24-hour award window?
   ///
   /// Sync, so a history list can gate every row's button without a round trip.
-  /// Both arguments are RFC3339; pass the device's corrected now. This hides a
+  /// Judged by the core's corrected clock, as the award itself is. This hides a
   /// button the server would refuse — it does not decide anything, because the
   /// server checks the same rule against the order's own timestamp.
-  bool loyaltyAwardWindowOpen({
-    required String orderCreatedAt,
-    required String now,
-  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeLoyaltyAwardWindowOpen(
-    that: this,
-    orderCreatedAt: orderCreatedAt,
-    now: now,
-  );
+  bool loyaltyAwardWindowOpen({required String orderCreatedAt}) =>
+      RustBridge.instance.api.crateApiBridgeMadarBridgeLoyaltyAwardWindowOpen(
+        that: this,
+        orderCreatedAt: orderCreatedAt,
+      );
 
   /// Identify the member in front of the till, from a scanned pass barcode or
   /// (fallback) a phone number.
@@ -42300,12 +42353,14 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   }) => RustBridge.instance.api.crateApiBridgeMadarBridgeMealOfferFor(
     that: this,
     itemId: itemId,
     sizeLabel: sizeLabel,
     addons: addons,
+    doses: doses,
     optionalFieldIds: optionalFieldIds,
   );
 

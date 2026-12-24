@@ -452,10 +452,12 @@ impl MadarCore {
             });
         let token = match from_feed.and_then(|t| Uuid::parse_str(&t).ok()) {
             Some(t) => t,
-            // Rung here and still queued: derive it.
+            // Rung here and not in the feed yet: derive it.
             None => {
                 let key = key?;
-                let queued = self.store.pending().ok()?.into_iter().any(|item| {
+                let mut rung = self.store.pending().ok()?;
+                rung.extend(self.sales_just_taken(&branch));
+                let queued = rung.into_iter().any(|item| {
                     item.op_type == "create_order"
                         && serde_json::from_str::<checkout::CheckoutCommand>(&item.payload)
                             .ok()
@@ -483,6 +485,30 @@ impl MadarCore {
         })
     }
 
+    /// Sales rung here that the server has taken and the feed has not brought
+    /// back yet: still in the flow, as they were while they waited.
+    ///
+    /// ponytail: a bill's round has the same short gap (its ack keeps no feed
+    /// position); keep one on the op if rounds are seen to blink.
+    fn sales_just_taken(&self, branch: &str) -> Vec<crate::store::OutboxItem> {
+        self.store
+            .with_conn(|c| {
+                let cursor = crate::ledger::cursor_of(c, branch)?;
+                let mut st = c.prepare_cached(&format!(
+                    "SELECT {} FROM outbox WHERE status='acked' AND op_type='create_order' \
+                       AND EXISTS(SELECT 1 FROM ledger_orders o WHERE o.okey=outbox.entity_id AND o.branch_id=?1 \
+                                    AND o.acked=1 AND o.srv_seq=0 AND o.status NOT IN ('voided','refunded') \
+                                    AND (o.ack_seq IS NULL OR o.ack_seq > ?2)) ORDER BY seq",
+                    crate::store::OUTBOX_COLS
+                ))?;
+                let rows = st
+                    .query_map(rusqlite::params![branch, cursor], crate::store::map_item)?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .unwrap_or_default()
+    }
+
     /// Every unit this device knows, with queued work applied. Not filtered.
     pub(crate) fn flow_units(&self) -> Vec<Unit> {
         let Some(branch) = self.flow_branch() else {
@@ -494,9 +520,9 @@ impl MadarCore {
             .collect();
         let pending = self.store.pending().unwrap_or_default();
 
-        // What was rung here and has not reached the server yet enters the flow
-        // at once, under the id the server will derive from the same key.
-        for item in &pending {
+        // What was rung here and the feed has not brought yet enters the flow at
+        // once, under the id the server derives from the same key.
+        for item in pending.iter().chain(&self.sales_just_taken(&branch)) {
             let unit = match item.op_type.as_str() {
                 "create_order" => serde_json::from_str::<checkout::CheckoutCommand>(&item.payload)
                     .ok()
@@ -566,6 +592,33 @@ impl MadarCore {
             if let Some(u) = unit {
                 if !units.iter().any(|x| x.id == u.id) {
                     units.push(u);
+                }
+            }
+        }
+
+        // Voided, here or on a LAN peer, and the server not told yet: nobody
+        // hands it over. A void it refuses leaves the queue, and the units stand
+        // again.
+        for item in &pending {
+            let v: Value = serde_json::from_str(&item.payload).unwrap_or(Value::Null);
+            let op = match item.op_type.as_str() {
+                "lan_mirror" => v["op"].as_str().unwrap_or_default(),
+                own => own,
+            };
+            let named = match op {
+                "void_order" => v["order_id"].as_str(),
+                "void_ticket" | "void_open_ticket" => v["ticket_id"].as_str(),
+                _ => None,
+            };
+            let Some(named) = named else { continue };
+            let landed = self.server_ticket_id(named);
+            for u in units.iter_mut() {
+                let of = match op {
+                    "void_order" => u.order_id.as_deref(),
+                    _ => u.open_ticket_id.as_deref(),
+                };
+                if of.is_some_and(|id| id == named || id == landed) {
+                    u.state.step = Step::Cancelled;
                 }
             }
         }

@@ -219,20 +219,20 @@ void main() {
     expect(menuItem(maadiLate), findsNothing);
   });
 
-  testWidgets('TEAM-SHF-031 replacing a day: DELETE its row, then POST the '
-      'block for that weekday; the cell shows it', (tester) async {
+  testWidgets('TEAM-SHF-031 replacing a day: one POST that names the row it '
+      'takes the place of; the cell shows it', (tester) async {
     final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final own = rosterCell(tester, 6).assignment!;
     final reads = h.server.callsTo(rosterT).length;
     await openCell(h, 6);
     await h.tap(menuItem(eveningZ));
-    final del = h.server.callsTo(rosterRowT, method: 'DELETE').single;
-    expect(del.path, '/staff/schedules/${own.id}');
+    expect(h.server.callsTo(rosterRowT, method: 'DELETE'), isEmpty);
     final post = h.server.callsTo(rosterT, method: 'POST').single;
     expect(post.body, {
       'employee_id': emp('karim'),
       'work_shift_id': eveningZ,
       'day_of_week': 6,
+      'replaces': own.id,
     });
     expect(h.server.callsTo(rosterT, method: 'GET').length, reads + 1);
     expect(inCell(6, find.text('Late evening')), findsOneWidget);
@@ -256,6 +256,8 @@ void main() {
     expect(inCell(null, find.text('Brunch')), findsOneWidget);
     // Every weekday Brunch runs on now inherits it; Friday rests.
     expect(inCell(1, find.text('Brunch')), findsOneWidget);
+    expect(inCell(5, find.text('Brunch')), findsNothing);
+    expect(inCell(5, find.text(h.t('staff.restDay'))), findsOneWidget);
   });
 
   testWidgets('TEAM-SHF-031 a spinner in the cell while busy', (tester) async {
@@ -273,9 +275,7 @@ void main() {
   });
 
   testWidgets('TEAM-SHF-031/TEAM-ALL-019 a refused replace: the coded words, '
-      'and the roster is read again (the old row is already gone)', (
-    tester,
-  ) async {
+      'and the day keeps the shift it had', (tester) async {
     final h = await pumpShifts(tester, path: usualPath, edit: karimRoster);
     final r = MockResponse.error(
       409,
@@ -287,11 +287,9 @@ void main() {
     final reads = h.server.callsTo(rosterT, method: 'GET').length;
     await openCell(h, 6);
     await h.tap(menuItem(eveningZ));
-    expect(h.server.callsTo(rosterRowT, method: 'DELETE'), hasLength(1));
+    expect(h.server.callsTo(rosterRowT, method: 'DELETE'), isEmpty);
     expect(h.server.callsTo(rosterT, method: 'GET').length, reads + 1);
-    // Saturday falls back to the every-day row.
-    expect(inCell(6, find.text('Morning')), findsOneWidget);
-    expect(rosterCell(tester, 6).assignment, isNull);
+    expect(rosterCell(tester, 6).assignment?.workShiftId, _evening);
     // The date is worded by the coded-vars rules; the names lead.
     expect(
       textHas('Late evening and Morning would overlap on'),

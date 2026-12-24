@@ -24,6 +24,42 @@ Finder get _lead => find.descendant(
 OpsRankTable<OpsItemRow> _widget(WidgetTester tester) =>
     tester.widget<OpsRankTable<OpsItemRow>>(_table);
 
+/// A sales report with one category, Coffee, that sold [items].
+BranchSalesReport _report(List<Map<String, Object?>> items) =>
+    BranchSalesReport.fromJson({
+      'branch_id': 'b',
+      'branch_name': 'B',
+      'total_orders': 1,
+      'voided_orders': 0,
+      'subtotal': 0,
+      'total_discount': 0,
+      'total_tax': 0,
+      'total_revenue': 0,
+      'gross_sales': 0,
+      'refunded_amount': 0,
+      'total_service_charge': 0,
+      'service_charge_waived_count': 0,
+      'service_charge_waived_amount': 0,
+      'total_delivery_fees': 0,
+      'total_line_items': 0,
+      'revenue_by_method': <String, Object?>{},
+      'total_tips': 0,
+      'cash_tips': 0,
+      'top_items': const <Object?>[],
+      'by_service_mode': const <Object?>[],
+      'by_category': [
+        {
+          'category_id': 'c',
+          'category_name': 'Coffee',
+          'category_name_translations': <String, Object?>{},
+          'item_count': 3,
+          'quantity_sold': 10,
+          'revenue': 10000,
+          'items': items,
+        },
+      ],
+    });
+
 /// The row ids top to bottom, as placed on screen.
 List<String> _order(WidgetTester tester) {
   final placed =
@@ -145,44 +181,12 @@ void main() {
       'menu_total': ?(extras == null ? null : q * 1000),
       'extras_total': ?extras,
     };
-    final sales = BranchSalesReport.fromJson({
-      'branch_id': 'b',
-      'branch_name': 'B',
-      'total_orders': 1,
-      'voided_orders': 0,
-      'subtotal': 0,
-      'total_discount': 0,
-      'total_tax': 0,
-      'total_revenue': 0,
-      'gross_sales': 0,
-      'refunded_amount': 0,
-      'total_service_charge': 0,
-      'service_charge_waived_count': 0,
-      'service_charge_waived_amount': 0,
-      'total_delivery_fees': 0,
-      'total_line_items': 0,
-      'revenue_by_method': <String, Object?>{},
-      'total_tips': 0,
-      'cash_tips': 0,
-      'top_items': const <Object?>[],
-      'by_service_mode': const <Object?>[],
-      'by_category': [
-        {
-          'category_id': 'c',
-          'category_name': 'Coffee',
-          'category_name_translations': <String, Object?>{},
-          'item_count': 3,
-          'quantity_sold': 10,
-          'revenue': 10000,
-          'items': [
-            sold('latte', 'Latte', 3, 500),
-            sold('latte', 'Caffe latte', 1, 100),
-            sold('mocha', 'Mocha', 2, null),
-            sold('tea', 'Tea', 4, 0),
-          ],
-        },
-      ],
-    });
+    final sales = _report([
+      sold('latte', 'Latte', 3, 500),
+      sold('latte', 'Caffe latte', 1, 100),
+      sold('mocha', 'Mocha', 2, null),
+      sold('tea', 'Tea', 4, 0),
+    ]);
     CombinedItemSalesRow unit(String id) => CombinedItemSalesRow.fromJson({
       'item_id': id,
       'item_name': id,
@@ -216,6 +220,45 @@ void main() {
     expect(opsRoundedDiv(5, 2), 3);
     expect(opsRoundedDiv(1000, 3), 333);
     expect(opsRoundedDiv(2000, 3), 667);
+  });
+
+  test('an item renamed in the period is one row, its sales counted once', () {
+    CombinedItemSalesRow unit(String id, String name, int qty) =>
+        CombinedItemSalesRow.fromJson({
+          'item_id': id,
+          'item_name': name,
+          'item_name_translations': <String, Object?>{},
+          'standalone_qty': qty,
+          'total_qty': qty,
+        });
+    Map<String, Object?> sold(String id, String name, int qty, int revenue) => {
+      'menu_item_id': id,
+      'item_name': name,
+      'item_name_translations': <String, Object?>{},
+      'quantity_sold': qty,
+      'revenue': revenue,
+      'extras_total': 0,
+    };
+    final rows = opsItemRows(
+      items: [
+        unit('tea', 'Tea', 11),
+        unit('latte', 'Latte', 10),
+        unit('latte', 'Cafe latte', 2),
+      ],
+      sales: _report([
+        sold('latte', 'Latte', 10, 60000),
+        sold('latte', 'Cafe latte', 2, 12000),
+        sold('tea', 'Tea', 11, 8000),
+      ]),
+      menu: null,
+      lang: 'en',
+    );
+    expect(
+      [for (final r in rows) (r.rank, r.name, r.quantity, r.revenue, r.share)],
+      [(1, 'Latte', 12, 72000, 0.9), (2, 'Tea', 11, 8000, 0.1)],
+    );
+    // Search still finds it by its other name.
+    expect(rows.first.names, ['Latte', 'Cafe latte']);
   });
 
   testWidgets('headers are buttons that say their sort to a screen reader', (

@@ -157,6 +157,9 @@ class _Fake implements MadarBridge {
   /// What the last loyalty read was asked for.
   String? refreshedMember;
 
+  /// What the rewards the core lets stand take off the cart.
+  int coveredMinor = 0;
+
   int get _cartTotal => cartDiscounted ? 9000 : 10000;
 
   @override
@@ -304,6 +307,7 @@ class _Fake implements MadarBridge {
     if (name == #tenderSummary) {
       final due = a[#dueMinor] as int;
       final tip = a[#tipMinor] as int;
+      final tendered = a[#tenderedMinor] as int;
       final allocated = (a[#splits] as List<CheckoutSplit>).fold(
         0,
         (sum, l) => sum + l.amountMinor,
@@ -311,13 +315,13 @@ class _Fake implements MadarBridge {
       return TenderSummaryView(
         chargeTotalMinor: due + tip,
         dueCashMinor: due,
-        changeMinor: 0,
+        changeMinor: tendered > due ? tendered - due : 0,
         shortMinor: 0,
         splitAllocatedMinor: allocated,
         splitRemainingMinor: due - allocated,
         dueLabelKey: 'order.total',
         dueIsSubtotal: false,
-        showsChange: false,
+        showsChange: true,
       );
     }
     if (name == #cashQuickTenders) return const <CashQuickTenderView>[];
@@ -362,7 +366,26 @@ class _Fake implements MadarBridge {
         tracksAfter: [],
       );
     }
-    if (name == #rewardRedemptions) return const <CheckoutRedemption>[];
+    if (name == #toggleReward) {
+      coveredMinor = coveredMinor == 0 ? 2500 : 0;
+      return const <RewardPick>[];
+    }
+    if (name == #rewardRedemptions) {
+      return [
+        if (coveredMinor > 0)
+          const CheckoutRedemption(itemIndex: 0, units: 1, gift: false),
+      ];
+    }
+    if (name == #cartTotalsWithRewards) {
+      return CartTotals(
+        itemCount: 1,
+        subtotalMinor: 10000,
+        discountMinor: coveredMinor,
+        taxMinor: 0,
+        serviceChargeMinor: 0,
+        totalMinor: 10000 - coveredMinor,
+      );
+    }
     return null;
   }
 }
@@ -782,6 +805,31 @@ void main() {
     expect(sent.every((l) => l.amountMinor > 0), isTrue);
   });
 
+  testWidgets('the rest leg follows a reward taken, given back, and gone with '
+      'its member', (tester) async {
+    final (c, session) = await _session_(
+      tester,
+      _Fake(),
+      const ChargeTarget.cart(),
+    );
+    await session.scanLoyalty(phone: '01001234567');
+    session
+      ..toggleSplit()
+      ..setSplitAmount('card', 6000)
+      ..fillSplitRest('cash');
+    int cash() => c.read(checkoutProvider).splitAmounts['cash']!;
+    expect(cash(), 4000);
+    session.toggleReward(0);
+    expect(cash(), 1500);
+    session.toggleReward(0);
+    expect(cash(), 4000);
+    session.toggleReward(0);
+    expect(cash(), 1500);
+    session.clearLoyalty();
+    expect(cash(), 4000);
+    expect(c.read(checkoutProvider).splitRemaining, 0);
+  });
+
   testWidgets('typing over the rest leg keeps what was typed', (tester) async {
     final bridge = _Fake();
     final (c, session) = await _session_(
@@ -823,6 +871,34 @@ void main() {
     await session.charge();
     expect(_legs(bridge.settledSplits!), {'card': 5000, 'cash': 4000});
   });
+
+  for (final split in [false, true]) {
+    testWidgets('a bill settled offline, cash typed first: change is said '
+        '${split ? 'never on a split' : 'on a cash sale'}', (tester) async {
+      final (c, session) = await _session_(
+        tester,
+        _Fake(),
+        const ChargeTarget.bill(_ticket, tableLabel: 'T1'),
+      );
+      session
+        ..selectMethod('cash')
+        ..setTendered(20000);
+      if (split) {
+        session
+          ..toggleSplit()
+          ..setSplitAmount('card', 7000)
+          ..fillSplitRest('cash');
+      }
+      await session.charge();
+      final done = c.read(checkoutProvider).outcome!;
+      expect(done.receipt, isNull);
+      expect((
+        done.changeMinor,
+        done.isCash,
+        done.methodLabel,
+      ), split ? (0, false, 'Card') : (9000, true, 'Cash'));
+    });
+  }
 
   testWidgets('a 3-way table split with a discount and the waiver', (
     tester,

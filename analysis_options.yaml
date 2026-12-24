@@ -16,6 +16,8 @@ analyzer:
     # gates. It carries its own analysis_options and is analysed from its own
     # directory. See apps/rescue/README.md.
     - 'apps/rescue/**'
+    # Swapped in when the edition is staged: they only resolve in that tree.
+    - 'tool/edition/overlay/**'
     - '**/*.g.dart'
     - '**/*.freezed.dart'
     - '**/src/generated/**'

@@ -79,7 +79,7 @@ pub struct TableSitting {
         skip_serializing_if = "Option::is_none"
     )]
     pub ticket_ref: Option<Option<String>>,
-    /// What the sale came to, in minor units. `None` for an unsettled or voided bill — a table's takings only count money that was taken.
+    /// What the sale came to after refunds, in minor units. `None` for an unsettled, voided or fully refunded bill — a table's takings only count money that was taken and kept.
     #[serde(
         rename = "total_amount",
         default,

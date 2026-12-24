@@ -70,12 +70,17 @@
 | BookingLimit | BOOKING_LIMIT |
 | BookingNotActive | BOOKING_NOT_ACTIVE |
 | BookingNotChangeable | BOOKING_NOT_CHANGEABLE |
+| BookingOnlineOff | BOOKING_ONLINE_OFF |
 | BookingOtherBranch | BOOKING_OTHER_BRANCH |
 | BookingOverlap | BOOKING_OVERLAP |
+| BookingPartySize | BOOKING_PARTY_SIZE |
 | BookingSeated | BOOKING_SEATED |
 | BookingSeatedElsewhere | BOOKING_SEATED_ELSEWHERE |
 | BookingSeatedTableTaken | BOOKING_SEATED_TABLE_TAKEN |
 | BookingSeatedTooSmall | BOOKING_SEATED_TOO_SMALL |
+| BookingTimeNotOffered | BOOKING_TIME_NOT_OFFERED |
+| BookingTooFar | BOOKING_TOO_FAR |
+| BookingTooSoon | BOOKING_TOO_SOON |
 | BranchesRequired | BRANCHES_REQUIRED |
 | BranchInUse | BRANCH_IN_USE |
 | BranchNotFound | BRANCH_NOT_FOUND |
@@ -88,6 +93,7 @@
 | CancelReasonRequired | CANCEL_REASON_REQUIRED |
 | CashAlreadyCorrected | CASH_ALREADY_CORRECTED |
 | CategoryImageUnknownKey | CATEGORY_IMAGE_UNKNOWN_KEY |
+| CategorySwappedByChoice | CATEGORY_SWAPPED_BY_CHOICE |
 | CheckinTooEarly | CHECKIN_TOO_EARLY |
 | CheckOutBeforeCheckIn | CHECK_OUT_BEFORE_CHECK_IN |
 | CheckOutBeforeShift | CHECK_OUT_BEFORE_SHIFT |
@@ -140,6 +146,7 @@
 | DeviceCodeTaken | DEVICE_CODE_TAKEN |
 | DeviceCredentialRequired | DEVICE_CREDENTIAL_REQUIRED |
 | DeviceHasCredential | DEVICE_HAS_CREDENTIAL |
+| DeviceHoldsWork | DEVICE_HOLDS_WORK |
 | DeviceOtherBranch | DEVICE_OTHER_BRANCH |
 | DeviceRetired | DEVICE_RETIRED |
 | DeviceRevoked | DEVICE_REVOKED |
@@ -271,6 +278,7 @@
 | OrgCurrencyLocked | ORG_CURRENCY_LOCKED |
 | OrgFieldMadarOnly | ORG_FIELD_MADAR_ONLY |
 | OrgSuspended | ORG_SUSPENDED |
+| OtpCooldown | OTP_COOLDOWN |
 | OtpLimit | OTP_LIMIT |
 | OtpLocked | OTP_LOCKED |
 | OtpNoneActive | OTP_NONE_ACTIVE |

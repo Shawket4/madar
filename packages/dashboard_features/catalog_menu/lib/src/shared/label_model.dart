@@ -51,7 +51,7 @@ List<GridBlock> toLabelBlocks(
   final byKey = {for (final k in keys) k: <GridLine>[]};
   for (final l in lines) {
     final q = l.quantity;
-    final n = q is num ? q.toDouble() : jsNumber(q.toString());
+    final n = q is num ? q.toDouble() : typedNumber(q.toString());
     byKey[labelKey(l.sizeLabel)]?.add(
       GridLine(
         ingredientId: l.ingredientId,
@@ -71,13 +71,11 @@ List<GridBlock> toLabelBlocks(
 List<WireLabelledLine> fromLabelBlocks(List<GridBlock> blocks) => [
   for (final b in blocks)
     for (final l in b.lines)
-      if (l.ingredientId.isNotEmpty &&
-          l.quantity.trim().isNotEmpty &&
-          jsNumber(l.quantity).isFinite)
+      if (l.ingredientId.isNotEmpty && typedNumber(l.quantity).isFinite)
         (
           sizeLabel: b.key == allSizes ? null : b.label,
           ingredientId: l.ingredientId,
-          quantity: jsNumber(l.quantity),
+          quantity: typedNumber(l.quantity),
           unit: l.unit,
         ),
 ];

@@ -779,6 +779,22 @@ void main() {
     await h.expectToast(h.t('staff.decisionSaved'));
   });
 
+  testWidgets('TEAM-APR-020 after a claim is declined, the next claim on the '
+      'same open shift waits in the queue', (tester) async {
+    final h = await pumpApprovals(tester);
+    final shifts = h.db![TeamTables.openShifts];
+    final claimed = {
+      ...shifts.rows.firstWhere((r) => r['status'] == 'claimed'),
+    };
+    await h.tap(rejectOf(rowOfType(PendingType.claim)));
+    await h.tap(inConfirm(find.text(h.t('common.reject'))));
+    expect(rowOfType(PendingType.claim), findsNothing);
+    shifts.update('${claimed['id']}', claimed);
+    await pageRefresh(h);
+    expect(rowOfType(PendingType.claim), findsOneWidget);
+    await h.flushTimers();
+  });
+
   testWidgets('TEAM-APR-021/022 covers and overtime: every pending one however '
       'old; approve and reject in one click', (tester) async {
     final h = await pumpApprovals(tester);

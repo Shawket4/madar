@@ -5,6 +5,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' show PublicBrand;
 import 'package:dashboard_core/src/api_provider.dart';
+import 'package:dashboard_core/src/data/query_cache.dart';
 import 'package:dashboard_core/src/format/tz.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
@@ -18,7 +19,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The shop's public brand (`GET /public/orgs/brand?org_id=`): its own logo
 /// on the branding tier. A miss is Madar's chrome, never an error state.
-final publicBrandProvider = FutureProvider<PublicBrand?>((ref) async {
+/// Read again after five minutes, as the web's: a new logo is prepared after
+/// its upload is answered.
+final publicBrandProvider = FutureProvider.autoDispose<PublicBrand?>((
+  ref,
+) async {
+  ref.webCache(staleTime: const Duration(minutes: 5));
   final orgId = ref.watch(orgIdProvider);
   if (orgId == null) return null;
   try {

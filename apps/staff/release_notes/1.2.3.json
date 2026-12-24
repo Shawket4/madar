@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "With half a day off you can clock in for the half you work. A button pressed twice while it saves counts once: one punch, one bonus, one advance. For managers: a bonus, deduction or expense starts with nobody picked, so money cannot land on the wrong person. A shift moved on the roster keeps its hours and stays with one person on one day. This period lists only that period's bonuses and deductions, and a waived deduction says so. Publish and roster changes show only to those allowed to make them. After signing out, nobody stays signed in.",
+    "ar": "لو واخد نص يوم إجازة تقدر تسجل حضور في النص اللي هتشتغله. الزرار لو اتضغط مرتين وهو بيحفظ بيتحسب مرة واحدة: بصمة واحدة، مكافأة واحدة، سلفة واحدة. للمديرين: المكافأة أو الخصم أو المصروف بيفتح من غير ما حد يكون متختار، فالفلوس ما تروحش لحد غلط. الوردية اللي بتتنقل في الجدول بتفضل بمواعيدها ومع شخص واحد في يوم واحد. «الفترة دي» بتعرض مكافآت وخصومات الفترة دي بس، والخصم اللي اتشال مكتوب عليه كده. النشر وتعديل الجدول بيظهروا للي مسموح له بس. وبعد تسجيل الخروج مفيش حد بيفضل داخل."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

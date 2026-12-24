@@ -11,10 +11,19 @@ ReportAccess _as(
   List<String> modules,
   List<String> caps, [
   Set<String>? features = _paid,
-]) => (can: caps.contains, modules: modules, features: features);
+]) => (
+  can: caps.contains,
+  canEverywhere: caps.contains,
+  modules: modules,
+  features: features,
+);
 
-ReportAccess _all(List<String> modules, [Set<String>? features = _paid]) =>
-    (can: (_) => true, modules: modules, features: features);
+ReportAccess _all(List<String> modules, [Set<String>? features = _paid]) => (
+  can: (_) => true,
+  canEverywhere: (_) => true,
+  modules: modules,
+  features: features,
+);
 
 List<String> _tabs(Report r, ReportAccess a) => [
   for (final t in r.visible(a)) t.id,
@@ -119,6 +128,17 @@ void main() {
       'payroll',
       'advances',
     ]);
+    // The payroll history is the whole business's; the other two are a
+    // branch's too.
+    expect(
+      _tabs(Report.people, (
+        can: (c) => c == Cap.hrPayrollRead,
+        canEverywhere: (_) => false,
+        modules: ['pos', 'dawam'],
+        features: _paid,
+      )),
+      ['labour', 'advances'],
+    );
     expect(
       _tabs(Report.people, _as(['pos', 'dawam'], [Cap.hrAttendanceRead])),
       ['attendance'],

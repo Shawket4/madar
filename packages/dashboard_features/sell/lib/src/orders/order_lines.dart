@@ -129,9 +129,9 @@ int _pos(int? v) => (v ?? 0) < 0 ? 0 : (v ?? 0);
 bool isStaffDrinkLine(OrderItemFull it) =>
     (it.staffCompMinor ?? 0) > 0 || _nonEmpty(it.staffDrinkId) != null;
 
-StaffDrinkLine? staffDrinkLine(OrderItemFull it) {
-  if (!isStaffDrinkLine(it)) return null;
-  final comp = _pos(it.staffCompMinor);
+/// What the whole line was charged: its stored total holds the size part only,
+/// never the add-ons and optionals.
+int lineCharged(OrderItemFull it) {
   final addons = it.addons.fold<int>(0, (s, a) => s + a.lineTotal);
   // An optional carries a per-unit price and no total of its own
   // (madar-money's `line` rule, through the core).
@@ -144,7 +144,13 @@ StaffDrinkLine? staffDrinkLine(OrderItemFull it) {
     ),
     quantity: it.quantity,
   );
-  final charged = it.lineTotal + addons + optionals;
+  return it.lineTotal + addons + optionals;
+}
+
+StaffDrinkLine? staffDrinkLine(OrderItemFull it) {
+  if (!isStaffDrinkLine(it)) return null;
+  final comp = _pos(it.staffCompMinor);
+  final charged = lineCharged(it);
   return StaffDrinkLine(normal: charged + comp, comp: comp, charged: charged);
 }
 
@@ -177,7 +183,10 @@ class LineRow extends OrderRow {
 }
 
 int _withAddons(OrderItemFull l) =>
-    l.lineTotal + l.addons.fold<int>(0, (s, a) => s + a.lineTotal);
+    l.lineTotal +
+    l.addons.fold<int>(0, (s, a) => s + a.lineTotal) +
+    // An option carries a per-unit price and no total of its own.
+    l.optionals.fold<int>(0, (s, o) => s + o.price) * l.quantity;
 
 /// The lines in the order to show them: each combo header followed by its
 /// parts, everything else as it came. A part whose header is missing still
@@ -291,8 +300,8 @@ class OrderCogs {
   final double? profitShare;
 }
 
-/// [refunds]: money given back comes off the net, less the tax that went back
-/// with it.
+/// [refunds]: money given back takes off its share of the net: part of it is
+/// tax and delivery fee, already left out.
 OrderCogs orderCogs(OrderFull o, {List<RefundFull> refunds = const []}) {
   var known = 0;
   var missing = false;
@@ -300,17 +309,15 @@ OrderCogs orderCogs(OrderFull o, {List<RefundFull> refunds = const []}) {
     if (li.lineCost != null) known += li.lineCost!;
     if (li.costMissing || li.lineCost == null) missing = true;
   }
-  final givenBackNet = refunds.fold(
-    0,
-    (int sum, r) => sum + r.amount - (r.taxAmount ?? 0),
+  final givenBack = refunds.fold(0, (int sum, r) => sum + r.amount);
+  final before = orderNetRevenue(
+    total: o.totalAmount,
+    tax: o.taxAmount,
+    deliveryFee: o.deliveryFee,
   );
-  final net =
-      orderNetRevenue(
-        total: o.totalAmount,
-        tax: o.taxAmount,
-        deliveryFee: o.deliveryFee,
-      ) -
-      givenBackNet;
+  final net = o.totalAmount > 0
+      ? (before * (o.totalAmount - givenBack) / o.totalAmount).round()
+      : 0;
   return OrderCogs(
     known: known,
     anyMissing: missing,

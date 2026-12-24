@@ -79,6 +79,7 @@ class EditOrderDialog extends ConsumerWidget {
       if (context.mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
       cell.update((s) => (qty: s.qty, due: s.due, note: s.note, busy: false));
+      if (isStaleRefusal(e)) bus.invalidate(factoryPathFamilies);
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
     }
   }
@@ -203,6 +204,7 @@ class AddInputDialog extends ConsumerWidget {
       if (context.mounted) Navigator.of(context).pop(true);
     } on Object catch (e) {
       cell.update((s) => (itemId: s.itemId, qty: s.qty, busy: false));
+      if (isStaleRefusal(e)) bus.invalidate(factoryPathFamilies);
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
     }
   }

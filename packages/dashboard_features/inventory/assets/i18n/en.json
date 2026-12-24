@@ -9,8 +9,6 @@
   "inventory.purchasing.returnOrder": "Order",
   "inventory.purchasing.returnQuantity": "Quantity to return",
   "inventory.purchasing.sentAt": "Sent {{when}}",
-  "inventory.purchasing.unitName": "Unit name",
-  "inventory.purchasing.unitsPerPurchaseUnit": "Units per pack",
   "inventory.settings.deleteCategoryReassign_few": "{{count}} ingredients use this category. Choose where they should move.",
   "inventory.settings.deleteCategoryReassign_many": "{{count}} ingredients use this category. Choose where they should move.",
   "inventory.settings.deleteCategoryReassign_one": "{{count}} ingredient uses this category. Choose where it should move.",

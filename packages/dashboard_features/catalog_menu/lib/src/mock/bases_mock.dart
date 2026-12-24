@@ -580,7 +580,7 @@ num? _prevQty(
 ) {
   for (final l in before.cast<Map<String, Object?>>()) {
     if (l['ingredient_id'] == ingredientId && same(l)) {
-      return jsNumber('${l['quantity']}');
+      return typedNumber('${l['quantity']}');
     }
   }
   return null;

@@ -31,6 +31,7 @@ pub struct ProductionBomLine {
     pub org_ingredient_id: uuid::Uuid,
     #[serde(rename = "position")]
     pub position: i32,
+    /// What one batch takes from stock, after yield loss.
     #[serde(rename = "quantity")]
     pub quantity: f64,
     #[serde(rename = "unit")]
@@ -42,6 +43,9 @@ pub struct ProductionBomLine {
         skip_serializing_if = "Option::is_none"
     )]
     pub unit_cost: Option<Option<f64>>,
+    /// The amount before yield loss: what an editor shows and sends back; a line sent back unchanged keeps its `quantity`.
+    #[serde(rename = "usable_quantity")]
+    pub usable_quantity: f64,
 }
 
 impl ProductionBomLine {
@@ -53,6 +57,7 @@ impl ProductionBomLine {
         position: i32,
         quantity: f64,
         unit: String,
+        usable_quantity: f64,
     ) -> ProductionBomLine {
         ProductionBomLine {
             id,
@@ -64,6 +69,7 @@ impl ProductionBomLine {
             quantity,
             unit,
             unit_cost: None,
+            usable_quantity,
         }
     }
 }

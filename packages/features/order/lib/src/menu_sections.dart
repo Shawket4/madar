@@ -71,6 +71,26 @@ List<MenuSection> menuSections({
   return sections;
 }
 
+/// Where the items whose category the till does not show are opened from, when
+/// the menu is a page of categories: no category's id.
+const String kOtherItems = 'other-items';
+
+/// The items on sale whose category the till does not show (none, deleted or
+/// switched off), by the rule [menuSections] heads them with.
+List<MenuItemView> otherItems(
+  List<MenuItemView> items,
+  List<CategoryView> categories,
+) {
+  final shown = {
+    for (final c in categories)
+      if (c.isActive) c.id,
+  };
+  return [
+    for (final i in items)
+      if (i.isActive && !shown.contains(i.categoryId)) i,
+  ];
+}
+
 /// The small heading over a block of the menu: the category's name in the
 /// design system's section label.
 class MenuSectionHeading extends StatelessWidget {

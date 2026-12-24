@@ -122,8 +122,8 @@ impl MadarCore {
             .get_with_headers(
                 "/devices/me/authz-snapshot",
                 &[
-                    ("X-Madar-Device", &device),
-                    ("X-Madar-Device-Token", &token),
+                    (crate::net::header::DEVICE, &device),
+                    (crate::net::header::DEVICE_TOKEN, &token),
                 ],
             )
             .await
@@ -167,8 +167,8 @@ impl MadarCore {
         };
         let device = self.lan_device_id();
         let headers = [
-            ("X-Madar-Device", device.as_str()),
-            ("X-Madar-Device-Token", token.as_str()),
+            (crate::net::header::DEVICE, device.as_str()),
+            (crate::net::header::DEVICE_TOKEN, token.as_str()),
         ];
         let ask = self
             .api
@@ -342,6 +342,61 @@ mod tests {
                 eff,
             }],
         }
+    }
+
+    /// A manager made a cashier since the till's last online sign-in approves
+    /// nothing with the internet out, and a cashier made manager does: the
+    /// newer of the signed list and their row decides. The same age, or a row
+    /// that does not say: the signed list, which nobody can edit here.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_newer_of_the_signed_list_and_the_row_says_what_a_person_may_do() {
+        use crate::testkit::BRANCH;
+        const OMAR: &str = "00000000-0000-0000-0000-0000000000cc";
+        let core = crate::testkit::offline_core("http://127.0.0.1:1", "").await;
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let may_void = |listed: bool, row: serde_json::Value| {
+            let mut b = body();
+            b.branch_id = BRANCH.into();
+            b.device_id = core.lan_device_id();
+            b.users[0].user_id = OMAR.into();
+            if listed {
+                b.users[0].eff.caps.insert(Cap::OrdersVoid);
+            }
+            let keys = serde_json::json!([{"kid": "k1", "public_key": hex(key.verifying_key().as_bytes())}]);
+            let put = |k: &str, v: String| core.store.kv_put(k, &v).unwrap();
+            put(K_AUTHZ_KEYS, keys.to_string());
+            put(
+                K_AUTHZ_SNAPSHOT,
+                serde_json::to_string(&signed(&key, b)).unwrap(),
+            );
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT OR REPLACE INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                        rusqlite::params![BRANCH, OMAR, row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            core.grants_at(BRANCH, OMAR)
+                .unwrap()
+                .capabilities
+                .contains(&"orders.void".to_string())
+        };
+        let row = |epoch: Option<i64>, caps: &[&str]| serde_json::json!({ "id": OMAR, "authz_epoch": epoch, "capabilities": caps });
+        // The signed list is of epoch 7.
+        assert!(!may_void(true, row(Some(8), &[])), "made a cashier since");
+        assert!(
+            may_void(false, row(Some(8), &["orders.void"])),
+            "made a manager since"
+        );
+        assert!(!may_void(false, row(Some(7), &["orders.void"])), "same age");
+        assert!(!may_void(false, row(None, &["orders.void"])), "no age");
+        // A newer row of a server that sends no capabilities says nothing.
+        assert!(may_void(
+            true,
+            serde_json::json!({ "id": OMAR, "authz_epoch": 8 })
+        ));
     }
 
     #[test]

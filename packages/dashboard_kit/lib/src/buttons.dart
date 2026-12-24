@@ -9,7 +9,7 @@ enum DashButtonVariant {
   /// The one primary: ink fill (pale slate in dark).
   primary,
 
-  /// Madar teal — brand surfaces only.
+  /// Madar's own colour, brand surfaces only.
   brand,
 
   /// A destructive confirm.

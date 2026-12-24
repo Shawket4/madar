@@ -95,9 +95,8 @@ class _DayRow extends ConsumerWidget {
             ? MadarStatus(tr('staff.absent_total'), tone: MadarTone.danger)
             : s.leave != null
             ? MadarStatus(
-                s.leave == 'paid'
-                    ? tr('staff.paid_leave')
-                    : tr('staff.unpaid_leave'),
+                '${s.leave == 'paid' ? tr('staff.paid_leave') : tr('staff.unpaid_leave')}'
+                '${s.halfLeave ? halfSuffix(s.leaveHalf) : ''}',
               )
             : s.mission
             ? MadarStatus(tr('staff.mission'))

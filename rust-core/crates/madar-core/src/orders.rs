@@ -172,12 +172,22 @@ fn line_kind(it: &models::OrderItemFull) -> &str {
 /// What a line comes to with its add-on and optional rows (the header of a
 /// combo carries no money: its parts do).
 fn with_extras(it: &models::OrderItemFull) -> i64 {
-    it.line_total
-        + it.addons.iter().map(|a| a.line_total).sum::<i64>()
-        + it.optionals
-            .iter()
-            .map(|o| o.price * it.quantity.max(1) as i64)
-            .sum::<i64>()
+    let qty = it.quantity.max(1) as i64;
+    let extras = it.addons.iter().map(|a| a.line_total).sum::<i64>()
+        + it.optionals.iter().map(|o| o.price * qty).sum::<i64>();
+    if line_kind(it) == crate::menu::KIND_ITEM {
+        let charged = it.unit_price * qty + extras - it.deal_minor.unwrap_or(0).max(0);
+        // A reward covers the extras too, and `line_total` stops at 0.
+        let covered = it.reward_covered.unwrap_or(0);
+        if covered > 0 {
+            return (charged - covered).max(0);
+        }
+        // An online sale can be stored with its extras already inside.
+        if it.line_total == charged {
+            return charged;
+        }
+    }
+    it.line_total + extras
 }
 
 /// The parts of a combo header, in the order the server returns them.
@@ -329,7 +339,8 @@ pub struct RefundableLineView {
     pub sold_qty: i32,
     /// Units not yet named by an earlier refund (queued ones included).
     pub refundable_qty: i32,
-    /// What one unit of the line charged, minor units (line total ÷ quantity).
+    /// One unit's part of what was PAID, minor units: with its part of the
+    /// bill's discount and of the tax on top, without service or delivery.
     pub unit_share_minor: i64,
 }
 
@@ -341,12 +352,30 @@ pub struct RefundLinePick {
     pub qty: i32,
 }
 
+/// What was paid for the items themselves: the total less the delivery fee and
+/// the service charge (with the tax on it).
+fn paid_for_items(o: &models::OrderFull) -> i64 {
+    let total = o.total_amount - o.delivery_fee;
+    let service = o.service_charge_amount.unwrap_or(0).max(0);
+    let goods = o.subtotal - o.discount_amount;
+    if service == 0 || goods <= 0 {
+        return (total - service).max(0);
+    }
+    // Service untaxed: it stands in the total as it is.
+    if o.service_charge_taxable_applied.flatten() == Some(false) {
+        return total - service;
+    }
+    total * goods / (goods + service)
+}
+
 /// The sale's lines with what is still refundable on each.
 pub(crate) fn refundable_lines(
     o: &models::OrderFull,
     refunds: &OrderRefundsView,
     locale: &str,
 ) -> Vec<RefundableLineView> {
+    let paid = paid_for_items(o);
+    let priced: i64 = o.items.iter().map(with_extras).sum();
     o.items
         .iter()
         .filter(|it| it.quantity > 0)
@@ -359,7 +388,7 @@ pub(crate) fn refundable_lines(
             let line_total = if line_kind(it) == crate::menu::KIND_COMBO {
                 parts_of(o, it).iter().map(|p| with_extras(p)).sum::<i64>()
             } else {
-                it.line_total
+                with_extras(it)
             };
             let done: i32 = refunds
                 .refunds
@@ -374,7 +403,8 @@ pub(crate) fn refundable_lines(
                 size_label: crate::cart::real_size(it.size_label.clone().flatten()),
                 sold_qty: it.quantity,
                 refundable_qty: (it.quantity - done).max(0),
-                unit_share_minor: line_total / i64::from(it.quantity.max(1)),
+                unit_share_minor: line_total * paid
+                    / (priced.max(1) * i64::from(it.quantity.max(1))),
             }
         })
         .collect()
@@ -500,14 +530,14 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
                     .flatten()
                     .filter(|s| !s.is_empty() && !crate::cart::is_one_size(s)),
                 kind: line_kind(it).to_string(),
-                // A combo's header shows what its parts come to, and a part
-                // what it adds: its add-ons sit ON TOP of its `line_total`
-                // (B6), where an item's are inside it. A line in a deal
-                // shows its normal price (the deal is its own row).
+                // A combo's header shows what its parts come to, any other
+                // line what it adds: its add-ons sit ON TOP of its
+                // `line_total` (B6). A line in a deal shows its normal price
+                // (the deal is its own row).
                 line_total_minor: match line_kind(it) {
                     crate::menu::KIND_COMBO => parts_of(o, it).iter().map(|p| with_extras(p)).sum(),
                     "combo_part" => with_extras(it),
-                    _ => it.line_total + it.deal_minor.unwrap_or(0).max(0),
+                    _ => with_extras(it) + it.deal_minor.unwrap_or(0).max(0),
                 },
                 addons: priced_addons(it, locale),
                 optionals: priced_optionals(it, locale),
@@ -652,20 +682,14 @@ pub(crate) fn order_to_receipt_with(
             // A staff drink: the stored figures are NET of the comp (contract
             // §3) — the size part is off `line_total`, each pick's part off
             // that pick's own row. The receipt prints the NORMAL price and
-            // then the comp as one line discount, so the size part goes back
-            // on. Both fields are absent from an older server: then 0 / none.
+            // then the comp as one line discount, so all of it goes back on.
+            // Absent from an older server: then 0.
             let staff_comp = it.staff_comp_minor.unwrap_or(0).max(0);
-            let staff_on_picks: i64 = it
-                .addons
-                .iter()
-                .map(|a| a.staff_comp_minor.unwrap_or(0).max(0))
-                .sum();
-            let staff_on_size = (staff_comp - staff_on_picks).max(0);
             ReceiptLineView {
                 name: loc(&it.name_translations, &it.item_name, locale),
                 qty: it.quantity as i64,
                 size_label: crate::cart::real_size(it.size_label.clone().flatten()),
-                line_total_minor: it.line_total + staff_on_size,
+                line_total_minor: with_extras(it) + staff_comp,
                 staff_label: (staff_comp > 0 || it.staff_drink_id.flatten().is_some())
                     .then(|| crate::i18n::tr(locale, "staff_pool.badge")),
                 staff_comp_minor: staff_comp,
@@ -831,8 +855,8 @@ pub(crate) fn order_to_receipt_with(
 }
 
 /// Live shift totals for the action-bar stats pill: sales total + order count,
-/// voided orders excluded (a voided sale is no revenue and not a fulfilled
-/// order). Mirrors the Flutter pill, which sums `orderHistoryProvider` the same way.
+/// voided orders and those refunded in full excluded, as on the Z (neither is
+/// a sale any more). Mirrors the Flutter pill, which sums `orderHistoryProvider` the same way.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TillStatsView {
@@ -847,7 +871,7 @@ pub fn till_stats(orders: &[OrderSummaryView]) -> TillStatsView {
     let mut sales_minor = 0i64;
     let mut order_count = 0i64;
     for o in orders {
-        if o.status == "voided" {
+        if matches!(o.status.as_str(), "voided" | "refunded") {
             continue;
         }
         order_count += 1;
@@ -1487,7 +1511,11 @@ mod tests {
 
     #[test]
     fn a_combo_is_refunded_whole_from_its_header() {
-        let o = combo_order();
+        let mut o = combo_order();
+        // Paid as priced: no discount, no tax on top.
+        o.subtotal = 44000;
+        o.tax_amount = 0;
+        o.total_amount = 44000;
         let none = OrderRefundsView {
             order_id: o.id.to_string(),
             order_status: "completed".into(),
@@ -1536,6 +1564,77 @@ mod tests {
         assert_eq!(lines[0].refundable_qty, 1);
     }
 
+    /// A croissant at 40.00 and a cookie at 25.00: an item gives back its part
+    /// of what was paid, and all of them together the whole of it (less the
+    /// service charge and the delivery fee).
+    #[test]
+    fn an_item_gives_back_its_part_of_what_was_paid() {
+        let none = OrderRefundsView {
+            order_id: String::new(),
+            order_status: String::new(),
+            total_minor: 0,
+            refunded_minor: 0,
+            refunded_cash_minor: 0,
+            refundable_remaining_minor: 0,
+            refunds: vec![],
+        };
+        let shares = |set: &dyn Fn(&mut models::OrderFull)| {
+            let mut o = order_full(vec![item("Croissant", 1, 4000), item("Cookie", 1, 2500)]);
+            o.subtotal = 6500;
+            o.tax_amount = 0;
+            o.total_amount = 6500;
+            set(&mut o);
+            refundable_lines(&o, &none, "en")
+                .iter()
+                .map(|l| l.unit_share_minor)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shares(&|_| {}), [4000, 2500], "paid as priced");
+        assert_eq!(
+            shares(&|o| {
+                o.discount_amount = 2000;
+                o.total_amount = 4500;
+            }),
+            [2769, 1730],
+            "20.00 off"
+        );
+        assert_eq!(
+            shares(&|o| {
+                o.tax_amount = 910;
+                o.total_amount = 7410;
+            }),
+            [4560, 2850],
+            "14% on top"
+        );
+        assert_eq!(
+            shares(&|o| {
+                o.service_charge_amount = Some(650);
+                o.tax_amount = 1001;
+                o.total_amount = 8151;
+            }),
+            [4560, 2850],
+            "10% service, taxed with the rest"
+        );
+        assert_eq!(
+            shares(&|o| {
+                o.service_charge_amount = Some(650);
+                o.service_charge_taxable_applied = Some(Some(false));
+                o.tax_amount = 910;
+                o.total_amount = 8060;
+            }),
+            [4560, 2850],
+            "10% service, not taxed"
+        );
+        assert_eq!(
+            shares(&|o| {
+                o.delivery_fee = 2000;
+                o.total_amount = 8500;
+            }),
+            [4000, 2500],
+            "a delivery fee"
+        );
+    }
+
     // ---- order_detail_view ---------------------------------------------
 
     #[test]
@@ -1573,6 +1672,43 @@ mod tests {
         let o = order_full(vec![it]);
         let v = order_detail_view(&o, "en");
         assert_eq!(v.lines[0].size_label.as_deref(), Some("Large"));
+    }
+
+    /// Two lattes at 75.00 with oat milk at 15.00 each are 180.00 in History,
+    /// on the reprint and in a refund (90.00 one), however the server keeps
+    /// the oat milk; a reward covers its unit's oat milk too.
+    #[test]
+    fn a_drink_with_a_paid_extra_reads_back_at_what_it_cost() {
+        let figures = |qty: i32, line_total: i64, covered: i64| {
+            let mut it = item("Latte", qty, line_total);
+            it.unit_price = 7500;
+            it.addons = vec![addon("Oat milk", 1, 1500)];
+            it.addons[0].line_total = 1500 * i64::from(qty);
+            it.reward_covered = Some(covered);
+            let mut o = order_full(vec![it]);
+            // Paid as priced: no discount, no tax on top.
+            o.subtotal = with_extras(&o.items[0]);
+            o.tax_amount = 0;
+            o.total_amount = o.subtotal;
+            let none = OrderRefundsView {
+                order_id: String::new(),
+                order_status: String::new(),
+                total_minor: 0,
+                refunded_minor: 0,
+                refunded_cash_minor: 0,
+                refundable_remaining_minor: 0,
+                refunds: vec![],
+            };
+            (
+                order_detail_view(&o, "en").lines[0].line_total_minor,
+                order_to_receipt(&o, "en").lines[0].line_total_minor,
+                refundable_lines(&o, &none, "en")[0].unit_share_minor,
+            )
+        };
+        assert_eq!(figures(2, 15000, 0), (18000, 18000, 9000), "till sale");
+        assert_eq!(figures(2, 18000, 0), (18000, 18000, 9000), "online sale");
+        assert_eq!(figures(2, 6000, 9000), (9000, 9000, 4500), "one a reward");
+        assert_eq!(figures(1, 0, 9000), (0, 0, 0), "a reward");
     }
 
     #[test]
@@ -1993,7 +2129,7 @@ mod tests {
     // ---- queued additional coverage ------------------------------------
 
     // Property-based: till_stats must equal an independent re-statement (sum the
-    // non-voided totals, count the non-voided orders) for ANY mix — pins the sum
+    // totals neither voided nor refunded, count those orders) for ANY mix — pins the sum
     // and the void-exclusion predicate so arithmetic/predicate mutants die.
     mod stats_proptests {
         use super::*;
@@ -2002,10 +2138,10 @@ mod tests {
         proptest! {
             #[test]
             fn shift_stats_matches_reference(
-                cases in prop::collection::vec((0i64..1_000_000, 0u8..4), 0..50)
+                cases in prop::collection::vec((0i64..1_000_000, 0u8..5), 0..50)
             ) {
                 let status = |k: u8| match k {
-                    0 => "completed", 1 => "queued", 2 => "voided", _ => "failed",
+                    0 => "completed", 1 => "queued", 2 => "voided", 3 => "refunded", _ => "failed",
                 };
                 let views: Vec<OrderSummaryView> =
                     cases.iter().map(|(t, k)| summary(*t, status(*k))).collect();
@@ -2013,7 +2149,7 @@ mod tests {
 
                 let (mut exp_sales, mut exp_count) = (0i64, 0i64);
                 for (t, k) in &cases {
-                    if status(*k) != "voided" {
+                    if !["voided", "refunded"].contains(&status(*k)) {
                         exp_count += 1;
                         exp_sales += *t;
                     }

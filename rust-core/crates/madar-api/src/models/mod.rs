@@ -32,6 +32,8 @@ pub mod addon_item;
 pub use self::addon_item::AddonItem;
 pub mod addon_item_ingredient;
 pub use self::addon_item_ingredient::AddonItemIngredient;
+pub mod addon_item_sized_ingredient;
+pub use self::addon_item_sized_ingredient::AddonItemSizedIngredient;
 pub mod addon_request;
 pub use self::addon_request::AddonRequest;
 pub mod addon_sales_row;

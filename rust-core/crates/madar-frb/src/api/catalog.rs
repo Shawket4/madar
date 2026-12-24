@@ -71,6 +71,8 @@ pub struct _ComboPickInput {
     /// Units per combo (usually 1).
     pub qty: i64,
     pub addons: Vec<crate::api::cart::AddonSelection>,
+    /// The doses someone dialled on it.
+    pub doses: Vec<crate::api::cart::DoseSelection>,
     pub optional_field_ids: Vec<String>,
     pub notes: Option<String>,
 }
@@ -198,6 +200,8 @@ pub struct _MealOffer {
 pub struct _LastItemConfig {
     pub size_label: Option<String>,
     pub addons: Vec<crate::api::cart::AddonSelection>,
+    /// The doses, in the amounts they were sold in.
+    pub doses: Vec<crate::api::cart::DoseSelection>,
     pub optional_field_ids: Vec<String>,
     /// In the cart line's words: "Large · Oat milk".
     pub words: String,
@@ -458,10 +462,11 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<crate::api::cart::AddonSelection>,
+        doses: Vec<crate::api::cart::DoseSelection>,
         optional_field_ids: Vec<String>,
     ) -> Option<MealOffer> {
         self.inner
-            .meal_offer_for(item_id, size_label, addons, optional_field_ids)
+            .meal_offer_for(item_id, size_label, addons, doses, optional_field_ids)
     }
 
     /// The item as this device last sold it (local rows only), for the item

@@ -140,6 +140,45 @@ void main() {
     expect(find.byKey(RulesKeys.follow), findsNothing);
   });
 
+  testWidgets(
+    'read-only too for someone who may change the rules at one branch '
+    'only: they are the whole business\'s',
+    (tester) async {
+      final s = rulesServer();
+      s.server.on(
+        'GET',
+        '/authz/me',
+        (req) => MockResponse.ok({
+          'user_id': req.persona.userId,
+          'capabilities': req.persona.capabilities.toList(),
+          'everywhere': <String>[],
+          'ask_manager': <String>[],
+          'limits': <String, Object?>{},
+          'owner': false,
+          'platform': false,
+          'role_kinds': req.persona.roleKinds,
+          'epoch': 1,
+          'spec_version': 2,
+        }),
+      );
+      final h = await pumpRules(tester, s: s);
+      expect(pageText(h.t('staff.rulesReadOnly')), findsOneWidget);
+      expect(saveButton(h), findsNothing);
+    },
+  );
+
+  testWidgets('a failed list of the branches that differ says so, with Retry', (
+    tester,
+  ) async {
+    final s = rulesServer();
+    s.server.fail('GET', branchesT, MockResponse.error(500, 'x'), times: null);
+    final h = await pumpRules(tester, s: s);
+    expect(pageText(h.t('kit.branchesThatDiffer')), findsOneWidget);
+    s.server.clearFailures();
+    await h.tap(inPage(find.text('Retry')));
+    expect(inPage(find.text('Retry')), findsNothing);
+  });
+
   testWidgets('TEAM-RUL-006 never saved: the warning, the suggested ladder '
       'filled in, "Not saved yet" on the bar', (tester) async {
     final h = await pumpRules(tester, edit: neverSaved);

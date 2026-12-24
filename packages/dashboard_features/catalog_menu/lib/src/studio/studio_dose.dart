@@ -11,7 +11,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../dose/dose_model.dart';
@@ -40,6 +39,15 @@ class DoseDraft {
 
   DoseDraft withStops(StopsDraft? next) =>
       DoseDraft(start: start, most: most, stops: next);
+
+  /// The amounts under the name [nameNow] gives each size; a size that is gone
+  /// (null) loses its own.
+  DoseDraft renamed(String? Function(String label) nameNow) {
+    Map<String, String> under(Map<String, String> typed) => {
+      for (final e in typed.entries) ?nameNow(e.key): e.value,
+    };
+    return DoseDraft(start: under(start), most: under(most), stops: stops);
+  }
 }
 
 /// One dose of the item as its page edits it: what is stored, with [draft] over
@@ -97,14 +105,26 @@ class DoseEdit {
         );
   }
 
-  /// Writes what changed: the amounts, then the drink's own stops.
-  Future<void> write(MenuApi api, String itemId) async {
+  /// Writes what changed: the amounts, each under the name [nameNow] gives its
+  /// size (null = the size is gone), then the drink's own stops.
+  Future<void> write(
+    MenuApi api,
+    String itemId,
+    String? Function(String label) nameNow,
+  ) async {
     if (sizesChanged) {
+      final kept = [
+        for (final l in sizes)
+          if (nameNow(l) case final now?) (now, startText(l), mostText(l)),
+      ];
       await api.putMenuItemDose(
         id: itemId,
         gid: dose.groupId,
         // The ceilings always go: an empty map clears the stored ones.
-        body: bySizeBody(rows, most: most),
+        body: bySizeBody(
+          [for (final (l, start, _) in kept) (l, start)],
+          most: [for (final (_, _, most) in kept) most],
+        ),
       );
     }
     if (draft.stops case final stops? when stopsAreChanged) {
@@ -173,10 +193,7 @@ class StudioDoseBySize extends ConsumerWidget {
         : const <int, String>{};
     // One place is always typeable: 17.5 in a whole-number dose is refused
     // in words, never rounded away.
-    final digits = [
-      dashLatinDigits,
-      FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
-    ];
+    final digits = dashAmountInput;
     final title = t('menu.dose.bySize.title', args: {'name': dose.groupName});
 
     Widget warn(String text, {Widget? action, bool alert = false}) => Semantics(

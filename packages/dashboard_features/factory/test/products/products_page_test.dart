@@ -50,6 +50,55 @@ void main() {
     expect(_inTable(find.text('Version 2 · active')), findsNWidgets(2));
   });
 
+  testWidgets('a recipe shows and sends the amounts before yield loss', (
+    tester,
+  ) async {
+    final s = factoryServer();
+    // At 80% a batch takes 3.75 kg for the 3 kg typed.
+    s.server.on(
+      'GET',
+      '/production/boms/{id}',
+      (_) => MockResponse.ok({
+        'id': FactoryIds.bomCarrot1,
+        'org_id': FactoryIds.org,
+        'output_item_id': FactoryIds.carrot,
+        'output_name': 'Carrot cake',
+        'unit': 'pcs',
+        'version': 1,
+        'is_active': true,
+        'output_qty': 12.0,
+        'extra_cost_per_batch': 0,
+        'lines': [
+          {
+            'id': FactoryIds.flour,
+            'org_ingredient_id': FactoryIds.flour,
+            'name': 'Flour',
+            'unit': 'kg',
+            'quantity': 3.75,
+            'usable_quantity': 3.0,
+            'position': 0,
+            'is_producible': false,
+          },
+        ],
+        'cost_missing': true,
+        'created': {
+          'at': '2026-12-01T00:00:00Z',
+          'by': FactoryIds.flour,
+          'by_name': 'Owner',
+        },
+      }),
+    );
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
+    await h.tap(_inTable(find.text('Carrot cake')));
+    await h.tap(_key('recipe-save'));
+    final sent = h.server
+        .callsTo('/production/boms/{id}/versions', method: 'POST')
+        .single;
+    final lines = (sent.body! as Map)['lines']! as List;
+    expect((lines.first as Map)['quantity'], 3);
+    await h.flushTimers();
+  });
+
   testWidgets('without production.boms.edit it is only read', (tester) async {
     final s = factoryServer();
     grantWithout(s.server, Persona.owner, {Cap.productionBomsEdit});
@@ -58,5 +107,50 @@ void main() {
     expect(find.byType(DashPageMenu), findsNothing);
     await h.tap(_inTable(find.text('Carrot cake')));
     expect(_key('recipe-save'), findsNothing);
+  });
+
+  testWidgets('a manager is not offered to create a stock item or a menu item '
+      'the server would refuse', (tester) async {
+    final s = factoryServer(persona: Persona.manager);
+    s.server.on(
+      'GET',
+      '/inventory/orgs/{org_id}/categories',
+      (_) => MockResponse.ok(const <Object?>[]),
+    );
+    final h = await pumpFactory(
+      tester,
+      path: path,
+      persona: Persona.manager,
+      server: s.server,
+      db: s.db,
+    );
+    await h.tap(_key('products-new'));
+    expect(_key('new-product-item'), findsOneWidget);
+    expect(_key('new-product-create'), findsNothing);
+    await h.tap(find.text('Cancel'));
+    await h.tap(_inTable(find.text('Carrot cake')));
+    expect(_key('recipe-save'), findsOneWidget);
+    expect(_key('recipe-sell'), findsNothing);
+  });
+
+  testWidgets('"Stop making this product" asks first', (tester) async {
+    final s = factoryServer();
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
+    await h.tap(_inTable(find.text('Carrot cake')));
+    Iterable<Object> sent() => h.server.callsTo(
+      '/production/items/{org_ingredient_id}',
+      method: 'PATCH',
+    );
+    await h.tap(_key('recipe-stop'));
+    expect(find.text('Stop making Carrot cake?'), findsOneWidget);
+    expect(sent(), isEmpty);
+    await h.tap(
+      find.descendant(
+        of: find.byType(DashConfirmDialog),
+        matching: find.text('Stop making this product'),
+      ),
+    );
+    expect(sent(), hasLength(1));
+    await h.flushTimers();
   });
 }

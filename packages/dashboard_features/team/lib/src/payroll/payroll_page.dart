@@ -131,7 +131,6 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
           t: t,
           f: ref.read(formatProvider),
           rows: s.rows,
-          people: s.people,
           period: s.period,
           logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
         ),
@@ -158,7 +157,7 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
       person: MarkPaidPerson(
         employeeId: r.employeeId,
         name: r.name,
-        payMethod: s.people[r.employeeId]?.payMethod,
+        payMethod: r.payMethod,
         net: r.netPiastres,
       ),
       first: s.paidByHand == 0,
@@ -229,7 +228,12 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
       PayrollTab.history => (null, HistoryTab(onOpenMonth: _openMonth)),
     };
     if (widget.tab == PayrollTab.payslips) {
-      return _payslips(context, t, tabs, canRun: authz.can(Cap.hrPayrollRun));
+      return _payslips(
+        context,
+        t,
+        tabs,
+        canRun: authz.canEverywhere(Cap.hrPayrollRun),
+      );
     }
     return DashListPage(
       title: t('dawam.payroll'),
@@ -328,7 +332,8 @@ class _PayrollBodyState extends ConsumerState<_PayrollBody>
             icon: 'file-down',
             run: () => savePayrollCsv(context, ref, period),
           ),
-          if (canRun && phase == PayPhase.approved && s.paidByHand == 0)
+          // Paid too: a month that owed nobody anything is Paid at approval.
+          if (canRun && s.paidByHand == 0)
             DashAct(
               label: t('dawam.reopen'),
               icon: 'rotate-ccw',

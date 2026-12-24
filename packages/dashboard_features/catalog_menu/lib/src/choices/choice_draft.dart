@@ -179,20 +179,6 @@ String egpText(int piastres) {
   return neg ? '-$s' : s;
 }
 
-/// EGP text back to piastres: `15`, `15.5`, `15.50`, `15,50` -> `1500`,
-/// `1550`; null for anything else (or a third decimal).
-int? parseEgp(String text) {
-  final s = text.trim().replaceAll(',', '.');
-  final m = RegExp(r'^(-?)(\d*)(?:\.(\d{0,2}))?$').firstMatch(s);
-  if (m == null || (m.group(2)!.isEmpty && (m.group(3) ?? '').isEmpty)) {
-    return null;
-  }
-  final whole = int.parse(m.group(2)!.isEmpty ? '0' : m.group(2)!);
-  final frac = int.parse((m.group(3) ?? '').padRight(2, '0'));
-  final v = whole * 100 + frac;
-  return m.group(1) == '-' ? -v : v;
-}
-
 /// A number the way a person writes it: `18`, `0.5`, never `18.0`.
 String amountText(double v) {
   final r = v.roundToDouble();
@@ -998,8 +984,8 @@ class ChoiceDraft {
 
   /// Without option [optionId]: its row, its different prices and its place in
   /// every drink's allow-list go too (a left-over id would be refused as
-  /// `used_on_offers_unknown` / `prices_option_unknown`). A drink whose
-  /// allow-list becomes empty offers everything again.
+  /// `used_on_offers_unknown` / `prices_option_unknown`). An allow-list left
+  /// empty stays empty (`used_on_offers_empty` then asks a person).
   ChoiceDraft withoutOption(String optionId) => copyWith(
     options: [
       for (final o in options)
@@ -1019,7 +1005,6 @@ class ChoiceDraft {
               for (final id in u.offeredOptionIds)
                 if (id != optionId) id,
             ],
-            offersAll: u.offeredOptionIds.length <= 1 ? true : u.offersAll,
           ),
     ],
   );

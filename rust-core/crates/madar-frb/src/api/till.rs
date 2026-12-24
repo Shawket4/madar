@@ -216,6 +216,8 @@ pub struct _TillReportView {
     pub refunds_issued_cash_minor: i64,
     pub refunds_issued_count: i64,
     pub cash_in_refunded_sales_minor: i64,
+    /// Cash tips: in expected cash, never in the payment lines.
+    pub cash_tips_minor: i64,
     /// Tax / service charge on this till's sales, net of their refunds.
     pub total_tax_minor: i64,
     pub total_service_charge_minor: i64,

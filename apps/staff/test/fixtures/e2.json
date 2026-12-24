@@ -69,6 +69,7 @@
     "hr.advances.decide",
     "hr.attendance.read",
     "hr.leave.edit",
+    "hr.schedule.edit",
     "hr.schedule.publish",
     "hr.schedule.read",
     "hr.staff.read"

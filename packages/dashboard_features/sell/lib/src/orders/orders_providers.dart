@@ -91,7 +91,10 @@ final ordersListProvider = FutureProvider.autoDispose
             paymentMethod: k.payment,
             tellerName: k.teller,
             waiterName: k.waiter,
-            orderType: k.type,
+            orderType: k.type == 'delivery' ? k.type : null,
+            // Dine in is what the Service column reads: a counter sale's
+            // order_type never says it.
+            serviceMode: k.type == 'dine_in' ? k.type : null,
             channel: k.channel,
             excludeItems: k.exclude,
             tillId: k.till,

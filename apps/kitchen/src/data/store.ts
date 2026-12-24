@@ -126,6 +126,15 @@ export const useKitchen = create<KitchenState>((set, get) => {
     }
   };
 
+  /** The board's own look at the sections: one switched off, added or renamed in the dashboard. */
+  const refreshSections = async () => {
+    const sections = await backend().stations().catch(() => []);
+    // None is a read that failed or a shop with no sections: what is held stays.
+    if (!sections.length || JSON.stringify(sections) === JSON.stringify(get().sections)) return;
+    set({ sections });
+    reparts(get().tickets);
+  };
+
   const startLive = async () => {
     await loadSections();
     try {
@@ -212,6 +221,8 @@ export const useKitchen = create<KitchenState>((set, get) => {
       set({ lan });
       if (!lan.running && Date.now() - lastLanTry > LAN_RETRY_MS) void startLan();
       else if (lan.running) void bonjour?.ensure();
+      // Never waited for: with no sections the core looks for them for seconds.
+      void refreshSections();
       try {
         reparts(await backend().tickets(), true);
       } catch (e) {

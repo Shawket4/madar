@@ -464,10 +464,13 @@ class ProfileLineView {
   final String name;
   final String? sizeLabel;
   final List<AddonSelection> addons;
+
+  /// The doses, in the amounts they were sold in.
+  final List<DoseSelection> doses;
   final List<String> optionalFieldIds;
   final PlatformInt64 qty;
 
-  /// Size · add-ons, in the cart line's words.
+  /// Size · add-ons · doses · options, in the cart line's words.
   final String words;
 
   /// The menu still sells the item.
@@ -478,6 +481,7 @@ class ProfileLineView {
     required this.name,
     this.sizeLabel,
     required this.addons,
+    required this.doses,
     required this.optionalFieldIds,
     required this.qty,
     required this.words,
@@ -490,6 +494,7 @@ class ProfileLineView {
       name.hashCode ^
       sizeLabel.hashCode ^
       addons.hashCode ^
+      doses.hashCode ^
       optionalFieldIds.hashCode ^
       qty.hashCode ^
       words.hashCode ^
@@ -504,6 +509,7 @@ class ProfileLineView {
           name == other.name &&
           sizeLabel == other.sizeLabel &&
           addons == other.addons &&
+          doses == other.doses &&
           optionalFieldIds == other.optionalFieldIds &&
           qty == other.qty &&
           words == other.words &&

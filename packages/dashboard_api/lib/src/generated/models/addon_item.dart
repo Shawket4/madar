@@ -16,6 +16,7 @@ class AddonItem {
     required this.orgId,
     this.pricing,
     this.primaryIngredientId,
+    this.sizedIngredients,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
@@ -42,6 +43,15 @@ class AddonItem {
     primaryIngredientId: decStringN(
       json['primary_ingredient_id'],
       'AddonItem.primary_ingredient_id',
+    ),
+    sizedIngredients: decListN<AddonItemSizedIngredient>(
+      json['sized_ingredients'],
+      'AddonItem.sized_ingredients',
+      (e) => decObject(
+        e,
+        'AddonItem.sized_ingredients[]',
+        AddonItemSizedIngredient.fromJson,
+      ),
     ),
     updatedAt: decDateTime(json['updated_at'], 'AddonItem.updated_at'),
   );
@@ -72,6 +82,10 @@ class AddonItem {
 
   final String? primaryIngredientId;
 
+  /// The lines that differ per size, each with its size's own amount. Beside
+  /// `ingredients`, never in it: an older till adds up all it finds there.
+  final List<AddonItemSizedIngredient>? sizedIngredients;
+
   final DateTime updatedAt;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -94,6 +108,8 @@ class AddonItem {
     if (primaryIngredientId != null ||
         explicitNulls.contains('primary_ingredient_id'))
       'primary_ingredient_id': primaryIngredientId,
+    if (sizedIngredients != null || explicitNulls.contains('sized_ingredients'))
+      'sized_ingredients': sizedIngredients?.map((e) => e.toJson()).toList(),
     'updated_at': encDateTime(updatedAt),
   };
 

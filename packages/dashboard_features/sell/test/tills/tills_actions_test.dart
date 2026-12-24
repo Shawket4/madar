@@ -278,6 +278,27 @@ void main() {
       expect(inKey('open-now', find.text('Nour El-Sayed')), findsOneWidget);
     });
 
+    testWidgets('another amount than the last count: the dialog asks why and '
+        'sends it', (tester) async {
+      final s = tillsServer();
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await h.tap(inPage(find.text('Open till')));
+      expect(find.byKey(const ValueKey('opening-reason')), findsNothing);
+      await h.enterText(find.byKey(const ValueKey('opening-cash')), '500');
+      expect(inSurface(find.text('Reason for the difference')), findsOneWidget);
+      expect(_button(tester, 'Open Till').onPressed, isNull);
+      await h.enterText(
+        find.byKey(const ValueKey('opening-reason')),
+        '1,000 banked',
+      );
+      await h.tap(inSurface(find.text('Open Till')).last);
+      final post = h.server
+          .callsTo('/tills/branches/{branchId}/open', method: 'POST')
+          .single;
+      expect(post.body, {'opening_cash': 50000, 'edit_reason': '1,000 banked'});
+      await h.expectToast('Till opened');
+    });
+
     testWidgets('SELL-TIL-033 Cancel closes without a request', (tester) async {
       final h = await pumpTills(tester);
       await h.tap(inPage(find.text('Open till')));

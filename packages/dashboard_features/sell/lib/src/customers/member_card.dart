@@ -283,7 +283,12 @@ class _Wallet extends ConsumerWidget {
         switch (gift?.status) {
           'open' => t(
             'rewards.member.giftOpen',
-            args: {'date': fmt.fmtDate(gift!.validUntil)},
+            // It ends at the midnight after its last day.
+            args: {
+              'date': fmt.fmtDate(
+                gift!.validUntil.subtract(const Duration(milliseconds: 1)),
+              ),
+            },
           ),
           'claimed' => t('rewards.member.giftClaimed'),
           _ => t('rewards.member.giftNone'),

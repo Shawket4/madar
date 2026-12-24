@@ -318,15 +318,15 @@ void main() {
         )?.args,
         {'name': 'Cup'},
       );
-      // parseFloat: "12abc" is 12, a valid price.
+      // Text that is no number is no price, whatever it starts with.
       expect(
         validateStudio(
           item: item,
           blocks: [b('Cup', '12abc')],
           steps: const [],
           rows: const [],
-        ),
-        isNull,
+        )?.key,
+        'menu.studio.validate.priceFor',
       );
       expect(
         validateStudio(
@@ -346,6 +346,19 @@ void main() {
         )?.args,
         {'name': 'Foam'},
       );
+    });
+
+    test('an option\'s ingredient with no amount is refused', () {
+      StudioProblem? of(OptionRow row) => validateStudio(
+        item: item,
+        blocks: const [],
+        steps: const [],
+        rows: [row],
+      );
+      const row = OptionRow(name: 'Foam', price: '5', ingredientId: 'i');
+      expect(of(row)?.key, 'menu.studio.validate.dose');
+      expect(of(row.copyWith(quantity: '20')), isNull);
+      expect(of(const OptionRow(name: 'Plain', price: '0')), isNull);
     });
   });
 
@@ -430,10 +443,18 @@ void main() {
     test('sizes: piastres, trimmed labels, column order', () {
       final j = sizesPayload([
         const SizeBlock(key: 'a', label: ' Cup ', price: '12.345'),
+        const SizeBlock(key: 'b', id: 'sz-l', label: 'Big', price: '20'),
       ]).toJson();
       expect(j, {
         'sizes': [
           {'is_active': true, 'label': 'Cup', 'price': 1235, 'sort': 0},
+          {
+            'id': 'sz-l',
+            'is_active': true,
+            'label': 'Big',
+            'price': 2000,
+            'sort': 1,
+          },
         ],
       });
     });

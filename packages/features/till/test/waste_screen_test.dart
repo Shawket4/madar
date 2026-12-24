@@ -104,10 +104,10 @@ Future<void> _pump(
   await tester.pump();
 }
 
-Future<void> _fill(WidgetTester tester) async {
+Future<void> _fill(WidgetTester tester, {String? size = 'Large'}) async {
   await tester.tap(find.text('Latte'));
   await tester.pump();
-  await tester.tap(find.text('Large'));
+  if (size != null) await tester.tap(find.text(size));
   await tester.enterText(
     find
         .byWidgetPredicate(
@@ -134,6 +134,22 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$size laid out cleanly');
     });
   }
+
+  testWidgets('of two sizes the person says which one was wasted', (
+    tester,
+  ) async {
+    final bridge = _Bridge(outcome: 'allow');
+    await _pump(tester, bridge);
+    await _fill(tester, size: null);
+    await tester.tap(find.text('waste.record'));
+    await tester.pumpAndSettle();
+    expect(bridge.recorded, isEmpty, reason: 'nobody said small');
+    await tester.tap(find.text('Small'));
+    await tester.pump();
+    await tester.tap(find.text('waste.record'));
+    await tester.pumpAndSettle();
+    expect(bridge.recorded.single.sizeLabel, 'Small');
+  });
 
   testWidgets('a waste within the limit is recorded as picked', (tester) async {
     final bridge = _Bridge(outcome: 'allow');

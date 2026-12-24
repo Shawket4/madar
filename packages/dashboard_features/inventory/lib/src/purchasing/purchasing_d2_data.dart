@@ -16,6 +16,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         PaymentTerm,
         SupplierPriceLine;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
@@ -80,28 +81,12 @@ List<String> purchaseUnitsFor(OrgIngredient? ing) {
       : List.of(family);
 }
 
-/// Whether the dialog must ask "units per purchase unit": only for a unit the
-/// item does not know (not in its family, not its pack). For any other the
-/// server derives the factor.
-bool needsUnitsPer(OrgIngredient? ing, String unit) =>
-    ing != null &&
-    unit.trim().isNotEmpty &&
-    !purchaseUnitsFor(ing).contains(unit.trim());
-
 /// A typed whole number of days 0..365, or null when blank or invalid.
 int? parseDays(String text) {
-  final s = text.trim();
-  if (!RegExp(r'^\d+$').hasMatch(s)) return null;
-  final n = int.parse(s);
-  return n <= 365 ? n : null;
+  final n = dashParseNumber(text);
+  if (n == null || n < 0 || n > 365 || n != n.roundToDouble()) return null;
+  return n.toInt();
 }
-
-/// EGP typed (a price per purchase unit) as piastres at up to 8 decimals,
-/// exactly as the server stores `price_exact`: 1,500.00 → 150000, never
-/// rounded to whole piastres. NaN when [egp] is not a non-negative number.
-double exactPiastres(double egp) => egp.isFinite && egp >= 0
-    ? double.parse((egp * 100).toStringAsFixed(8))
-    : double.nan;
 
 /// Piastres (up to 8 dp) as EGP text for an input: two decimals when whole
 /// piastres, else every decimal the price carries.

@@ -637,17 +637,7 @@ pub(crate) fn lines_to_wire_items(
             // … and each optional field at the price it was charged (MONEY-7),
             // so a replay or a table bill does not re-price it from a menu
             // that has moved since.
-            let optional_prices: Vec<models::ChargedOptional> = l
-                .optionals
-                .iter()
-                .filter_map(|o| {
-                    let id = uuid::Uuid::parse_str(&o.optional_field_id).ok()?;
-                    Some(
-                        wire_money(o.price_minor, "optional price")
-                            .map(|p| models::ChargedOptional::new(id, p)),
-                    )
-                })
-                .collect::<CoreResult<_>>()?;
+            let optional_prices = charged_optionals(&l.optionals)?;
             let mut item = models::OrderItemInput::new(wire_i32(l.qty, "quantity")?);
             item.addons = Some(addons);
             item.optional_field_ids = Some(optional_ids);
@@ -658,7 +648,21 @@ pub(crate) fn lines_to_wire_items(
             item.size_label = Some(l.size_label.clone());
             item.unit_price = Some(Some(wire_money(l.unit_price_minor, "unit_price")?));
             item.service_mode = line_service_mode(l);
+            item.notes = note_text(l.notes.as_deref()).map(Some);
             Ok(item)
+        })
+        .collect()
+}
+
+/// Each paid option at the price it was charged.
+fn charged_optionals(v: &[cart::CartOptionalView]) -> CoreResult<Vec<models::ChargedOptional>> {
+    v.iter()
+        .filter_map(|o| {
+            let id = uuid::Uuid::parse_str(&o.optional_field_id).ok()?;
+            Some(
+                wire_money(o.price_minor, "optional price")
+                    .map(|p| models::ChargedOptional::new(id, p)),
+            )
         })
         .collect()
 }
@@ -1327,6 +1331,7 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
     item.menu_item_id = uuid::Uuid::parse_str(&l.item_id).ok().map(Some);
     item.unit_price = Some(Some(wire_money(l.unit_price_minor, "unit_price")?));
     item.service_mode = line_service_mode(l);
+    item.notes = note_text(l.notes.as_deref()).map(Some);
     let mut picks = Vec::with_capacity(l.parts.len());
     for p in &l.parts {
         let (Ok(item_id), Ok(slot_id)) = (
@@ -1350,6 +1355,7 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
                 .collect();
             if !optional_ids.is_empty() {
                 pick.optional_field_ids = Some(optional_ids);
+                pick.optional_prices = Some(charged_optionals(&p.optionals)?);
             }
             pick.notes = p.notes.clone().map(Some);
             pick.share = Some(Some(wire_money(p.share_minor, "share")?));
@@ -1363,36 +1369,51 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
 
 /// What a queued wire line comes to, for a bill shown before it syncs: a
 /// combo is its picks' money as the till charged it (each pick's share, its
-/// surcharges and its add-ons, per combo unit) times the combos; any other
-/// line its charged unit price times its quantity, as before.
-pub(crate) fn wire_line_total(it: &models::OrderItemInput) -> i64 {
-    let qty = i64::from(it.quantity);
-    match it.combo.clone().flatten() {
-        Some(c) => {
-            let per_combo: i64 = c
-                .picks
-                .iter()
-                .map(|p| {
-                    let pq = i64::from(p.quantity.unwrap_or(1).max(1));
-                    let addons: i64 = p
-                        .addons
-                        .iter()
-                        .flatten()
-                        .map(|a| {
-                            a.unit_price.flatten().unwrap_or(0)
-                                * i64::from(a.quantity.unwrap_or(1).max(1))
-                        })
-                        .sum();
-                    // `surcharge` is per combo unit already; add-ons are per pick unit.
-                    p.share.flatten().unwrap_or(0)
-                        + p.surcharge.flatten().unwrap_or(0)
-                        + pq * addons
-                })
-                .sum();
-            qty * per_combo
-        }
-        None => it.unit_price.flatten().unwrap_or(0) * qty,
-    }
+/// surcharges, its add-ons and its paid options, per combo unit) times the
+/// combos; any other line its charged unit price, add-ons and options times
+/// its quantity. A pick an older build queued names its options without a
+/// price: those are priced from `option_prices` (the menu's, by id).
+pub(crate) fn wire_line_total(
+    it: &models::OrderItemInput,
+    option_prices: &std::collections::HashMap<String, i64>,
+) -> i64 {
+    let addons = |v: &Option<Vec<models::AddonInput>>| -> i64 {
+        cart::sum_minor(v.iter().flatten().map(|a| {
+            a.unit_price
+                .flatten()
+                .unwrap_or(0)
+                .saturating_mul(i64::from(a.quantity.unwrap_or(1).max(1)))
+        }))
+    };
+    let unit = match it.combo.clone().flatten() {
+        Some(c) => cart::sum_minor(c.picks.iter().map(|p| {
+            let pq = i64::from(p.quantity.unwrap_or(1).max(1));
+            let options = cart::sum_minor(p.optional_field_ids.iter().flatten().filter_map(|id| {
+                p.optional_prices
+                    .iter()
+                    .flatten()
+                    .find(|o| o.optional_field_id == *id)
+                    .map(|o| o.unit_price)
+                    .or_else(|| option_prices.get(&id.to_string()).copied())
+            }));
+            // `surcharge` is per combo unit already; add-ons and options are
+            // per pick unit.
+            p.share
+                .flatten()
+                .unwrap_or(0)
+                .saturating_add(p.surcharge.flatten().unwrap_or(0))
+                .saturating_add(pq.saturating_mul(addons(&p.addons).saturating_add(options)))
+        })),
+        None => it
+            .unit_price
+            .flatten()
+            .unwrap_or(0)
+            .saturating_add(addons(&it.addons))
+            .saturating_add(cart::sum_minor(
+                it.optional_prices.iter().flatten().map(|o| o.unit_price),
+            )),
+    };
+    unit.saturating_mul(i64::from(it.quantity))
 }
 
 /// The applied deals as the order carries them (§3.1): by line index, with
@@ -3499,7 +3520,7 @@ mod tests {
         assert_eq!(pick.surcharge.flatten(), Some(1000));
         assert_eq!(pick.share.flatten(), Some(3000));
         // And the till's own reading of the queued line agrees: 30 + 2 × 5.
-        assert_eq!(wire_line_total(&items[0]), 4000);
+        assert_eq!(wire_line_total(&items[0], &Default::default()), 4000);
     }
 
     /// MONEY-7: an optional field rides the wire at the price it was charged,
@@ -3521,6 +3542,31 @@ mod tests {
         assert_eq!(prices.len(), 1);
         assert_eq!(prices[0].optional_field_id.to_string(), shot);
         assert_eq!(prices[0].unit_price, 1000);
+    }
+
+    /// A combo's drink sends its paid option at the price it was charged too,
+    /// and a bill shown before it syncs counts that, not the menu's price now.
+    #[test]
+    fn a_combo_picks_optional_field_is_sent_at_its_charged_price() {
+        let shot = "44444444-4444-4444-4444-444444444444";
+        let part = cart::CartPartView {
+            slot_id: "22222222-2222-2222-2222-222222222222".into(),
+            item_id: "33333333-3333-3333-3333-333333333333".into(),
+            qty: 1,
+            share_minor: 3000,
+            optionals: vec![cart::CartOptionalView {
+                optional_field_id: shot.into(),
+                name: "Extra shot".into(),
+                price_minor: 1000,
+            }],
+            ..Default::default()
+        };
+        let items = lines_to_wire_items(&[plain_line(vec![], crate::menu::KIND_COMBO, vec![part])])
+            .unwrap();
+        let pick = &items[0].combo.clone().flatten().unwrap().picks[0];
+        assert_eq!(pick.optional_prices.as_ref().unwrap()[0].unit_price, 1000);
+        let menu_now = std::collections::HashMap::from([(shot.to_string(), 1500)]);
+        assert_eq!(wire_line_total(&items[0], &menu_now), 4000);
     }
 
     /// A line's kitchen-only note must never ride the checkout wire item or

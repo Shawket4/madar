@@ -1374,6 +1374,83 @@ mod tests {
         );
     }
 
+    /// A till signed in longer than its token lives: the stream's reconnect is
+    /// refused and the stream stops. The PIN on the "sign in again" sheet opens
+    /// it again; the host, which still holds its session, asks for nothing.
+    #[tokio::test]
+    async fn signing_in_again_reopens_a_stream_the_server_ended() {
+        use crate::testkit::{self, StubResponse};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let lapsed = Arc::new(AtomicBool::new(true));
+        let l = lapsed.clone();
+        let stub = testkit::Stub::start(move |req| {
+            let lapsed = l.load(Ordering::SeqCst);
+            if req.path.starts_with("/realtime/stream") {
+                return Some(if lapsed {
+                    StubResponse::json(
+                        401,
+                        serde_json::json!({"error": "Your session has ended.", "code": "SESSION_REVOKED"}),
+                    )
+                } else {
+                    StubResponse::text(200, "")
+                });
+            }
+            (req.path.starts_with("/auth/login") && !lapsed).then(|| {
+                StubResponse::json(
+                    200,
+                    serde_json::json!({
+                        "token": "fresh", "currency_code": "EGP", "tax_rate": 0.14,
+                        "tax_policy": {"tax_rate": 0.14, "tax_inclusive": true,
+                            "service_charge_rate": 0.0, "service_charge_taxable": false},
+                        "user": {"id": testkit::TELLER, "name": "Sara", "role": "teller",
+                            "is_active": true, "org_id": testkit::ORG, "branch_id": testkit::BRANCH}
+                    }),
+                )
+                .on_auth()
+            })
+        })
+        .await;
+        let core = testkit::online_core(&stub.base, "").await;
+        core.start_realtime(Box::new(Rec::default()), Box::new(Rec::default()))
+            .await
+            .unwrap();
+        let streams = || stub.requests("/realtime/stream").len();
+        for _ in 0..150 {
+            if core
+                .realtime
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|h| h.is_finished())
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_eq!(streams(), 1, "refused once, then stopped for good");
+
+        lapsed.store(false, Ordering::SeqCst);
+        core.login(crate::session::LoginRequest {
+            mode: crate::session::LoginMode::Pin,
+            name: Some("Sara".into()),
+            pin: Some("1234".into()),
+            branch_id: Some(testkit::BRANCH.into()),
+            email: None,
+            password: None,
+            org_id: None,
+        })
+        .await
+        .expect("the PIN is right");
+        for _ in 0..150 {
+            if streams() > 1 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("signed in again, and the live stream was never opened again");
+    }
+
     fn till(device: &str) -> (AlertingListener, Arc<Rec>, Arc<Rec>) {
         device_as("teller", device)
     }

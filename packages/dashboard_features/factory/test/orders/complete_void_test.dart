@@ -1,5 +1,6 @@
 // Completing sends good / rejected / inputs and shows the preview figures;
 // Void needs a note and the cap.
+import 'package:dashboard_api/dashboard_api.dart' show ApiRequest;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -31,6 +32,21 @@ void main() {
     expect(body['scrap_qty'], 2);
     expect(body['inputs'], isNotEmpty);
     // Let the step toasts run out (DashToast keeps a 4 s timer).
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an order a colleague started first: once refused, its page no '
+      'longer offers Start', (tester) async {
+    final h = await pumpFactory(tester);
+    await h.tap(find.text('PR-14'));
+    final id = h.location.path.split('/').last;
+    await h.server.send(
+      ApiRequest(method: 'POST', path: '/production/orders/$id/start'),
+    );
+    expect(byKey('order-start'), findsOneWidget);
+    await h.tap(byKey('order-start'));
+    await h.settle();
+    expect(byKey('order-start'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 

@@ -27,7 +27,7 @@ const double kQueueSplitMinWidth = 900;
 double queuePaneWidth(double contentWidth) =>
     (contentWidth * 0.4).clamp(360.0, 440.0);
 
-/// Online status → tone. New is teal (it wants a hand), cooking is amber,
+/// Online status → tone. New is ink (it wants a hand), cooking is amber,
 /// done is green, the terminal states are red; `confirmed` and `out` are
 /// neutral ink — steps, not alarms.
 MadarTone deliveryTone(String status) => switch (status) {
@@ -37,6 +37,9 @@ MadarTone deliveryTone(String status) => switch (status) {
   'cancelled' || 'rejected' => MadarTone.danger,
   _ => MadarTone.neutral,
 };
+
+/// The word a bill's status shows: the kitchen's "ready" is its own field.
+String ticketStatusOf(TicketView t) => t.ready ? 'ready' : t.status;
 
 /// Bill status → tone for the row's state bar. Ready lights green; a
 /// queued (offline-fired) bill is amber because the server has not seen it.

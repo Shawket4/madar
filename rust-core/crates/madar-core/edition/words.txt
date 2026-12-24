@@ -1,0 +1,124 @@
+# What the edition's app says. Read by build.rs when the `edition` feature is on.
+#
+# drop  <regex-free prefix or word>   a key is dropped when it starts with `prefix.`
+# part  <word>                        a key is dropped when a part of it (split on . and _) is this word
+# never <text>                        no kept text may contain this (any case): the build stops
+# say   <key> | <EN> | <AR>           this key says this instead
+# add   <key> | <EN> | <AR>           a key only the edition has
+drop staff
+drop loyalty
+drop combo
+drop deal
+drop delivery
+drop staff_pool
+drop waste
+drop kds
+drop kitchen
+drop tap
+drop update
+drop diag
+drop flow
+drop plan
+drop meal
+drop riders
+drop phone_order
+drop slip
+part loyalty
+part reward
+part rewards
+part stamps
+part gift
+part points
+part balance
+part kitchen
+part station
+part stations
+part routing
+part kds
+part recipe
+part chit
+part delivery
+part waste
+part dawam
+part advance
+part combo
+part meal
+part deal
+part madar
+part supplier
+part restock
+part punch
+drop cash.payout_item
+drop cash.expense
+drop history.void_stock
+drop settings.printer_footer_locked
+drop customers.member_needs_phone
+drop err.code.loyalty
+drop review.why_value_unknown
+drop sync.err_round
+drop queue.empty_online
+drop till.riders_out
+drop err.rider_order_moved
+drop err.rider_not_here
+drop err.rider_exists
+drop err.rider_page_off
+drop err.hand_in_changed
+drop err.phone_orders_off
+drop notif.not_delivered
+never madar
+never مدار
+never dawam
+never دوام
+never loyal
+never reward
+never recipe
+never ingredient
+never inventory
+never warehouse
+never supplier
+never kitchen
+never المطبخ
+never deliver
+never التوصيل
+never combo
+never payroll
+never waste
+never المكافآت
+never المخزون
+never rider
+never المندوب
+never tayar
+never طيار
+say err.activation_code_for_till | This code is for another kind of device. | هذا الرمز لنوع آخر من الأجهزة.
+say login.production_only | This account can't sign in on a till. | هذا الحساب لا يمكنه تسجيل الدخول على نقطة بيع.
+say cash.payout_type.stock_purchase | Buying supplies | شراء مستلزمات
+say tables.booking_seated | Party seated. Take their order. | تم إجلاس المجموعة. خذ طلبهم.
+say waiter.fire | Send | إرسال
+say sell.fire | Send | إرسال
+say notif.new_ticket | New bill | حساب جديد
+say notif.new_round | New round | جولة جديدة
+say order.sent_hint | Sent. | أُرسل.
+say waiter.fired | Sent | أُرسل
+say notif.channel | Alerts | التنبيهات
+say settings.printer_usb_needs_permission | The app needs your permission to use this printer. | يحتاج التطبيق إلى إذنك لاستخدام هذه الطابعة.
+say settings.printer_usb_linux_fix | This computer doesn't let the app use the printer yet. Run this command, then sign out of the computer and back in: | هذا الحاسوب لا يسمح للتطبيق باستخدام الطابعة بعد. نفّذ هذا الأمر ثم سجّل الخروج من الحاسوب وأعد الدخول:
+say settings.printer_usb_linux_rule | This computer doesn't let the app use the printer yet. Run this command, then unplug the printer and plug it in again: | هذا الحاسوب لا يسمح للتطبيق باستخدام الطابعة بعد. نفّذ هذا الأمر ثم افصل الطابعة وأعد توصيلها:
+say err.blocked_upstream | Something on this network is blocking the server. Try another connection, or ask whoever runs the shop's internet. | شيء ما على هذه الشبكة يحجب الخادم. جرّب اتصالًا آخر، أو اسأل المسؤول عن إنترنت المحل.
+say login.owner_needs_update | Owners sign in on this tablet after updating the app. | يسجّل المالك الدخول على هذا الجهاز بعد تحديث التطبيق.
+say sell.note_hint | A note for the whole order | ملاحظة على الطلب كله
+say queue.empty_bills_hint | Bills appear here when a table's first round is sent. | تظهر الفواتير هنا عندما تُرسل أول جولة لطاولة.
+say sell.item_note_hint | Note (optional) | ملاحظة (اختياري)
+say history.refund_items_hint | Refunded items were served. Pick none for a money-only refund. | الأصناف المستردة قُدّمت بالفعل. لا تختر شيئًا لاسترداد المال فقط.
+say customers.tier_loyal | Regular | دائم
+say customers.empty_message | Customers added at the till or online show here. | يظهر هنا العملاء المضافون من نقطة البيع أو عبر الإنترنت.
+add arrivals.away | {n} min away | على بُعد {n} دقيقة
+add arrivals.due | Due now | يصل الآن
+add arrivals.no_location | No location | بلا موقع
+add arrivals.by_website | Website | الموقع
+add arrivals.by_phone | Phone | الهاتف
+add arrivals.by_whatsapp | WhatsApp | واتساب
+add arrivals.by_instagram | Instagram | إنستغرام
+add arrivals.by_messenger | Messenger | ماسنجر
+add tap.queue_serving | Now serving | الآن مع
+add tap.queue_kept | The order was kept. | تم الإبقاء على الطلب.
+add tap.queue_undo | Undo | تراجع

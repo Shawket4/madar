@@ -6,6 +6,7 @@
 /// epoch of the path the provider reads.
 library;
 
+import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,12 +67,12 @@ final bookingAvailabilityProvider = FutureProvider.autoDispose
           );
     });
 
-/// The branch's active tables, by label (`tables` on the page: the web's
-/// `localeCompare`, case-blind like the backend's `lower(label)`).
+/// The branch's active tables, by label (`tables` on the page): case-blind,
+/// and T9 before T10.
 List<FloorTable> activeTablesByLabel(List<FloorTable>? all) => [
   for (final t in all ?? const <FloorTable>[])
     if (t.isActive) t,
-]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+]..sort((a, b) => compareAsciiLowerCaseNatural(a.label, b.label));
 
 /// A read the web keeps `enabled: false` is not watched at all: nothing,
 /// not loading, no request.

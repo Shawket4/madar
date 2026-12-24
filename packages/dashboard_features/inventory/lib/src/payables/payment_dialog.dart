@@ -90,6 +90,21 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
           ),
   ];
 
+  /// The payment as typed: the split over the open bills is worked out from
+  /// what is read, so it only counts where a line was changed.
+  Map<String, Object?> _act(bool posts) => {
+    'org': widget.orgId,
+    'supplier': _supplierId,
+    'method': _method.value,
+    'branch': _effBranch(),
+    'till': _tillId,
+    'amount': _amount,
+    'date': _date,
+    'ref': _reference.trim(),
+    'posts': posts,
+    'edits': _edits,
+  };
+
   Future<void> _save(String date, List<AllocationRow> rows, bool posts) async {
     final sid = _supplierId;
     final amount = _amount;
@@ -98,21 +113,12 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
     final api = ref.read(apiProvider).payables;
     final bus = ref.read(realtimeBusProvider);
     final payload = allocationsPayload(rows);
-    final act = {
-      'org': widget.orgId,
-      'supplier': sid,
-      'method': _method.value,
-      'till': _tillId,
-      'amount': amount,
-      'date': date,
-      'ref': _reference.trim(),
-      'alloc': [for (final a in payload) '${a.installmentId}:${a.amount}'],
-    };
+    final act = _act(posts);
     setState(() => _busy = true);
     try {
-      await api.createSupplierPayment(
-        orgId: widget.orgId,
-        body: CreateSupplierPayment(
+      await _keys.save(
+        act,
+        () => CreateSupplierPayment(
           supplierId: sid,
           method: _method,
           amount: amount,
@@ -137,8 +143,8 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
                 ],
           clientRef: _keys.keyFor(act),
         ),
+        (body) => api.createSupplierPayment(orgId: widget.orgId, body: body),
       );
-      _keys.settle(act);
       bus.invalidate(payablesPathFamilies);
       if (!mounted) return;
       DashToast.success(
@@ -170,16 +176,13 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
     final suppliers = ref.watch(inventorySuppliersProvider(widget.orgId));
     final branches = ref.watch(activeBranchesProvider) ?? const [];
     final sid = _supplierId;
-    final due = sid == null
-        ? null
-        : ref.watch(
-            payablesDueProvider((
-              orgId: widget.orgId,
-              until: addDays(ymd(today), 3650),
-              supplierId: sid,
-              branchId: null,
-            )),
-          );
+    final dueKey = (
+      orgId: widget.orgId,
+      until: addDays(ymd(today), 3650),
+      supplierId: sid,
+      branchId: null,
+    );
+    final due = sid == null ? null : ref.watch(payablesDueProvider(dueKey));
     final lines = _open(due?.value?.groups ?? const []);
     final amount = _amount ?? 0;
     final auto = autoAllocate(lines, amount);
@@ -188,10 +191,11 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
         ? ref.watch(payablesOpenTillsProvider(_effBranch()!))
         : null;
     final ready =
-        sid != null &&
-        amount > 0 &&
-        !prev.over &&
-        (_method != PaymentMethod.tillCash || _tillId != null);
+        _keys.unanswered(_act(posts)) ||
+        (sid != null &&
+            amount > 0 &&
+            !prev.over &&
+            (_method != PaymentMethod.tillCash || _tillId != null));
 
     return DashDialog(
       title: t('payables.action.newPayment'),
@@ -297,6 +301,14 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
               ),
           ],
         ),
+        if (tills != null && tills.hasError && !tills.hasValue)
+          DashErrorState(
+            message: errorMessage(tills.error, t),
+            onRetry: () =>
+                ref.invalidate(payablesOpenTillsProvider(_effBranch()!)),
+            retrying: tills.isLoading,
+            framed: false,
+          ),
         if (_method == PaymentMethod.tillCash)
           Text(
             t('payables.pay.tillPostsNow'),
@@ -324,7 +336,13 @@ class _PaymentDialogState extends ConsumerState<PaymentDialog> {
             ),
           ],
         ),
-        if (sid != null)
+        if (due?.failedFirst ?? false)
+          DashErrorState(
+            message: errorMessage(due!.error, t),
+            retrying: due.isLoading,
+            onRetry: () => ref.invalidate(payablesDueProvider(dueKey)),
+          )
+        else if (sid != null)
           OpenBillsTable(
             key: const ValueKey('pay-preview'),
             rows: prev.rows,

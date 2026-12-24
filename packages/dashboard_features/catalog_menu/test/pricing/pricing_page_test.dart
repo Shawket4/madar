@@ -1277,4 +1277,19 @@ void main() {
       expect(n(channelAddonT), before[channelAddonT]! + 4);
     });
   });
+
+  for (final (typed, piastres) in [('12,5', 1250), ('1,250', 125000)]) {
+    testWidgets('a delivery price typed "$typed" is the price saved', (
+      tester,
+    ) async {
+      final h = await pumpPricing(tester, allBranches: true);
+      await expand(h, 'Iced Latte');
+      await typePrice(h, sizeId('iced_latte', 'Regular'), 'outside', typed);
+      await h.tap(find.descendant(of: saveBar, matching: find.text('Save')));
+      final put =
+          h.server.callsTo(overrideT, method: 'PUT').single.body! as Map;
+      await h.flushTimers();
+      expect(put['price'], piastres);
+    });
+  }
 }

@@ -112,98 +112,122 @@ class DocsTable extends ConsumerWidget {
         ref.watch(
           authzProvider.select((a) => a.can(Cap.purchasingPaymentsRead)),
         );
-    final next = seesDue
-        ? nextDueOf(
-            ref
-                .watch(
-                  payablesDueProvider(
-                    allDueKey(orgId, supplierId: docsKey.supplierId),
-                  ),
-                )
-                .value,
-          )
-        : const <String, String>{};
+    final dueKey = allDueKey(orgId, supplierId: docsKey.supplierId);
+    final dues = seesDue ? ref.watch(payablesDueProvider(dueKey)) : null;
+    final next = nextDueOf(dues?.value);
+    // Without that read the next day is not known: a dash, never the last one.
+    final unknown = dues != null && !dues.hasValue;
     String due(SupplierDoc d) {
-      final at = next[d.id] ?? d.dueDate;
+      final at = unknown ? null : next[d.id] ?? d.dueDate;
       return at == null ? '—' : f.fmtDate(at);
     }
 
-    return DashDataTable<SupplierDoc>(
-      key: const ValueKey('docs-table'),
-      columns: [
-        DashColumn(
-          id: 'ref',
-          label: t('payables.col.ref'),
-          text: (d) => d.ref,
-          cell: (context, d) => TwoLineCell(d.ref, docRowSub(t, d)),
-          phone: DashPhoneRole.title,
-          minWidth: 170,
-        ),
-        if (withSupplier)
-          DashColumn(
-            id: 'supplier',
-            label: t('payables.col.supplier'),
-            text: (d) => d.supplierName,
-            minWidth: 160,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.md,
+      children: [
+        if (dues != null && unknown && dues.hasError)
+          Wrap(
+            key: const ValueKey('docs-due-failed'),
+            spacing: Space.md,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  '${t('payables.col.due')}: ${t('common.loadFailed')}',
+                  style: DashType.body.copyWith(color: c.textSecondary),
+                ),
+              ),
+              DashButton(
+                label: t('common.retry'),
+                variant: DashButtonVariant.outline,
+                size: DashButtonSize.compact,
+                loading: dues.isLoading,
+                onPressed: () => ref.invalidate(payablesDueProvider(dueKey)),
+              ),
+            ],
           ),
-        DashColumn(
-          id: 'invoice',
-          label: t('payables.col.invoice'),
-          text: (d) => d.supplierNumber ?? '—',
-          cell: (context, d) => MadarClippedText(
-            d.supplierNumber ?? '—',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textDirection: TextDirection.ltr,
-            style: DashType.body.copyWith(color: c.textPrimary),
-          ),
-          minWidth: 96,
-        ),
-        DashColumn(
-          id: 'due',
-          label: t('payables.col.due'),
-          text: due,
-          numeric: true,
-          minWidth: 120,
-        ),
-        DashColumn(
-          id: 'total',
-          label: t('payables.col.total'),
-          text: (d) => f.fmtMoney(d.total),
-          numeric: true,
-          minWidth: 130,
-        ),
-        DashColumn(
-          id: 'open',
-          label: notes ? t('payables.col.onAccount') : t('payables.col.open'),
-          text: (d) =>
-              d.status == DocStatus.posted ? f.fmtMoney(d.residual) : '—',
-          numeric: true,
-          minWidth: 130,
-        ),
-        DashColumn(
-          id: 'status',
-          label: t('payables.col.status'),
-          text: (d) => docStatusLabel(t, d.status),
-          cell: (context, d) => d.status == DocStatus.posted && d.onHold
-              ? OnHoldPill(t: t)
-              : DocStatePill(status: d.status, payState: d.payState, t: t),
-          minWidth: 150,
+        DashDataTable<SupplierDoc>(
+          key: const ValueKey('docs-table'),
+          columns: [
+            DashColumn(
+              id: 'ref',
+              label: t('payables.col.ref'),
+              text: (d) => d.ref,
+              cell: (context, d) => TwoLineCell(d.ref, docRowSub(t, d)),
+              phone: DashPhoneRole.title,
+              minWidth: 170,
+            ),
+            if (withSupplier)
+              DashColumn(
+                id: 'supplier',
+                label: t('payables.col.supplier'),
+                text: (d) => d.supplierName,
+                minWidth: 160,
+              ),
+            DashColumn(
+              id: 'invoice',
+              label: t('payables.col.invoice'),
+              text: (d) => d.supplierNumber ?? '—',
+              cell: (context, d) => MadarClippedText(
+                d.supplierNumber ?? '—',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.ltr,
+                style: DashType.body.copyWith(color: c.textPrimary),
+              ),
+              minWidth: 96,
+            ),
+            DashColumn(
+              id: 'due',
+              label: t('payables.col.due'),
+              text: due,
+              numeric: true,
+              minWidth: 120,
+            ),
+            DashColumn(
+              id: 'total',
+              label: t('payables.col.total'),
+              text: (d) => f.fmtMoney(d.total),
+              numeric: true,
+              minWidth: 130,
+            ),
+            DashColumn(
+              id: 'open',
+              label: notes
+                  ? t('payables.col.onAccount')
+                  : t('payables.col.open'),
+              text: (d) =>
+                  d.status == DocStatus.posted ? f.fmtMoney(d.residual) : '—',
+              numeric: true,
+              minWidth: 130,
+            ),
+            DashColumn(
+              id: 'status',
+              label: t('payables.col.status'),
+              text: (d) => docStatusLabel(t, d.status),
+              cell: (context, d) => d.status == DocStatus.posted && d.onHold
+                  ? OnHoldPill(t: t)
+                  : DocStatePill(status: d.status, payState: d.payState, t: t),
+              minWidth: 150,
+            ),
+          ],
+          rows: async.value?.items ?? const [],
+          rowKey: (d) => d.id,
+          loading: async.awaitingFirst,
+          errorMessage: async.errorText(t),
+          onRetry: () => ref.invalidate(supplierDocsProvider(docsKey)),
+          retrying: async.isLoading,
+          onRowTap: (d) => showBillSheet(context, docId: d.id),
+          onRowIntent: (d) => ref.warm(supplierDocProvider(d.id)),
+          pageIndex: paging?.page,
+          total: paging?.total,
+          onPageChanged: paging?.onPage,
+          onPageIntent: paging?.onIntent,
+          empty: empty,
         ),
       ],
-      rows: async.value?.items ?? const [],
-      rowKey: (d) => d.id,
-      loading: async.awaitingFirst,
-      errorMessage: async.errorText(t),
-      onRetry: () => ref.invalidate(supplierDocsProvider(docsKey)),
-      retrying: async.isLoading,
-      onRowTap: (d) => showBillSheet(context, docId: d.id),
-      onRowIntent: (d) => ref.warm(supplierDocProvider(d.id)),
-      pageIndex: paging?.page,
-      total: paging?.total,
-      onPageChanged: paging?.onPage,
-      onPageIntent: paging?.onIntent,
-      empty: empty,
     );
   }
 }

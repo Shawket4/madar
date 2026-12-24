@@ -636,6 +636,8 @@ fn swap(a: &Args, t: &Timeouts) -> Outcome {
     log(&a.root, "swapped; verifying the new build");
     write_journal(a, "verifying");
     let _ = fs::remove_file(a.boot_ok());
+    // An older try's result is not this build's: it reads the file as it starts.
+    let _ = fs::remove_file(a.result_file());
     match launch_and_verify(a, t) {
         Ok(()) => {
             carry_over(a);

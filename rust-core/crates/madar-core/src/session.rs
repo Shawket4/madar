@@ -412,21 +412,38 @@ pub(crate) async fn fetch_bundle(
     org_id: &str,
     credential: Option<&str>,
 ) -> Result<models::OfflineAuthBundle, bool> {
-    let url = format!("{}/orgs/{org_id}/offline-auth-bundle", cfg.base_path);
+    let url = if crate::EDITION {
+        format!("{}/auth/offline-bundle", cfg.base_path)
+    } else {
+        format!("{}/orgs/{org_id}/offline-auth-bundle", cfg.base_path)
+    };
     let mut rb = cfg.client.get(&url);
     if let Some(t) = &cfg.bearer_access_token {
         rb = rb.bearer_auth(t);
     }
     if let Some(c) = credential.filter(|c| !c.trim().is_empty()) {
-        rb = rb.header("X-Madar-Device-Token", c);
+        rb = rb.header(crate::net::header::DEVICE_TOKEN, c);
     }
     let resp = rb.send().await.map_err(|_| false)?;
     let status = resp.status();
     let body = resp.text().await.map_err(|_| false)?;
     if status.is_success() {
-        return serde_json::from_str(&body).map_err(|_| false);
+        return parse_bundle(&body).map_err(|_| false);
     }
     Err(status.as_u16() == 403 && body.contains("DEVICE_CREDENTIAL_REQUIRED"))
+}
+
+/// The bundle's body. The edition's server never names the organisation, which
+/// the shared type requires: nothing reads it there.
+fn parse_bundle(body: &str) -> serde_json::Result<models::OfflineAuthBundle> {
+    if !crate::EDITION {
+        return serde_json::from_str(body);
+    }
+    let mut v: serde_json::Value = serde_json::from_str(body)?;
+    if let Some(m) = v.as_object_mut() {
+        m.insert("org_id".into(), uuid::Uuid::nil().to_string().into());
+    }
+    serde_json::from_value(v)
 }
 
 /// Remember whether this device's offline sign-in waits on a manager (the

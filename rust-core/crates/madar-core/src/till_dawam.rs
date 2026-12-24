@@ -56,7 +56,7 @@ impl MadarCore {
             .filter(|t| !t.is_empty());
         let headers: Vec<(&str, &str)> = credential
             .as_deref()
-            .map(|t| vec![("X-Madar-Device-Token", t)])
+            .map(|t| vec![(crate::net::header::DEVICE_TOKEN, t)])
             .unwrap_or_default();
         let text = self
             .api
@@ -239,6 +239,9 @@ impl MadarCore {
     /// Reads the org's switched-on modules and keeps them (sign-in's call;
     /// best-effort: a failed read keeps the last answer).
     pub(crate) async fn remember_org_modules(&self, org_id: &str) {
+        if crate::EDITION {
+            return;
+        }
         let Ok(text) = self
             .api
             .send_json(
@@ -273,7 +276,8 @@ impl MadarCore {
     /// read) asks again at its next explicit sync (`refresh_tax_policy`).
     /// Local; no network.
     pub fn till_dawam_on(&self) -> bool {
-        madar_plan::has_feature(self.current_plan(), madar_plan::Feature::Dawam)
+        !crate::EDITION
+            && madar_plan::has_feature(self.current_plan(), madar_plan::Feature::Dawam)
             && self
                 .store
                 .kv_get(K_ORG_MODULES)

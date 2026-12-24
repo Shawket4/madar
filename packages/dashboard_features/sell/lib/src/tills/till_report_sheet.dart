@@ -188,9 +188,9 @@ class TillReportView extends ConsumerWidget {
           if (data.reconciliation.isNotEmpty)
             ReconciliationTable(lines: data.reconciliation),
           _CashCard(report: data),
-          TillSpotViews(tillId: tillId),
+          TillSpotViews(tillId: tillId, tz: data.till.timezone),
           if (data.drawerOpens case final opens? when opens.isNotEmpty)
-            TillDrawerOpens(opens: opens),
+            TillDrawerOpens(opens: opens, tz: data.till.timezone),
           TillDeductions(tillId: tillId),
           if (data.cashMovements.isNotEmpty) _MovementsSection(report: data),
         ],
@@ -349,12 +349,12 @@ class _InfoCard extends ConsumerWidget {
       children: [
         ReportLine(
           label: t('tills.opened'),
-          value: fmt.fmtDateTime(till.openedAt),
+          value: fmt.fmtDateTime(till.openedAt, till.timezone),
         ),
         if (till.closedAt != null)
           ReportLine(
             label: t('tills.closed'),
-            value: fmt.fmtDateTime(till.closedAt),
+            value: fmt.fmtDateTime(till.closedAt, till.timezone),
           ),
         if (device.isNotEmpty)
           ReportLine(label: t('tills.device'), value: device),
@@ -864,6 +864,27 @@ class _CashCard extends ConsumerWidget {
           label: t('tills.cashOut'),
           value: fmt.fmtMoney(report.cashMovementsOut),
         ),
+        // Expected cash is already short of what was given back in cash.
+        if ((report.refundsIssuedCount ?? 0) > 0) ...[
+          ReportLine(
+            label: t('tills.refunds'),
+            value:
+                '${report.refundsIssuedCount} · '
+                '${fmt.fmtMoney(report.refundsIssuedAmount ?? 0)}',
+          ),
+          if (report.refundsIssuedCash != report.refundsIssuedAmount)
+            ReportLine(
+              label: t('tills.tipsCash'),
+              value: fmt.fmtMoney(report.refundsIssuedCash ?? 0),
+              small: true,
+              indent: true,
+            ),
+        ],
+        if ((report.cashInRefundedSales ?? 0) != 0)
+          ReportLine(
+            label: t('tills.cashInRefunded'),
+            value: fmt.fmtMoney(report.cashInRefundedSales),
+          ),
         if (till.closingCashSystem != null)
           ReportLine(
             label: t('tills.expectedCash'),
@@ -911,7 +932,9 @@ class _CashCard extends ConsumerWidget {
 /// Who looked at the till's spot report (SELL-TIL-052); shown only to
 /// whoever holds `till.read`.
 class TillSpotViews extends ConsumerWidget {
-  const TillSpotViews({required this.tillId, super.key});
+  const TillSpotViews({required this.tillId, this.tz, super.key});
+
+  final String? tz;
 
   final String tillId;
 
@@ -955,7 +978,7 @@ class TillSpotViews extends ConsumerWidget {
           )
         else
           DashListCard(
-            children: [for (final v in views) _SpotViewRow(view: v)],
+            children: [for (final v in views) _SpotViewRow(view: v, tz: tz)],
           ),
       ],
     );
@@ -963,7 +986,9 @@ class TillSpotViews extends ConsumerWidget {
 }
 
 class _SpotViewRow extends ConsumerWidget {
-  const _SpotViewRow({required this.view});
+  const _SpotViewRow({required this.view, required this.tz});
+
+  final String? tz;
 
   final TillSpotView view;
 
@@ -972,7 +997,7 @@ class _SpotViewRow extends ConsumerWidget {
     final t = ref.watch(paymentTProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final meta = StringBuffer(dashFigure(fmt.fmtDateTime(view.viewedAt)));
+    final meta = StringBuffer(dashFigure(fmt.fmtDateTime(view.viewedAt, tz)));
     if (view.approvedBy != null) {
       meta
         ..write(' · ')
@@ -1022,7 +1047,9 @@ class _SpotViewRow extends ConsumerWidget {
 /// Every press of the till's own "Open drawer" button with no sale behind it
 /// (sweep 2026-12-11): who, when, on which device. From the report itself.
 class TillDrawerOpens extends ConsumerWidget {
-  const TillDrawerOpens({required this.opens, super.key});
+  const TillDrawerOpens({required this.opens, this.tz, super.key});
+
+  final String? tz;
 
   final List<TillDrawerOpen> opens;
 
@@ -1059,7 +1086,7 @@ class TillDrawerOpens extends ConsumerWidget {
                     ),
                     Text(
                       [
-                        dashFigure(fmt.fmtDateTime(o.openedAt)),
+                        dashFigure(fmt.fmtDateTime(o.openedAt, tz)),
                         ?o.deviceCode,
                       ].join(' · '),
                       style: DashType.small.copyWith(color: c.textSecondary),
@@ -1181,14 +1208,19 @@ bool payoutGone(CashMovementSummaryRow m) =>
 /// (and the item a stock purchase names), "Unspecified" when it was recorded
 /// without one; then whether a fix or a cancellation stands for it. Pay-ins,
 /// safe drops and corrections read as before.
-String movementMeta(Translator t, DashFormat fmt, CashMovementSummaryRow m) {
+String movementMeta(
+  Translator t,
+  DashFormat fmt,
+  CashMovementSummaryRow m, [
+  String? tz,
+]) {
   final out = m.kind == 'pay_out';
   final item = m.payoutItemName;
   return [
     if (out) payoutTypeLabel(t, m.payoutType),
     if (out && item != null && item.isNotEmpty) item,
     m.movedByName,
-    MadarFormat.isolate(fmt.fmtDateTime(m.createdAt)),
+    MadarFormat.isolate(fmt.fmtDateTime(m.createdAt, tz)),
     if (out && (m.cancelled ?? false))
       t('tills.fix.wasCancelled', args: {'reason': m.cancelReason ?? ''})
     else if (out && (m.replaced ?? false))
@@ -1220,7 +1252,7 @@ class _MovementsSection extends ConsumerWidget {
                 key: ValueKey('till-movement:${m.id}'),
                 row: m,
                 payout: payoutOf(m, report.till),
-                meta: movementMeta(t, fmt, m),
+                meta: movementMeta(t, fmt, m, report.till.timezone),
                 amount: fmt.fmtMoneySigned(m.amount),
                 gone: DashType.mono.copyWith(
                   fontSize: 14,

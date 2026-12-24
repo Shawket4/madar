@@ -63,7 +63,8 @@ void main() {
       expect(p.varianceReason, isNull);
       expect(p.toJson().containsKey('variance_reason'), isTrue);
       expect(parseCount(' '), isNull);
-      expect(parseCount('12abc'), 12);
+      // Text that is no number counts nothing.
+      expect(parseCount('12abc'), isNull);
     });
   });
 

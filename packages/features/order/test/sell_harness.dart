@@ -547,6 +547,9 @@ class _FakeBridge implements MadarBridge {
   /// Each context's cart-level kitchen note.
   final Map<String?, String> cartKitchenNotes = {};
 
+  /// A printer still working: a print ends when it completes.
+  Completer<void>? printing;
+
   /// How many times the whole cart was printed to the kitchen.
   int cartKitchenChitsBuilt = 0;
 
@@ -949,7 +952,13 @@ class _FakeBridge implements MadarBridge {
         invocation.namedArguments[#host] as String,
         invocation.namedArguments[#bytes] as List<int>,
       ));
-      return Future<void>.value();
+      return printing?.future ?? Future<void>.value();
+    }
+    if (name == #kitchenSendCart) {
+      return Future<bool>(() async {
+        await printing?.future;
+        return false;
+      });
     }
     if (name == #cartLines) {
       final tableId = invocation.namedArguments[#tableId] as String?;
@@ -1273,6 +1282,7 @@ ComboPickInput _comboPick() => const ComboPickInput(
   itemId: 'croissant',
   qty: 1,
   addons: [],
+  doses: [],
   optionalFieldIds: [],
 );
 
@@ -1587,6 +1597,7 @@ class _MealBridge extends _FakeBridge {
       itemId: 'latte',
       qty: 1,
       addons: [],
+      doses: [],
       optionalFieldIds: [],
     ),
   ];

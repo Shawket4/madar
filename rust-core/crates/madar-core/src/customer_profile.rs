@@ -43,7 +43,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::cart::{self, AddonSelection};
+use crate::catalog_pricing::PricingMirror;
 use crate::customers::CustomerView;
+use crate::dose::{self, DoseSelection};
 use crate::error::CoreError;
 use crate::i18n::{tr, tr_count};
 use crate::MadarCore;
@@ -138,11 +140,15 @@ pub(crate) fn server_profile(row: &Value) -> Option<ServerProfile> {
 // ── The sales this till holds that the profile has not counted ──────────────
 
 /// One line of a sale, as sold.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SoldLine {
     pub item_id: String,
     pub size: Option<String>,
     pub addons: Vec<AddonSelection>,
+    /// What the doses among `addons` were sold in, in real units, by option.
+    /// A dose the row gives no amount for is not here.
+    pub amounts: Vec<(String, f64)>,
+    pub optionals: Vec<String>,
     pub qty: i64,
     /// Not a combo's part, a staff drink or a reward: a line that can be rung
     /// again as it is.
@@ -237,9 +243,12 @@ pub struct ProfileLineView {
     pub size_label: Option<String>,
     /// What is added: the add-ons the menu still sells.
     pub addons: Vec<AddonSelection>,
+    /// What is added: the doses, in the amounts they were sold in.
+    pub doses: Vec<DoseSelection>,
     pub optional_field_ids: Vec<String>,
     pub qty: i64,
-    /// Size · add-ons, in the cart line's words.
+    /// Size · add-ons · doses · options, in the cart line's words: what
+    /// adding it puts on the cart, and no more.
     pub words: String,
     /// The menu still sells the item: it can be added.
     pub available: bool,
@@ -518,6 +527,7 @@ pub(crate) fn figures(
 pub(crate) struct Menu<'a> {
     pub items: &'a [crate::menu::MenuItemView],
     pub addons: &'a [crate::menu::AddonItemView],
+    pub pricing: &'a PricingMirror,
 }
 
 impl Menu<'_> {
@@ -537,23 +547,25 @@ impl Menu<'_> {
 
     /// A line as it can be added now. `fallback` names an item the menu no
     /// longer has.
-    pub fn line(
-        &self,
-        item_id: &str,
-        fallback: &str,
-        size: Option<&str>,
-        addons: &[AddonSelection],
-        qty: i64,
-    ) -> ProfileLineView {
-        let item = self.items.iter().find(|i| i.id == item_id);
+    pub fn line(&self, sold: &SoldLine, fallback: &str) -> ProfileLineView {
+        let item = self.items.iter().find(|i| i.id == sold.item_id);
         let available = item.is_some_and(|i| i.is_active);
-        let size = size
+        let size = sold
+            .size
+            .as_deref()
             .filter(|s| !cart::is_one_size(s))
             .filter(|s| item.is_some_and(|i| i.sizes.iter().any(|z| z.is_active && &z.label == s)))
             .map(str::to_string);
-        let addons: Vec<AddonSelection> = addons
+        let view = item.map(|i| self.pricing.view_for(i, self.addons));
+        // A dose is not an add-on to tick: it comes back in the amount it was
+        // sold in, or, with no amount known, neither added nor named.
+        let dosed = view.as_ref().map(dose::option_ids).unwrap_or_default();
+        let addons: Vec<AddonSelection> = sold
+            .addons
             .iter()
-            .filter(|a| self.addon_name(&a.addon_item_id).is_some())
+            .filter(|a| {
+                self.addon_name(&a.addon_item_id).is_some() && !dosed.contains(&a.addon_item_id)
+            })
             .cloned()
             .collect();
         let mut words: Vec<String> = size.iter().cloned().collect();
@@ -565,19 +577,61 @@ impl Menu<'_> {
                 name
             });
         }
+        let mut doses: Vec<DoseSelection> = Vec::new();
+        for (_, rule, option) in view
+            .iter()
+            .flat_map(|v| madar_catalog::dose::doses(&v.item))
+        {
+            let amount = sold.amounts.iter().find(|(id, _)| id == option);
+            let (Some((_, amount)), Some(name)) = (amount, self.addon_name(option)) else {
+                continue;
+            };
+            let asked = madar_catalog::dose::to_ticks(rule.decimals, *amount);
+            let ticks = madar_catalog::dose::amount(rule, size.as_deref(), Some(asked));
+            // The size's own amount is how it is made anyway: nothing dialled.
+            if !rule.optional && ticks == madar_catalog::dose::default_for(rule, size.as_deref()) {
+                continue;
+            }
+            words.push(dose::named(&name, rule, size.as_deref(), ticks));
+            doses.push(DoseSelection {
+                option_id: option.to_string(),
+                ticks,
+            });
+        }
+        let fields = item
+            .iter()
+            .flat_map(|i| &i.optional_fields)
+            .filter(|f| f.is_active && sold.optionals.contains(&f.id));
+        let mut optional_field_ids = Vec::new();
+        for f in fields {
+            words.push(f.name.clone());
+            optional_field_ids.push(f.id.clone());
+        }
         ProfileLineView {
-            item_id: item_id.to_string(),
+            item_id: sold.item_id.clone(),
             name: item
                 .map(|i| i.name.clone())
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| fallback.to_string()),
             size_label: size,
             addons,
-            optional_field_ids: Vec::new(),
-            qty: qty.max(1),
+            doses,
+            optional_field_ids,
+            qty: sold.qty.max(1),
             words: words.join(" · "),
             available,
         }
+    }
+}
+
+/// A line as the server's profile tells it: ids and counts, no amounts.
+fn told(id: &str, size: Option<&str>, addons: &[SrvAddonQty], qty: i64) -> SoldLine {
+    SoldLine {
+        item_id: id.to_string(),
+        size: size.map(str::to_string),
+        addons: selections(addons),
+        qty,
+        ..Default::default()
     }
 }
 
@@ -706,7 +760,7 @@ pub(crate) fn build_profile(
             let s = strength_of(pct(*n, window));
             let line = way
                 .as_ref()
-                .map(|w| menu.line(id, name, w.size.as_deref(), &selections(&w.addons), 1));
+                .map(|w| menu.line(&told(id, w.size.as_deref(), &w.addons, 1), name));
             ProfilePickView {
                 id: id.clone(),
                 name: menu
@@ -784,7 +838,7 @@ pub(crate) fn build_profile(
             let n = u.n + more;
             if n >= 2 {
                 (
-                    Some(menu.line(&id, &u.name, u.size.as_deref(), &sel, 1)),
+                    Some(menu.line(&told(&id, u.size.as_deref(), &u.addons, 1), &u.name)),
                     visits_word(n, window),
                     pct(n, window),
                 )
@@ -801,15 +855,7 @@ pub(crate) fn build_profile(
             v.lines
                 .iter()
                 .filter(|l| l.plain)
-                .map(|l| {
-                    menu.line(
-                        &l.item_id,
-                        &known_name(&l.item_id),
-                        l.size.as_deref(),
-                        &l.addons,
-                        l.qty,
-                    )
-                })
+                .map(|l| menu.line(l, &known_name(&l.item_id)))
                 .collect::<Vec<_>>(),
             Some(v.at),
         ),
@@ -817,13 +863,8 @@ pub(crate) fn build_profile(
             p.last
                 .iter()
                 .filter_map(|l| {
-                    Some(menu.line(
-                        l.id.as_deref()?,
-                        &l.name,
-                        l.size.as_deref(),
-                        &selections(&l.addons),
-                        l.qty,
-                    ))
+                    let line = told(l.id.as_deref()?, l.size.as_deref(), &l.addons, l.qty);
+                    Some(menu.line(&line, &l.name))
                 })
                 .collect(),
             day_noon(tz, p.last_on.as_deref()),
@@ -1175,14 +1216,25 @@ impl MadarCore {
         // Only the sales that name somebody (or that a teller attached
         // someone to) are read; with `only`, that one customer's.
         // (order key, the customer it names, its row when read whole, when,
-        // total, the feed carries it)
-        type SaleRow = (String, Option<String>, Option<String>, String, i64, bool);
+        // total, the feed carries it, this device's own choice still speaks)
+        type SaleRow = (
+            String,
+            Option<String>,
+            Option<String>,
+            String,
+            i64,
+            bool,
+            bool,
+        );
         let rows: Vec<SaleRow> = self
             .store
             .with_conn(|c| {
                 let mut st = c.prepare_cached(
                     "SELECT okey, json_extract(raw,'$.customer_id'), CASE WHEN ?2 THEN raw END, created_at, total_amount,
-                            srv_seq > 0
+                            srv_seq > 0,
+                            json_type(raw,'$.customer_id') IS NULL
+                              OR EXISTS (SELECT 1 FROM outbox WHERE status IN ('pending','inflight','dead')
+                                            AND id IN ('attach:' || okey, okey || ':settle'))
                        FROM ledger_orders
                       WHERE status NOT IN ('voided','cancelled','refunded','failed')
                         AND ((json_extract(raw,'$.customer_id') IS NOT NULL
@@ -1191,7 +1243,7 @@ impl MadarCore {
                 )?;
                 let rows = st
                     .query_map(params![only, only.is_some()], |r| {
-                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
                     })?
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(rows)
@@ -1214,11 +1266,12 @@ impl MadarCore {
             })
             .collect();
         let mut out: HashMap<String, Vec<LocalVisit>> = HashMap::new();
-        for (okey, named, raw, created_at, total, confirmed) in rows {
+        for (okey, named, raw, created_at, total, confirmed, mine_speaks) in rows {
             let Some(at) = wire::parse_rfc3339(&created_at) else {
                 continue;
             };
-            let who = match choices.get(&okey) {
+            // As `order_customer` reads the sale's own screen.
+            let who = match choices.get(&okey).filter(|_| mine_speaks) {
                 Some(choice) => choice.clone(),
                 None => named,
             };
@@ -1442,7 +1495,12 @@ impl MadarCore {
             Some(c) => (c.items.as_slice(), c.addons.as_slice()),
             None => (&[][..], &[][..]),
         };
-        let menu = Menu { items, addons };
+        let no_pricing = PricingMirror::default();
+        let menu = Menu {
+            items,
+            addons,
+            pricing: catalog.as_ref().map_or(&no_pricing, |c| &c.pricing),
+        };
         let pay = |code: &str| self.payment_method_label(code.to_string());
         Ok(Some(build_profile(
             rv,
@@ -1707,6 +1765,7 @@ mod tests {
                 addons: vec![oat.clone()],
                 qty: 1,
                 plain: true,
+                ..Default::default()
             }],
         }];
         let figs = figures(
@@ -1731,6 +1790,7 @@ mod tests {
         let menu = Menu {
             items: &items,
             addons: &addons,
+            pricing: &PricingMirror::default(),
         };
         let customer = CustomerView {
             id: "c1".into(),
@@ -1890,6 +1950,7 @@ mod tests {
         let menu = Menu {
             items: &items,
             addons: &[],
+            pricing: &PricingMirror::default(),
         };
         let customer = CustomerView {
             id: "c1".into(),

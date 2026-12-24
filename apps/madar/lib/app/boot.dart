@@ -20,9 +20,16 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Base URL override for dev builds:
 /// `flutter run --dart-define=MADAR_API=http://192.168.1.10:8080`.
+/// The edition has no server of its own to fall back to: its build names one.
 const apiBase = String.fromEnvironment(
   'MADAR_API',
-  defaultValue: 'https://api.madar-pos.cloud',
+  defaultValue: kEdition ? '' : 'https://api.madar-pos.cloud',
+);
+
+/// The app's name where the system shows it.
+const appTitle = String.fromEnvironment(
+  'APP_NAME',
+  defaultValue: 'Madar Cashier',
 );
 const _environment = String.fromEnvironment('MADAR_ENV', defaultValue: 'prod');
 
@@ -98,7 +105,8 @@ Future<(MadarCore, HostVault)> startCore() async {
     config: MadarConfig(
       baseUrl: apiBase,
       environment: _environment,
-      dbPath: '${docs.path}${Platform.pathSeparator}madar.db',
+      dbPath:
+          '${docs.path}${Platform.pathSeparator}${kEdition ? 'till' : 'madar'}.db',
       locale: vault.locale.isEmpty ? 'en' : vault.locale,
       appVersion: await appVersion(),
     ),
@@ -115,14 +123,16 @@ class BootNotifier extends AsyncNotifier<BootData> {
       core = started;
       // Who this build is, for the updater; on Windows its start is also
       // the sign the update helper waits for (`boot-ok`).
-      await configureUpdates(core.bridge);
+      if (!kEdition) await configureUpdates(core.bridge);
       // The launch's boot finished: nothing to count, no snapshot to keep.
       // And the core may now answer a request the owner opens for this till.
-      diagBootFinished(storeDir: await diagStoreDir());
-      core.bridge.diagConfigure(
-        releaseSecret: diagReleaseSecret,
-        meta: await diagMeta(),
-      );
+      if (!kEdition) {
+        diagBootFinished(storeDir: await diagStoreDir());
+        core.bridge.diagConfigure(
+          releaseSecret: diagReleaseSecret,
+          meta: await diagMeta(),
+        );
+      }
 
       // Session durability is core-owned now: one sync local read re-hydrates
       // the persisted session from the core's own store. No host vault, no

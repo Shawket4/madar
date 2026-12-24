@@ -22,6 +22,7 @@ T _orElse<T>(T Function() read, T none) {
 /// The branch's riders, longest out first, then by name. The list rides the
 /// branch settings row, what each one has is their orders' rows.
 final ridersProvider = Provider<List<RiderView>>((ref) {
+  if (kEdition) return const [];
   ref
     ..watch(catalogTickProvider)
     ..watch(deliveryTickProvider)
@@ -33,6 +34,7 @@ final ridersProvider = Provider<List<RiderView>>((ref) {
 /// May this till take a phone order (the branch's switch, the plan and the
 /// person, as the core judges them)?
 final phoneOrdersOnProvider = Provider<bool>((ref) {
+  if (kEdition) return false;
   ref
     ..watch(catalogTickProvider)
     ..watch(syncTickProvider);

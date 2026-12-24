@@ -54,7 +54,7 @@ class RepricingSuggestion {
 
   final String itemName;
 
-  /// `(price − cost) / price`, current.
+  /// `(price − cost) / price`, current, the price without the tax inside it.
   final double marginPct;
 
   final String menuItemId;
@@ -62,7 +62,8 @@ class RepricingSuggestion {
   /// `"one_size"` for items without sizes.
   final String sizeLabel;
 
-  /// Target-restoring price `ceil(cost / (1 − target))` to whole EGP, piastres.
+  /// Target-restoring price `ceil(cost / (1 − target))` to whole EGP, piastres,
+  /// the tax back on where menu prices include it.
   final int suggestedPrice;
 
   /// The org/branch target margin this suggestion aims for.

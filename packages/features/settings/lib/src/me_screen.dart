@@ -233,7 +233,7 @@ class _Bill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
-    final ready = bill.status == 'ready';
+    final ready = bill.ready;
     // The latest round is the highest round number on the bill.
     var round = 0;
     for (final line in bill.lines) {

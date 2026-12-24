@@ -76,7 +76,9 @@ impl MadarBridge {
     /// like the per-line button (sweep TILL-U2): its station's printer, else
     /// the till printer (`target.host == null`). One chit per dish, a combo's
     /// dishes each their own way. Pair each with its target's printer.
+    /// `order_note` / `kitchen_note`: the cart's, read before the send clears it.
     #[frb(sync)]
+    #[allow(clippy::too_many_arguments)]
     pub fn kitchen_round_chits(
         &self,
         line: crate::api::cart::CartLineView,
@@ -84,9 +86,18 @@ impl MadarBridge {
         ticket_ref: Option<String>,
         width: u32,
         till_brand: PrinterBrand,
+        order_note: Option<String>,
+        kitchen_note: Option<String>,
     ) -> Vec<CartLineChit> {
-        self.inner
-            .kitchen_round_chits(line, table_label, ticket_ref, width, till_brand)
+        self.inner.kitchen_round_chits(
+            line,
+            table_label,
+            ticket_ref,
+            width,
+            till_brand,
+            order_note,
+            kitchen_note,
+        )
     }
 
     /// A round chit's slip rendered again for another printer (its station's

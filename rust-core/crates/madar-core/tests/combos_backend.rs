@@ -384,6 +384,7 @@ fn pick(slot: Uuid, item: Uuid, size: Option<&str>, addons: Vec<AddonSelection>)
         size_label: size.map(str::to_string),
         qty: 1,
         addons,
+        doses: vec![],
         optional_field_ids: vec![],
         notes: None,
     }

@@ -59,25 +59,26 @@ typedef ScaledLine = ({
   String name,
   String unit,
   double qty,
-  double onHand,
+  double? onHand,
   double short,
   double? unitCost,
   int? value,
 });
 
 /// The preview of a new order: the active recipe scaled to [planned] (rounded
-/// at the leaf), each line against [onHand] (a missing id holds nothing).
+/// at the leaf), each line against [onHand] (a missing id holds nothing; null:
+/// stock not read, so nothing is short).
 /// A line is short by `max(0, qty - onHand)`, compared in whole thousandths.
 List<ScaledLine> scaleBom(
   ProductionBom bom,
   double planned,
-  Map<String, double> onHand,
+  Map<String, double>? onHand,
 ) => [
   for (final l in bom.lines)
     () {
       final qty = scaleQty(l.quantity, planned, bom.outputQty);
-      final have = onHand[l.orgIngredientId] ?? 0;
-      final shortM = milli(qty) - milli(have);
+      final have = onHand == null ? null : onHand[l.orgIngredientId] ?? 0;
+      final shortM = have == null ? 0 : milli(qty) - milli(have);
       final cost = l.unitCost;
       return (
         id: l.orgIngredientId,
@@ -141,21 +142,13 @@ bool isOpen(String status) => status == 'draft' || status == 'in_progress';
 /// The tabs of the orders list.
 const List<String> orderTabs = ['draft', 'in_progress', 'done', 'all'];
 
-/// What a tab shows: its own status, or everything for `all`.
-List<ProductionOrder> ordersForTab(List<ProductionOrder> rows, String tab) =>
-    tab == 'all'
-    ? rows
-    : [
-        for (final o in rows)
-          if (o.status.value == tab) o,
-      ];
+/// The groups of the list. Due today: an open order due today, overdue or
+/// with no date (the server's rule for the Today page). Later: an open order
+/// due after today. Earlier: everything else (done, cancelled, voided).
+enum OrderGroup { dueToday, later, earlier }
 
-/// The groups of the list: today's, the earlier ones, and the rest (a later
-/// due date). An open order with no due date is due today.
-enum OrderGroup { dueToday, earlier, later }
-
-/// [rows] split by due date against [today] (`YYYY-MM-DD`, the shop's
-/// clock), each group in the server's order, empty groups left out.
+/// [rows] in their groups on [today] (`YYYY-MM-DD`, the shop's clock), each
+/// group in the server's order, empty groups left out.
 List<({OrderGroup group, List<ProductionOrder> orders})> groupOrders(
   List<ProductionOrder> rows,
   String today,
@@ -163,17 +156,11 @@ List<({OrderGroup group, List<ProductionOrder> orders})> groupOrders(
   final byGroup = {for (final g in OrderGroup.values) g: <ProductionOrder>[]};
   for (final o in rows) {
     final due = o.dueDate;
-    final OrderGroup g;
-    if (due == null) {
-      g = isOpen(o.status.value) ? OrderGroup.dueToday : OrderGroup.earlier;
-    } else {
-      final c = due.compareTo(today);
-      g = c == 0
-          ? OrderGroup.dueToday
-          : c < 0
-          ? OrderGroup.earlier
-          : OrderGroup.later;
-    }
+    final g = !isOpen(o.status.value)
+        ? OrderGroup.earlier
+        : due == null || due.compareTo(today) <= 0
+        ? OrderGroup.dueToday
+        : OrderGroup.later;
     byGroup[g]!.add(o);
   }
   return [
@@ -275,7 +262,8 @@ double? parseQty(String s) => dashParseNumber(s);
 
 /// EGP typed → piastres (whole), null for anything but a non-negative number.
 int? egpTextToPiastres(String s) {
-  return egpTextToCostPiastres(s)?.round();
+  final n = dashParseNumber(s);
+  return n == null || n < 0 ? null : (n * 100).round();
 }
 
 /// Piastres → the EGP text a field shows.

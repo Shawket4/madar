@@ -259,8 +259,8 @@ String linksHintOf(PublicLinksItem item, String? loyaltyMode, Translator t) {
 const String linksGroundLight = '#EFF3F4';
 const String linksGroundDark = '#14181E';
 
-/// Madar's own teal: the band when the server sent no colour.
-const String linksMadarTeal = '#0D6273';
+/// Madar's own ink: the band when the server sent no colour.
+const String linksMadarInk = '#14181E';
 
 final RegExp _hex = RegExp(r'^#[0-9a-fA-F]{6}$');
 

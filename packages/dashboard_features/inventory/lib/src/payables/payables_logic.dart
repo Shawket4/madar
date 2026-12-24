@@ -128,20 +128,19 @@ class AllocationRow {
 /// The preview: rows (oldest due first) and what stays on account.
 typedef AllocationPreview = ({List<AllocationRow> rows, int onAccount});
 
-/// Oldest due first (due date, then ref, then installment id for a stable
-/// order); each takes min(open, what is left of the payment). Whatever is
-/// left stays on account.
+/// Oldest due first; what falls due the same day stays in the server's order
+/// (`GET /due`), which is the order it pays in. Each takes min(open, what is
+/// left of the payment). Whatever is left stays on account.
 AllocationPreview autoAllocate(List<OpenLine> lines, int amount) {
-  final sorted = [...lines]
+  // `sort` alone may shuffle equal days.
+  final sorted = lines.indexed.toList()
     ..sort((a, b) {
-      final d = a.dueDate.compareTo(b.dueDate);
-      if (d != 0) return d;
-      final r = a.ref.compareTo(b.ref);
-      return r != 0 ? r : a.installmentId.compareTo(b.installmentId);
+      final d = a.$2.dueDate.compareTo(b.$2.dueDate);
+      return d != 0 ? d : a.$1.compareTo(b.$1);
     });
   var left = amount < 0 ? 0 : amount;
   final rows = <AllocationRow>[];
-  for (final l in sorted) {
+  for (final (_, l) in sorted) {
     final take = l.residual < left ? l.residual : left;
     left -= take;
     rows.add(AllocationRow(l, take));
@@ -277,12 +276,20 @@ List<MatchSentence> lineSentences(
       ?warningSentence(f, w, control: control, supplier: supplier),
   ];
   if (!line.warnings.any((w) => w is MatchWarningQtyOver)) {
+    // Billed is net of debit notes: goods sent back are named, or the numbers
+    // do not match.
+    final returned = line.returnedQty > 0;
     out.add(
-      MatchSentence('payables.match.qtyOk', {
-        'ordered': fmtQty(f, line.orderedQty),
-        'received': fmtQty(f, line.receivedQty),
-        'billed': fmtQty(f, line.billedQty),
-      }, warn: false),
+      MatchSentence(
+        returned ? 'payables.match.qtyOkReturned' : 'payables.match.qtyOk',
+        {
+          'ordered': fmtQty(f, line.orderedQty),
+          'received': fmtQty(f, line.receivedQty),
+          if (returned) 'returned': fmtQty(f, line.returnedQty),
+          'billed': fmtQty(f, line.billedQty),
+        },
+        warn: false,
+      ),
     );
   }
   return out;
@@ -382,8 +389,9 @@ typedef CurrentAllocation = ({
 /// The lines the editor offers: the supplier's open installments, each with
 /// what the current allocations already hold added back when the open figure
 /// is net of them ([countsAlready]: a POSTED payment or credit; a draft's
-/// plans do not count), and any current line that is no longer open (fully
-/// settled by this very payment).
+/// plans do not count), and with [countsAlready] any current line that is no
+/// longer open (fully settled by this very payment; a draft's was paid another
+/// way).
 List<OpenLine> editableLines({
   required List<OpenLine> open,
   required List<CurrentAllocation> current,
@@ -404,7 +412,7 @@ List<OpenLine> editableLines({
   ];
   final seen = {for (final l in out) l.installmentId};
   for (final a in current) {
-    if (seen.contains(a.installmentId)) continue;
+    if (!countsAlready || seen.contains(a.installmentId)) continue;
     out.add(
       OpenLine(
         installmentId: a.installmentId,

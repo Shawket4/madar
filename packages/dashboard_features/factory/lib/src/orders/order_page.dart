@@ -40,6 +40,7 @@ bool usedIsDirty(ProductionOrder o, Map<String, String> typed) {
     final v = typed[i.orgIngredientId];
     if (v == null) continue;
     final n = parseQty(v);
+    if (dashAmountRefused(v)) return true;
     if (n != null && milli(n) != milli(i.actualQty)) return true;
   }
   return false;
@@ -124,6 +125,7 @@ class _LoadedState extends ConsumerState<_Loaded> {
       if (mounted && done != null) DashToast.success(context, done);
       return true;
     } on Object catch (e) {
+      if (isStaleRefusal(e)) bus.invalidate(factoryPathFamilies);
       if (mounted) DashToast.error(context, errorMessage(e, t));
       return false;
     } finally {
@@ -131,8 +133,12 @@ class _LoadedState extends ConsumerState<_Loaded> {
     }
   }
 
-  Future<bool> _saveUsed(ProductionOrder o) {
+  Future<bool> _saveUsed(ProductionOrder o) async {
     final typed = ref.read(usedEditsProvider(o.id));
+    if (typed.values.any(dashAmountRefused)) {
+      DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
+      return false;
+    }
     final edits = ref.read(usedEditsProvider(o.id).notifier);
     final api = ref.read(apiProvider).production;
     final t = ref.read(tProvider);

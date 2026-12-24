@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
@@ -108,6 +109,9 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
   late final TextEditingController _notes = TextEditingController(
     text: widget.draft.notes ?? '',
   );
+
+  /// The edited line's key in the cart now (null = adding fresh).
+  late String? _lineKey = widget.draft.lineKey;
   ComboQuoteView? _quote;
   bool _saving = false;
   int _quoteSeq = 0;
@@ -121,6 +125,16 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
   @override
   void initState() {
     super.initState();
+    if (_lineKey != null) {
+      ref.listenManual(cartProvider(widget.tableId).select((c) => c.lines), (
+        was,
+        now,
+      ) {
+        final line = followCartLine(_lineKey!, was ?? const [], now);
+        _lineKey = line.key;
+        if (line.qty case final qty?) _setQty(qty);
+      });
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_requote());
@@ -182,6 +196,7 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
         itemId: c.itemId,
         qty: 1,
         addons: const [],
+        doses: const [],
         optionalFieldIds: const [],
       );
 
@@ -251,6 +266,7 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
     sizeLabel: identical(sizeLabel, _keep) ? p.sizeLabel : sizeLabel as String?,
     qty: qty ?? p.qty,
     addons: p.addons,
+    doses: p.doses,
     optionalFieldIds: p.optionalFieldIds,
     notes: p.notes,
   );
@@ -297,7 +313,7 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
           picks: _picks,
           qty: _qty,
           notes: notes.isEmpty ? null : notes,
-          replaceLineKey: widget.draft.lineKey,
+          replaceLineKey: _lineKey,
         );
     if (!mounted) return;
     if (ok) {
@@ -421,7 +437,7 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
   }
 
   void _setQty(int qty) {
-    final next = qty.clamp(1, 99);
+    final next = math.max(1, qty);
     if (next == _qty) return;
     setState(() => _qty = next);
     unawaited(_requote());

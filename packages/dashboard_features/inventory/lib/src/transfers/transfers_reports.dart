@@ -42,6 +42,24 @@ String resolutionKey(String v) => switch (v) {
   _ => v,
 };
 
+/// The report is the whole business's: with [branchId] picked, only what
+/// leaves or reaches it, with its own totals.
+InTransitReport? inTransitOf(InTransitReport? r, String? branchId) {
+  if (r == null || branchId == null) return r;
+  final rows = [
+    for (final x in r.rows)
+      if (x.sourceBranchId == branchId || x.destinationBranchId == branchId) x,
+  ];
+  return InTransitReport(
+    overdueHours: r.overdueHours,
+    rows: rows,
+    lines: rows.length,
+    transfers: {for (final x in rows) x.transferId}.length,
+    missingCostLines: rows.where((x) => x.value == null).length,
+    totalValue: rows.fold(0, (sum, x) => sum + (x.value ?? 0)),
+  );
+}
+
 /// The In transit tab: caption, the report's rows, the footer.
 class InTransitView extends ConsumerWidget {
   const InTransitView({

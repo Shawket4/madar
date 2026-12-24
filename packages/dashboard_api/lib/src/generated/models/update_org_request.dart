@@ -153,6 +153,7 @@ class UpdateOrgRequest {
   /// switches every till back on. A repeat of the current plan changes nothing.
   final String? plan;
 
+  /// `null` clears the footer; absent leaves it unchanged.
   final String? receiptFooter;
 
   final bool? requireTableForOrders;

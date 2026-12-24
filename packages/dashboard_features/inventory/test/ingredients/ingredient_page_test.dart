@@ -4,6 +4,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
+import 'package:dashboard_inventory/src/ingredients/ingredient_form.dart';
 import 'package:dashboard_inventory/src/waste/waste_dialog.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -423,6 +424,18 @@ void main() {
         matching: textHas('${dashFigure('0')} g'),
       ),
       findsOneWidget,
+    );
+  });
+
+  test('reorder levels follow the unit as the server converts them; a blank '
+      'stays blank', () {
+    expect(
+      levelsIn(
+        const {'b1': (min: '1000', max: '5000'), 'b2': (min: '250', max: '')},
+        'g',
+        'kg',
+      ),
+      const {'b1': (min: '1', max: '5'), 'b2': (min: '0.25', max: '')},
     );
   });
 

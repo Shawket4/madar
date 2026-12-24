@@ -546,7 +546,7 @@ fn the_bulk_clear_asks_the_server_and_its_no_is_not_a_device_miss() {
                 r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona"}"#,
             )
         } else {
-            (401, r#"{"error":"PIN not recognized."}"#)
+            (401, r#"{"error":"Unauthorized: Invalid credentials"}"#)
         }
     });
     let core = core_at(&url);

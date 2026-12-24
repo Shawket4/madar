@@ -4,11 +4,10 @@ import 'package:flutter/widgets.dart';
 /// draws it, so the hand-off from the OS splash to the boot splash keeps the
 /// same picture in the same place.
 ///
-/// Source: the Madar Design System kit, `app/masters/launch-image-*.svg`,
-/// itself the owner's app icon ("Asset 1", 2026-09-25). The ring and the
-/// centre dot are Ink on a light ground (Paper on a dark one); the satellite
-/// is Madar Teal deep on both. The numbers are Asset 1's own, in its
-/// 179.2-unit tile, where the orbit's 100-unit box is 0.46 of the tile.
+/// Source: the Madar Design System kit, `app/masters/launch-image-*.svg`:
+/// Ink on a light ground, Paper on a dark one, with a small gap round the
+/// satellite (owner, 2026-12-24). The numbers are the kit's, in the orbit's
+/// 100-unit box.
 class SplashOrbit extends StatelessWidget {
   /// Creates the orbit with its 100-unit box [box] logical pixels wide.
   const SplashOrbit({super.key, this.box = 120, this.dark = false});
@@ -17,7 +16,7 @@ class SplashOrbit extends StatelessWidget {
   /// iOS launch image (box 120 of its 150 pt square) and the Android one.
   final double box;
 
-  /// Paper ring and dot (for a dark ground) instead of Ink.
+  /// Paper (for a dark ground) instead of Ink.
   final bool dark;
 
   @override
@@ -38,33 +37,37 @@ class SplashOrbitPainter extends CustomPainter {
   /// Creates the painter.
   const SplashOrbitPainter({required this.dark});
 
-  /// Paper ring and dot instead of Ink.
+  /// Paper instead of Ink.
   final bool dark;
 
-  /// Ink, Paper and Madar Teal deep: the brand kit's palette, not UI tokens.
+  /// Ink and Paper: the brand kit's palette, not UI tokens.
   /// This is artwork that must match the native splash pixel for pixel (like
   /// the symbol PNGs, which carry their colours too), so it does not follow
   /// the theme's colours.
   static const ink = Color(0xFF14181E);
   static const paper = Color(0xFFEFF3F4);
-  static const tealDeep = Color(0xFF0D6273);
 
-  // Asset 1, verbatim: ring centre (89.7, 89.7) r 28.1 stroke 5.4, centre
-  // dot r 9.9, satellite (109.5, 69.8) r 6.6; the orbit's box is 0.46 × 179.2.
-  static const double _box = 0.46 * 179.2;
-  static const double _ringR = 28.1;
-  static const double _ringStroke = 5.4;
-  static const double _dotR = 9.9;
-  static const double _satDx = 109.5 - 89.7;
-  static const double _satDy = 69.8 - 89.7;
-  static const double _satR = 6.6;
+  static const double _ringR = 34;
+  static const double _ringStroke = 6.5;
+  static const double _dotR = 12;
+  static const Offset _satellite = Offset(24.04, -24.04);
+  static const double _satR = 8.6;
+  static const double _gapR = 13.5;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final k = size.shortestSide / _box;
+    final k = size.shortestSide / 100;
     final c = size.center(Offset.zero);
+    final satellite = c + _satellite * k;
     final fg = dark ? paper : ink;
     canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Offset.zero & size)
+          ..addOval(Rect.fromCircle(center: satellite, radius: _gapR * k)),
+      )
       ..drawCircle(
         c,
         _ringR * k,
@@ -74,12 +77,9 @@ class SplashOrbitPainter extends CustomPainter {
           ..color = fg
           ..isAntiAlias = true,
       )
+      ..restore()
       ..drawCircle(c, _dotR * k, Paint()..color = fg)
-      ..drawCircle(
-        c + Offset(_satDx * k, _satDy * k),
-        _satR * k,
-        Paint()..color = tealDeep,
-      );
+      ..drawCircle(satellite, _satR * k, Paint()..color = fg);
   }
 
   @override

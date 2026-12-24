@@ -178,6 +178,16 @@ void main() {
       LedgerTone.spend,
     );
     expect(reversedIds([earn, undo]), {earn.id});
+    // Part of it refunded: the row still stands, until all of it is back.
+    final hundred = _entry(kind: 'earn', source: 'sale', points: 100);
+    LedgerEntry refund(int points) => _entry(
+      kind: 'reverse_earn',
+      source: 'refund',
+      points: points,
+      reverses: hundred.id,
+    );
+    expect(reversedIds([hundred, refund(-10)]), isEmpty);
+    expect(reversedIds([hundred, refund(-10), refund(-90)]), {hundred.id});
     expect(signedAmount(12), '+12');
     expect(signedAmount(-5), '−5');
     expect(signedAmount(0), '0');

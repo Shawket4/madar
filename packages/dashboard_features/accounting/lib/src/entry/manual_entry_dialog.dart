@@ -27,8 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../accounts/accounts_data.dart';
 import '../shared/account_picker.dart';
-import '../shared/accounting_data.dart'
-    show accountingAttemptKeysProvider, accountingSettingsProvider;
+import '../shared/accounting_data.dart' show accountingSettingsProvider;
 import '../shared/accounting_format.dart' show dayBefore;
 import 'entry_data.dart';
 import 'manual_entry_logic.dart';
@@ -89,6 +88,9 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
   ManualEntryCell(this._key);
 
   final _Key _key;
+
+  /// This opening's saves: the next entry, though the same, is another.
+  final _keys = AttemptKeys();
 
   @override
   ManualEntryState build() {
@@ -185,7 +187,6 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
       final JournalEntry out;
       final id = s.savedId;
       if (id == null) {
-        final keys = ref.read(accountingAttemptKeysProvider);
         final act = {
           'org': orgId,
           'date': s.date,
@@ -206,10 +207,10 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
             kind: EntryKind.fromJson(s.kind),
             lines: inputs,
             post: post,
-            clientRef: keys.keyFor(act),
+            clientRef: _keys.keyFor(act),
           ),
         );
-        keys.settle(act);
+        _keys.settle(act);
       } else {
         final saved = await api.updateJournalEntry(
           id: id,
@@ -276,7 +277,7 @@ class ManualEntryDialog extends ConsumerWidget {
     final cell = ref.read(manualEntryProvider(key).notifier);
     final orgId = ref.watch(orgIdProvider);
     final hasPostCap = ref.watch(
-      authzProvider.select((a) => a.can(Cap.accountingEntriesPost)),
+      authzProvider.select((a) => a.canEverywhere(Cap.accountingEntriesPost)),
     );
     final accounts = orgId == null
         ? null

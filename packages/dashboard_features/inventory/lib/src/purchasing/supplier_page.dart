@@ -394,7 +394,7 @@ class _Bills extends ConsumerWidget {
       from: null,
       to: null,
       q: null,
-      limit: 500,
+      limit: payablesAll,
       offset: 0,
     );
     final paymentsKey = (
@@ -405,7 +405,7 @@ class _Bills extends ConsumerWidget {
       method: null,
       from: null,
       to: null,
-      limit: 500,
+      limit: payablesAll,
       offset: 0,
     );
     Widget section(Widget header, Widget table) => Column(

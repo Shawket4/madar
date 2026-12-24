@@ -30,6 +30,7 @@ pub struct GroupAttachInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub is_required_override: Option<Option<bool>>,
+    /// `null` with a `min_override` = any number; without one = the choice's own most.
     #[serde(
         rename = "max_override",
         default,

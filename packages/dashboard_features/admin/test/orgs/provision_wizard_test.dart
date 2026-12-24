@@ -398,7 +398,11 @@ void main() {
     expect(find.text('Tax 14.5% unless set.'), findsOneWidget);
     await h.tapText('Back');
     await h.tapText('Back');
+    // Left blank it is asked for, never taken as 0.
     await _type(h, 'taxRate', '');
+    await _next(h);
+    expect(find.text('This field is required'), findsOneWidget);
+    await _type(h, 'taxRate', '0');
     await _next(h);
     await _next(h);
     expect(find.text('Tax 0% unless set.'), findsOneWidget);

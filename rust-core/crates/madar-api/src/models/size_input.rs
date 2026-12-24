@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SizeInput {
+    /// The stored size this entry edits. With another `label` it is a rename: what was set for the size (branch and channel prices, doses, combo sizes) goes with it. Left out = matched by `label` only.
+    #[serde(
+        rename = "id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "is_active", skip_serializing_if = "Option::is_none")]
     pub is_active: Option<bool>,
     #[serde(rename = "label")]
@@ -26,6 +34,7 @@ pub struct SizeInput {
 impl SizeInput {
     pub fn new(label: String, price: i64) -> SizeInput {
         SizeInput {
+            id: None,
             is_active: None,
             label,
             price,

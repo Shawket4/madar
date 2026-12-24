@@ -252,8 +252,18 @@ class _PayrollTabState extends ConsumerState<PayrollTab> {
   );
 
   List<Widget> _adjustments(DawamStore store) {
-    final list = store.adjs.where((a) => a.status != 'deleted').toList()
-      ..sort((a, b) => b.at.compareTo(a.at));
+    final p = _p(store);
+    // What counts in the month on screen (an every-month line from its start
+    // until it ends), and what still waits for the owner, whatever its month.
+    bool here(Adj a) =>
+        a.status == 'pendingOwner' ||
+        !a.period.isAfter(p.end) &&
+            (a.recurring
+                ? a.endsOn == null || !a.endsOn!.isBefore(p.start)
+                : !a.period.isBefore(p.start));
+    final list =
+        store.adjs.where((a) => a.status != 'deleted' && here(a)).toList()
+          ..sort((a, b) => b.at.compareTo(a.at));
     return [
       MadarButton(
         label: tr('staff.add_bonus_or_deduction'),
@@ -273,7 +283,12 @@ class _PayrollTabState extends ConsumerState<PayrollTab> {
                   ? a.value(store.emp(a.emp))
                   : -a.value(store.emp(a.emp)),
               currency: 'EGP',
-              rail: a.bonus ? MadarTone.success : MadarTone.danger,
+              struck: a.waived,
+              rail: a.waived
+                  ? null
+                  : a.bonus
+                  ? MadarTone.success
+                  : MadarTone.danger,
               status: switch (a.status) {
                 'pendingOwner' => MadarStatus(
                   tr('staff.waits_for_owner'),
@@ -283,6 +298,7 @@ class _PayrollTabState extends ConsumerState<PayrollTab> {
                   tr('staff.declined'),
                   tone: MadarTone.danger,
                 ),
+                _ when a.waived => MadarStatus(tr('staff.waived_short')),
                 'stopped' => MadarStatus(tr('staff.stopped')),
                 // Stopped from next month: it still counts this month.
                 _ when a.endsOn != null => MadarStatus(

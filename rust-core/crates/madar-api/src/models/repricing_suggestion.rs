@@ -25,7 +25,7 @@ pub struct RepricingSuggestion {
     pub current_price: i64,
     #[serde(rename = "item_name")]
     pub item_name: String,
-    /// `(price − cost) / price`, current.
+    /// `(price − cost) / price`, current, the price without the tax inside it.
     #[serde(rename = "margin_pct")]
     pub margin_pct: f64,
     #[serde(rename = "menu_item_id")]
@@ -33,7 +33,7 @@ pub struct RepricingSuggestion {
     /// `\"one_size\"` for items without sizes.
     #[serde(rename = "size_label")]
     pub size_label: String,
-    /// Target-restoring price `ceil(cost / (1 − target))` to whole EGP, piastres.
+    /// Target-restoring price `ceil(cost / (1 − target))` to whole EGP, piastres, the tax back on where menu prices include it.
     #[serde(rename = "suggested_price")]
     pub suggested_price: i64,
     /// The org/branch target margin this suggestion aims for.

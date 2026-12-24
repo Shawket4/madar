@@ -216,6 +216,32 @@ void main() {
       expect(navKey.currentState!.canPop(), isFalse, reason: 'nothing left');
     });
   }
+
+  testWidgets('a dialog closed while something is open over it closes itself, '
+      'with its result', (tester) async {
+    final navKey = await _pumpHost(tester);
+    String? result = 'unset';
+    unawaited(
+      showMadarDialogSurface<String>(
+        navKey.currentContext!,
+        pageBuilder: (_) => const Text('CONTENT'),
+      ).then((r) => result = r),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    final content = tester.element(find.text('CONTENT'));
+    navKey.currentState!.push(
+      MaterialPageRoute<int>(builder: (_) => const Text('OVER')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    MadarSheet.close(content, 'paid');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(result, 'paid');
+    expect(find.text('OVER'), findsOneWidget);
+    expect(find.text('CONTENT', skipOffstage: false), findsNothing);
+  });
 }
 
 // On a tablet (and anything bigger) a sheet is a centred pop-up, not a card

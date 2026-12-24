@@ -7,7 +7,7 @@ design as Flutter.
 
 ## The system in one paragraph
 
-Dark chrome around a paper work surface. Flat teal primary, ink-tinted (sunk
+Dark chrome around a paper work surface. Flat ink primary, ink-tinted (sunk
 grey) secondary, filled danger. No gradients, no glows, no hairline-outline
 buttons. 16px cards, 64px rows, 52px fields, 56px buttons (44 small), a 64px
 money bar, 72px amount field. IBM Plex Sans Arabic for words, IBM Plex Mono

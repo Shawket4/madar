@@ -48,6 +48,18 @@ conflicts, or deciding what a status means in Dart, it belongs in the core.
 **The dashboard AUTHORS, this app OPERATES.** The dashboard writes configuration (menu,
 pricing, floor geometry); the POS writes operational state (orders, occupancy, shifts).
 
+## The edition: a second till from this same source (`tool/edition/`)
+A business that runs the system under its own name gets its own till app, built from this checkout under other names
+(`tool/edition/build.sh`). **This repo is public: no client's name, brand or address goes in it, a branch name or a commit
+message.** Their brand folder is passed in (`--brand`).
+- **Fix a shared screen where it is, once.** The build tree is a fresh copy of this repo, so nothing is kept twice. Never copy a
+  screen to change it for them.
+- **What it does not have is decided in the source:** `kEdition` in Dart (`packages/rust_bridge/lib/src/edition.dart`), the `edition` cargo feature in Rust.
+  A new screen, bridge call or string IS in their app unless one of those leaves it out: decide it in the same change.
+- **`edition.yml` builds it and runs `tool/edition/check.py`,** which fails on a word or a bridge call the edition must not hold.
+  A shared module's own word that must not show goes in `stage.py`'s `NAMES`.
+- The ordinary apps must come out unchanged. Tagging this repo releases Madar's apps only.
+
 ## Workspace layout (melos monorepo)
 
 ```

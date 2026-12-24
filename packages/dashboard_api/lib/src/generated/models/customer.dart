@@ -79,6 +79,7 @@ class Customer {
 
   final String? notes;
 
+  /// Sales, without the ones voided or refunded in full (as is `last_order_at`).
   final int ordersCount;
 
   final String? phone;
@@ -90,7 +91,7 @@ class Customer {
   /// `booking`, `table_qr`, `aggregator` or `dashboard`.
   final String? source;
 
-  /// Sum of completed sales, minor units.
+  /// What those sales came to, less what was given back, minor units.
   final int totalSpent;
 
   final DateTime updatedAt;

@@ -21,6 +21,7 @@ docs/AddonIngredient.md
 docs/AddonInput.md
 docs/AddonItem.md
 docs/AddonItemIngredient.md
+docs/AddonItemSizedIngredient.md
 docs/AddonRequest.md
 docs/AddonSalesRow.md
 docs/AddonSlot.md
@@ -1477,6 +1478,7 @@ src/models/addon_ingredient.rs
 src/models/addon_input.rs
 src/models/addon_item.rs
 src/models/addon_item_ingredient.rs
+src/models/addon_item_sized_ingredient.rs
 src/models/addon_request.rs
 src/models/addon_sales_row.rs
 src/models/addon_slot.rs

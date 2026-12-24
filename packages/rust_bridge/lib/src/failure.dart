@@ -1,3 +1,4 @@
+import 'package:rust_bridge/src/edition.dart';
 import 'package:rust_bridge/src/generated/api/bridge.dart';
 import 'package:rust_bridge/src/generated/api/error.dart';
 
@@ -8,11 +9,11 @@ extension MadarErrorMessage on MadarBridge {
   String humanMessage(MadarError e) {
     return switch (e) {
       // A firewall or WAF answering in the server's place reaches the core as
-      // Offline with its own detail: say that, not "not set up offline".
+      // Offline with its own detail: say that, not "needs a connection".
       MadarError_Offline(:final detail)
           when coreDetailKeys.containsKey(detail) =>
         _or(detail),
-      MadarError_Offline() => tr(key: 'err.offline_no_setup'),
+      MadarError_Offline() => tr(key: 'err.needs_connection'),
       MadarError_Unauthenticated(:final detail) => _or(detail),
       // Keep the FIELD in the message: bare details read as "is required"
       // with no subject. The natives show the raw Display ("invalid:
@@ -36,7 +37,7 @@ extension MadarErrorMessage on MadarBridge {
       // A deal the person may not apply: the core already worded why
       // ("Applying a deal needs permission. Ask a manager.").
       MadarError_Forbidden(resource: 'deal', :final action)
-          when action.trim().isNotEmpty =>
+          when !kEdition && action.trim().isNotEmpty =>
         action,
       MadarError_Forbidden(:final resource)
           when coreCodeKeys.containsKey(resource) =>
@@ -50,7 +51,7 @@ extension MadarErrorMessage on MadarBridge {
       // plan's own sentence in the app's language, then the hint to ask the
       // owner to upgrade. The inactive-till screen words itself.
       MadarError_Forbidden(:final resource)
-          when planRefusalWords(resource: resource) != null =>
+          when !kEdition && planRefusalWords(resource: resource) != null =>
         resource == 'plan_till_inactive'
             ? planRefusalWords(resource: resource)!
             : '${planRefusalWords(resource: resource)!} '
@@ -84,6 +85,11 @@ extension MadarErrorMessage on MadarBridge {
         '',
       )];
 }
+
+/// The edition has none of the staff app's words.
+const String _needsConnection = kEdition
+    ? 'err.needs_connection'
+    : 'staff.needs_connection';
 
 /// The core's own refusals (raised in English, so a log reads them) → the key
 /// that says the same thing to a teller in the app's language. A detail not
@@ -137,22 +143,28 @@ const Map<String, String> coreDetailKeys = {
   'unknown payment method': 'err.unknown_payment',
   'payment method not available here': 'err.payment_method_unavailable',
   'scan a card or type a phone number': 'err.scan_or_phone',
-  'a reward can only be redeemed online': 'loyalty.reward_offline',
-  'the birthday gift can only be used online': 'loyalty.gift_offline',
-  // A line is a staff drink OR a reward, never both (the server refuses it).
-  'a staff drink cannot also be taken as a reward': 'staff_pool.not_a_reward',
-  // A combo is priced as a whole, and a deal already took its cut: neither
-  // takes a reward or a staff drink on top (C7, C15).
-  "Rewards can't be used inside a combo.": 'combo.reward',
-  "This item is in a deal, so it can't also be a reward.": 'deal.reward',
-  "A staff drink can't be part of a combo.": 'combo.staff_drink',
-  'This item is in a deal. Remove the deal before making it a staff drink.':
-      'deal.staff_drink',
-  'no order to add points to': 'err.no_order_points',
-  // Tap to identify (`tap::ANSWER_FIRST` / `ACCEPT_OFFLINE`): nothing is added
-  // or rung up while a tap waits, and accepting one needs the server.
-  "answer the customer's tap first": 'tap.answer_first',
-  'accepting a tap needs a connection': 'tap.accept_offline',
+  if (!kEdition) ...{
+    'a reward can only be redeemed online': 'loyalty.reward_offline',
+    'the birthday gift can only be used online': 'loyalty.gift_offline',
+    // A line is a staff drink OR a reward, never both (the server refuses it).
+    'a staff drink cannot also be taken as a reward': 'staff_pool.not_a_reward',
+    // A combo is priced as a whole, and a deal already took its cut: neither
+    // takes a reward or a staff drink on top (C7, C15).
+    "Rewards can't be used inside a combo.": 'combo.reward',
+    "This item is in a deal, so it can't also be a reward.": 'deal.reward',
+    "A staff drink can't be part of a combo.": 'combo.staff_drink',
+    'This item is in a deal. Remove the deal before making it a staff drink.':
+        'deal.staff_drink',
+    'no order to add points to': 'err.no_order_points',
+    // Tap to identify (`tap::ANSWER_FIRST` / `ACCEPT_OFFLINE`): nothing is added
+    // or rung up while a tap waits, and accepting one needs the server.
+    "answer the customer's tap first": 'tap.answer_first',
+    'accepting a tap needs a connection': 'tap.accept_offline',
+  },
+  // A past till or sale this device never held, asked for without a link.
+  'this sale is not on this device yet — open it once online': _needsConnection,
+  "this till's sales are not on this device yet": _needsConnection,
+  'this till is not on this device yet': _needsConnection,
   // `payout_fix::NEEDS_CONNECTION`: a fix, a cancel or the history.
   'fixing a pay-out needs a connection': 'cash.fix.offline',
   'table is taken': 'err.table_taken',
@@ -186,10 +198,10 @@ const Map<String, String> coreCodeKeys = {
   'DEVICE_CREDENTIAL_REQUIRED': 'err.code.device_credential_required',
   'DEVICE_HAS_CREDENTIAL': 'err.code.device_has_credential',
   'DEVICE_OTHER_BRANCH': 'err.code.device_other_branch',
-  'LOYALTY_SALE_REFUNDED': 'err.code.loyalty_sale_refunded',
+  if (!kEdition) 'LOYALTY_SALE_REFUNDED': 'err.code.loyalty_sale_refunded',
   'REPLAY_AUTHOR_UNVERIFIED': 'err.code.replay_author_unverified',
   'REPLAY_WRONG_BRANCH': 'err.code.replay_wrong_branch',
-  'WASTE_VALUE_UNKNOWN': 'err.code.waste_value_unknown',
+  if (!kEdition) 'WASTE_VALUE_UNKNOWN': 'err.code.waste_value_unknown',
 };
 
 /// The same refusals by the English sentence the server sends (MadarRust),
@@ -213,12 +225,14 @@ const Map<String, String> coreCodeSentences = {
       'err.code.device_has_credential',
   'This device belongs to another branch. Ask a manager to move it.':
       'err.code.device_other_branch',
-  'That sale was refunded in full — it earns no points':
-      'err.code.loyalty_sale_refunded',
+  if (!kEdition)
+    'That sale was refunded in full — it earns no points':
+        'err.code.loyalty_sale_refunded',
   'This was done under the name of someone who was not signed in on this till, so it was not applied.':
       'err.code.replay_author_unverified',
   'This was done at a branch this sign-in does not work at, so it was not applied.':
       'err.code.replay_wrong_branch',
-  "The server cannot work out this waste's value. A manager has to approve it, online, for the value the till shows.":
-      'err.code.waste_value_unknown',
+  if (!kEdition)
+    "The server cannot work out this waste's value. A manager has to approve it, online, for the value the till shows.":
+        'err.code.waste_value_unknown',
 };

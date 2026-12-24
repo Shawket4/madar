@@ -84,9 +84,11 @@ class _ArchiveIngredientDialogState
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final usage = ref.watch(ingredientUsageProvider(_key));
+    final factory = ref.watch(factoryUsagesProvider(_key));
     final data = usage.value;
+    final inFactory = factory.value;
     final Widget body;
-    if (usage.awaitingFirst) {
+    if (usage.awaitingFirst || factory.awaitingFirst) {
       body = const Column(
         key: ValueKey('archive-usage-loading'),
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -97,22 +99,23 @@ class _ArchiveIngredientDialogState
           DashSkeleton(width: Space.xxl * 6, height: Space.lg),
         ],
       );
-    } else if (usage.hasError && !usage.retrying) {
+    } else if ((usage.hasError && !usage.retrying) || factory.failedFirst) {
       body = DashErrorState(
         key: const ValueKey('archive-usage-error'),
         framed: false,
-        retrying: usage.isLoading,
-        message: errorMessage(usage.error, t),
+        retrying: usage.isLoading || factory.isLoading,
+        message: errorMessage(usage.error ?? factory.error, t),
         retryLabel: t('common.retry'),
-        onRetry: () => ref.invalidate(ingredientUsageProvider(_key)),
+        onRetry: () {
+          ref
+            ..invalidate(ingredientUsageProvider(_key))
+            ..invalidate(factoryUsagesProvider(_key));
+        },
       );
-    } else if (data != null) {
+    } else if (data != null && inFactory != null) {
       body = _UsageBody(
         usage: data,
-        usages: [
-          ...data.usages,
-          ...ref.watch(factoryUsagesProvider(_key)).value ?? const [],
-        ],
+        usages: [...data.usages, ...inFactory],
         unit: widget.item.unit,
       );
     } else {
@@ -125,7 +128,7 @@ class _ArchiveIngredientDialogState
       actions: DashDialogActions(
         label: t('inventory.archive.action'),
         busy: _busy,
-        onSave: data == null ? null : _archive,
+        onSave: data == null || inFactory == null ? null : _archive,
       ),
       children: [body],
     );

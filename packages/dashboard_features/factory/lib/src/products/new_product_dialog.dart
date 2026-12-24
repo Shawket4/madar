@@ -85,7 +85,7 @@ class NewProductDialog extends ConsumerWidget {
       ).pop((id: i.id, name: i.name, unit: i.unit, shelfLifeDays: null));
       return;
     }
-    final keys = ref.read(factoryAttemptKeysProvider);
+    final keys = cell.keys;
     final bus = ref.read(realtimeBusProvider);
     final act = {'new-product': s.name.trim(), 'unit': s.unit};
     cell.update(
@@ -141,6 +141,9 @@ class NewProductDialog extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final s = ref.watch(newProductFormProvider(orgId));
+    final canCreate = ref.watch(
+      authzProvider.select((a) => a.can(Cap.inventoryItemsCreate)),
+    );
     final cell = ref.read(newProductFormProvider(orgId).notifier);
     final catalog = [
       for (final i
@@ -166,10 +169,12 @@ class NewProductDialog extends ConsumerWidget {
     );
     return DashDialog(
       title: t.f('factory.products.new', 'New product'),
-      description: t.f(
-        'factory.products.newHint',
-        'A product is an item in the catalog that the factory makes. Pick an existing item or create one.',
-      ),
+      description: canCreate
+          ? t.f(
+              'factory.products.newHint',
+              'A product is an item in the catalog that the factory makes. Pick an existing item or create one.',
+            )
+          : null,
       actions: DashDialogActions(
         label: t.f('factory.products.new', 'New product'),
         busy: s.busy,
@@ -178,12 +183,13 @@ class NewProductDialog extends ConsumerWidget {
             : null,
       ),
       children: [
-        DashSwitchField(
-          key: const ValueKey('new-product-create'),
-          value: s.create,
-          label: t.f('factory.products.createItem', 'Create a new item'),
-          onChanged: (v) => cell.set(copy(create: v)),
-        ),
+        if (canCreate)
+          DashSwitchField(
+            key: const ValueKey('new-product-create'),
+            value: s.create,
+            label: t.f('factory.products.createItem', 'Create a new item'),
+            onChanged: (v) => cell.set(copy(create: v)),
+          ),
         if (!s.create)
           DashSelectField<String>(
             key: const ValueKey('new-product-item'),

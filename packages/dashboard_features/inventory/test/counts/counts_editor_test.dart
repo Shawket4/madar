@@ -252,8 +252,10 @@ void main() {
       expect(inRow('oat', find.text('Flagged')), findsNothing);
     });
 
-    testWidgets('INV-CNT-026 hydration: the saved figures and reasons, once; '
-        'a later poll never overwrites what is typed', (tester) async {
+    testWidgets('INV-CNT-026 hydration: the saved figures and reasons; a later '
+        'poll never overwrites what is typed, and brings in the other rows', (
+      tester,
+    ) async {
       final s = countsServer();
       final h = await pumpOpen(tester, s: s);
       expect(inputOf(tester, countInput('house-blend')).value, '2100');
@@ -263,6 +265,9 @@ void main() {
         inEditor(byKey('count-reason-${_id('house-blend')}')),
       );
       expect(reason.value, 'miscount');
+      // Typed, and not saved yet.
+      final offline = MockResponse.error(500, 'offline');
+      s.server.fail('PUT', itemsRoute, offline, times: null);
       await typeCount(h, 'oat', '6300');
       // Meanwhile the server's figures change (another device).
       itemRow(s.db, openNewCairo, 'oat')['counted_qty'] = 1.0;
@@ -270,7 +275,7 @@ void main() {
       await h.tester.pump(const Duration(seconds: 30));
       await h.settle();
       expect(inputOf(tester, countInput('oat')).value, '6300');
-      expect(inputOf(tester, countInput('decaf')).value, '');
+      expect(inputOf(tester, countInput('decaf')).value, '2');
     });
 
     testWidgets('INV-CNT-026 (divergence) until the first edit here, a poll '
@@ -284,12 +289,13 @@ void main() {
       expect(inputOf(tester, countInput('decaf')).value, '465');
       await waitAutosave(h);
       expect(h.server.callsTo(itemsRoute), hasLength(saves));
-      // Once something is typed here, polls leave the figures alone.
+      // Something typed here does not stop the other rows.
       await typeCount(h, 'oat', '6300');
       itemRow(s.db, openNewCairo, 'turkish')['counted_qty'] = 1.0;
       await h.tester.pump(const Duration(seconds: 30));
       await h.settle();
-      expect(inputOf(tester, countInput('turkish')).value, '');
+      expect(inputOf(tester, countInput('turkish')).value, '1');
+      expect(inputOf(tester, countInput('oat')).value, '6300');
     });
 
     testWidgets('INV-CNT-024 the open count is read again every 30 s: book '
@@ -638,8 +644,8 @@ void main() {
       expect(next.where((i) => (i as Map)['counted_qty'] == null), isEmpty);
     });
 
-    testWidgets('INV-CNT-041/036/060 a refused save toasts the server\'s '
-        'words and stays due: a negative figure, a closed count', (
+    testWidgets('INV-CNT-041/036/060 a negative figure is never sent, and a '
+        'save refused for a closed count toasts the server\'s words', (
       tester,
     ) async {
       final s = countsServer();
@@ -648,12 +654,7 @@ void main() {
       expect(inRow('decaf', find.text('${_minus}475')), findsOneWidget);
       expect(inRow('decaf', find.text('Flagged')), findsOneWidget);
       await waitAutosave(h);
-      await h.expectToast(
-        h.refusalWords(
-          MockResponse.badRequest('counted_qty cannot be negative'),
-        ),
-      );
-      // Still due: the next edit sends it again (fixed now).
+      expect(itemRow(s.db, openNewCairo, 'decaf')['counted_qty'], isNot(-5));
       await typeCount(h, 'decaf', '470');
       await waitAutosave(h);
       expect(itemRow(s.db, openNewCairo, 'decaf')['counted_qty'], 470);

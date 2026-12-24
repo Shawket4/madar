@@ -31,7 +31,11 @@ impl MadarConfig {
     pub fn from_env() -> Self {
         Self {
             base_url: option_env!("MADAR_BASE_URL")
-                .unwrap_or("https://api.madar-pos.cloud")
+                .unwrap_or(if crate::EDITION {
+                    ""
+                } else {
+                    "https://api.madar-pos.cloud"
+                })
                 .to_string(),
             environment: option_env!("MADAR_ENV").unwrap_or("prod").to_string(),
             db_path: String::new(),

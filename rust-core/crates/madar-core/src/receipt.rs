@@ -12,7 +12,6 @@
 //! the contract this module pins down is the bytes, not the delivery.
 
 use crate::checkout::{ReceiptModifierView, ReceiptView};
-use crate::till::TillReportView;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Align {
@@ -448,8 +447,7 @@ fn push_modifier(out: &mut Vec<Line>, prefix: &str, m: &ReceiptModifierView, cur
 
 /// Localized labels for the Z-report — resolved once by the FFI caller. Covers
 /// the full detailed layout (shift header, payments, drawer ops, reconciliation)
-/// matching the Flutter Z-report. (`cash_moves`/`by_method` are retained for the
-/// legacy text `layout_till_report`, now unused by the FFI.)
+/// matching the Flutter Z-report.
 pub struct TillReportLabels {
     pub title: String,
     pub business_date: String,
@@ -483,173 +481,10 @@ pub struct TillReportLabels {
     pub service_waived: String,
     pub transactions: String,
     pub end_of_report: String,
-    pub cash_moves: String,
-    pub by_method: String,
     /// The language the labels are in — dates' AM/PM follow it.
     pub locale: String,
     /// The zone every printed time is shown in (the branch's effective zone).
     pub tz: madar_time::Tz,
-}
-
-/// Render the shift report (Z-report) to ESC/POS bytes.
-pub fn escpos_till_report(
-    report: &TillReportView,
-    store: &str,
-    currency: &str,
-    width: u32,
-    labels: &TillReportLabels,
-    brand: PrinterBrand,
-) -> Vec<u8> {
-    encode_for(
-        brand,
-        &layout_till_report(report, store, currency, width, labels),
-    )
-}
-
-/// Build the Z-report's visible lines — pure, no bytes. Golden-tested.
-pub fn layout_till_report(
-    report: &TillReportView,
-    store: &str,
-    currency: &str,
-    width: u32,
-    labels: &TillReportLabels,
-) -> Vec<Line> {
-    let w = (width.max(16)) as usize;
-    let cur = currency;
-    let mut out: Vec<Line> = vec![
-        Line {
-            text: store.to_string(),
-            align: Align::Center,
-            bold: true,
-            size: Size::Double,
-        },
-        Line::centered(labels.title.clone()),
-        Line::plain(divider(w)),
-    ];
-
-    // Drawer reconciliation — opening, sales, then pay-in / pay-out separately.
-    out.push(Line::plain(row(
-        &labels.opening,
-        &money(report.opening_cash_minor, cur),
-        w,
-    )));
-    out.push(Line::plain(row(
-        &labels.payments,
-        &money(report.net_payments_minor, cur),
-        w,
-    )));
-    if report.cash_in_minor > 0 {
-        out.push(Line::plain(row(
-            &labels.cash_in,
-            &money(report.cash_in_minor, cur),
-            w,
-        )));
-    }
-    if report.cash_out_minor > 0 {
-        out.push(Line::plain(row(
-            &labels.cash_out,
-            &money(-report.cash_out_minor, cur),
-            w,
-        )));
-    }
-    out.push(Line {
-        text: row(&labels.expected, &money(report.expected_cash_minor, cur), w),
-        align: Align::Left,
-        bold: true,
-        size: Size::Normal,
-    });
-
-    // Itemised cash movements (each pay-in/out with its note).
-    if !report.cash_movements.is_empty() {
-        out.push(Line::plain(divider(w)));
-        out.push(Line::plain(labels.cash_moves.clone()));
-        for m in &report.cash_movements {
-            let label = crate::pay_out::cash_line_label(
-                &labels.locale,
-                m.payout_type.as_deref(),
-                m.payout_item_name.as_deref(),
-                &m.note,
-                &m.moved_by_name,
-            );
-            out.push(Line::plain(row(
-                &format!("  {label}"),
-                &money(m.amount_minor, cur),
-                w,
-            )));
-        }
-    }
-    out.push(Line::plain(divider(w)));
-
-    // Payment breakdown — "method (n orders)" left, total right.
-    out.push(Line::plain(labels.by_method.clone()));
-    for pl in &report.payment_lines {
-        let left = format!("{} ({})", pl.method, pl.order_count);
-        out.push(Line::plain(row(&left, &money(pl.total_minor, cur), w)));
-    }
-    if report.voided_amount_minor > 0 {
-        out.push(Line::plain(divider(w)));
-        out.push(Line::plain(row(
-            &labels.voided,
-            &money(report.voided_amount_minor, cur),
-            w,
-        )));
-    }
-    // Money given back from this drawer, on the paper as on the screen. A
-    // Z-report the teller signs must name the returns; a drawer that is light
-    // by the day's refunds and says nothing about them reads as a shortage.
-    if report.refunds_issued_minor > 0 {
-        out.push(Line::plain(divider(w)));
-        out.push(Line::plain(row(
-            &format!("{} ({})", labels.refunds, report.refunds_issued_count),
-            &money(-report.refunds_issued_minor, cur),
-            w,
-        )));
-        if report.refunds_issued_cash_minor != report.refunds_issued_minor {
-            out.push(Line::plain(row(
-                &labels.refunds_cash,
-                &money(-report.refunds_issued_cash_minor, cur),
-                w,
-            )));
-        }
-    }
-    if report.cash_in_refunded_sales_minor > 0 {
-        out.push(Line::plain(row(
-            &labels.cash_in_refunded,
-            &money(report.cash_in_refunded_sales_minor, cur),
-            w,
-        )));
-    }
-    // Tax and service charge on the till's sales, net of what their refunds
-    // took back; and the service charges someone waived.
-    if report.total_tax_minor != 0
-        || report.total_service_charge_minor != 0
-        || report.service_charge_waived_count > 0
-    {
-        out.push(Line::plain(divider(w)));
-        out.push(Line::plain(row(
-            &labels.total_tax,
-            &money(report.total_tax_minor, cur),
-            w,
-        )));
-        if report.total_service_charge_minor != 0 {
-            out.push(Line::plain(row(
-                &labels.total_service,
-                &money(report.total_service_charge_minor, cur),
-                w,
-            )));
-        }
-        if report.service_charge_waived_count > 0 {
-            out.push(Line::plain(row(
-                &format!(
-                    "{} ({})",
-                    labels.service_waived, report.service_charge_waived_count
-                ),
-                &money(report.service_charge_waived_minor, cur),
-                w,
-            )));
-        }
-    }
-    out
 }
 
 // ── ESC/POS byte protocol ────────────────────────────────────────────────────
@@ -927,180 +762,6 @@ pub(crate) fn short_id(id: &str) -> String {
 mod tests {
     use super::*;
     use crate::checkout::{ReceiptLineView, ReceiptPaymentView, ReceiptView};
-
-    #[test]
-    fn till_report_layout_has_drawer_lines_and_methods() {
-        let report = TillReportView {
-            teller_name: "Mona".into(),
-            opened_at: "t".into(),
-            closed_at: None,
-            printed_at: "t".into(),
-            is_open: true,
-            opening_cash_was_edited: false,
-            opening_cash_original_minor: None,
-            opening_cash_edit_reason: None,
-            closing_cash_declared_minor: None,
-            expected_cash_minor: 15000,
-            opening_cash_minor: 10000,
-            total_payments_minor: 8000,
-            net_payments_minor: 8000,
-            voided_amount_minor: 500,
-            refunds_issued_minor: 0,
-            refunds_issued_cash_minor: 0,
-            refunds_issued_count: 0,
-            cash_in_refunded_sales_minor: 0,
-            total_tax_minor: 0,
-            total_service_charge_minor: 0,
-            service_charge_waived_count: 0,
-            service_charge_waived_minor: 0,
-            cash_movements_net_minor: 1000,
-            cash_in_minor: 3000,
-            cash_out_minor: 2000,
-            payment_lines: vec![crate::till::TillReportPaymentLine {
-                method: "Cash".into(),
-                is_cash: true,
-                order_count: 3,
-                total_minor: 5000,
-            }],
-            cash_movements: vec![
-                crate::till::TillReportCashLine {
-                    id: String::new(),
-                    payout: None,
-                    amount_minor: 3000,
-                    note: "float".into(),
-                    moved_by_name: "Mona".into(),
-                    created_at: "t".into(),
-                    payout_type: None,
-                    payout_item_name: None,
-                },
-                crate::till::TillReportCashLine {
-                    id: String::new(),
-                    payout: None,
-                    amount_minor: -2000,
-                    note: "".into(),
-                    moved_by_name: "Mona".into(),
-                    created_at: "t".into(),
-                    payout_type: None,
-                    payout_item_name: None,
-                },
-            ],
-            from_server: true,
-            device_code: None,
-            order_number_first: None,
-            order_number_last: None,
-            reconciliation: vec![],
-            old_bills_count: None,
-            open_bills_count: None,
-            held_orders_left_open: None,
-            held_orders_left_open_total_minor: None,
-            opened_while_another_open: false,
-            verification: "server".into(),
-            spot_views: Vec::new(),
-            by_person: Vec::new(),
-        };
-        let labels = z_labels();
-        let lines = layout_till_report(&report, "Cafe Madar", "EGP", 32, &labels);
-        let joined: String = lines
-            .iter()
-            .map(|l| l.text.clone())
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(joined.contains("Cafe Madar"));
-        assert!(joined.contains("Opening"));
-        assert!(joined.contains("Cash (3)")); // method + order count
-                                              // The expected-cash line is emphasized (bold).
-        assert!(lines.iter().any(|l| l.bold && l.text.contains("Expected")));
-        // Separate pay-in / pay-out totals.
-        assert!(lines
-            .iter()
-            .any(|l| l.text.starts_with("Cash in") && l.text.ends_with("30.00 EGP")));
-        assert!(lines
-            .iter()
-            .any(|l| l.text.starts_with("Cash out") && l.text.ends_with("-20.00 EGP")));
-        // Itemised movements: the noted one shows its note, the blank one the name.
-        assert!(joined.contains("float") && joined.contains("Mona"));
-    }
-
-    #[test]
-    fn the_z_report_names_what_went_back() {
-        let mut report = z_report();
-        report.refunds_issued_minor = 4500;
-        report.refunds_issued_cash_minor = 2500;
-        report.refunds_issued_count = 2;
-        report.cash_in_refunded_sales_minor = 1200;
-        let joined: String = layout_till_report(&report, "Cafe Madar", "EGP", 32, &z_labels())
-            .iter()
-            .map(|l| l.text.clone())
-            .collect::<Vec<_>>()
-            .join("\n");
-        // Two refunds, forty-five given back, twenty-five of it out of the
-        // drawer — a teller signing this can see why the notes are light.
-        assert!(joined.contains("Refunds (2)"), "{joined}");
-        assert!(joined.contains("-45.00 EGP"), "{joined}");
-        assert!(joined.contains("Refunds in cash"), "{joined}");
-        assert!(joined.contains("-25.00 EGP"), "{joined}");
-        // And the notes taken on a sale later refunded in full, which the
-        // payment lines leave out but the drawer still holds.
-        assert!(joined.contains("Cash on refunded sales"), "{joined}");
-        assert!(joined.contains("12.00 EGP"), "{joined}");
-    }
-
-    #[test]
-    fn a_till_with_no_refunds_says_nothing_about_them() {
-        let joined: String = layout_till_report(&z_report(), "Cafe Madar", "EGP", 32, &z_labels())
-            .iter()
-            .map(|l| l.text.clone())
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(!joined.contains("Refunds"), "an empty line is noise");
-    }
-
-    /// A minimal report with no refunds — the two tests above differ only in
-    /// what they give back.
-    fn z_report() -> TillReportView {
-        TillReportView {
-            teller_name: "Mona".into(),
-            opened_at: "t".into(),
-            closed_at: None,
-            printed_at: "t".into(),
-            is_open: true,
-            opening_cash_was_edited: false,
-            opening_cash_original_minor: None,
-            opening_cash_edit_reason: None,
-            closing_cash_declared_minor: None,
-            expected_cash_minor: 15000,
-            opening_cash_minor: 10000,
-            total_payments_minor: 8000,
-            net_payments_minor: 8000,
-            voided_amount_minor: 0,
-            refunds_issued_minor: 0,
-            refunds_issued_cash_minor: 0,
-            refunds_issued_count: 0,
-            cash_in_refunded_sales_minor: 0,
-            total_tax_minor: 0,
-            total_service_charge_minor: 0,
-            service_charge_waived_count: 0,
-            service_charge_waived_minor: 0,
-            cash_movements_net_minor: 0,
-            cash_in_minor: 0,
-            cash_out_minor: 0,
-            payment_lines: Vec::new(),
-            cash_movements: Vec::new(),
-            from_server: true,
-            device_code: None,
-            order_number_first: None,
-            order_number_last: None,
-            reconciliation: vec![],
-            old_bills_count: None,
-            open_bills_count: None,
-            held_orders_left_open: None,
-            held_orders_left_open_total_minor: None,
-            opened_while_another_open: false,
-            verification: "server".into(),
-            spot_views: Vec::new(),
-            by_person: Vec::new(),
-        }
-    }
 
     #[test]
     fn a_receipt_says_pickup_or_dine_in_on_every_plan() {
@@ -2102,188 +1763,6 @@ mod tests {
         assert!(lines.iter().any(|l| l.text == "-".repeat(16)));
     }
 
-    // ── layout_till_report: empty / conditional sections ─────────────────────
-
-    fn z_labels() -> TillReportLabels {
-        TillReportLabels {
-            title: "Till Report".into(),
-            business_date: "Business Date".into(),
-            printed_at: "Printed at".into(),
-            teller: "Teller".into(),
-            opened: "Opened".into(),
-            closed: "Closed".into(),
-            interim: "Interim".into(),
-            payments: "Payments".into(),
-            orders: "orders".into(),
-            total_collected: "Total Collected".into(),
-            drawer_ops: "Drawer Operations".into(),
-            cash_in: "Cash in".into(),
-            cash_out: "Cash out".into(),
-            cash_recon: "Cash Reconciliation".into(),
-            opening: "Opening".into(),
-            opening_mismatch: "Opening mismatch".into(),
-            opening_reason: "Reason".into(),
-            expected: "Expected".into(),
-            actual: "Actual".into(),
-            not_closed: "Not closed".into(),
-            difference: "Difference".into(),
-            short_by: "Short by".into(),
-            over_by: "Over by".into(),
-            voided: "Voided".into(),
-            refunds: "Refunds".into(),
-            refunds_cash: "Refunds in cash".into(),
-            cash_in_refunded: "Cash on refunded sales".into(),
-            total_tax: "Tax (net of refunds)".into(),
-            total_service: "Service charge (net of refunds)".into(),
-            service_waived: "Service charge waived".into(),
-            transactions: "Transactions".into(),
-            end_of_report: "End of Report".into(),
-            cash_moves: "Cash moves".into(),
-            by_method: "By method".into(),
-            locale: "en".into(),
-            tz: crate::time_compat::testing::zone("UTC"),
-        }
-    }
-
-    fn empty_report() -> TillReportView {
-        TillReportView {
-            teller_name: "Mona".into(),
-            opened_at: "t".into(),
-            closed_at: None,
-            printed_at: "t".into(),
-            is_open: true,
-            opening_cash_was_edited: false,
-            opening_cash_original_minor: None,
-            opening_cash_edit_reason: None,
-            closing_cash_declared_minor: None,
-            expected_cash_minor: 10000,
-            opening_cash_minor: 10000,
-            total_payments_minor: 0,
-            net_payments_minor: 0,
-            voided_amount_minor: 0,
-            refunds_issued_minor: 0,
-            refunds_issued_cash_minor: 0,
-            refunds_issued_count: 0,
-            cash_in_refunded_sales_minor: 0,
-            total_tax_minor: 0,
-            total_service_charge_minor: 0,
-            service_charge_waived_count: 0,
-            service_charge_waived_minor: 0,
-            cash_movements_net_minor: 0,
-            cash_in_minor: 0,
-            cash_out_minor: 0,
-            payment_lines: vec![],
-            cash_movements: vec![],
-            from_server: true,
-            device_code: None,
-            order_number_first: None,
-            order_number_last: None,
-            reconciliation: vec![],
-            old_bills_count: None,
-            open_bills_count: None,
-            held_orders_left_open: None,
-            held_orders_left_open_total_minor: None,
-            opened_while_another_open: false,
-            verification: "server".into(),
-            spot_views: Vec::new(),
-            by_person: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn layout_till_report_minimal_has_core_rows_no_optional_sections() {
-        let lines = layout_till_report(&empty_report(), "Cafe", "EGP", 32, &z_labels());
-        let text: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
-        // Title + opening + payments + expected always present.
-        assert!(text.iter().any(|t| t.starts_with("Opening")));
-        assert!(text.iter().any(|t| t.starts_with("Payments")));
-        assert!(lines
-            .iter()
-            .any(|l| l.bold && l.text.starts_with("Expected")));
-        // No cash-in/out rows (both zero), no movements block, no voided block.
-        assert!(!text.iter().any(|t| t.starts_with("Cash in")));
-        assert!(!text.iter().any(|t| t.starts_with("Cash out")));
-        assert!(!text.contains(&"Cash moves"));
-        assert!(!text.iter().any(|t| t.starts_with("Voided")));
-        // The "By method" header still prints even with no payment lines.
-        assert!(text.contains(&"By method"));
-    }
-
-    #[test]
-    fn layout_till_report_cash_in_only_shows_in_not_out() {
-        let mut rep = empty_report();
-        rep.cash_in_minor = 2500;
-        rep.cash_out_minor = 0;
-        let lines = layout_till_report(&rep, "Cafe", "EGP", 32, &z_labels());
-        assert!(lines
-            .iter()
-            .any(|l| l.text.starts_with("Cash in") && l.text.ends_with("25.00 EGP")));
-        assert!(!lines.iter().any(|l| l.text.starts_with("Cash out")));
-    }
-
-    #[test]
-    fn layout_till_report_cash_out_prints_negative_signed() {
-        let mut rep = empty_report();
-        rep.cash_out_minor = 1800; // stored positive, printed negated
-        let lines = layout_till_report(&rep, "Cafe", "EGP", 32, &z_labels());
-        assert!(lines
-            .iter()
-            .any(|l| l.text.starts_with("Cash out") && l.text.ends_with("-18.00 EGP")));
-    }
-
-    #[test]
-    fn layout_till_report_blank_note_movement_labels_by_name() {
-        let mut rep = empty_report();
-        rep.cash_movements = vec![crate::till::TillReportCashLine {
-            id: String::new(),
-            payout: None,
-            amount_minor: 500,
-            note: "   ".into(),
-            moved_by_name: "Mona".into(),
-            created_at: "t".into(),
-            payout_type: None,
-            payout_item_name: None,
-        }];
-        let lines = layout_till_report(&rep, "Cafe", "EGP", 32, &z_labels());
-        // A whitespace-only note falls back to the mover's name.
-        assert!(lines
-            .iter()
-            .any(|l| l.text.trim_start().starts_with("Mona") && l.text.ends_with("5.00 EGP")));
-        // The "Cash moves" header is emitted once movements exist.
-        assert!(lines.iter().any(|l| l.text == "Cash moves"));
-    }
-
-    #[test]
-    fn layout_till_report_voided_block_only_when_positive() {
-        let mut rep = empty_report();
-        rep.voided_amount_minor = 750;
-        let lines = layout_till_report(&rep, "Cafe", "EGP", 32, &z_labels());
-        assert!(lines
-            .iter()
-            .any(|l| l.text.starts_with("Voided") && l.text.ends_with("7.50 EGP")));
-
-        let mut rep0 = empty_report();
-        rep0.voided_amount_minor = 0;
-        let lines0 = layout_till_report(&rep0, "Cafe", "EGP", 32, &z_labels());
-        assert!(!lines0.iter().any(|l| l.text.starts_with("Voided")));
-    }
-
-    #[test]
-    fn layout_till_report_header_is_double_size_bold() {
-        let lines = layout_till_report(&empty_report(), "Cafe Madar", "EGP", 32, &z_labels());
-        assert_eq!(lines[0].text, "Cafe Madar");
-        assert_eq!(lines[0].size, Size::Double);
-        assert!(lines[0].bold);
-        assert_eq!(lines[0].align, Align::Center);
-    }
-
-    #[test]
-    fn layout_till_report_clamps_width_to_sixteen() {
-        let lines = layout_till_report(&empty_report(), "Cafe", "EGP", 1, &z_labels());
-        // Dividers reflect the clamped 16-col width.
-        assert!(lines.iter().any(|l| l.text == "-".repeat(16)));
-    }
-
     // ── raster wrappers ──────────────────────────────────────────────────────
     // A 16-wide × 2-row bitmap: row0 = AB CD, row1 = 12 34. wb = 2.
     fn tiny_bitmap() -> Bitmap {
@@ -2666,22 +2145,7 @@ pub fn slip_item_for_cart_line(line: &crate::cart::CartLineView) -> KitchenSlipI
     // kitchen-only note (never on the receipt, local-only) — joined so
     // neither is silently dropped when both are set. The CART-level notes
     // are a different thing entirely and never reach here.
-    let order_note = line
-        .notes
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let kitchen_note = line
-        .kitchen_note
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let note = match (order_note, kitchen_note) {
-        (Some(o), Some(k)) => Some(format!("{o} — {k}")),
-        (Some(o), None) => Some(o.to_string()),
-        (None, Some(k)) => Some(k.to_string()),
-        (None, None) => None,
-    };
+    let note = joined_notes(line.notes.as_deref(), line.kitchen_note.as_deref());
     KitchenSlipItem {
         item: line.name.clone(),
         qty: line.qty,
@@ -2692,6 +2156,15 @@ pub fn slip_item_for_cart_line(line: &crate::cart::CartLineView) -> KitchenSlipI
         recipe: Vec::new(),
         steps: Vec::new(),
     }
+}
+
+/// Two notes about one dish as the kitchen reads them: a blank one dropped.
+pub(crate) fn joined_notes(a: Option<&str>, b: Option<&str>) -> Option<String> {
+    let notes: Vec<String> = [a, b]
+        .into_iter()
+        .filter_map(crate::checkout::note_text)
+        .collect();
+    (!notes.is_empty()).then(|| notes.join(" — "))
 }
 
 /// One cart line's dishes for the kitchen (C12): a plain line is one; a
@@ -2722,13 +2195,7 @@ pub fn slip_items_for_cart_line(
             for o in &p.optionals {
                 modifiers.push(o.name.clone());
             }
-            let own = p.notes.as_deref().map(str::trim).filter(|s| !s.is_empty());
-            let note = match (own, line_note.as_deref()) {
-                (Some(o), Some(l)) => Some(format!("{o} — {l}")),
-                (Some(o), None) => Some(o.to_string()),
-                (None, Some(l)) => Some(l.to_string()),
-                (None, None) => None,
-            };
+            let note = joined_notes(p.notes.as_deref(), line_note.as_deref());
             KitchenSlipItem {
                 item: p.item_name.clone(),
                 qty: p.qty.max(1) * line.qty.max(1),

@@ -7,7 +7,6 @@ library;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// `ToggleRow`: the name (bold, or small and muted when [subdued]), why you
 /// would want it, the switch. [onChanged] null = read-only. The whole row
@@ -140,12 +139,7 @@ class LoyaltyField extends StatelessWidget {
           keyboardType: number
               ? const TextInputType.numberWithOptions(decimal: true)
               : null,
-          inputFormatters: number
-              ? [
-                  dashLatinDigits,
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-eE]')),
-                ]
-              : null,
+          inputFormatters: number ? dashAmountInput : null,
           textDirection: rtl
               ? TextDirection.rtl
               : (number ? TextDirection.ltr : null),

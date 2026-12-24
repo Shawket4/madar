@@ -579,6 +579,13 @@ impl Renderer {
         self.y = y0 + side + 3 * m;
     }
 
+    /// "Pickup" or "Dine in", centred; nothing when the sale does not say.
+    fn service_word(&mut self, mode: Option<&str>, pickup: &str, dine_in: &str) {
+        if let Some(word) = crate::receipt::service_word(mode, pickup, dine_in) {
+            self.center(word, RS_BODY, Weight::BOLD);
+        }
+    }
+
     /// Walk the receipt top-to-bottom, mirroring `ReceiptPaper.kt`.
     fn build(&mut self, r: &ReceiptView, ctx: &EscPosCtx, logo: Option<&[u8]>) {
         let cur = &ctx.currency;
@@ -596,7 +603,7 @@ impl Renderer {
         }
         self.rule();
         let store = if ctx.store_name.trim().is_empty() {
-            "MADAR".to_string()
+            if crate::EDITION { "" } else { "MADAR" }.to_string()
         } else {
             ctx.store_name.to_uppercase()
         };
@@ -640,6 +647,9 @@ impl Renderer {
                 RS_SMALL,
                 Weight::BOLD,
             );
+        }
+        if !r.is_delivery {
+            self.service_word(r.service_mode.as_deref(), &lab.pickup, &lab.dine_in);
         }
         self.rule();
 
@@ -794,7 +804,7 @@ impl Renderer {
         }
         // `powered_by` is the Settings › Printer switch; the chit carries its
         // own words, in every language.
-        if lab.powered_by.is_some() {
+        if !crate::EDITION && lab.powered_by.is_some() {
             self.gap(self.sx(20));
             self.image(CHIT, self.sx(CHIT_W) as u32, self.sx(CHIT_H) as u32);
             if lab.get_madar {
@@ -1096,6 +1106,74 @@ impl Renderer {
                 Weight::NORMAL,
             );
         }
+        // What else is inside Expected cash, as the screen names it: a drawer
+        // light by the day's refunds that says nothing reads as a shortage.
+        if r.refunds_issued_minor > 0 || r.cash_in_refunded_sales_minor > 0 || r.cash_tips_minor > 0
+        {
+            self.rule();
+        }
+        if r.refunds_issued_minor > 0 {
+            self.row(
+                &format!("{} ({})", lab.refunds, r.refunds_issued_count),
+                &m(-r.refunds_issued_minor),
+                RS_BODY,
+                Weight::NORMAL,
+            );
+            if r.refunds_issued_cash_minor != r.refunds_issued_minor {
+                self.row(
+                    &lab.refunds_cash,
+                    &m(-r.refunds_issued_cash_minor),
+                    RS_BODY,
+                    Weight::NORMAL,
+                );
+            }
+        }
+        if r.cash_in_refunded_sales_minor > 0 {
+            self.row(
+                &lab.cash_in_refunded,
+                &m(r.cash_in_refunded_sales_minor),
+                RS_BODY,
+                Weight::NORMAL,
+            );
+        }
+        if r.cash_tips_minor > 0 {
+            self.row(
+                &t("till.cash_tips"),
+                &m(r.cash_tips_minor),
+                RS_BODY,
+                Weight::NORMAL,
+            );
+        }
+        // Tax and service charge on the till's sales, net of what their
+        // refunds took back; and the service charges someone waived.
+        if r.total_tax_minor != 0
+            || r.total_service_charge_minor != 0
+            || r.service_charge_waived_count > 0
+        {
+            self.rule();
+            self.row(
+                &lab.total_tax,
+                &m(r.total_tax_minor),
+                RS_BODY,
+                Weight::NORMAL,
+            );
+            if r.total_service_charge_minor != 0 {
+                self.row(
+                    &lab.total_service,
+                    &m(r.total_service_charge_minor),
+                    RS_BODY,
+                    Weight::NORMAL,
+                );
+            }
+            if r.service_charge_waived_count > 0 {
+                self.row(
+                    &format!("{} ({})", lab.service_waived, r.service_charge_waived_count),
+                    &m(r.service_charge_waived_minor),
+                    RS_BODY,
+                    Weight::NORMAL,
+                );
+            }
+        }
 
         // ── orders (only when the teller expanded + printed) ──
         if !orders.is_empty() {
@@ -1152,6 +1230,11 @@ impl Renderer {
                 Weight::BOLD,
             );
         }
+        self.service_word(
+            slip.service_mode.as_deref(),
+            &labels.pickup,
+            &labels.dine_in,
+        );
         self.rule();
 
         let notes: Vec<&String> = slip
@@ -1226,7 +1309,8 @@ impl Renderer {
         let mods: Vec<&ReceiptModifierView> =
             line.addons.iter().chain(line.optionals.iter()).collect();
         let paid: i64 = mods.iter().map(|m| m.price_minor.max(0)).sum();
-        let per_unit = (line.line_total_minor % qty == 0).then(|| line.line_total_minor / qty);
+        let per_unit = (line.reward_label.is_none() && line.line_total_minor % qty == 0)
+            .then(|| line.line_total_minor / qty);
         let base = per_unit.map(|u| u - paid).filter(|b| *b >= 0 && paid > 0);
 
         match base {
@@ -1740,8 +1824,6 @@ mod tests {
             service_waived: "Service charge waived".into(),
             transactions: "Transactions".into(),
             end_of_report: "End of Report".into(),
-            cash_moves: "Cash moves".into(),
-            by_method: "By method".into(),
             locale: "en".into(),
             tz: crate::time_compat::testing::zone("UTC"),
         }
@@ -1767,6 +1849,7 @@ mod tests {
             refunds_issued_cash_minor: 0,
             refunds_issued_count: 0,
             cash_in_refunded_sales_minor: 0,
+            cash_tips_minor: 0,
             total_tax_minor: 0,
             total_service_charge_minor: 0,
             service_charge_waived_count: 0,
@@ -1812,6 +1895,112 @@ mod tests {
             spot_views: Vec::new(),
             by_person: Vec::new(),
         }
+    }
+
+    /// Every word the painter wrote.
+    fn written(build: impl FnOnce(&mut Renderer)) -> Vec<String> {
+        let mut r = Renderer::new(PRINT_WIDTH);
+        build(&mut r);
+        r.shaped
+    }
+
+    /// The Z paper names what is inside its Expected cash as the screen does
+    /// (cash given back, tips, cash on refunded sales), and the tax and service.
+    #[test]
+    fn the_z_paper_names_refunds_tips_tax_and_service() {
+        let paper = |r: &TillReportView| {
+            written(|p| p.build_till(r, "Store", "EGP", &till_labels(), &[])).join("\n")
+        };
+        let quiet = paper(&till_report());
+        for word in ["Refunds", "Tips in cash", "Tax (net", "Service charge"] {
+            assert!(!quiet.contains(word), "{word}: an empty line is noise");
+        }
+        let mut r = till_report();
+        r.refunds_issued_minor = 4500;
+        r.refunds_issued_cash_minor = 2500;
+        r.refunds_issued_count = 2;
+        r.cash_in_refunded_sales_minor = 1200;
+        r.cash_tips_minor = 500;
+        r.total_tax_minor = 1400;
+        r.total_service_charge_minor = 1300;
+        r.service_charge_waived_count = 1;
+        r.service_charge_waived_minor = 600;
+        let said = paper(&r);
+        for word in [
+            "Refunds (2)",
+            "45.00",
+            "Refunds in cash",
+            "25.00",
+            "Cash on refunded sales",
+            "12.00",
+            "Tips in cash",
+            "5.00",
+            "Tax (net of refunds)",
+            "14.00",
+            "Service charge (net of refunds)",
+            "13.00",
+            "Service charge waived (1)",
+            "6.00",
+        ] {
+            assert!(said.contains(word), "{word} is not on the paper:\n{said}");
+        }
+    }
+
+    /// The paper itself says Dine in or Pickup, as its preview does; a sale
+    /// that names neither prints neither.
+    #[test]
+    fn the_paper_says_dine_in_or_pickup() {
+        let says = |mode: Option<&str>| {
+            let mut r = receipt();
+            r.is_delivery = false;
+            r.service_mode = mode.map(str::to_string);
+            let words = written(|p| p.build(&r, &ctx(), None));
+            (
+                words.contains(&"Dine in".to_string()),
+                words.contains(&"Pickup".to_string()),
+            )
+        };
+        assert_eq!(says(Some("dine_in")), (true, false));
+        assert_eq!(says(Some("takeaway")), (false, true));
+        assert_eq!(says(None), (false, false));
+    }
+
+    #[test]
+    fn the_kitchen_slip_says_dine_in_or_pickup() {
+        let says = |mode: Option<&str>| {
+            let mut slip = arabic_slip();
+            slip.service_mode = mode.map(str::to_string);
+            let words = written(|p| p.build_kitchen_slip(&slip, &kitchen_labels()));
+            (
+                words.contains(&"Dine in".to_string()),
+                words.contains(&"Pickup".to_string()),
+            )
+        };
+        assert_eq!(says(Some("dine_in")), (true, false));
+        assert_eq!(says(Some("takeaway")), (false, true));
+        assert_eq!(says(None), (false, false));
+    }
+
+    /// Two lattes with oat milk, one of them free: the line's total only, never
+    /// the paid half spread over both as a price nobody set.
+    #[test]
+    fn a_line_with_a_reward_prints_its_total_only() {
+        let mut line = receipt().lines[0].clone();
+        line.qty = 2;
+        line.line_total_minor = 7500;
+        line.optionals = vec![];
+        line.addons = vec![ReceiptModifierView {
+            name: "Oat milk".into(),
+            price_minor: 1500,
+        }];
+        line.reward_label = None;
+        let split = written(|p| p.item(&line, "EGP", "Note")).join("\n");
+        assert!(split.contains("37.50"), "{split}");
+        line.reward_label = Some("1 free".into());
+        let whole = written(|p| p.item(&line, "EGP", "Note")).join("\n");
+        assert!(whole.contains("75.00"), "{whole}");
+        assert!(!whole.contains("37.50"), "{whole}");
+        assert!(!whole.contains("22.50"), "{whole}");
     }
 
     /// A closed till with everything on it: a payment check, old and held bills.

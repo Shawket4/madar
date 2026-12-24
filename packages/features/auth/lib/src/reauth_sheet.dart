@@ -51,21 +51,24 @@ enum ReauthOutcome {
 /// Presents [ReauthSheet] in the shared Madar sheet (natives:
 /// `MadarSheet(size = HUG, maxWidth = 440.dp)`). Reads its providers
 /// internally — resets the PIN buffer before presenting so the sheet never
-/// inherits a previous entry.
+/// inherits a previous entry, and after it so the sign-in screen, which shares
+/// the buffer, never shows the next person what this one left.
 ///
 /// Resolves to a [ReauthOutcome], or null when dismissed via scrim / drag /
 /// back (natives: `showReauth = false`, sync stays paused).
-Future<ReauthOutcome?> showReauthSheet(BuildContext context) {
-  ProviderScope.containerOf(
+Future<ReauthOutcome?> showReauthSheet(BuildContext context) async {
+  final auth = ProviderScope.containerOf(
     context,
     listen: false,
-  ).read(authProvider.notifier).resetEntry();
-  return showMadarSheet<ReauthOutcome>(
+  ).read(authProvider.notifier)..resetEntry();
+  final outcome = await showMadarSheet<ReauthOutcome>(
     context,
     size: SheetSize.hug,
     maxWidth: _sheetMaxWidth,
     builder: (_) => const ReauthSheet(),
   );
+  auth.resetEntry();
+  return outcome;
 }
 
 /// Re-auth prompt shown when the bearer token expired mid-till
@@ -140,7 +143,7 @@ class ReauthSheet extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Locked to the current teller — no name field, just the
-                // shared tinted-teal identity pill (same StatusChip the
+                // shared ink-tinted identity pill (same StatusChip the
                 // Login branch pill uses).
                 StatusChip(
                   label: '${t('chrome.reauth_as')} $tellerName',
@@ -163,7 +166,7 @@ class ReauthSheet extends ConsumerWidget {
                   ),
                 ],
                 const SizedBox(height: Space.xl),
-                // The sign-in CTA carries the weight — bold teal fill, the
+                // The sign-in CTA carries the weight — bold ink fill, the
                 // brightest thing on the sheet (mirrors the Login pad).
                 MadarButton(
                   label: t('login.sign_in'),

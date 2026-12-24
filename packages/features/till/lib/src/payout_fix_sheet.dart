@@ -397,7 +397,7 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
             picked: state.want.payoutType,
             onPick: notifier.setType,
           ),
-          if (state.want.payoutType == 'stock_purchase')
+          if (!kEdition && state.want.payoutType == 'stock_purchase')
             PayoutItemPicker(
               name: state.want.payoutItemName,
               onPick: notifier.setItem,

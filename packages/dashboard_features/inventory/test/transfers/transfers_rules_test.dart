@@ -1,8 +1,10 @@
 // Release D, transfers v2: the rules the dashboard mirrors in Dart (the side
 // swap for a proposal, close and resolve, the pill, the Requests grouping,
 // ages and open quantities). Pure functions; the core table is the real one.
-import 'package:dashboard_api/dashboard_api.dart' show StockTransfer;
+import 'package:dashboard_api/dashboard_api.dart'
+    show InTransitReport, StockTransfer;
 import 'package:dashboard_inventory/src/transfers/transfers_data.dart';
+import 'package:dashboard_inventory/src/transfers/transfers_reports.dart';
 import 'package:dashboard_inventory/src/transfers/transfers_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
@@ -232,5 +234,48 @@ void main() {
     expect(kindGroup('factory'), 'factories');
     expect(isStockLocation('factory'), isTrue);
     expect(isStockLocation('branch'), isFalse);
+  });
+
+  test('in transit: a picked branch has what leaves or reaches it, with its '
+      'own totals; All branches has everything', () {
+    Map<String, Object?> row(String ref, String from, String to, int? value) =>
+        {
+          'transfer_id': ref,
+          'line_id': '$ref-l',
+          'reference': ref,
+          'source_branch_id': from,
+          'source_branch_name': from,
+          'destination_branch_id': to,
+          'destination_branch_name': to,
+          'org_ingredient_id': 'i',
+          'ingredient_name': 'Oat',
+          'unit': 'l',
+          'qty_sent': 10,
+          'qty_received': 0,
+          'qty_open': 10,
+          'unit_cost': null,
+          'value': value,
+          'dispatched_at': '2026-10-08T06:00:00Z',
+          'age_minutes': 60,
+          'overdue': false,
+        };
+    final all = InTransitReport.fromJson({
+      'overdue_hours': 24,
+      'lines': 4,
+      'transfers': 4,
+      'missing_cost_lines': 1,
+      'total_value': 7000,
+      'rows': [
+        row('TR-1', 'b1', 'b2', 1000),
+        row('TR-2', 'b2', 'b3', 4000),
+        row('TR-3', 'b3', 'b1', 2000),
+        row('TR-4', 'b1', 'b3', null),
+      ],
+    });
+    expect(inTransitOf(all, null), same(all));
+    final own = inTransitOf(all, 'b1')!;
+    expect([for (final r in own.rows) r.reference], ['TR-1', 'TR-3', 'TR-4']);
+    expect(own.totalValue, 3000);
+    expect((own.lines, own.transfers, own.missingCostLines), (3, 3, 1));
   });
 }

@@ -6,6 +6,7 @@ import 'package:feature_order/feature_order.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:madar/app/boot.dart' show appTitle;
 import 'package:madar/app/chrome.dart';
 import 'package:madar/app/observability.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -31,7 +32,7 @@ class MadarShell extends ConsumerWidget {
     // the bar itself is drawn far from any provider scope.
     MadarKeyboardDone.label = ref.read(bridgeProvider).tr(key: 'common.done');
     return MaterialApp(
-      title: 'Madar Cashier',
+      title: appTitle,
       debugShowCheckedModeBanner: false,
       // A mouse wheel scrolls a sideways strip too (Windows tills).
       scrollBehavior: const MadarScrollBehavior(),
@@ -66,10 +67,12 @@ class MadarShell extends ConsumerWidget {
               AppToastLayer(
                 // The update prompt, and the mandatory screen once no order
                 // is in progress (Windows OTA builds only).
-                child: UpdateOverlay.fromScope(
-                  context,
-                  child ?? const SizedBox.shrink(),
-                ),
+                child: kEdition
+                    ? child ?? const SizedBox.shrink()
+                    : UpdateOverlay.fromScope(
+                        context,
+                        child ?? const SizedBox.shrink(),
+                      ),
               ),
             ),
           ),
@@ -116,17 +119,16 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
     // over whichever tab, page, sheet or panel is in front, and nothing is
     // added or rung up until it is answered. With no tap waiting the host
     // draws nothing and runs nothing.
-    return TapQuestionHost(
-      child: AnimatedSwitcher(
-        duration: MotionSpec.gentleDuration,
-        switchInCurve: MotionSpec.gentleCurve,
-        switchOutCurve: MotionSpec.gentleCurve,
-        // Keyed by the SURFACE, not the route: a teller opening their till
-        // moves from openTill to order, and the shell they are standing in
-        // must not remount for it.
-        child: KeyedSubtree(key: ValueKey(screen.runtimeType), child: screen),
-      ),
+    final surface = AnimatedSwitcher(
+      duration: MotionSpec.gentleDuration,
+      switchInCurve: MotionSpec.gentleCurve,
+      switchOutCurve: MotionSpec.gentleCurve,
+      // Keyed by the SURFACE, not the route: a teller opening their till
+      // moves from openTill to order, and the shell they are standing in
+      // must not remount for it.
+      child: KeyedSubtree(key: ValueKey(screen.runtimeType), child: screen),
     );
+    return kEdition ? surface : TapQuestionHost(child: surface);
   }
 
   /// The route → surface mapping. Screens are paramless per the contract —
@@ -146,7 +148,9 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
       // offered a way out. Everyone else gets the login screen, which embeds
       // the manager device-setup form when the device is unbound.
       AppRoute.deviceSetup =>
-        _kitchenOnly(ref) ? const KitchenAccountScreen() : const LoginScreen(),
+        !kEdition && _kitchenOnly(ref)
+            ? const KitchenAccountScreen()
+            : const LoginScreen(),
       AppRoute.login => const LoginScreen(),
       // Signed in: the person's shell decides the tabs from the role. A
       // teller with no till is not walled off — the shell opens on Till,

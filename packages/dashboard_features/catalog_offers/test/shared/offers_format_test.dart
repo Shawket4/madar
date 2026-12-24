@@ -10,10 +10,10 @@ void main() {
     expect(jsNumber(' 12 '), 12);
     expect(jsNumber(''), 0);
     expect(jsNumber('.5'), 0.5);
-    expect(jsNumber('1e2'), 100);
-    expect(jsNumber('0x10'), 16);
-    expect(jsNumber('1,000').isNaN, isTrue);
-    expect(jsNumber('١٥٠').isNaN, isTrue);
+    expect(jsNumber('12,5'), 12.5);
+    expect(jsNumber('0x10').isNaN, isTrue);
+    expect(jsNumber('1,000'), 1000);
+    expect(jsNumber('١٥٠'), 150);
     expect(jsNumber('abc').isNaN, isTrue);
     expect(jsNumber('-5'), -5);
   });
@@ -28,7 +28,7 @@ void main() {
     expect(moneyOk(''), isTrue);
     expect(moneyOk('0'), isTrue);
     expect(moneyOk('-5'), isFalse);
-    expect(moneyOk('1,000'), isFalse);
+    expect(moneyOk('1,000'), isTrue);
     expect(moneyOut(15000), '150');
     expect(moneyOut(1250), '12.5');
     expect(moneyOut(1999), '19.99');

@@ -441,7 +441,8 @@ impl KitchenCore {
                          ticket: t,
                          finished_at,
                      }| Ticket {
-                        finished_at,
+                        // In this device's clock: the app ages cards with it.
+                        finished_at: finished_at.map(|at| core.on_device_clock(at)),
                         display_ref: madar_core::kds::display_ref(
                             t.kitchen_ref.as_deref(),
                             &t.source_type,
@@ -452,7 +453,7 @@ impl KitchenCore {
                         round_number: t.round_number,
                         source_type: t.source_type,
                         status: t.status,
-                        created_at: t.created_at,
+                        created_at: core.on_device_clock(t.created_at),
                         items: t
                             .items
                             .into_iter()

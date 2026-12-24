@@ -187,17 +187,6 @@ void main() {
       expect(egpText(5), '0.05');
     });
 
-    test('EGP text becomes piastres; nonsense is null', () {
-      expect(parseEgp('15'), 1500);
-      expect(parseEgp('15.5'), 1550);
-      expect(parseEgp('15.50'), 1550);
-      expect(parseEgp('15,50'), 1550);
-      expect(parseEgp('.5'), 50);
-      expect(parseEgp(''), isNull);
-      expect(parseEgp('abc'), isNull);
-      expect(parseEgp('1.234'), isNull);
-    });
-
     test('amounts print as a person writes them', () {
       expect(amountText(18), '18');
       expect(amountText(0.5), '0.5');
@@ -307,8 +296,8 @@ void main() {
       expect(d.options.map((o) => o.id), [_skim]);
       expect(d.prices, isEmpty);
       expect(d.usedOn.single.offeredOptionIds, isEmpty);
-      // An allow-list left empty offers everything again.
-      expect(d.usedOn.single.offersAll, isTrue);
+      // Left empty, never "offers everything": a person decides.
+      expect(d.usedOn.single.offersAll, isFalse);
     });
 
     test('another option stays in the allow-list', () {

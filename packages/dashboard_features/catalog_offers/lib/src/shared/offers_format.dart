@@ -7,8 +7,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' show SaleWindow;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show DashTime;
-import 'package:flutter/services.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 
 // ── Weekdays (bit 0 = Sunday … bit 6 = Saturday) ──────────────────────────
 
@@ -103,30 +102,10 @@ String fmtRate(DashFormat f, Object? v) {
 
 // ── Money typed into a form (EGP text in, piastres out) ──────────────────
 
-/// JavaScript's `Number(text)`: surrounding spaces are fine, "" is 0, ".5"
-/// is 0.5, "1e2" is 100, `0x`/`0b`/`0o` literals read; thousands separators,
-/// Arabic-Indic digits and anything else are NaN.
-double jsNumber(String text) {
-  final s = text.trim();
-  if (s.isEmpty) return 0;
-  if (RegExp(r'^[+-]?Infinity$').hasMatch(s)) {
-    return s.startsWith('-') ? double.negativeInfinity : double.infinity;
-  }
-  final radix = RegExp(r'^0([xXbBoO])([0-9a-fA-F]+)$').firstMatch(s);
-  if (radix != null) {
-    final base = switch (radix.group(1)!.toLowerCase()) {
-      'x' => 16,
-      'b' => 2,
-      _ => 8,
-    };
-    final n = int.tryParse(radix.group(2)!, radix: base);
-    return n?.toDouble() ?? double.nan;
-  }
-  if (!RegExp(r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$').hasMatch(s)) {
-    return double.nan;
-  }
-  return double.parse(s);
-}
+/// A number box's text ([dashParseNumber]); blank is 0, anything else that is
+/// no number NaN, which every check refuses.
+double jsNumber(String text) =>
+    text.trim().isEmpty ? 0 : dashParseNumber(text) ?? double.nan;
 
 /// An EGP text box → piastres (rounded half away from zero, 19.99 → 1999);
 /// blank → null; junk → NaN. Negative amounts come back negative (the form
@@ -182,20 +161,3 @@ const String oneSize = 'one_size';
 /// A size's display label: `one_size` reads "Standard".
 String sizeLabelText(Translator t, String label) =>
     label == oneSize ? t('combos.oneSize') : label;
-
-/// What a number box takes (the web's `type="number"`): digits, a point and
-/// a minus; Arabic-Indic digits are read as Western ones.
-class NumberText extends TextInputFormatter {
-  const NumberText();
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final latin = DashTime.latinDigits(newValue.text);
-    if (!RegExp(r'^[0-9.\-]*$').hasMatch(latin)) return oldValue;
-    if (latin == newValue.text) return newValue;
-    return newValue.copyWith(text: latin);
-  }
-}

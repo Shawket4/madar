@@ -121,18 +121,8 @@ fn cache_dirs(db_path: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-fn remove_dir(p: &Path) -> CoreResult<()> {
-    match std::fs::remove_dir_all(p) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(CoreError::Internal {
-            detail: format!("wipe {}: {e}", p.display()),
-        }),
-    }
-}
-
-/// The persistent half of the wipe: the store (one transaction) then the cache
-/// directories, then the marker goes. Idempotent — boot re-runs it from the marker.
+/// The persistent half of the wipe: the store (one transaction), then the marker
+/// goes, then the cache directories. Idempotent — boot re-runs it from the marker.
 /// Returns the new LAN device id.
 fn wipe_persistent(
     store: &Store,
@@ -145,16 +135,42 @@ fn wipe_persistent(
         detail: format!("device cfg: {e}"),
     })?;
     store.wipe_all(&[("device_config", &cfg), ("lan_device_id", &device_id)])?;
+    // The device is a new one from here: a marker left behind would wipe what it
+    // sells next. A picture folder that will not go (a file in use) is no reason
+    // to keep it.
+    drop_marker(db_path);
     for d in cache_dirs(db_path).iter().chain(extra_dirs) {
-        remove_dir(d)?;
-    }
-    if let Some(m) = marker_path(db_path) {
-        let _ = std::fs::remove_file(m);
+        let _ = std::fs::remove_dir_all(d);
     }
     Ok(device_id)
 }
 
+fn drop_marker(db_path: &str) {
+    if let Some(m) = marker_path(db_path) {
+        let _ = std::fs::remove_file(m);
+    }
+}
+
+/// Every till open on this device, with its holder.
+fn open_tills(store: &Store) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = store
+        .kv_list_prefix(crate::till::DEVICE_TILL_PREFIX)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(_, till_id)| crate::till::record(store, &till_id))
+        .filter(|t| t.status == "open")
+        .map(|t| (t.id, t.teller_name))
+        .collect();
+    out.sort();
+    out.dedup_by(|a, b| a.0 == b.0);
+    out
+}
+
 /// Boot: finish a wipe a crash interrupted. `true` when one was finished.
+///
+/// A move starts only with nothing unsent and no till open, so a device that
+/// has either was sold on after its move failed: the marker is dropped and
+/// nothing is wiped. A store that cannot be read is left alone.
 pub(crate) fn resume_interrupted_wipe(store: &Store, db_path: &str) -> bool {
     let Some(marker) = marker_path(db_path) else {
         return false;
@@ -162,6 +178,14 @@ pub(crate) fn resume_interrupted_wipe(store: &Store, db_path: &str) -> bool {
     let Ok(raw) = std::fs::read_to_string(&marker) else {
         return false;
     };
+    match store.list_active() {
+        Ok(unsent) if unsent.is_empty() && open_tills(store).is_empty() => {}
+        Ok(_) => {
+            drop_marker(db_path);
+            return false;
+        }
+        Err(_) => return false,
+    }
     // A torn marker still means "a wipe was starting": finish it, keeping only
     // what the store still says about the printer.
     let kept = serde_json::from_str::<Kept>(&raw).unwrap_or_else(|_| Kept {
@@ -280,22 +304,6 @@ impl MadarCore {
         })
     }
 
-    /// Every till open on this device, with its holder.
-    fn open_tills_here(&self) -> Vec<(String, String)> {
-        let mut out: Vec<(String, String)> = self
-            .store
-            .kv_list_prefix(crate::till::DEVICE_TILL_PREFIX)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(_, till_id)| crate::till::record(&self.store, &till_id))
-            .filter(|t| t.status == "open")
-            .map(|t| (t.id, t.teller_name))
-            .collect();
-        out.sort();
-        out.dedup_by(|a, b| a.0 == b.0);
-        out
-    }
-
     /// Orders on this device nobody has rung yet: every live parked order,
     /// plus any cart holding lines that is not one of them.
     fn parked_here(&self) -> u32 {
@@ -322,7 +330,7 @@ impl MadarCore {
         let mut ready = readiness(
             &locale,
             &self.unsent_rows()?,
-            &self.open_tills_here(),
+            &open_tills(&self.store),
             check,
             madar_time::OffsetDateTime::now_utc().unix_millis(),
         );
@@ -549,8 +557,60 @@ impl MadarCore {
 }
 
 impl MadarCore {
-    /// The wipe itself (no gate — `start_reconfigure` is the only caller).
+    pub(crate) fn bound_branch(&self) -> Option<String> {
+        device::load(&self.store).branch_id
+    }
+
+    /// What a wipe would lose for good, in words: unsent work and parked
+    /// orders. Not an open till: the server has it, and another device closes it.
+    pub(crate) fn unsent_or_parked(&self) -> CoreResult<Option<String>> {
+        let holds: Vec<String> = self
+            .readiness_now()?
+            .blockers
+            .into_iter()
+            .filter(|b| !matches!(b.kind.as_str(), "offline" | "unconfirmed" | "till_open"))
+            .map(|b| b.label)
+            .collect();
+        Ok((!holds.is_empty()).then(|| holds.join("; ")))
+    }
+
+    /// "Set it up there again first", with what is still here.
+    pub(crate) fn holds_work(&self, what: &str) -> CoreError {
+        CoreError::Validation {
+            field: String::new(),
+            detail: crate::i18n::tr(&self.current_locale(), "reconfigure.holds_work")
+                .replace("{what}", what),
+        }
+    }
+
+    /// The device is being set up at another branch or shop: refused while
+    /// something here could be lost, else wiped.
+    pub(crate) fn leave_branch(&self) -> CoreResult<()> {
+        match self.unsent_or_parked()? {
+            Some(what) => Err(self.holds_work(&what)),
+            None => self.wipe_device(),
+        }
+    }
+
+    pub(crate) fn wipe_count(&self) -> u64 {
+        self.wipes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// An answer asked for before a wipe is the old branch's: never kept.
+    pub(crate) fn not_wiped_since(&self, wipes: u64) -> CoreResult<()> {
+        if self.wipe_count() == wipes {
+            return Ok(());
+        }
+        Err(CoreError::Unauthenticated {
+            detail: "the device was wiped meanwhile".into(),
+        })
+    }
+
+    /// The wipe itself (no gate: `start_reconfigure` and `leave_branch` have
+    /// asked, and a kitchen screen removed from its branch has nothing left that
+    /// could sync).
     pub(crate) fn wipe_device(&self) -> CoreResult<()> {
+        self.wipes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let kept = Kept {
             printer: printer_only(&device::load(&self.store)),
         };
@@ -559,8 +619,12 @@ impl MadarCore {
             let json = serde_json::to_string(&kept).map_err(|e| CoreError::Internal {
                 detail: format!("marker: {e}"),
             })?;
-            std::fs::write(&m, json).map_err(|e| CoreError::Internal {
-                detail: format!("marker: {e}"),
+            std::fs::write(&m, json).map_err(|e| {
+                // A full disk leaves the file it could not fill.
+                drop_marker(&db_path);
+                CoreError::Internal {
+                    detail: format!("marker: {e}"),
+                }
             })?;
         }
         // Stop everything that could write while the store empties.
@@ -578,7 +642,10 @@ impl MadarCore {
         } else {
             Vec::new()
         };
-        let device_id = wipe_persistent(&self.store, &db_path, &kept, &extra)?;
+        // Failed: nothing was wiped, the person is told, and the device stays in
+        // use. Only a crash leaves the marker for the next start.
+        let device_id = wipe_persistent(&self.store, &db_path, &kept, &extra)
+            .inspect_err(|_| drop_marker(&db_path))?;
         let _ = self.api.set_device_id(&device_id);
         self.reset_memory();
         Ok(())
@@ -1229,6 +1296,58 @@ mod tests {
         drop(core);
         let core = core_at(&db);
         assert_fresh(&core, &dir, &old_id);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A move that failed is told to the person and over: what the device sells
+    /// afterwards is still there at its next start. The same for a marker an
+    /// older version left behind.
+    #[test]
+    fn a_failed_move_never_wipes_what_is_sold_after_it() {
+        let sold_and_restarted = |core: Arc<MadarCore>, db: &str| {
+            enqueue(&core, "create_order");
+            drop(core);
+            let core = core_at(db);
+            assert_eq!(core.store.pending_count().unwrap(), 1, "the sale waits");
+            assert!(!marker_path(db).unwrap().exists());
+        };
+
+        // Nothing could be wiped (a full disk).
+        let (dir, db) = temp_db();
+        let core = core_at(&db);
+        populate(&core, &dir);
+        let sql =
+            |core: &MadarCore, q: &str| core.store.with_conn(|c| Ok(c.execute_batch(q)?)).unwrap();
+        sql(
+            &core,
+            "CREATE TRIGGER full BEFORE DELETE ON kv BEGIN SELECT RAISE(ABORT, 'disk is full'); END;",
+        );
+        core.set_reconfigure_check(confirmed());
+        assert!(core.start_reconfigure().is_err());
+        sql(&core, "DROP TRIGGER full;");
+        assert!(core.device_config().branch_id.is_some(), "as it was");
+        sold_and_restarted(core, &db);
+        let _ = std::fs::remove_dir_all(dir);
+
+        // Wiped, but for a picture folder that would not go (here: a file).
+        let (dir, db) = temp_db();
+        let core = core_at(&db);
+        populate(&core, &dir);
+        std::fs::remove_dir_all(dir.join("images")).unwrap();
+        std::fs::write(dir.join("images"), b"x").unwrap();
+        core.set_reconfigure_check(confirmed());
+        core.start_reconfigure().unwrap();
+        assert!(core.device_config().branch_id.is_none(), "a new device");
+        std::fs::remove_file(dir.join("images")).unwrap();
+        sold_and_restarted(core, &db);
+        let _ = std::fs::remove_dir_all(dir);
+
+        // The marker of a move that failed before this rule.
+        let (dir, db) = temp_db();
+        let core = core_at(&db);
+        populate(&core, &dir);
+        std::fs::write(marker_path(&db).unwrap(), "{}").unwrap();
+        sold_and_restarted(core, &db);
         let _ = std::fs::remove_dir_all(dir);
     }
 

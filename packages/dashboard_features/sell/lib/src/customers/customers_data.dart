@@ -322,11 +322,23 @@ String ledgerLabel(LedgerEntry e, Translator t) {
   };
 }
 
-/// Ids of rows a later reversal undoes.
-Set<String> reversedIds(Iterable<LedgerEntry> entries) => {
-  for (final e in entries)
-    if (e.reversesId case final id? when id.isNotEmpty) id,
-};
+/// Ids of rows that later reversals undid whole. Part of a sale refunded takes
+/// back part of its points: that row still stands. A void undoes all of it,
+/// even where the member no longer held all the points to take back.
+Set<String> reversedIds(Iterable<LedgerEntry> entries) {
+  final voided = <String>{};
+  final back = <String, int>{};
+  for (final e in entries) {
+    final id = e.reversesId;
+    if (id == null || id.isEmpty) continue;
+    if (e.source == 'void') voided.add(id);
+    back[id] = (back[id] ?? 0) + e.points.abs();
+  }
+  return {
+    for (final e in entries)
+      if (voided.contains(e.id) || (back[e.id] ?? -1) >= e.points.abs()) e.id,
+  };
+}
 
 /// "+12" / "−5" with a true minus / "0".
 String signedAmount(int n) => n > 0 ? '+$n' : (n < 0 ? '−${n.abs()}' : '0');

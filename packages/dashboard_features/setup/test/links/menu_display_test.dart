@@ -2,9 +2,11 @@
 // `menu-display-section.tsx`, 57f0dc1): on every plan; on Free the links
 // page's own sections are locked and nothing behind them is fetched.
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart' show realtimeBusProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart' show DashSwitch;
 import 'package:dashboard_setup/src/links/links_page.dart';
+import 'package:dashboard_setup/src/links/links_providers.dart';
 import 'package:dashboard_setup/src/mock/links_mock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,6 +140,33 @@ void main() {
     expect(byKey('menu-display-open'), findsNothing);
     // The links page was never written.
     expect(h.server.callsTo(LinksRoutes.page, method: 'PUT'), isEmpty);
+  });
+
+  testWidgets('a title being typed stays when the settings are read again', (
+    tester,
+  ) async {
+    final m = setupMockServer();
+    final h = await pumpLinks(
+      tester,
+      tab: 'menu',
+      backend: m,
+      overrides: [freePlan],
+    );
+    await h.enterText(_keyStarting('menu-display-title-en-'), 'Winter menu');
+    // A colleague switched it off meanwhile: that shows, and Save doesn't
+    // switch it on again.
+    m.db[menuDisplayTable].get(SeedIds.sabahOrg)['enabled'] = false;
+    h.container.read(realtimeBusProvider).invalidate([
+      menuDisplayPath(SeedIds.sabahOrg),
+    ]);
+    await h.settle();
+    expect(byKey('menu-display-off-note'), findsOneWidget);
+    await h.tap(saveButton);
+    await h.expectToast(h.t('menuDisplay.editor.saved'));
+    final body = lastBody(h, 'PUT', LinksRoutes.menuDisplay);
+    expect(body['title_en'], 'Winter menu');
+    expect(body['enabled'], isFalse);
+    expect(saveButton, findsNothing);
   });
 
   testWidgets('a title over 60 does not type past the limit', (tester) async {

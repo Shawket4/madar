@@ -117,29 +117,50 @@ Future<ChargeOutcome?> showCharge(
   // slipped past the lock, a drag) must still hand its outcome to the Done
   // flow — the money is taken either way.
   final container = ProviderScope.containerOf(context, listen: false);
+  final open = container.read(chargeOpenProvider.notifier);
+  // The second tap of a double tap lands before the first one's Charge covers
+  // the button: one sale has one Charge.
+  if (open._targets.any(target.sameSale)) return null;
   final hold = container.listen(checkoutProvider, (_, _) {});
+  final session = container.read(checkoutProvider.notifier);
+  final presented = session.present();
   // A payment is being taken from here until the money has landed or the
   // teller put Charge away: whatever must not interrupt one waits on this.
-  final open = container.read(chargeOpenProvider.notifier).._opened();
+  open._opened(target);
+  // Sell can go with Charge still a page of it (the till closed on another
+  // tab, a sign-out): that page never answers, so its going is the answer. A
+  // resized window builds the sheet anew on a route that is still there.
+  final gone = Completer<ChargeOutcome?>();
+  ModalRoute<Object?>? route;
+  void left() => scheduleMicrotask(() {
+    if (!(route?.isActive ?? false) && !gone.isCompleted) gone.complete();
+  });
+  Widget sheet(BuildContext context) {
+    route = ModalRoute.of(context);
+    return ChargeSheet(target: target, onGone: left);
+  }
+
   ChargeOutcome? outcome;
   try {
     // A tablet's centred modal, unless the screen hosts its sheets in a
     // panel (the Sell screen's Fast mode): then Charge replaces the menu
     // beside the cart, as the sheet it is everywhere else.
-    outcome =
-        MadarLayout.of(context).isTablet &&
-            MadarPanelHost.maybeOf(context) == null
-        ? await _showChargeModal(context, target)
-        : await showMadarSheet<ChargeOutcome>(
-            context,
-            size: SheetSize.large,
-            builder: (_) => ChargeSheet(target: target),
-          );
-    outcome ??= await container
-        .read(checkoutProvider.notifier)
-        .settledOutcome();
+    outcome = await Future.any([
+      gone.future,
+      if (MadarLayout.of(context).isTablet &&
+          MadarPanelHost.maybeOf(context) == null)
+        _showChargeModal(context, sheet)
+      else
+        showMadarSheet<ChargeOutcome>(
+          context,
+          size: SheetSize.large,
+          builder: sheet,
+        ),
+    ]);
+    outcome ??= await session.settledOutcome(presented);
   } finally {
-    open._closed();
+    session.putAway(presented);
+    open._closed(target);
     hold.close();
   }
   final landed = outcome;
@@ -163,21 +184,21 @@ final chargeOpenProvider = NotifierProvider<ChargeOpenNotifier, bool>(
   ChargeOpenNotifier.new,
 );
 
-/// Counts the Charge presentations in flight; see [chargeOpenProvider].
+/// Keeps the Charge presentations in flight; see [chargeOpenProvider].
 class ChargeOpenNotifier extends Notifier<bool> {
-  int _open = 0;
+  final List<ChargeTarget> _targets = [];
 
   @override
   bool build() => false;
 
-  void _opened() {
-    _open += 1;
+  void _opened(ChargeTarget target) {
+    _targets.add(target);
     state = true;
   }
 
-  void _closed() {
-    _open -= 1;
-    if (ref.mounted) state = _open > 0;
+  void _closed(ChargeTarget target) {
+    _targets.remove(target);
+    if (ref.mounted) state = _targets.isNotEmpty;
   }
 }
 
@@ -189,7 +210,7 @@ typedef DoneCardCallback =
 /// content up to [_modalHeightFraction] of the window.
 Future<ChargeOutcome?> _showChargeModal(
   BuildContext context,
-  ChargeTarget target,
+  WidgetBuilder sheet,
 ) {
   final colors = context.madarColors;
   final dark = Theme.of(context).brightness == Brightness.dark;
@@ -236,7 +257,7 @@ Future<ChargeOutcome?> _showChargeModal(
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(Radii.sheet),
-                      child: ChargeSheet(target: target),
+                      child: sheet(context),
                     ),
                   ),
                 ),
@@ -265,6 +286,7 @@ Future<void> _confirmRemoveMember(
   MadarBridge bridge,
   VoidCallback clear,
 ) async {
+  if (kEdition) return;
   final ok = await showMadarConfirm(
     context,
     title: bridge.tr(key: 'loyalty.remove_title'),
@@ -277,9 +299,12 @@ Future<void> _confirmRemoveMember(
 
 /// auto-print has answered.
 class ChargeSheet extends ConsumerStatefulWidget {
-  const ChargeSheet({required this.target, super.key});
+  const ChargeSheet({required this.target, this.onGone, super.key});
 
   final ChargeTarget target;
+
+  /// This sheet left the tree, however it went.
+  final VoidCallback? onGone;
 
   @override
   ConsumerState<ChargeSheet> createState() => _ChargeSheetState();
@@ -330,6 +355,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     _scroll.dispose();
     _keys.dispose();
     _amountFocus.dispose();
+    widget.onGone?.call();
     super.dispose();
   }
 
@@ -485,7 +511,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // the background; the outcome carries that job to the Done card, so a
     // slow printer never holds the sale open.
     ref.listen(checkoutProvider.select((s) => s.outcome), (_, outcome) {
-      if (outcome != null) _resolve(outcome);
+      // Another Charge may be up over this one: its sale is not this one's.
+      if (outcome != null && outcome.target.sameSale(widget.target)) {
+        _resolve(outcome);
+      }
     });
     // Anything that changes what is owed or handed over moves the figure
     // the teller reads next to the foot of the sheet; follow it there.
@@ -529,7 +558,8 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     final paying = block == ChargeBlock.charging;
 
     // An online order takes no tender, but it still has a person: its quiet
-    // rows are the customer row alone.
+    // rows are the customer row alone. None opens while money is moving: a
+    // pick made then would land after the sale.
     final quiet = s.takesTender || bridge.can(cap: Cap.customersAttach)
         ? _QuietRows(
             state: s,
@@ -542,7 +572,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                 context,
                 size: SheetSize.hug,
                 maxWidth: Responsive.sheetCompactMaxWidth,
-                builder: (_) => const LoyaltyScanSheet(),
+                builder: (_) => kEdition
+                    ? const SizedBox.shrink()
+                    : const LoyaltyScanSheet(),
               ),
             ),
             onRemoveMember: () => unawaited(
@@ -564,7 +596,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             ),
             // The customer and the member are one person: taking them off a
             // sale with a member on it asks first, as the member's row does.
-            onRemoveCustomer: s.loyaltyMember == null
+            onRemoveCustomer: kEdition || s.loyaltyMember == null
                 ? notifier.clearCustomer
                 : () => unawaited(
                     _confirmRemoveMember(
@@ -776,7 +808,8 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                         children: [
                           ?who,
                           if (tender.isNotEmpty) lockedTender(Space.xl),
-                          ?quiet,
+                          if (quiet != null)
+                            IgnorePointer(ignoring: paying, child: quiet),
                         ],
                       ),
                     ),
@@ -887,7 +920,8 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                         children: [
                           ?who,
                           _Hero(state: s, tr: tr, bridge: bridge),
-                          ?quiet,
+                          if (quiet != null)
+                            IgnorePointer(ignoring: paying, child: quiet),
                           if (tender.isNotEmpty) lockedTender(Space.lg),
                           ?error,
                         ],
@@ -1139,7 +1173,7 @@ class _Hero extends StatelessWidget {
     // A counter sale's staff drinks, stated before the subtotal they already
     // left: the pool's comp as a discount, and what those lines still pay.
     // The core's figures (local, synchronous); nothing here adds money up.
-    if (s.target case CartChargeTarget(:final tableId)) {
+    if (s.target case CartChargeTarget(:final tableId) when !kEdition) {
       CartStaffSummary? staff;
       try {
         staff = bridge.cartStaffSummary(tableId: tableId);
@@ -1173,7 +1207,7 @@ class _Hero extends StatelessWidget {
           '${money(sum.serviceChargeMinor)}',
         );
       }
-      if (sum.deliveryFeeMinor > 0) {
+      if (!kEdition && sum.deliveryFeeMinor > 0) {
         parts.add(
           '${bridge.tr(key: 'receipt.delivery_fee')} '
           '${money(sum.deliveryFeeMinor)}',
@@ -1311,7 +1345,7 @@ class _QuietRows extends StatelessWidget {
               Cap.ordersDiscountManualAmount,
               Cap.ordersDiscountManualPercent,
             ].any((c) => bridge.can(cap: c) || bridge.canAskManager(cap: c)));
-    final member = s.loyaltyMember;
+    final member = kEdition ? null : s.loyaltyMember;
     final rows = <Widget>[];
 
     // Discount — only when the branch has any. Order-level: that is all
@@ -1403,7 +1437,8 @@ class _QuietRows extends StatelessWidget {
 
     // The customer picked is a member: their rewards are one tap away, with
     // no card to scan a second time.
-    if (s.loyaltyOffered &&
+    if (!kEdition &&
+        s.loyaltyOffered &&
         member == null &&
         s.customer?.loyaltyCustomerId != null) {
       rows.add(
@@ -1418,7 +1453,7 @@ class _QuietRows extends StatelessWidget {
     // Only where a programme actually runs: in a shop with none, every scan
     // answers "no member", which reads as a broken till. The row names the
     // programme when the shop gave it a name.
-    if (s.loyaltyOffered) {
+    if (!kEdition && s.loyaltyOffered) {
       rows.add(
         _QuietRow(
           label: s.loyaltyProgramme?.programName.trim().isNotEmpty ?? false
@@ -1453,7 +1488,7 @@ class _QuietRows extends StatelessWidget {
         );
       }
     }
-    if (s.loyaltyOffered && member != null) {
+    if (!kEdition && s.loyaltyOffered && member != null) {
       final board = s.rewardBoard;
       final claimable = [
         for (final l in board?.lines ?? const <RewardLineState>[])
@@ -1603,8 +1638,7 @@ class _QuietRows extends StatelessWidget {
                       MadarChip(
                         label: m.name,
                         glyph: paymentGlyph(m.icon),
-                        selected:
-                            (s.tipMethodId ?? s.effectiveMethodId) == m.id,
+                        selected: s.effectiveTipMethodId == m.id,
                         onTap: () => onTipMethod(m.id),
                       ),
                   ],
@@ -1773,7 +1807,7 @@ class _QuietRow extends StatelessWidget {
   }
 }
 
-/// A link-weight row: teal words and a chevron. "Add tip ›".
+/// A link-weight row: ink words and a chevron. "Add tip ›".
 class _LinkRow extends StatelessWidget {
   const _LinkRow({required this.label, required this.onTap});
 

@@ -1027,6 +1027,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -1064,12 +1065,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// like the per-line button (sweep TILL-U2): its station's printer, else
   /// the till printer (`target.host == null`). One chit per dish, a combo's
   /// dishes each their own way. Pair each with its target's printer.
+  /// `order_note` / `kitchen_note`: the cart's, read before the send clears it.
   List<CartLineChit> kitchenRoundChits({
     required CartLineView line,
     String? tableLabel,
     String? ticketRef,
     required int width,
     required PrinterBrand tillBrand,
+    String? orderNote,
+    String? kitchenNote,
   });
 
   /// Where the branch expects a fired round to be seen: `kds`, `till`,
@@ -1247,13 +1251,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Is this sale still inside its 24-hour award window?
   ///
   /// Sync, so a history list can gate every row's button without a round trip.
-  /// Both arguments are RFC3339; pass the device's corrected now. This hides a
+  /// Judged by the core's corrected clock, as the award itself is. This hides a
   /// button the server would refuse — it does not decide anything, because the
   /// server checks the same rule against the order's own timestamp.
-  bool loyaltyAwardWindowOpen({
-    required String orderCreatedAt,
-    required String now,
-  });
+  bool loyaltyAwardWindowOpen({required String orderCreatedAt});
 
   /// Identify the member in front of the till, from a scanned pass barcode or
   /// (fallback) a phone number.
@@ -1291,6 +1292,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   });
 

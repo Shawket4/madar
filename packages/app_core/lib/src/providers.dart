@@ -488,6 +488,7 @@ final cartsClearedTickProvider = NotifierProvider<TickNotifier, int>(
 class KitchenRoutingModeNotifier extends Notifier<String?> {
   @override
   String? build() {
+    if (kEdition) return null;
     // listen, NOT watch: a check should refresh the answer, not throw the
     // last known one away and blink the Kitchen segment out of the header
     // every time the link flaps. Every finished connection check and every
@@ -504,6 +505,7 @@ class KitchenRoutingModeNotifier extends Notifier<String?> {
   /// unreachable, so this only stays `null` on a device that has never
   /// reached it at all.
   Future<void> refresh() async {
+    if (kEdition) return;
     try {
       state = await ref.read(bridgeProvider).kitchenRoutingMode();
     } on MadarError catch (e) {
@@ -611,7 +613,11 @@ final deviceResetProvider =
 /// straws, bags — the dashboard's Inventory › Settings switch) off its
 /// deduction. It has nothing to do with the floor: a counter shop with no
 /// tables is who needs it most. A table's cart starts dine-in; any cart goes
-/// back to its default once its sale is taken.
+/// back to its default once its order leaves it.
+///
+/// The choice itself is the ORDER's: the core keeps it in the cart's meta
+/// (`CartMeta.dineIn`), so it parks, comes back and is forgotten with the
+/// order. The cart's notifier shows it here; change it through its `setDineIn`.
 class DineInNotifier extends Notifier<bool> {
   DineInNotifier(this.tableId);
 

@@ -6,6 +6,7 @@ import 'package:feature_checkout/src/charge_target.dart';
 import 'package:feature_checkout/src/kitchen_auto_print.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:feature_checkout/src/tap_award.dart';
+import 'package:feature_checkout/src/who_serving_provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -250,7 +251,7 @@ class CheckoutState {
 
   /// May the till offer to attach a member? Only where a programme actually
   /// runs.
-  bool get loyaltyOffered => loyaltyProgramme?.enabled ?? false;
+  bool get loyaltyOffered => !kEdition && (loyaltyProgramme?.enabled ?? false);
 
   /// The rewards the teller asked for, as taps.
   final List<RewardPick> rewardPicks;
@@ -567,6 +568,27 @@ class CheckoutState {
   }
 }
 
+/// A Charge waiting behind another one, as it was left.
+class _Aside {
+  _Aside({
+    required this.session,
+    required this.state,
+    required this.inFlight,
+    required this.typedLegs,
+    required this.restLeg,
+    required this.customerTouched,
+    required this.serving,
+  });
+
+  final int session;
+  CheckoutState state;
+  final Future<void>? inFlight;
+  final Set<String> typedLegs;
+  final String? restLeg;
+  final bool customerTouched;
+  final WhoServingState serving;
+}
+
 /// The Charge session — one per presented drawer. [start] resets it
 /// completely, so a sale never inherits the method, tip, split or member of
 /// the one before it, even when the provider outlived that sheet.
@@ -581,6 +603,13 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// Bumped by [start]: a load still answering for the PREVIOUS session must
   /// not write into this one.
   int _session = 0;
+  int _started = 0;
+
+  /// The Charges on screen, the one in front last. More than one when a bill
+  /// is charged from another tab while the counter's Charge, a page of Sell,
+  /// is still up: the ones behind wait in [_aside] as they were left.
+  final List<Object> _presented = [];
+  final Map<Object, _Aside> _aside = {};
 
   /// The cart this session reads and charges — takeaway unless the target
   /// names a table.
@@ -640,7 +669,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     RewardBoardView? board;
     GiftBoardView? gift;
     var redemptions = const <CheckoutRedemption>[];
-    if (scan != null) {
+    if (!kEdition && scan != null) {
       board = bridge.rewardBoard(
         lines: s.rewardLines,
         scan: scan,
@@ -667,7 +696,8 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     }
     var summary = base ?? s.summary;
     switch (s.target) {
-      case CartChargeTarget(:final tableId) when redemptions.isNotEmpty:
+      case CartChargeTarget(:final tableId)
+          when !kEdition && redemptions.isNotEmpty:
         final t = _tryCore(
           () => bridge.cartTotalsWithRewards(
             tableId: tableId,
@@ -732,12 +762,17 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     }
   }
 
-  /// A write that belongs to session [session]; dropped if a newer one began.
+  /// A write that belongs to session [session]: into it where it waits behind
+  /// another Charge, dropped if a newer one replaced it.
   void _updateFor(
     int session,
     CheckoutState Function(CheckoutState s) transform,
   ) {
-    if (session == _session) _update(transform);
+    if (session == _session) return _update(transform);
+    if (!_live) return;
+    for (final a in _aside.values.where((a) => a.session == session)) {
+      a.state = _priced(transform(a.state));
+    }
   }
 
   /// Session snapshot fields shared by every session starter: currency,
@@ -775,12 +810,50 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// arrives with its customer already linked; only a change is sent after it.
   bool _customerTouched = false;
 
+  /// A Charge goes up: the one already on screen, if any, is set aside with
+  /// everything taken on it. Answers what [putAway] takes it down by.
+  Object present() {
+    if (_presented.isNotEmpty) {
+      _aside[_presented.last] = _Aside(
+        session: _session,
+        state: state,
+        inFlight: _inFlight,
+        typedLegs: {..._typedLegs},
+        restLeg: _restLeg,
+        customerTouched: _customerTouched,
+        serving: ref.read(whoServingProvider),
+      );
+    }
+    final charge = Object();
+    _presented.add(charge);
+    return charge;
+  }
+
+  /// [charge] is off the screen: the one behind it, if any, is in front again
+  /// as it was left, with whatever landed on it meanwhile.
+  void putAway(Object charge) {
+    final wasInFront = identical(_presented.lastOrNull, charge);
+    _presented.remove(charge);
+    _aside.remove(charge);
+    if (!_live || !wasInFront || _presented.isEmpty) return;
+    final a = _aside.remove(_presented.last)!;
+    _session = a.session;
+    _inFlight = a.state.isPlacingOrder ? a.inFlight : null;
+    _typedLegs
+      ..clear()
+      ..addAll(a.typedLegs);
+    _restLeg = a.restLeg;
+    _customerTouched = a.customerTouched;
+    state = _priced(a.state.copyWith(tillId: ref.read(shellProvider).till?.id));
+    ref.read(whoServingProvider.notifier).putBack(a.serving);
+  }
+
   /// Start a FRESH session for [target]. Everything the previous sale picked
   /// is dropped here: the provider can outlive a sheet (the Done card, a
   /// charge still landing), and `start` used to layer the new session over
   /// whatever the last one left.
   Future<void> start(ChargeTarget target) {
-    _session += 1;
+    _session = ++_started;
     _inFlight = null;
     _typedLegs.clear();
     _customerTouched = false;
@@ -829,23 +902,36 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     final cartDiscount = await _quiet(
       () => bridge.cartDiscount(tableId: tableId),
     );
-    final programme = await _quiet(bridge.loyaltySettings);
+    final programme = kEdition ? null : await _quiet(bridge.loyaltySettings);
     final logo = bridge.orgLogoLocalPath();
     final totals = await _quiet(() => bridge.cartTotals(tableId: tableId));
-    final redeemable =
-        _tryCore(() => bridge.cartRewardLines(tableId: tableId)) ??
-        const <RewardLineInput>[];
+    final redeemable = kEdition
+        ? const <RewardLineInput>[]
+        : _tryCore(() => bridge.cartRewardLines(tableId: tableId)) ??
+              const <RewardLineInput>[];
     // The customer picked on the cart, from the till's own list, else as a
     // tap described them (someone who joined at the stand a minute ago, as
     // `_startFixed` does): without that the cart named them and Charge did
-    // not, so the sale went out with nobody.
+    // not, so the sale went out with nobody. Failing both (the app was closed
+    // in between and forgot the tap), the name the cart itself kept.
+    final kept = pickedId == null
+        ? null
+        : await _quiet(() => bridge.cartMeta(tableId: tableId));
     final picked = pickedId == null
         ? null
         : _tryCore(() => bridge.customerById(id: pickedId)) ??
               ref
                   .read(tapQueueProvider)
                   .where((c) => c.id == pickedId || tapMemberId(c) == pickedId)
-                  .firstOrNull;
+                  .firstOrNull ??
+              (kept?.customerId == pickedId && kept?.customerName != null
+                  ? CustomerView(
+                      id: pickedId,
+                      name: kept!.customerName!,
+                      pending: false,
+                      isMember: false,
+                    )
+                  : null);
     _updateFor(
       session,
       (s) => _withSession(s, bridge).copyWith(
@@ -942,10 +1028,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     final discounts = loadDiscounts
         ? await _quiet(bridge.listDiscounts) ?? const <DiscountView>[]
         : const <DiscountView>[];
-    final programme = await _quiet(bridge.loyaltySettings);
+    final programme = kEdition ? null : await _quiet(bridge.loyaltySettings);
     // A voided line is not on the bill, and one that has not synced has no id
     // for the server to resolve — the core leaves both out.
-    final redeemable = ticketId == null
+    final redeemable = kEdition || ticketId == null
         ? const <RewardLineInput>[]
         : _tryCore(() => bridge.ticketRewardLines(ticketId: ticketId)) ??
               const <RewardLineInput>[];
@@ -980,16 +1066,18 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// undone, because the coffee is gone. Earning has no such problem: a press
   /// of "add points" made offline is queued by the core (`loyaltyAward`) and
   /// goes on when the till reconnects, which is why only this half insists.
-  Future<bool> scanLoyalty({String? token, String? phone}) => _attachMember(
-    (bridge) => bridge.loyaltyLookup(token: token, phone: phone),
-  );
+  Future<bool> scanLoyalty({String? token, String? phone}) => kEdition
+      ? Future.value(false)
+      : _attachMember(
+          (bridge) => bridge.loyaltyLookup(token: token, phone: phone),
+        );
 
   /// "Use their rewards": the customer already picked is a member, so their
   /// card is read by id and nobody scans anything a second time.
   Future<bool> useCustomerLoyalty() {
     final c = state.customer;
     final memberId = c?.loyaltyCustomerId;
-    if (c == null || memberId == null) return Future.value(false);
+    if (kEdition || c == null || memberId == null) return Future.value(false);
     return _attachMember(
       (bridge) => bridge.loyaltyRefresh(customerId: memberId),
     );
@@ -1001,7 +1089,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   Future<bool> _attachMember(
     Future<LoyaltyScanView> Function(MadarBridge bridge) read,
   ) async {
-    if (state.loyaltyBusy) return false;
+    if (kEdition || state.loyaltyBusy) return false;
     final bridge = _bridge;
     final session = _session;
     _update((s) => s.copyWith(loyaltyBusy: true, loyaltyError: null));
@@ -1021,6 +1109,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
           customer: person,
         ),
       );
+      _refillSplit();
       // A cart's customer is the cart's: the scan names them there too.
       if (state.target is CartChargeTarget && person?.id != before?.id) {
         _rememberCustomer(person);
@@ -1039,6 +1128,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// The core decides — the balance, the shop's per-order cap, the catalogue —
   /// and a line that can take no more says why on the row.
   void toggleReward(int lineIndex) {
+    if (kEdition) return;
     final s = state;
     final scan = s.loyaltyScan;
     if (scan == null) return;
@@ -1049,6 +1139,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       line: lineIndex,
     );
     _update((st) => st.copyWith(rewardPicks: next));
+    _refillSplit();
   }
 
   /// Make [lineIndex] the member's birthday gift, or take it off again.
@@ -1058,11 +1149,13 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       (st) =>
           st.copyWith(giftLine: st.giftLine == lineIndex ? null : lineIndex),
     );
+    _refillSplit();
   }
 
   /// The teller's answer for a line two stamp tracks could cover: one unit
   /// of it, paid by [track]. The core checks the track may still pay.
   void chooseRewardTrack(int lineIndex, int track) {
+    if (kEdition) return;
     final s = state;
     final scan = s.loyaltyScan;
     if (scan == null) return;
@@ -1074,12 +1167,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       track: track,
     );
     _update((st) => st.copyWith(rewardPicks: next));
+    _refillSplit();
   }
 
   /// Re-read the attached member after the server (or the core's check
   /// against it) refused the rewards: the balance, catalogue and cap are the
   /// server's again, the board re-trims the picks, and the hero re-prices.
   Future<void> _refreshLoyalty() async {
+    if (kEdition) return;
     final member = state.loyaltyMember;
     if (member == null) return;
     final session = _session;
@@ -1100,6 +1195,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         (s) =>
             s.copyWith(loyaltyScan: scan, rewardLines: lines ?? s.rewardLines),
       );
+      if (_live) _refillSplit();
     } on MadarError catch (_) {
       // The refusal already said why; a failed refresh leaves the board as is.
     }
@@ -1124,6 +1220,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
               loyaltyError: null,
             );
     });
+    _refillSplit();
     _rememberCustomer(customer);
   }
 
@@ -1184,6 +1281,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         customer: null,
       ),
     );
+    _refillSplit();
     if (had != null) _rememberCustomer(null, removed: had.id);
   }
 
@@ -1225,8 +1323,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   final Set<String> _typedLegs = {};
 
   /// The leg that holds "the rest" — filled by the core, by auto-fill or
-  /// "Rest here". When the due moves (a discount, the service charge) it is
-  /// the one re-filled, so the legs keep adding up to what the settle books.
+  /// "Rest here". When the due moves (a discount, a reward, the service
+  /// charge) it is the one re-filled, so the legs keep adding up to what the
+  /// settle books.
   String? _restLeg;
 
   List<CheckoutSplit> get _allLegs => [
@@ -1320,6 +1419,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         cartDiscount: discount,
         summary: totals == null ? null : _summaryOf(totals),
         baseSummary: totals == null ? null : _summaryOf(totals),
+        rewardLines: kEdition
+            ? s.rewardLines
+            : _tryCore(() => bridge.cartRewardLines(tableId: s.cartTableId)) ??
+                  s.rewardLines,
       ),
     );
     // The cart's total just moved: the split's rest leg follows it, as it
@@ -1434,14 +1537,17 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     await charge(soldBy: soldBy, serveSplit: serveSplit);
   }
 
-  /// The outcome of this session once any charge in flight has landed —
+  /// The outcome of [charge] once any payment in flight has landed —
   /// null when nothing was charged. What `showCharge` falls back on when the
   /// sheet was put away mid-payment: the money is taken either way, and the
   /// Done flow (receipt, points, the table) must still follow.
-  Future<ChargeOutcome?> settledOutcome() async {
-    final inFlight = _inFlight;
+  Future<ChargeOutcome?> settledOutcome(Object charge) async {
+    final inFlight = _aside.containsKey(charge)
+        ? _aside[charge]!.inFlight
+        : _inFlight;
     if (inFlight != null) await inFlight;
-    return _live ? state.outcome : null;
+    if (!_live) return null;
+    return (_aside[charge]?.state ?? state).outcome;
   }
 
   /// Take the money, whichever caller this is. On success [CheckoutState
@@ -1466,6 +1572,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 
   Future<void> _charge(String? soldBy, ServeDraft? serveSplit) async {
     final s = state;
+    final session = _session;
     final method = s.splitMode ? s.splitPrimary : s.effectiveMethodId;
     if (method == null) return;
     final bridge = _bridge;
@@ -1529,7 +1636,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The kitchen chits follow the receipt (whatever it ends as; at once
       // with no receipt), after the sale has landed. Each failure says so on
       // its own; none of it can reach the sale.
-      final outcome = autoChits == null
+      final outcome = kEdition || autoChits == null
           ? withReceipt
           : withReceipt.withKitchenChitsJob(
               runAutoKitchenChits(
@@ -1549,7 +1656,8 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         unawaited(openCashDrawer(bridge, printer));
       }
       if (!_live) return;
-      _update(
+      _updateFor(
+        session,
         (st) => st.copyWith(
           outcome: outcome,
           receipt: receipt,
@@ -1577,17 +1685,18 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       if (e is MadarError_Validation &&
           e.field == 'bill_changed' &&
           s.target is BillChargeTarget) {
-        await _reopenBill(bridge, s.target! as BillChargeTarget, e);
+        await _reopenBill(bridge, session, s.target! as BillChargeTarget, e);
         return;
       }
-      _raise(bridge, e);
+      // A refused cart may cost something else now (a drink that stopped being
+      // a staff drink): the next press takes what the sale is booked at.
+      if (_live && s.isCart) await _reloadCartDiscount(session);
+      _raise(bridge, session, e);
       // A refused reward is re-priced from the server's current card, so the
       // next tap charges what the server will accept.
       if (s.rewardRedemptions.isNotEmpty) unawaited(_refreshLoyalty());
     } finally {
-      if (_live && state.isPlacingOrder) {
-        _update((st) => st.copyWith(isPlacingOrder: false));
-      }
+      _updateFor(session, (st) => st.copyWith(isPlacingOrder: false));
     }
   }
 
@@ -1694,20 +1803,29 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // a reprint from history, not a failed charge.
       receipt = await _quiet(() => bridge.orderReceiptView(orderId: orderId));
     }
+    // With no receipt to read, the card says the method the sale is booked
+    // against: a split's largest leg, as a receipt does.
+    final booked = s.paymentMethods.where((m) => m.id == method).firstOrNull;
     return ChargeOutcome(
       target: s.target!,
       queued: orderId == null,
       amountMinor: receipt == null
           ? s.chargeTotalMinor
           : receipt.totalMinor + receipt.tipMinor,
-      methodLabel: receipt?.paymentLabel ?? (s.effectiveMethod?.name ?? ''),
-      isCash: receipt?.isCash ?? s.isCash,
+      methodLabel: receipt?.paymentLabel ?? (booked?.name ?? ''),
+      isCash: receipt?.isCash ?? (booked?.isCash ?? false),
       currency: s.currency,
       createdAt: receipt?.createdAt ?? DateTime.now().toUtc().toIso8601String(),
       receipt: receipt,
       orderId: orderId,
+      // A queued settle has no order yet: the core knows its sale by the bill.
+      orderKey: orderId == null ? ticket.id : null,
       orderNumber: receipt?.orderNumber,
-      changeMinor: receipt?.changeMinor ?? (s.showsChange ? s.changeMinor : 0),
+      // A split covers the bill exactly; cash typed before it is not handed
+      // over, so nothing is due back.
+      changeMinor:
+          receipt?.changeMinor ??
+          (s.showsChange && !s.splitMode ? s.changeMinor : 0),
       tableId: ticket.tableId,
       tableLabel: tableLabel,
       // The member on the sale: the card scanned to pay, else the customer
@@ -1726,6 +1844,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     String? soldBy,
     ServeDraft? serveSplit,
   ) async {
+    if (kEdition) throw StateError('no online orders');
     final bridge = _bridge;
     final res = await bridge.deliveryFinalize(
       id: order.id,
@@ -1780,20 +1899,26 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// due before taking anything.
   Future<void> _reopenBill(
     MadarBridge bridge,
+    int session,
     BillChargeTarget was,
     MadarError e,
   ) async {
     final fresh = await _quiet(() => bridge.getTicket(ticketId: was.ticket.id));
     if (!_live) return;
-    if (fresh != null) {
-      await start(BillChargeTarget(fresh, tableLabel: was.tableLabel));
-      if (!_live) return;
+    var shown = session;
+    if (fresh != null && session == _session) {
+      final opened = start(BillChargeTarget(fresh, tableLabel: was.tableLabel));
+      shown = _session;
+      await opened;
     }
-    _update((st) => st.copyWith(error: UiText.error(e), isPlacingOrder: false));
+    _updateFor(
+      shown,
+      (st) => st.copyWith(error: UiText.error(e), isPlacingOrder: false),
+    );
   }
 
-  void _raise(MadarBridge bridge, MadarError e) {
-    _update((s) => s.copyWith(error: UiText.error(e)));
+  void _raise(MadarBridge bridge, int session, MadarError e) {
+    _updateFor(session, (s) => s.copyWith(error: UiText.error(e)));
     if (!_live) return;
     if (e is MadarError_Unauthenticated && bridge.currentSession() != null) {
       ref.read(reauthRequestProvider.notifier).request();

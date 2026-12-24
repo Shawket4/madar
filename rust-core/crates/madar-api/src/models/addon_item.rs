@@ -46,6 +46,9 @@ pub struct AddonItem {
         skip_serializing_if = "Option::is_none"
     )]
     pub primary_ingredient_id: Option<Option<uuid::Uuid>>,
+    /// The lines that differ per size, each with its size's own amount. Beside `ingredients`, never in it: an older till adds up all it finds there.
+    #[serde(rename = "sized_ingredients", skip_serializing_if = "Option::is_none")]
+    pub sized_ingredients: Option<Vec<models::AddonItemSizedIngredient>>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
 }
@@ -74,6 +77,7 @@ impl AddonItem {
             org_id,
             pricing: None,
             primary_ingredient_id: None,
+            sized_ingredients: None,
             updated_at,
         }
     }

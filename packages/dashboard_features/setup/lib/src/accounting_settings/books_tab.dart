@@ -79,6 +79,8 @@ class _BooksTabState extends ConsumerState<BooksTab> {
         ),
       );
     } on Object catch (e) {
+      // A refused lock has posted what it could: show what is left.
+      bus.invalidate(accountingPaths);
       if (!mounted) return;
       setState(() => _busy = false);
       DashToast.error(context, errorMessage(e, t));

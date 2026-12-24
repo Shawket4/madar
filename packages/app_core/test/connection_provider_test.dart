@@ -317,6 +317,20 @@ void main() {
     expect(rig.container.read(reauthRequestProvider), 2);
   });
 
+  test('a park told while checking is asked once the till is back online', () {
+    final rig = _Rig();
+    final checker = rig.installChecker();
+    rig.notifier.markStale();
+    rig.core.status = fakeSyncStatus(authPaused: true);
+    rig.syncTick();
+    expect(rig.state.server, ServerReach.unknown);
+    expect(rig.container.read(reauthRequestProvider), 0);
+
+    checker.finish();
+    expect(rig.state.isOnline, isTrue);
+    expect(rig.container.read(reauthRequestProvider), 1);
+  });
+
   test(
     'a park already there when the state is first read is said too',
     () async {

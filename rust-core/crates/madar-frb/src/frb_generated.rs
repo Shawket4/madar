@@ -9798,6 +9798,7 @@ fn wire__crate__api__bridge__MadarBridge_item_meal_draft_impl(
             let api_item_id = <String>::sse_decode(&mut deserializer);
             let api_size_label = <Option<String>>::sse_decode(&mut deserializer);
             let api_addons = <Vec<crate::api::cart::AddonSelection>>::sse_decode(&mut deserializer);
+            let api_doses = <Vec<crate::api::cart::DoseSelection>>::sse_decode(&mut deserializer);
             let api_optional_field_ids = <Vec<String>>::sse_decode(&mut deserializer);
             let api_qty = <i64>::sse_decode(&mut deserializer);
             let api_notes = <Option<String>>::sse_decode(&mut deserializer);
@@ -9823,6 +9824,7 @@ fn wire__crate__api__bridge__MadarBridge_item_meal_draft_impl(
                         api_item_id,
                         api_size_label,
                         api_addons,
+                        api_doses,
                         api_optional_field_ids,
                         api_qty,
                         api_notes,
@@ -10263,6 +10265,8 @@ fn wire__crate__api__bridge__MadarBridge_kitchen_round_chits_impl(
             let api_width = <u32>::sse_decode(&mut deserializer);
             let api_till_brand =
                 <crate::api::printing::PrinterBrand>::sse_decode(&mut deserializer);
+            let api_order_note = <Option<String>>::sse_decode(&mut deserializer);
+            let api_kitchen_note = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let mut api_that_guard = None;
@@ -10286,6 +10290,8 @@ fn wire__crate__api__bridge__MadarBridge_kitchen_round_chits_impl(
                     api_ticket_ref,
                     api_width,
                     api_till_brand,
+                    api_order_note,
+                    api_kitchen_note,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -12480,7 +12486,6 @@ fn wire__crate__api__bridge__MadarBridge_loyalty_award_window_open_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
             >>::sse_decode(&mut deserializer);
             let api_order_created_at = <String>::sse_decode(&mut deserializer);
-            let api_now = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let mut api_that_guard = None;
@@ -12501,7 +12506,6 @@ fn wire__crate__api__bridge__MadarBridge_loyalty_award_window_open_impl(
                     Ok::<_, ()>(crate::api::bridge::MadarBridge::loyalty_award_window_open(
                         &*api_that_guard,
                         api_order_created_at,
-                        api_now,
                     ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -12874,6 +12878,7 @@ fn wire__crate__api__bridge__MadarBridge_meal_offer_for_impl(
             let api_item_id = <String>::sse_decode(&mut deserializer);
             let api_size_label = <Option<String>>::sse_decode(&mut deserializer);
             let api_addons = <Vec<crate::api::cart::AddonSelection>>::sse_decode(&mut deserializer);
+            let api_doses = <Vec<crate::api::cart::DoseSelection>>::sse_decode(&mut deserializer);
             let api_optional_field_ids = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
@@ -12896,6 +12901,7 @@ fn wire__crate__api__bridge__MadarBridge_meal_offer_for_impl(
                     api_item_id,
                     api_size_label,
                     api_addons,
+                    api_doses,
                     api_optional_field_ids,
                 ))?;
                 std::result::Result::Ok(output_ok)
@@ -24343,6 +24349,7 @@ const _: fn() = || {
         let _: Option<i32> = CartMeta.covers;
         let _: Option<String> = CartMeta.customer_id;
         let _: Option<String> = CartMeta.customer_name;
+        let _: Option<bool> = CartMeta.dine_in;
         let _: Option<i64> = CartMeta.order_epoch;
     }
     {
@@ -24579,6 +24586,7 @@ const _: fn() = || {
         let _: Option<String> = ComboPickInput.size_label;
         let _: i64 = ComboPickInput.qty;
         let _: Vec<crate::api::cart::AddonSelection> = ComboPickInput.addons;
+        let _: Vec<crate::api::cart::DoseSelection> = ComboPickInput.doses;
         let _: Vec<String> = ComboPickInput.optional_field_ids;
         let _: Option<String> = ComboPickInput.notes;
     }
@@ -25150,6 +25158,7 @@ const _: fn() = || {
         let LastItemConfig = None::<crate::api::catalog::LastItemConfig>.unwrap();
         let _: Option<String> = LastItemConfig.size_label;
         let _: Vec<crate::api::cart::AddonSelection> = LastItemConfig.addons;
+        let _: Vec<crate::api::cart::DoseSelection> = LastItemConfig.doses;
         let _: Vec<String> = LastItemConfig.optional_field_ids;
         let _: String = LastItemConfig.words;
         let _: String = LastItemConfig.text;
@@ -25634,6 +25643,7 @@ const _: fn() = || {
         let _: String = ProfileLineView.name;
         let _: Option<String> = ProfileLineView.size_label;
         let _: Vec<crate::api::cart::AddonSelection> = ProfileLineView.addons;
+        let _: Vec<crate::api::cart::DoseSelection> = ProfileLineView.doses;
         let _: Vec<String> = ProfileLineView.optional_field_ids;
         let _: i64 = ProfileLineView.qty;
         let _: String = ProfileLineView.words;
@@ -26286,6 +26296,7 @@ const _: fn() = || {
         let _: i64 = TillReportView.refunds_issued_cash_minor;
         let _: i64 = TillReportView.refunds_issued_count;
         let _: i64 = TillReportView.cash_in_refunded_sales_minor;
+        let _: i64 = TillReportView.cash_tips_minor;
         let _: i64 = TillReportView.total_tax_minor;
         let _: i64 = TillReportView.total_service_charge_minor;
         let _: i64 = TillReportView.service_charge_waived_count;
@@ -26980,6 +26991,7 @@ impl SseDecode for crate::api::cart::CartMeta {
         let mut var_covers = <Option<i32>>::sse_decode(deserializer);
         let mut var_customerId = <Option<String>>::sse_decode(deserializer);
         let mut var_customerName = <Option<String>>::sse_decode(deserializer);
+        let mut var_dineIn = <Option<bool>>::sse_decode(deserializer);
         let mut var_orderEpoch = <Option<i64>>::sse_decode(deserializer);
         return crate::api::cart::CartMeta {
             name: var_name,
@@ -26991,6 +27003,7 @@ impl SseDecode for crate::api::cart::CartMeta {
             covers: var_covers,
             customer_id: var_customerId,
             customer_name: var_customerName,
+            dine_in: var_dineIn,
             order_epoch: var_orderEpoch,
         };
     }
@@ -27514,6 +27527,7 @@ impl SseDecode for crate::api::catalog::ComboPickInput {
         let mut var_sizeLabel = <Option<String>>::sse_decode(deserializer);
         let mut var_qty = <i64>::sse_decode(deserializer);
         let mut var_addons = <Vec<crate::api::cart::AddonSelection>>::sse_decode(deserializer);
+        let mut var_doses = <Vec<crate::api::cart::DoseSelection>>::sse_decode(deserializer);
         let mut var_optionalFieldIds = <Vec<String>>::sse_decode(deserializer);
         let mut var_notes = <Option<String>>::sse_decode(deserializer);
         return crate::api::catalog::ComboPickInput {
@@ -27522,6 +27536,7 @@ impl SseDecode for crate::api::catalog::ComboPickInput {
             size_label: var_sizeLabel,
             qty: var_qty,
             addons: var_addons,
+            doses: var_doses,
             optional_field_ids: var_optionalFieldIds,
             notes: var_notes,
         };
@@ -28860,12 +28875,14 @@ impl SseDecode for crate::api::catalog::LastItemConfig {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_sizeLabel = <Option<String>>::sse_decode(deserializer);
         let mut var_addons = <Vec<crate::api::cart::AddonSelection>>::sse_decode(deserializer);
+        let mut var_doses = <Vec<crate::api::cart::DoseSelection>>::sse_decode(deserializer);
         let mut var_optionalFieldIds = <Vec<String>>::sse_decode(deserializer);
         let mut var_words = <String>::sse_decode(deserializer);
         let mut var_text = <String>::sse_decode(deserializer);
         return crate::api::catalog::LastItemConfig {
             size_label: var_sizeLabel,
             addons: var_addons,
+            doses: var_doses,
             optional_field_ids: var_optionalFieldIds,
             words: var_words,
             text: var_text,
@@ -32390,6 +32407,7 @@ impl SseDecode for crate::api::customers::ProfileLineView {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_sizeLabel = <Option<String>>::sse_decode(deserializer);
         let mut var_addons = <Vec<crate::api::cart::AddonSelection>>::sse_decode(deserializer);
+        let mut var_doses = <Vec<crate::api::cart::DoseSelection>>::sse_decode(deserializer);
         let mut var_optionalFieldIds = <Vec<String>>::sse_decode(deserializer);
         let mut var_qty = <i64>::sse_decode(deserializer);
         let mut var_words = <String>::sse_decode(deserializer);
@@ -32399,6 +32417,7 @@ impl SseDecode for crate::api::customers::ProfileLineView {
             name: var_name,
             size_label: var_sizeLabel,
             addons: var_addons,
+            doses: var_doses,
             optional_field_ids: var_optionalFieldIds,
             qty: var_qty,
             words: var_words,
@@ -33977,6 +33996,7 @@ impl SseDecode for crate::api::till::TillReportView {
         let mut var_refundsIssuedCashMinor = <i64>::sse_decode(deserializer);
         let mut var_refundsIssuedCount = <i64>::sse_decode(deserializer);
         let mut var_cashInRefundedSalesMinor = <i64>::sse_decode(deserializer);
+        let mut var_cashTipsMinor = <i64>::sse_decode(deserializer);
         let mut var_totalTaxMinor = <i64>::sse_decode(deserializer);
         let mut var_totalServiceChargeMinor = <i64>::sse_decode(deserializer);
         let mut var_serviceChargeWaivedCount = <i64>::sse_decode(deserializer);
@@ -34023,6 +34043,7 @@ impl SseDecode for crate::api::till::TillReportView {
             refunds_issued_cash_minor: var_refundsIssuedCashMinor,
             refunds_issued_count: var_refundsIssuedCount,
             cash_in_refunded_sales_minor: var_cashInRefundedSalesMinor,
+            cash_tips_minor: var_cashTipsMinor,
             total_tax_minor: var_totalTaxMinor,
             total_service_charge_minor: var_totalServiceChargeMinor,
             service_charge_waived_count: var_serviceChargeWaivedCount,
@@ -37070,6 +37091,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::cart::CartMeta> {
             self.0.covers.into_into_dart().into_dart(),
             self.0.customer_id.into_into_dart().into_dart(),
             self.0.customer_name.into_into_dart().into_dart(),
+            self.0.dine_in.into_into_dart().into_dart(),
             self.0.order_epoch.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -37736,6 +37758,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::catalog::ComboPick
             self.0.size_label.into_into_dart().into_dart(),
             self.0.qty.into_into_dart().into_dart(),
             self.0.addons.into_into_dart().into_dart(),
+            self.0.doses.into_into_dart().into_dart(),
             self.0.optional_field_ids.into_into_dart().into_dart(),
             self.0.notes.into_into_dart().into_dart(),
         ]
@@ -39256,6 +39279,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::catalog::LastItemC
         [
             self.0.size_label.into_into_dart().into_dart(),
             self.0.addons.into_into_dart().into_dart(),
+            self.0.doses.into_into_dart().into_dart(),
             self.0.optional_field_ids.into_into_dart().into_dart(),
             self.0.words.into_into_dart().into_dart(),
             self.0.text.into_into_dart().into_dart(),
@@ -40731,6 +40755,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::customers::Profile
             self.0.name.into_into_dart().into_dart(),
             self.0.size_label.into_into_dart().into_dart(),
             self.0.addons.into_into_dart().into_dart(),
+            self.0.doses.into_into_dart().into_dart(),
             self.0.optional_field_ids.into_into_dart().into_dart(),
             self.0.qty.into_into_dart().into_dart(),
             self.0.words.into_into_dart().into_dart(),
@@ -42659,6 +42684,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::till::TillReportVi
                 .cash_in_refunded_sales_minor
                 .into_into_dart()
                 .into_dart(),
+            self.0.cash_tips_minor.into_into_dart().into_dart(),
             self.0.total_tax_minor.into_into_dart().into_dart(),
             self.0
                 .total_service_charge_minor
@@ -43469,6 +43495,7 @@ impl SseEncode for crate::api::cart::CartMeta {
         <Option<i32>>::sse_encode(self.covers, serializer);
         <Option<String>>::sse_encode(self.customer_id, serializer);
         <Option<String>>::sse_encode(self.customer_name, serializer);
+        <Option<bool>>::sse_encode(self.dine_in, serializer);
         <Option<i64>>::sse_encode(self.order_epoch, serializer);
     }
 }
@@ -43796,6 +43823,7 @@ impl SseEncode for crate::api::catalog::ComboPickInput {
         <Option<String>>::sse_encode(self.size_label, serializer);
         <i64>::sse_encode(self.qty, serializer);
         <Vec<crate::api::cart::AddonSelection>>::sse_encode(self.addons, serializer);
+        <Vec<crate::api::cart::DoseSelection>>::sse_encode(self.doses, serializer);
         <Vec<String>>::sse_encode(self.optional_field_ids, serializer);
         <Option<String>>::sse_encode(self.notes, serializer);
     }
@@ -44590,6 +44618,7 @@ impl SseEncode for crate::api::catalog::LastItemConfig {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<String>>::sse_encode(self.size_label, serializer);
         <Vec<crate::api::cart::AddonSelection>>::sse_encode(self.addons, serializer);
+        <Vec<crate::api::cart::DoseSelection>>::sse_encode(self.doses, serializer);
         <Vec<String>>::sse_encode(self.optional_field_ids, serializer);
         <String>::sse_encode(self.words, serializer);
         <String>::sse_encode(self.text, serializer);
@@ -47127,6 +47156,7 @@ impl SseEncode for crate::api::customers::ProfileLineView {
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.size_label, serializer);
         <Vec<crate::api::cart::AddonSelection>>::sse_encode(self.addons, serializer);
+        <Vec<crate::api::cart::DoseSelection>>::sse_encode(self.doses, serializer);
         <Vec<String>>::sse_encode(self.optional_field_ids, serializer);
         <i64>::sse_encode(self.qty, serializer);
         <String>::sse_encode(self.words, serializer);
@@ -48083,6 +48113,7 @@ impl SseEncode for crate::api::till::TillReportView {
         <i64>::sse_encode(self.refunds_issued_cash_minor, serializer);
         <i64>::sse_encode(self.refunds_issued_count, serializer);
         <i64>::sse_encode(self.cash_in_refunded_sales_minor, serializer);
+        <i64>::sse_encode(self.cash_tips_minor, serializer);
         <i64>::sse_encode(self.total_tax_minor, serializer);
         <i64>::sse_encode(self.total_service_charge_minor, serializer);
         <i64>::sse_encode(self.service_charge_waived_count, serializer);

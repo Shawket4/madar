@@ -45,6 +45,9 @@ class MetricsState {
 class MetricsNotifier extends Notifier<MetricsState> {
   MadarBridge get _bridge => ref.read(bridgeProvider);
 
+  /// Counts the asks: a late answer to an older one is dropped.
+  int _ask = 0;
+
   @override
   MetricsState build() => const MetricsState();
 
@@ -69,6 +72,7 @@ class MetricsNotifier extends Notifier<MetricsState> {
       loading: true,
     );
     state = next;
+    final ask = ++_ask;
     final custom = next.preset == 'custom';
     try {
       final view = await _bridge.posMetrics(
@@ -76,7 +80,7 @@ class MetricsNotifier extends Notifier<MetricsState> {
         customFrom: custom ? next.customFrom : null,
         customTo: custom ? next.customTo : null,
       );
-      if (!ref.mounted) return;
+      if (!ref.mounted || ask != _ask) return;
       state = MetricsState(
         preset: next.preset,
         customFrom: next.customFrom,
@@ -84,7 +88,7 @@ class MetricsNotifier extends Notifier<MetricsState> {
         view: view,
       );
     } on MadarError catch (e) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || ask != _ask) return;
       state = MetricsState(
         preset: next.preset,
         customFrom: next.customFrom,

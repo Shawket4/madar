@@ -22,20 +22,21 @@ const _till = TillView(
   openedWhileAnotherOpen: false,
 );
 
-OrderSummaryView _o(String id, int number, String at) => OrderSummaryView(
-  id: id,
-  orderNumber: number,
-  subtotalMinor: 1000,
-  taxMinor: 0,
-  totalMinor: 1000,
-  paymentLabel: 'cash',
-  status: 'completed',
-  createdAt: at,
-  queued: false,
-  orderType: 'takeaway',
-  priceFlagged: false,
-  displayNumber: '',
-);
+OrderSummaryView _o(String id, int number, String at, {int total = 1000}) =>
+    OrderSummaryView(
+      id: id,
+      orderNumber: number,
+      subtotalMinor: total,
+      taxMinor: 0,
+      totalMinor: total,
+      paymentLabel: 'cash',
+      status: 'completed',
+      createdAt: at,
+      queued: false,
+      orderType: 'takeaway',
+      priceFlagged: false,
+      displayNumber: '',
+    );
 
 class _Bridge implements MadarBridge {
   TillView? till = _till;
@@ -385,6 +386,29 @@ void main() {
       'picked',
     ]);
   });
+
+  test(
+    'a search takes Arabic digits, and an amount without its comma',
+    () async {
+      bridge.rows = [
+        _o('big', 7, '2026-09-12T19:00:00Z', total: 142000),
+        _o('small', 42, '2026-09-12T19:05:00Z', total: 19600),
+      ];
+      container.listen(historyProvider, (_, _) {});
+      await _settle();
+      final notifier = container.read(historyProvider.notifier);
+      List<String> found(String typed) {
+        notifier.setSearch(typed);
+        return [for (final o in container.read(historyProvider).filtered) o.id];
+      }
+
+      expect(found('٤٢'), ['small']);
+      for (final typed in ['1420', '1,420', '1420.00', '١٬٤٢٠']) {
+        expect(found(typed), ['big'], reason: typed);
+      }
+      expect(found(','), isEmpty, reason: 'a comma alone is no amount');
+    },
+  );
 
   test('a search under All pages on until it finds the sale', () async {
     container.listen(historyProvider, (_, _) {});

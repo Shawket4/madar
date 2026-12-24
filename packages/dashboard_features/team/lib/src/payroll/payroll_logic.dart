@@ -73,9 +73,10 @@ String monthLabel(DashFormat f, String start, String end) =>
 
 /// The first month that can still take a pay line (`firstOpenMonth`, owner
 /// decision 27): the open period's month while it is a draft, else the
-/// month after its end; today's month when the period is unknown.
-String firstOpenMonth(PayrollPeriod? period, String today) {
-  if (period == null) return today.substring(0, 7);
+/// month after its end; [thisPeriodEnd]'s month when the period is unknown
+/// (a pay month is named by its last day).
+String firstOpenMonth(PayrollPeriod? period, String thisPeriodEnd) {
+  if (period == null) return thisPeriodEnd.substring(0, 7);
   if (period.status == 'draft') return period.endDate.substring(0, 7);
   final end = _date(period.endDate);
   final next = DateTime.utc(end.year, end.month + 1);
@@ -223,6 +224,8 @@ class SlipRow {
     : employeeId = s.employeeId,
       name = s.name.isNotEmpty ? s.name : (fallbackName ?? '—'),
       paidMethod = null,
+      payMethod = 'cash',
+      payAccount = '',
       payslipId = null,
       basePiastres = s.basePiastres,
       overtimePiastres = s.overtimePiastres,
@@ -241,6 +244,8 @@ class SlipRow {
           ? s.employeeName!
           : (fallbackName ?? '—'),
       paidMethod = (s.paidMethod?.isNotEmpty ?? false) ? s.paidMethod : null,
+      payMethod = s.payMethod ?? 'cash',
+      payAccount = s.payAccount ?? '',
       payslipId = s.id,
       basePiastres = null,
       overtimePiastres = s.overtimePiastres,
@@ -258,6 +263,11 @@ class SlipRow {
 
   /// `cash` · `bank` · `wallet` · `none`; null until paid.
   final String? paidMethod;
+
+  /// How they are paid and where (PAY-8), from the payslip itself: the list of
+  /// people holds only those still working here.
+  final String payMethod;
+  final String payAccount;
   final String? payslipId;
 
   /// The preview's own base; null on a frozen payslip (worked out).

@@ -78,9 +78,15 @@ async fn settle() {
 fn customers_on(core: &MadarCore) {
     if let Some(sess) = core.session.write().unwrap().as_mut() {
         sess.authz = Some(crate::session::AuthzGrants {
-            capabilities: ["customers.view", "customers.create", "customers.edit"]
-                .map(String::from)
-                .to_vec(),
+            capabilities: [
+                "payments.take",
+                "till.open",
+                "customers.view",
+                "customers.create",
+                "customers.edit",
+            ]
+            .map(String::from)
+            .to_vec(),
             ..Default::default()
         });
     }
@@ -1036,4 +1042,159 @@ async fn a_till_open_sync_that_keeps_failing_still_says_so() {
     let v = core.sync_on_till_open_status();
     assert_eq!(v.state, "stale");
     assert_eq!(v.stale_reason.as_deref(), Some("server_error"));
+}
+
+// ── What a refused or unanswered op holds, and what it does not ─────────────
+
+/// The owner took the right to add customers off the teller while the till was
+/// offline: the server refuses the new customer. Only that is stuck: their
+/// sale, the next one and the till's close are sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_new_customer_does_not_hold_the_tills_queue() {
+    let stub = replay_stub(|_, r| match r.json()["op"].as_str() {
+        Some("create_customer") => StubResponse::json(403, json!({"error": "not allowed"})),
+        _ => StubResponse::json(200, json!({"id": uuid::Uuid::new_v4()})),
+    })
+    .await;
+    let core = testkit::offline_core(&stub.base, "").await;
+    let _clock = core.pump_manual_clock();
+    customers_on(&core);
+    crate::offline_b_tests::seed_methods(&core);
+    core.open_till(1_000, None).await.unwrap();
+    let hana = core.create_customer("Hana".into(), None).unwrap().id;
+    let theirs = crate::offline_b_tests::ring(&core, 700, crate::offline_b_tests::CASH, 700).await;
+    // As the charge queues it when the customer was picked before it.
+    let customer = core.store.live_seq_of(&format!("customer:{hana}")).unwrap();
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE outbox SET depends_on_seq=?1 WHERE id=?2",
+                rusqlite::params![customer, theirs.local_order_id],
+            )?)
+        })
+        .unwrap();
+    crate::offline_b_tests::ring(&core, 900, crate::offline_b_tests::CASH, 900).await;
+    core.close_till(2_600, None, vec![]).await.unwrap();
+
+    core.api.set_bearer(Some("test-token".into()));
+    core.unpark_outbox(); // as the sign-in that brings the token does
+    core.note_connectivity(true);
+    core.drain_outbox().await.unwrap();
+    eventually("all but the customer is sent", || {
+        core.store.pending_count().unwrap() == 0
+    })
+    .await;
+    let sent: Vec<String> = replays(&stub)
+        .iter()
+        .map(|b| b["op"].as_str().unwrap().to_string())
+        .filter(|op| op != "create_customer")
+        .collect();
+    assert_eq!(
+        sent,
+        ["open_till", "create_order", "create_order", "close_till"]
+    );
+    assert_eq!(op_state(&core, "create_customer").0, "dead");
+}
+
+/// A bill paid while the server keeps failing stays off the board once the
+/// payment is given up: the money is in the drawer. One the server REFUSED is
+/// back to be charged, and the new payment is the one that counts and is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unanswered_payment_keeps_the_bill_paid_and_a_refused_one_brings_it_back() {
+    const BILL: &str = "00000000-0000-0000-0000-0000000005f1";
+    let refuses = Arc::new(AtomicU32::new(0));
+    let now = refuses.clone();
+    let stub = replay_stub(move |_, r| match r.json()["op"].as_str() {
+        Some("settle_open_ticket") if now.load(SeqCst) == 1 => StubResponse::json(
+            409,
+            json!({"error": "The bill changed while it was being paid."}),
+        ),
+        Some("settle_open_ticket") => StubResponse::json(503, json!({"error": "down"})),
+        _ => StubResponse::json(200, json!({"id": uuid::Uuid::new_v4()})),
+    })
+    .await;
+    let (core, _clock) = online_till(&stub).await;
+    crate::offline_b_tests::seed_methods(&core);
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('open_ticket',?1,?2,5,?3)",
+                rusqlite::params![
+                    BILL,
+                    testkit::BRANCH,
+                    json!({"id": BILL, "branch_id": testkit::BRANCH, "status": "open", "ready": false,
+                           "opened_by": testkit::TELLER, "subtotal": 20_000,
+                           "opened_at": "2026-06-19T10:00:00Z", "items": [],
+                           "bill": {"subtotal": 20_000, "discount_amount": 0, "service_charge_amount": 0,
+                                    "tax_amount": 0, "tax_inclusive": false, "total": 20_000, "tax_rate": 0.0,
+                                    "service_charge_rate": 0.0, "service_charge_taxable": true}})
+                    .to_string()
+                ],
+            )?)
+        })
+        .unwrap();
+    let till = core.open_till(1_000, None).await.unwrap().till.unwrap().id;
+    let charge = |method: &str| {
+        core.settle_ticket(
+            BILL.into(),
+            till.clone(),
+            method.into(),
+            Some(20_000),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            vec![],
+            vec![],
+            false,
+            None,
+            None,
+            None,
+        )
+    };
+    let on_the_board = || core.overlay_bills(&core.bill_source()).unwrap().len();
+    let state = || op_state(&core, "settle_open_ticket");
+    assert_eq!(on_the_board(), 1);
+    charge(crate::offline_b_tests::CASH).await.unwrap();
+    eventually("the server fails the payment", || state().1 == 1).await;
+    assert_eq!(on_the_board(), 0);
+
+    // Sixteen minutes of it.
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE outbox SET attempts=8, next_attempt_at=0, failing_since=failing_since-960000
+                  WHERE op_type='settle_open_ticket'",
+                [],
+            )?)
+        })
+        .unwrap();
+    eventually("the payment is given up", || state().0 == "dead").await;
+    assert_eq!(on_the_board(), 0, "never asked for again");
+
+    refuses.store(1, SeqCst);
+    core.retry_outbox().await.unwrap();
+    eventually("the bill is back", || on_the_board() == 1).await;
+    assert_eq!(state().0, "dead", "refused");
+
+    refuses.store(0, SeqCst);
+    charge("00000000-0000-0000-0000-0000000000e2")
+        .await
+        .unwrap();
+    eventually("the new payment is sent", || {
+        replays(&stub).last().unwrap()["request"]["payment_method"] == "Card"
+    })
+    .await;
+    assert_eq!(on_the_board(), 0);
+    let rows: Vec<(String, i64)> = core
+        .store
+        .with_conn(|c| {
+            let mut st = c.prepare("SELECT payment_method, total_amount FROM ledger_orders")?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<Result<_, _>>()?)
+        })
+        .unwrap();
+    assert_eq!(rows, [("Card".to_string(), 20_000)], "one bill, paid once");
 }

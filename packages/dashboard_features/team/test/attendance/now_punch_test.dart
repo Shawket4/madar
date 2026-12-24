@@ -71,6 +71,7 @@ void main() {
     expect(call.body, {
       'employee_id': SeedIds.employee('tarek'),
       'reason': 'Forgot it at home',
+      'direction': 'in',
     });
     await h.expectToast(h.t('dawam.punchedIn'));
     expect(find.byType(DashSurface), findsNothing);
@@ -82,6 +83,26 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('TEAM-TEM-030 Punch in for someone who came in meanwhile '
+      'punches nothing, and the board reads again', (tester) async {
+    final h = await pumpTeam(tester);
+    await _openTarek(h);
+    await _type(h, 'Forgot it at home');
+    final row = h.db![TeamTables.attendance].put({
+      'id': 'tarek-own-phone',
+      'org_id': SeedIds.sabahOrg,
+      'employee_id': SeedIds.employee('tarek'),
+      'business_date': '2026-10-08',
+      'check_in_at': '2026-10-08T09:00:00Z',
+      'check_out_at': null,
+    });
+    await h.tap(surfaceButton(h.t('dawam.punchIn')));
+    await h.expectToast(h.t('errors.codes.PUNCH_DIRECTION_CHANGED'));
+    expect(find.byType(DashSurface), findsNothing);
+    expect(h.server.callsTo(presenceT), hasLength(2));
+    expect(row['check_out_at'], isNull);
   });
 
   testWidgets('TEAM-TEM-030 Cancel closes and sends nothing', (tester) async {

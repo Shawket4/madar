@@ -141,7 +141,7 @@ class _NewBillDialogState extends ConsumerState<NewBillDialog> {
     from: null,
     to: null,
     q: null,
-    limit: 500,
+    limit: payablesAll,
     offset: 0,
   );
 

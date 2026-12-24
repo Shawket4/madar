@@ -97,7 +97,6 @@ class _SetupHeroState extends ConsumerState<SetupHero>
     final c = context.madarColors;
     final r = widget.readiness;
     final stage = widget.stage;
-    final teal = MadarColors.dark.brand;
     final shop = widget.shopName.isEmpty
         ? t('setup.hero.yourShop')
         : widget.shopName;
@@ -168,7 +167,7 @@ class _SetupHeroState extends ConsumerState<SetupHero>
                         ),
                       ),
                       line: c.onChrome.withValues(alpha: 0.08),
-                      dot: teal,
+                      dot: c.onChrome,
                       rtl: t.isRtl,
                     ),
                   ),
@@ -200,13 +199,13 @@ class _SetupHeroState extends ConsumerState<SetupHero>
                               width: 20,
                               height: 20,
                               decoration: BoxDecoration(
-                                color: teal,
+                                color: c.onChrome,
                                 shape: BoxShape.circle,
                               ),
                               child: DashIcon(
                                 'check',
                                 size: IconSize.xs,
-                                color: MadarColors.dark.onBrand,
+                                color: c.chrome,
                               ),
                             ),
                           ),
@@ -214,7 +213,7 @@ class _SetupHeroState extends ConsumerState<SetupHero>
                           child: Text(
                             t.isRtl ? eyebrow : eyebrow.toUpperCase(),
                             style: DashType.smallStrong.copyWith(
-                              color: teal,
+                              color: c.onChromeMuted,
                               letterSpacing: t.isRtl ? 0 : 1.2,
                             ),
                           ),
@@ -261,7 +260,7 @@ class _SetupHeroState extends ConsumerState<SetupHero>
                     _Pips(
                       checks: blockingChecks(r),
                       play: _play,
-                      lit: teal,
+                      lit: c.onChrome,
                       dim: c.onChrome.withValues(alpha: 0.15),
                     ),
                   ],

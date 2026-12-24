@@ -72,6 +72,19 @@ void main() {
       expect(p.onAccount, 0);
     });
 
+    test("bills due the same day stay in the server's order", () {
+      OpenLine at(String id, String ref) => OpenLine(
+        installmentId: id,
+        docId: ref,
+        ref: ref,
+        dueDate: '2026-12-31',
+        residual: 100000,
+      );
+      final p = autoAllocate([at('i1', 'BL-9'), at('i2', 'BL-10')], 100000);
+      expect([for (final r in p.rows) r.line.ref], ['BL-9', 'BL-10']);
+      expect([for (final r in p.rows) r.amount], [100000, 0]);
+    });
+
     test('more than everything open leaves the rest on account', () {
       final p = autoAllocate(open, 4000000);
       expect([for (final r in p.rows) r.amount], [1500000, 2156000]);
@@ -289,6 +302,8 @@ void _editorTests() {
         countsAlready: false,
       );
       expect(lines.firstWhere((l) => l.installmentId == 'i1').residual, 500000);
+      // Paid another way since: not offered.
+      expect([for (final l in lines) l.installmentId], isNot(contains('i0')));
       final p = allocationEditPreview(
         lines: lines,
         current: current,
@@ -300,7 +315,7 @@ void _editorTests() {
         p.rows.firstWhere((r) => r.line.installmentId == 'i1').amount,
         500000,
       );
-      expect(p.onAccount, 500000);
+      expect(p.onAccount, 800000);
     });
 
     test('an edit past the capacity is flagged', () {

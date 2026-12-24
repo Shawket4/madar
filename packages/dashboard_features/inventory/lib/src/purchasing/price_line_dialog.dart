@@ -4,9 +4,8 @@
 ///
 /// The price is typed in EGP per purchase unit and sent as exact piastres
 /// (1,500.00 → 150000, up to 8 decimals, never rounded to whole piastres).
-/// The unit is the item's unit family or its pack; only a unit the item does
-/// not know asks for the units per purchase unit (the server derives it for
-/// any other). An edit sends only what changed; a cleared date, lead time or
+/// The unit is the item's unit family or its pack: the server prices no
+/// other. An edit sends only what changed; a cleared date, lead time or
 /// code is sent as null. Supplier and item are fixed once a price exists.
 library;
 
@@ -29,9 +28,6 @@ import '../shared/inventory_lib.dart' show jsNumberString;
 import 'purchasing_d2_data.dart';
 import 'purchasing_data.dart' show parseInputNumber, poUnitWord;
 import 'purchasing_widgets.dart';
-
-/// The unit picker's value for "a unit the item does not list".
-const String otherUnitValue = '__other__';
 
 /// Opens the dialog for [orgId]: a new price, or [line] to edit; true once
 /// saved (inventory invalidated, toast shown).
@@ -69,10 +65,7 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
   late String? _supplierId = widget.supplierId;
   String? _ingredientId;
 
-  /// The unit picked, or [otherUnitValue] while an unlisted one is typed.
   String _unit = '';
-  String _otherUnit = '';
-  String _unitsPer = '';
   String _minQty = '';
   String _price = '';
   String _lead = '';
@@ -94,7 +87,6 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
     _supplierId = l.supplierId;
     _ingredientId = l.orgIngredientId;
     _unit = l.purchaseUnit;
-    _unitsPer = jsNumberString(l.unitsPerPurchaseUnit);
     _minQty = l.minQty == 0 ? '' : jsNumberString(l.minQty);
     _price = exactPiastresToEgp(l.priceExact);
     _lead = l.leadDays?.toString() ?? '';
@@ -112,25 +104,22 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
     return null;
   }
 
-  /// The unit as it will be sent.
-  String get _unitValue =>
-      (_unit == otherUnitValue ? _otherUnit : _unit).trim();
+  double get _priceExact => egpTextToCostPiastres(_price) ?? double.nan;
 
-  double get _priceExact => exactPiastres(parseInputNumber(_price));
+  int? get _priorityN {
+    final n = dashParseNumber(_priority);
+    return n == null || n < 1 || n != n.roundToDouble() ? null : n.toInt();
+  }
 
   bool _valid(OrgIngredient? ing) {
     if (_supplierId == null || ing == null) return false;
-    if (_unitValue.isEmpty || !_priceExact.isFinite) return false;
-    if (needsUnitsPer(ing, _unitValue) && !(parseInputNumber(_unitsPer) > 0)) {
-      return false;
-    }
+    if (_unit.isEmpty || !_priceExact.isFinite) return false;
     if (_minQty.trim().isNotEmpty) {
       final m = parseInputNumber(_minQty);
       if (!(m.isFinite && m >= 0)) return false;
     }
     if (_lead.trim().isNotEmpty && parseDays(_lead) == null) return false;
-    final p = int.tryParse(_priority.trim());
-    if (p == null || p < 1) return false;
+    if (_priorityN == null) return false;
     if (_from != null && _to != null && _to!.isBefore(_from!)) return false;
     return true;
   }
@@ -141,12 +130,10 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).purchasing;
     final bus = ref.read(realtimeBusProvider);
-    final unit = _unitValue;
-    final asksUnitsPer = needsUnitsPer(ing, unit);
-    final unitsPer = asksUnitsPer ? parseInputNumber(_unitsPer) : null;
+    final unit = _unit;
     final minQty = _minQty.trim().isEmpty ? 0.0 : parseInputNumber(_minQty);
     final lead = _lead.trim().isEmpty ? null : parseDays(_lead);
-    final priority = int.parse(_priority.trim());
+    final priority = _priorityN!;
     setState(() => _busy = true);
     try {
       if (_editing) {
@@ -164,10 +151,6 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
           id: s.id,
           body: UpdatePriceLineRequest(
             purchaseUnit: unit != s.purchaseUnit ? unit : null,
-            unitsPerPurchaseUnit:
-                unitsPer != null && unitsPer != s.unitsPerPurchaseUnit
-                ? unitsPer
-                : null,
             minQty: minQty != s.minQty ? minQty : null,
             priceExact: price != s.priceExact ? price : null,
             validFrom: fromIso != null && fromIso != s.validFrom
@@ -190,7 +173,6 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
           'supplier': _supplierId,
           'item': _ingredientId,
           'unit': unit,
-          'unitsPer': unitsPer,
           'min': minQty,
           'price': _priceExact,
           'from': _from?.toIso8601String(),
@@ -205,7 +187,6 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
             supplierId: _supplierId!,
             orgIngredientId: ing.id,
             purchaseUnit: unit,
-            unitsPerPurchaseUnit: unitsPer,
             minQty: minQty,
             priceExact: _priceExact,
             validFrom: _from == null ? null : dateOnlyIso(_from!),
@@ -243,15 +224,14 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
     // An edited price keeps its own unit even when the item no longer lists it.
     final shownUnits = [
       ...units,
-      if (_unit.isNotEmpty && _unit != otherUnitValue && !units.contains(_unit))
-        _unit,
+      if (_seed case final s? when !units.contains(s.purchaseUnit))
+        s.purchaseUnit,
     ];
-    final asksUnitsPer = needsUnitsPer(ing, _unitValue);
     final now = f.cairoNow();
     final today = DateTime(now.year, now.month, now.day);
-    final unitWord = _unitValue.isEmpty
+    final unitWord = _unit.isEmpty
         ? t('inventory.purchasing.purchaseUnit')
-        : poUnitWord(t, _unitValue);
+        : poUnitWord(t, _unit);
 
     Widget field(String label, Widget child, {String? optional}) =>
         DashFormField<String>(
@@ -300,7 +280,6 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
             onChanged: (v) => setState(() {
               _ingredientId = v;
               _unit = '';
-              _otherUnit = '';
               // The item's own unit is the natural first quote.
               final unit = _ingredient(catalog)?.unit;
               if (unit != null) _unit = unit;
@@ -325,10 +304,6 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
                   options: [
                     for (final u in shownUnits)
                       DashOption(value: u, label: poUnitWord(t, u)),
-                    DashOption(
-                      value: otherUnitValue,
-                      label: t('inventory.purchasing.otherUnit'),
-                    ),
                   ],
                   value: _unit.isEmpty ? null : _unit,
                   onChanged: (v) => setState(() => _unit = v),
@@ -352,31 +327,12 @@ class _PriceLineDialogState extends ConsumerState<PriceLineDialog> {
             ),
           ],
         ),
-        if (_unit == otherUnitValue)
-          field(
-            t('inventory.purchasing.unitName'),
-            DashTextInput(
-              key: const ValueKey('price-other-unit'),
-              value: _otherUnit,
-              onChanged: (v) => setState(() => _otherUnit = v),
-              semanticLabel: t('inventory.purchasing.unitName'),
-            ),
-          ),
-        if (asksUnitsPer)
-          field(
-            t('inventory.purchasing.unitsPerPurchaseUnit'),
-            PoNumberInput(
-              key: const ValueKey('price-units-per'),
-              value: _unitsPer,
-              onChanged: (v) => setState(() => _unitsPer = v),
-              semanticLabel: t('inventory.purchasing.unitsPerPurchaseUnit'),
-            ),
-          ),
         field(
           t('inventory.purchasing.pricePerUnit', args: {'unit': unitWord}),
           PoNumberInput(
             key: const ValueKey('price-price'),
             value: _price,
+            perUnit: true,
             onChanged: (v) => setState(() => _price = v),
             semanticLabel: t('inventory.purchasing.price'),
           ),

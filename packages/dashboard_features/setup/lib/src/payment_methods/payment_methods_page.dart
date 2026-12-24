@@ -56,6 +56,10 @@ class _PaymentMethodsPageState extends ConsumerState<PaymentMethodsPage>
   void _syncDialog(List<OrgPaymentMethod>? methods) {
     final editId = widget.edit;
     if (_dialogOpen || editId == null) return;
+    if (editId == 'new' &&
+        !ref.read(authzProvider).can(Cap.paymentMethodsCreate)) {
+      return;
+    }
     OrgPaymentMethod? editing;
     if (editId != 'new') {
       editing = methods?.where((m) => m.id == editId).firstOrNull;
@@ -206,7 +210,7 @@ class _PaymentMethodsPageState extends ConsumerState<PaymentMethodsPage>
                 enabled: methods.isNotEmpty,
                 rowCount: methods.length,
               ),
-        primary: byBranch
+        primary: byBranch || !authz.can(Cap.paymentMethodsCreate)
             ? null
             : DashButton(
                 key: const ValueKey('pm-add'),

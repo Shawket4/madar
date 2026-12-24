@@ -4,7 +4,8 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show DashTone;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show DashTone, dashParseNumber;
 
 /// Attendance status → pill tone (the backend's five values).
 const Map<String, DashTone> attendanceStatusTone = {
@@ -51,11 +52,8 @@ int egpToPiastres(num egp) => (egp * 100).round();
 /// Pounds as typed → piastres; null when it is not a positive amount
 /// (`readPounds`): Arabic digits and separators too, "٩٬٠٠٠٫٥٠" is 9,000.50.
 int? readPounds(String text) {
-  final s = latinDigits(
-    text,
-  ).replaceAll('٫', '.').replaceAll(RegExp('[,٬]'), '').trim();
-  final n = s.isEmpty ? 0.0 : double.tryParse(s);
-  if (n == null || !n.isFinite || n <= 0) return null;
+  final n = dashParseNumber(text);
+  if (n == null || n <= 0) return null;
   return egpToPiastres(n);
 }
 

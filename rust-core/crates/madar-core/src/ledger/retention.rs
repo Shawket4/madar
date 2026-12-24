@@ -24,7 +24,7 @@ pub(crate) const MAX_TILL_REPORTS: i64 = 400;
 
 /// Rows of `till_id` (or the till itself) a live op holds, or that are freshly
 /// acked and not yet confirmed by the feed.
-fn till_is_held(conn: &Connection, till_id: &str, now_ms: i64) -> CoreResult<bool> {
+pub(super) fn till_is_held(conn: &Connection, till_id: &str, now_ms: i64) -> CoreResult<bool> {
     let grace_from = now_ms - super::apply::ACK_GRACE_MS;
     let held: i64 = conn.query_row(
         "SELECT

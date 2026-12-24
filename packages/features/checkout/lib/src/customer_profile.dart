@@ -60,6 +60,7 @@ customerProfileProvider = FutureProvider.autoDispose
 /// no balance yet (the header's chip then says "Member" alone).
 final ProviderFamily<CustomerBalanceView?, String> customerBalanceProvider =
     Provider.autoDispose.family<CustomerBalanceView?, String>((ref, id) {
+      if (kEdition) return null;
       ref
         ..watch(customersTickProvider)
         // Offline or back online: "as of" comes and goes with it.
@@ -79,13 +80,13 @@ final ProviderFamily<CustomerBalanceView?, String> customerBalanceProvider =
 
 /// An ink and the wash behind it, from the theme's own tokens. The till's
 /// accent is near-black, so the profile reaches for the theme's real colours
-/// (success, the floor's blue, the brand's teal, warning) to code a habit, a
+/// (success, the floor's blue, the brand's ink, warning) to code a habit, a
 /// standing and an insight at a glance.
 typedef ProfileHue = ({Color ink, Color wash});
 
 ProfileHue _hue(Color ink, Color wash) => (ink: ink, wash: wash);
 
-/// The brand's teal as a wash (the theme has no brand wash of its own):
+/// The brand's ink as a wash (the theme has no brand wash of its own):
 /// tinted with the press-overlay strength.
 Color brandWash(MadarColors c) => c.brand.withValues(alpha: Opacities.press);
 
@@ -97,7 +98,7 @@ ProfileHue strengthHue(MadarColors c, String strength) => switch (strength) {
 };
 
 /// The colour of a customer's standing: loyal green, regular blue, new the
-/// brand's teal, due back amber.
+/// brand's ink, due back amber.
 ProfileHue tierHue(MadarColors c, String tier) => switch (tier) {
   'loyal' => _hue(c.success, c.successBg),
   'regular' => _hue(c.info, c.infoBg),
@@ -234,8 +235,10 @@ class CustomerProfileBody extends ConsumerWidget {
           Wrap(spacing: Space.sm, runSpacing: Space.sm, children: actions),
         // A member's balance, in the programme's own terms, up top: what the
         // teller is asked first ("how many points do I have?").
-        if (ref.watch(customerBalanceProvider(customerId)) case final balance?)
-          CustomerBalanceCard(balance: balance),
+        if (!kEdition)
+          if (ref.watch(customerBalanceProvider(customerId))
+              case final balance?)
+            CustomerBalanceCard(balance: balance),
         // The server's history is not in yet: what follows is this till's
         // own sales, and says so; never a month shown as a lifetime.
         if (p.historyPending)
@@ -1259,7 +1262,7 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
 }
 
 /// A tag in a [ProfileHue]: the kit's tag geometry, in a colour the kit's
-/// five tones do not have (the floor's blue, the brand's teal).
+/// five tones do not have (the floor's blue, the brand's ink).
 class _HueTag extends StatelessWidget {
   const _HueTag({required this.label, required this.hue, this.glyph});
 

@@ -220,11 +220,9 @@ class _CreateIngredientDialogState
           value: _cost,
           placeholder: '—',
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (v) => setState(
-            () => _cost = cleanDecimal(
-              DashTime.latinDigits(v).replaceAll('٫', '.'),
-            ),
-          ),
+          inputFormatters: dashAmountInput,
+          errorText: dashNumberProblem(context, _cost, perUnit: true),
+          onChanged: (v) => setState(() => _cost = v),
         ),
       ],
     );

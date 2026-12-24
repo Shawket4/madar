@@ -202,7 +202,11 @@ class _TillsPageState extends ConsumerState<TillsPage> {
       title: t('tills.deleteTitle', args: {'name': till.tellerName}),
       text: t(
         'tills.deleteBody',
-        args: {'when': MadarFormat.isolate(fmt.fmtDateTime(till.openedAt))},
+        args: {
+          'when': MadarFormat.isolate(
+            fmt.fmtDateTime(till.openedAt, till.timezone),
+          ),
+        },
       ),
       danger: true,
       verb: t('common.delete'),

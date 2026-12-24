@@ -106,14 +106,13 @@ class _AllocationsDialogState extends ConsumerState<AllocationsDialog> {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final today = context.dashFormats.today();
-    final due = ref.watch(
-      payablesDueProvider((
-        orgId: widget.orgId,
-        until: addDays(ymd(today), 3650),
-        supplierId: widget.supplierId,
-        branchId: null,
-      )),
+    final dueKey = (
+      orgId: widget.orgId,
+      until: addDays(ymd(today), 3650),
+      supplierId: widget.supplierId,
+      branchId: null,
     );
+    final due = ref.watch(payablesDueProvider(dueKey));
     final open = [
       for (final g in due.value?.groups ?? const [])
         for (final l in g.lines)
@@ -145,22 +144,29 @@ class _AllocationsDialogState extends ConsumerState<AllocationsDialog> {
         onSave: due.hasValue && !prev.over ? () => _submit(prev.rows) : null,
       ),
       children: [
-        OpenBillsTable(
-          key: const ValueKey('alloc-preview'),
-          rows: prev.rows,
-          onAccount: prev.onAccount,
-          over: prev.over,
-          loading: due.awaitingFirst,
-          f: f,
-          t: t,
-          onEdit: (id, v) => setState(() {
-            if (v == null) {
-              _edits.remove(id);
-            } else {
-              _edits[id] = v;
-            }
-          }),
-        ),
+        if (due.failedFirst)
+          DashErrorState(
+            message: errorMessage(due.error, t),
+            retrying: due.isLoading,
+            onRetry: () => ref.invalidate(payablesDueProvider(dueKey)),
+          )
+        else
+          OpenBillsTable(
+            key: const ValueKey('alloc-preview'),
+            rows: prev.rows,
+            onAccount: prev.onAccount,
+            over: prev.over,
+            loading: due.awaitingFirst,
+            f: f,
+            t: t,
+            onEdit: (id, v) => setState(() {
+              if (v == null) {
+                _edits.remove(id);
+              } else {
+                _edits[id] = v;
+              }
+            }),
+          ),
       ],
     );
   }

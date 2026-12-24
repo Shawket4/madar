@@ -112,8 +112,16 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
   @override
   void didUpdateWidget(MenuDisplayForm old) {
     super.didUpdateWidget(old);
-    // The web's `form.reset(toForm(saved))` whenever the read changes.
-    if (widget.saved.toString() != old.saved.toString()) _seed(widget.saved);
+    if (widget.saved.toString() == old.saved.toString()) return;
+    // Fresh data never wipes what is being typed: a field changed here stays.
+    final s = widget.saved;
+    if (_enabled == _saved.enabled) _enabled = s.enabled;
+    if (_titleEn == (_saved.titleEn ?? '')) _titleEn = s.titleEn ?? '';
+    if (_titleAr == (_saved.titleAr ?? '')) _titleAr = s.titleAr ?? '';
+    if (_branch == (_saved.branchId ?? menuDisplayDefaultBranch)) {
+      _branch = s.branchId ?? menuDisplayDefaultBranch;
+    }
+    _saved = s;
   }
 
   bool get _dirty =>

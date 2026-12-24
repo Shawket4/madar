@@ -275,9 +275,15 @@ class _DetailsState extends ConsumerState<_Details> {
       for (final b in branches.value ?? const <Branch>[])
         if (b.isActive) b,
     ];
-    final stored = watchLevels(ref, widget.item.id, places);
     final start = IngredientValues.of(widget.item);
     final values = _draft ?? start;
+    final inUse = watchLevels(ref, widget.item.id, places);
+    // Everything on the page is in the unit picked.
+    final stored = (
+      levels: levelsIn(inUse.levels, widget.item.unit, values.unit),
+      loading: inUse.loading,
+      error: inUse.error,
+    );
     final dirty =
         _draft != null &&
         (!values.sameFields(start) ||
@@ -538,11 +544,15 @@ class _UsedIn extends ConsumerWidget {
     final key = (orgId: orgId, id: item.id);
     final usage = ref.watch(ingredientUsageProvider(key));
     final factory = ref.watch(factoryUsagesProvider(key));
-    if (usage.failedFirst) {
+    if (usage.failedFirst || factory.failedFirst) {
       return DashErrorState(
-        message: errorMessage(usage.error, t),
-        onRetry: () => ref.invalidate(ingredientUsageProvider(key)),
-        retrying: usage.isLoading,
+        message: errorMessage(usage.error ?? factory.error, t),
+        onRetry: () {
+          ref
+            ..invalidate(ingredientUsageProvider(key))
+            ..invalidate(factoryUsagesProvider(key));
+        },
+        retrying: usage.isLoading || factory.isLoading,
       );
     }
     if (usage.awaitingFirst || factory.awaitingFirst) {

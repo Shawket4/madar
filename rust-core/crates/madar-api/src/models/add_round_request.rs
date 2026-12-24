@@ -22,6 +22,14 @@ pub struct AddRoundRequest {
     pub idempotency_key: Option<Option<uuid::Uuid>>,
     #[serde(rename = "items")]
     pub items: Vec<models::OrderItemInput>,
+    /// The order's note typed with this round: added to the bill's own.
+    #[serde(
+        rename = "notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notes: Option<Option<String>>,
 }
 
 impl AddRoundRequest {
@@ -29,6 +37,7 @@ impl AddRoundRequest {
         AddRoundRequest {
             idempotency_key: None,
             items,
+            notes: None,
         }
     }
 }

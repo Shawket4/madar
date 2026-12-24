@@ -31,7 +31,7 @@ class IngredientUsageRef {
   /// `recipe` (a menu item size's recipe) | `modifier_option` (an add-on's
   /// or option's recipe line, or an option that takes it out) | `swap` (an option that replaces it, e.g. a
   /// milk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open:
-  /// draft, ordered, partially received) | `stocktake` (open count) |
+  /// draft, to approve, ordered, partially received) | `stocktake` (open count) |
   /// `transfer` (requested, draft or dispatched).
   final String kind;
 

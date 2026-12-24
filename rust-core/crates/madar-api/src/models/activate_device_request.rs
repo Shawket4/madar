@@ -34,6 +34,14 @@ pub struct ActivateDeviceRequest {
     /// The install's own id (the core's `lan_device_id`).
     #[serde(rename = "device_id")]
     pub device_id: uuid::Uuid,
+    /// The branch whose unsent work the device still holds. A code of any other branch is refused then, and stays free.
+    #[serde(
+        rename = "holds_work_of",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub holds_work_of: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "platform",
         default,
@@ -50,6 +58,7 @@ impl ActivateDeviceRequest {
             code,
             device_code: None,
             device_id,
+            holds_work_of: None,
             platform: None,
         }
     }

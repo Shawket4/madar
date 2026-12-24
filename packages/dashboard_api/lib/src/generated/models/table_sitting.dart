@@ -78,8 +78,9 @@ class TableSitting {
 
   final String? ticketRef;
 
-  /// What the sale came to, in minor units. `None` for an unsettled or
-  /// voided bill — a table's takings only count money that was taken.
+  /// What the sale came to after refunds, in minor units. `None` for an
+  /// unsettled, voided or fully refunded bill — a table's takings only count
+  /// money that was taken and kept.
   final int? totalAmount;
 
   /// Wire names of optional fields to send as an explicit `null` when unset

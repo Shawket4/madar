@@ -37,7 +37,7 @@ class TeamSetupPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => TeamPageGate(
-    allowed: (a) => a.can(Cap.hrRulesEdit),
+    allowed: (a) => a.canEverywhere(Cap.hrRulesEdit),
     titleKey: 'dawam.setup',
     whoKey: 'dawam.setupNoAccess',
     // It is about the whole business: neither a branch nor a period.
@@ -94,7 +94,7 @@ class _SetupBodyState extends ConsumerState<_SetupBody>
     final t = ref.watch(tProvider);
     final authz = ref.watch(authzProvider);
     // `useSetupData(canSetUp, true)`: nothing is asked without the right.
-    final canSetUp = authz.can(Cap.hrRulesEdit);
+    final canSetUp = authz.canEverywhere(Cap.hrRulesEdit);
     final data = canSetUp
         ? ref.watch(teamSetupDataProvider)
         : const TeamSetupData();
@@ -198,7 +198,7 @@ class _SetupBodyState extends ConsumerState<_SetupBody>
       ),
       SetupStep.rules => SetupRulesStep(
         settings: data.settings!,
-        canGender: authz.can(Cap.hrRosterSettings),
+        canGender: authz.canEverywhere(Cap.hrRosterSettings),
       ),
     };
 

@@ -32,7 +32,7 @@ final refusal = DawamError(
 );
 
 Future<void> openCard(WidgetTester t, Shift s) async {
-  t.widget<RosterBoard>(find.byType(RosterBoard)).onTapCard(s);
+  t.widget<RosterBoard>(find.byType(RosterBoard)).onTapCard!(s);
   await frames(t);
 }
 
@@ -67,7 +67,7 @@ void main() {
       final store = await board(t, lang);
       final friday = plus(weekStart(store.today), 6);
       final title = tr('staff.add_to', {'date': dayLabel(friday)});
-      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty('e2', friday);
+      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty!('e2', friday);
       await frames(t);
       await tapText(t, 'Brunch');
 
@@ -155,7 +155,7 @@ void main() {
       expect(find.text(words), findsOneWidget);
       expect(find.text(tr('staff.draft')), findsNothing);
       expect(find.text(tr('staff.publish_week')), findsNothing);
-      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty('e2', far);
+      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty!('e2', far);
       await frames(t);
       expect(
         find.text(tr('staff.add_to', {'date': dayLabel(far)})),
@@ -171,7 +171,7 @@ void main() {
       await store.viewRange(far, plus(far, 6));
       await frames(t, 60);
       expect(find.text(words), findsNothing);
-      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty('e2', far);
+      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty!('e2', far);
       await frames(t);
       expect(
         find.text(tr('staff.add_to', {'date': dayLabel(far)})),

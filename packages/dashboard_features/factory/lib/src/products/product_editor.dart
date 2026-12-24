@@ -11,6 +11,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         BomLineInput,
         CreateBomRequest,
         CreateBomVersionRequest,
+        OrgIngredient,
         ProductionBom,
         UpdateBomRequest,
         UpdateProductionItemRequest;
@@ -19,6 +20,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../shared/factory_data.dart';
 import '../shared/factory_lib.dart';
@@ -64,6 +66,9 @@ class EditLine {
   final String id;
   final String name;
   final String unit;
+
+  /// The amount as typed, before yield loss: the server keeps a line sent back
+  /// unchanged.
   final String qty;
 
   /// Piastres per base unit at the factory, null = unknown.
@@ -73,11 +78,21 @@ class EditLine {
       EditLine(id: id, name: name, unit: unit, qty: q, unitCost: unitCost);
 
   /// The line's cost for one batch, null when the cost or quantity is not
-  /// known.
-  int? get cost {
+  /// known. Costed as stored: what [item]'s yield loss makes a batch take.
+  int? costOf(OrgIngredient? item) {
     final q = parseQty(qty);
     final c = unitCost;
-    return q == null || c == null ? null : (q * c).round();
+    if (q == null || c == null) return null;
+    final stored = item == null
+        ? null
+        : rules.recipeBaseQty(
+            qty: q,
+            unit: unit,
+            baseUnit: item.unit,
+            density: item.densityGPerMl,
+            yieldPct: item.yieldPct,
+          );
+    return ((stored ?? q) * c).round();
   }
 }
 
@@ -114,10 +129,10 @@ class ProductEdit {
   );
 
   /// Σ the lines' cost, null when any is unknown.
-  int? get ingredients {
+  int? ingredients(Map<String, OrgIngredient> catalog) {
     var sum = 0;
     for (final l in lines) {
-      final c = l.cost;
+      final c = l.costOf(catalog[l.id]);
       if (c == null) return null;
       sum += c;
     }
@@ -126,8 +141,10 @@ class ProductEdit {
 
   int get extraPiastres => egpTextToPiastres(extra) ?? 0;
 
-  int? get batchCost =>
-      ingredients == null ? null : ingredients! + extraPiastres;
+  int? batchCost(Map<String, OrgIngredient> catalog) {
+    final i = ingredients(catalog);
+    return i == null ? null : i + extraPiastres;
+  }
 
   /// Whether Save may be pressed: a batch size, valid lines, a valid extra
   /// and shelf life.
@@ -165,6 +182,9 @@ class ProductEditor extends Notifier<ProductEdit> {
 
   final EditorKey key;
 
+  /// The saves of this opening (see [FormCell.keys]).
+  final AttemptKeys keys = AttemptKeys();
+
   @override
   ProductEdit build() {
     final bomId = key.bomId;
@@ -193,7 +213,7 @@ class ProductEditor extends Notifier<ProductEdit> {
             id: l.orgIngredientId,
             name: l.name,
             unit: l.unit,
-            qty: '${l.quantity}',
+            qty: '${l.usableQuantity}',
             unitCost: l.unitCost,
           ),
       ],
@@ -294,9 +314,9 @@ class _EditorBody extends ConsumerWidget {
   ) async {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).production;
-    final keys = ref.read(factoryAttemptKeysProvider);
     final bus = ref.read(realtimeBusProvider);
     final edit = ref.read(productEditorProvider(key).notifier);
+    final keys = edit.keys;
     final lines = [
       for (final l in s.lines)
         BomLineInput(
@@ -388,6 +408,21 @@ class _EditorBody extends ConsumerWidget {
   Future<void> _stop(BuildContext context, WidgetRef ref) async {
     final t = ref.read(tProvider);
     final bus = ref.read(realtimeBusProvider);
+    final ok = await dashConfirm(
+      context,
+      title: t.f(
+        'factory.products.stopTitle',
+        'Stop making {{name}}?',
+        args: {'name': product.name},
+      ),
+      text: t.f(
+        'factory.products.stopBody',
+        'It leaves the plan and new orders. Its recipe, past orders and stock stay.',
+      ),
+      verb: t.f('factory.products.stopProducing', 'Stop making this product'),
+      danger: true,
+    );
+    if (!ok || !context.mounted) return;
     try {
       await ref
           .read(apiProvider)
@@ -411,6 +446,12 @@ class _EditorBody extends ConsumerWidget {
     final canEdit = ref.watch(
       authzProvider.select((a) => a.can(Cap.productionBomsEdit)),
     );
+    // Selling it makes a menu item, then writes its size and recipe.
+    final canSell = ref.watch(
+      authzProvider.select(
+        (a) => a.can(Cap.menuItemsCreate) && a.can(Cap.menuItemsEdit),
+      ),
+    );
     final key = (
       orgId: place.orgId,
       branchId: place.branchId,
@@ -422,6 +463,7 @@ class _EditorBody extends ConsumerWidget {
     final edit = ref.read(productEditorProvider(key).notifier);
     final catalog =
         ref.watch(factoryCatalogProvider(place.orgId)).value ?? const [];
+    final byId = {for (final i in catalog) i.id: i};
 
     return DashSurface(
       title: product.name,
@@ -551,7 +593,7 @@ class _EditorBody extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  FigureText(f.fmtMoney(l.cost)),
+                  FigureText(f.fmtMoney(l.costOf(byId[l.id]))),
                   if (canEdit)
                     DashIconButton(
                       key: ValueKey('recipe-remove-${l.id}'),
@@ -615,7 +657,7 @@ class _EditorBody extends ConsumerWidget {
             children: [
               DashSummaryLine(
                 label: t.f('factory.products.ingredients', 'Ingredients'),
-                value: f.fmtMoney(s.ingredients),
+                value: f.fmtMoney(s.ingredients(byId)),
               ),
               DashSummaryLine(
                 label: t.f('factory.products.extraCost', 'Extra cost'),
@@ -624,11 +666,11 @@ class _EditorBody extends ConsumerWidget {
               DashSummaryLine(
                 emphasis: true,
                 label: t.f('factory.products.costOfBatch', 'Cost of one batch'),
-                value: f.fmtMoney(s.batchCost),
+                value: f.fmtMoney(s.batchCost(byId)),
               ),
             ],
           ),
-          if (s.ingredients == null && s.lines.isNotEmpty)
+          if (s.ingredients(byId) == null && s.lines.isNotEmpty)
             Text(
               t.f(
                 'factory.products.costUnknown',
@@ -693,7 +735,7 @@ class _EditorBody extends ConsumerWidget {
             variant: DashButtonVariant.outline,
             onPressed: () => _stop(context, ref),
           ),
-        if (shown != null)
+        if (canSell && shown != null)
           DashButton(
             key: const ValueKey('recipe-sell'),
             label: t.f('factory.products.sell', 'Sell this product'),

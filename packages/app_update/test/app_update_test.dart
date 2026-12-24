@@ -19,6 +19,8 @@ const _en = <String, String>{
   'update.required_body': 'This version is no longer supported.',
   'update.install_now': 'Install and restart',
   'update.result_reverted': 'The new version did not start.',
+  'update.result_blocked': 'Windows blocked the update.',
+  'update.result_failed': 'The update could not be installed.',
   'update.dismiss': 'OK',
   'update.beta': 'Beta updates',
 };
@@ -97,13 +99,14 @@ UpdateStatus _status(
   bool mandatory = false,
   String? result,
   bool beta = false,
+  String notes = 'Faster checkout',
 }) => UpdateStatus(
   state: state,
   currentVersion: '0.21.9',
   currentBuild: 30,
   version: state == 'ready' || state == 'available' ? '0.22.0' : null,
   build: state == 'ready' || state == 'available' ? 40 : null,
-  notes: state == 'ready' ? 'Faster checkout' : '',
+  notes: state == 'ready' ? notes : '',
   mandatory: mandatory,
   total: 100,
   downloaded: state == 'ready' ? 100 : 0,
@@ -272,6 +275,66 @@ void main() {
       await t.tap(find.text('Install and restart'));
       await t.pump();
       expect(e.applied, [true]);
+      c.dispose();
+    });
+
+    testWidgets('a required build that could not be installed says why, and '
+        'the shop goes on selling', (t) async {
+      final screen = find.byKey(const ValueKey('update-mandatory'));
+      final blocked = FakeEngine(
+        _status('ready', mandatory: true, result: 'blocked'),
+      );
+      final c = UpdateController(engine: blocked, exitApp: () async {})
+        ..start();
+      await t.pumpWidget(
+        _app(UpdateOverlay(controller: c, child: const Text('till'))),
+      );
+      expect(find.text('Windows blocked the update.'), findsOneWidget);
+      expect(screen, findsNothing);
+      // Reading it does not bring the lock back.
+      await t.tap(find.text('OK'));
+      blocked.current = _status('ready', mandatory: true);
+      await t.pump(const Duration(seconds: 3));
+      expect(screen, findsNothing);
+      c.dispose();
+
+      final refused = FakeEngine(_status('ready', mandatory: true))
+        ..applyRefusal = 'helper_start_failed';
+      final c2 = UpdateController(engine: refused, exitApp: () async {})
+        ..start();
+      await t.pumpWidget(
+        _app(UpdateOverlay(controller: c2, child: const Text('till'))),
+      );
+      expect(screen, findsOneWidget);
+      await t.tap(find.text('Install and restart'));
+      await t.pump(const Duration(seconds: 3));
+      expect(screen, findsNothing);
+      expect(find.text('The update could not be installed.'), findsOneWidget);
+      c2.dispose();
+    });
+
+    testWidgets('a card left on screen follows the till, the sale and the '
+        'language', (t) async {
+      final e = FakeEngine(_status('ready'));
+      final c = UpdateController(engine: e, exitApp: () async {})..start();
+      await t.pumpWidget(
+        _app(UpdateOverlay(controller: c, child: const Text('till'))),
+      );
+      e.safe = false;
+      // Pressed before the card has caught up: nothing.
+      await t.tap(find.text('Restart now'));
+      await t.pump();
+      expect(e.applied, isEmpty);
+      expect(find.text('Restart now'), findsNothing);
+      e
+        ..safe = true
+        ..current = _status('ready', notes: 'أسرع');
+      await t.pump(const Duration(seconds: 3));
+      expect(find.text('Restart now'), findsOneWidget);
+      expect(find.text('أسرع'), findsOneWidget);
+      e.safe = false;
+      await t.pump(const Duration(seconds: 3));
+      expect(find.text('Restart now'), findsNothing);
       c.dispose();
     });
 

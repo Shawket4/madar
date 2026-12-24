@@ -27,8 +27,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-/// Put [customer] on the cart of [tableId], keeping its lines. With lines in
-/// the cart it says so, with Undo back to whoever the order was for.
+/// Put [customer] on the cart of [tableId], keeping its lines, or on the open
+/// bill its round goes on. With lines in the cart, or on a bill, it says so,
+/// with Undo back to whoever the order was for.
 Future<void> switchTappedCustomer(
   WidgetRef ref,
   String? tableId,
@@ -39,11 +40,17 @@ Future<void> switchTappedCustomer(
   final cart = ref.read(cartProvider(tableId));
   final notifier = ref.read(cartProvider(tableId).notifier);
   final before = cart.meta;
-  if (before.customerId == customer.id) return;
-  await notifier.setCustomer(customer);
+  final order = ref.read(orderProvider.notifier);
+  final ticket = cartTicket(ref.read(orderProvider), cart);
+  if (cartCustomerId(ref.read(orderProvider), cart) == customer.id) return;
+  if (ticket == null) {
+    await notifier.setCustomer(customer);
+  } else if (!await order.setBillCustomer(ticket.id, customer.id)) {
+    return;
+  }
   final name = customer.name.trim();
   final serving = '${bridge.tr(key: 'tap.queue_serving')} $name'.trim();
-  if (cart.lines.isEmpty) {
+  if (ticket == null && cart.lines.isEmpty) {
     toast.show(serving, tone: ChipTone.success, icon: 'checkmark.circle');
     return;
   }
@@ -57,16 +64,22 @@ Future<void> switchTappedCustomer(
     // Back to whoever it was for, on THAT order only and while the switched
     // customer is still on it: never onto the next order in this cart.
     action: () => unawaited(
-      notifier.updateMeta(
-        (m) => sameCartOrder(m, before) && m.customerId == customer.id
-            ? cartMetaWith(
-                m,
-                name: before.name,
-                customerId: before.customerId,
-                customerName: before.customerName,
-              )
-            : m,
-      ),
+      ticket != null
+          ? order.replaceBillCustomer(
+              ticket.id,
+              from: customer.id,
+              to: ticket.customerId,
+            )
+          : notifier.updateMeta(
+              (m) => sameCartOrder(m, before) && m.customerId == customer.id
+                  ? cartMetaWith(
+                      m,
+                      name: before.name,
+                      customerId: before.customerId,
+                      customerName: before.customerName,
+                    )
+                  : m,
+            ),
     ),
   );
 }
@@ -76,7 +89,10 @@ Future<void> switchTappedCustomer(
 /// them. Null when the order names nobody (or nobody can say who).
 String? cartCustomerName(WidgetRef ref, String? tableId) {
   final meta = ref.read(cartProvider(tableId)).meta;
-  final id = meta.customerId;
+  return _customerName(ref, meta.customerId, meta.customerName);
+}
+
+String? _customerName(WidgetRef ref, String? id, String? snapshot) {
   if (id == null) return null;
   String? held;
   try {
@@ -89,7 +105,7 @@ String? cartCustomerName(WidgetRef ref, String? tableId) {
       .where((c) => c.id == id || tapMemberId(c) == id)
       .firstOrNull
       ?.name;
-  final name = (held ?? tapped ?? meta.customerName)?.trim();
+  final name = (held ?? tapped ?? snapshot)?.trim();
   return (name?.isEmpty ?? true) ? null : name;
 }
 
@@ -105,27 +121,26 @@ Future<void> removeCartCustomer(WidgetRef ref, String? tableId) async {
   final toast = ref.read(appToastProvider.notifier);
   final notifier = ref.read(cartProvider(tableId).notifier);
   final queue = ref.read(tapQueueProvider.notifier);
-  if (ref.read(cartProvider(tableId)).meta.customerId == null) return;
+  final cart = ref.read(cartProvider(tableId));
+  if (cart.meta.customerId == null) {
+    final bill = cartTicket(ref.read(orderProvider), cart);
+    if (bill != null) await _removeBillCustomer(ref, bill);
+    return;
+  }
   final name = cartCustomerName(ref, tableId);
   final removal = await notifier.removeCustomer();
   // Refused: the core said why, and nothing is said to have happened.
   if (removal == null || !removal.removed) return;
-  MadarHaptics.impact();
   final before = removal.before;
   final tapped = removal.tapped;
-  toast.show(
-    name == null
-        ? bridge.tr(key: 'customers.removed_nameless')
-        : bridge
-              .tr(key: 'customers.removed_from_order')
-              .replaceAll('{name}', name),
-    icon: 'person',
-    actionLabel: bridge.tr(key: 'order.undo'),
-    seconds: 6,
+  _sayRemoved(
+    bridge,
+    toast,
+    name,
     // Back on THAT order only, and only while nobody else was put on it: a
     // sale charged, parked or emptied since is another order, and Undo then
     // does nothing (review A.1, S2).
-    action: () => unawaited(() async {
+    undo: () async {
       var back = false;
       await notifier.updateMeta((m) {
         if (!sameCartOrder(m, removal.after) || m.customerId != null) return m;
@@ -138,7 +153,49 @@ Future<void> removeCartCustomer(WidgetRef ref, String? tableId) async {
         );
       });
       if (back && tapped != null) queue.restore(tapped.at, tapped.customer);
-    }()),
+    },
+  );
+}
+
+/// The same, for the open bill the cart's round goes on.
+Future<void> _removeBillCustomer(WidgetRef ref, TicketView bill) async {
+  final id = bill.customerId;
+  if (id == null) return;
+  final bridge = ref.read(bridgeProvider);
+  final toast = ref.read(appToastProvider.notifier);
+  final order = ref.read(orderProvider.notifier);
+  final queue = ref.read(tapQueueProvider.notifier);
+  final name = _customerName(ref, id, bill.customerName);
+  if (!await order.setBillCustomer(bill.id, null)) return;
+  final tapped = queue.dropServed(id);
+  _sayRemoved(
+    bridge,
+    toast,
+    name,
+    undo: () async {
+      final back = await order.replaceBillCustomer(bill.id, from: null, to: id);
+      if (back && tapped != null) queue.restore(tapped.at, tapped.customer);
+    },
+  );
+}
+
+void _sayRemoved(
+  MadarBridge bridge,
+  AppToastNotifier toast,
+  String? name, {
+  required Future<void> Function() undo,
+}) {
+  MadarHaptics.impact();
+  toast.show(
+    name == null
+        ? bridge.tr(key: 'customers.removed_nameless')
+        : bridge
+              .tr(key: 'customers.removed_from_order')
+              .replaceAll('{name}', name),
+    icon: 'person',
+    actionLabel: bridge.tr(key: 'order.undo'),
+    seconds: 6,
+    action: () => unawaited(undo()),
   );
 }
 
@@ -170,8 +227,9 @@ class TapQueueBar extends ConsumerWidget {
     if (queue.isEmpty) return const SizedBox.shrink();
     final bridge = ref.bridge;
     final colors = context.madarColors;
+    final cart = ref.watch(cartProvider(tableId));
     final onOrder = ref.watch(
-      cartProvider(tableId).select((c) => c.meta.customerId),
+      orderProvider.select((s) => cartCustomerId(s, cart)),
     );
     final at = queue.indexWhere((c) => c.id == onOrder);
     final current = at < 0 ? null : queue[at];
@@ -255,8 +313,9 @@ class _TapQueueSheet extends ConsumerWidget {
     final queue = ref.watch(tapQueueProvider);
     final bridge = ref.bridge;
     final colors = context.madarColors;
+    final cart = ref.watch(cartProvider(tableId));
     final onOrder = ref.watch(
-      cartProvider(tableId).select((c) => c.meta.customerId),
+      orderProvider.select((s) => cartCustomerId(s, cart)),
     );
     return Padding(
       padding: const EdgeInsetsDirectional.all(Space.xl),

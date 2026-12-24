@@ -19,7 +19,12 @@ pub(crate) struct SeenRequest {
 impl SeenRequest {
     /// A header's value (name case-insensitive).
     pub fn header(&self, name: &str) -> Option<String> {
-        let want = format!("{}:", name.to_ascii_lowercase());
+        let name = name.to_ascii_lowercase();
+        // The edition's own header names; a test names the ordinary ones.
+        let want = match name.strip_prefix("x-madar-") {
+            Some(rest) if crate::EDITION => format!("x-app-{rest}:"),
+            _ => format!("{name}:"),
+        };
         self.head.lines().find_map(|l| {
             l.to_ascii_lowercase()
                 .starts_with(&want)

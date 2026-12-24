@@ -129,10 +129,17 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(pin: state.pin.substring(0, state.pin.length - 1));
   }
 
+  /// Counts the entries, so an answer that lands after its sheet was closed
+  /// says nothing to whoever types next.
+  int _entry = 0;
+
   /// Clear the PIN buffer + error/busy — called when the re-auth sheet opens
-  /// so it never inherits leftovers from a previous entry.
-  void resetEntry() =>
-      state = state.copyWith(pin: '', error: null, busy: false);
+  /// and when it closes, so nobody inherits leftovers from a previous entry.
+  void resetEntry() {
+    if (!ref.mounted) return;
+    _entry++;
+    state = state.copyWith(pin: '', error: null, busy: false);
+  }
 
   /// Shared PIN sign-in tail (teller login and mid-till re-auth). Returns
   /// true on success, bumps [AuthState.failCount] on failure, and clears the
@@ -198,6 +205,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return false;
     }
     final name = _bridge.currentSession()?.displayName ?? '';
+    final entry = _entry;
     state = state.copyWith(busy: true, error: null);
     UiText? failure;
     try {
@@ -215,6 +223,7 @@ class AuthNotifier extends Notifier<AuthState> {
       failure = const UiText.key('err.generic');
     }
     _refreshShell();
+    if (entry != _entry) return failure == null;
     state = state.copyWith(
       busy: false,
       error: failure,
@@ -270,6 +279,7 @@ class AuthNotifier extends Notifier<AuthState> {
   /// reason.
   Future<void> activateDevice(String code) async {
     if (state.busy) return;
+    final was = _bridge.deviceConfig().branchId;
     state = state.copyWith(busy: true, error: null);
     UiText? failure;
     try {
@@ -289,7 +299,16 @@ class AuthNotifier extends Notifier<AuthState> {
     }
     state = state.copyWith(busy: false);
     _resetSetup();
-    _refreshShell();
+    _leaveBranch(was);
+  }
+
+  /// Set up at another branch than [was], the core let go of everything it held
+  /// of that one, so the app starts over too: no cart, menu or shift of the old
+  /// branch stays on a screen.
+  void _leaveBranch(String? was) {
+    final moved =
+        was != null && was.isNotEmpty && was != _bridge.deviceConfig().branchId;
+    moved ? ref.read(deviceResetProvider.notifier).reset() : _refreshShell();
   }
 
   /// Reset the setup stepper to credentials and invalidate config-derived UI.
@@ -311,6 +330,7 @@ class AuthNotifier extends Notifier<AuthState> {
   /// and no word about why.
   Future<void> bindBranch(BranchView branch) async {
     if (state.busy) return;
+    final was = _bridge.deviceConfig().branchId;
     state = state.copyWith(busy: true, error: null);
     UiText? failure;
     try {
@@ -330,7 +350,7 @@ class AuthNotifier extends Notifier<AuthState> {
     state = state.copyWith(busy: false);
     await _quietLogout();
     _resetSetup();
-    _refreshShell();
+    _leaveBranch(was);
   }
 
   /// Re-confirm the existing branch to drop the reconfigure flag (natives'

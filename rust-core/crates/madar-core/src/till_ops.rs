@@ -24,7 +24,6 @@ struct SessionParts {
     branch_id: String,
     user_id: String,
     name: String,
-    role: String,
     online: bool,
 }
 
@@ -43,7 +42,6 @@ impl MadarCore {
             branch_id,
             user_id: s.user_id.clone(),
             name: s.display_name.clone(),
-            role: s.role.clone(),
             online: s.online,
         })
     }
@@ -372,7 +370,7 @@ impl MadarCore {
         opening_reason: Option<String>,
     ) -> Result<till::OpenTillOutcome, CoreError> {
         let sp = self.session_parts()?;
-        if sp.role == "waiter" || sp.role == "kitchen" {
+        if matches!(self.work_kind().as_str(), "waiter" | "kitchen") {
             return Err(CoreError::Forbidden {
                 resource: "tills".into(),
                 action: "waiters never open a till".into(),
@@ -389,11 +387,24 @@ impl MadarCore {
             });
         }
         let dev = self.lan_device_id();
-        let server = if sp.online {
+        let mut server = if sp.online {
             self.server_prefill(&sp.branch_id, &sp.user_id).await
         } else {
             None
         };
+        // A till this device has closed stays closed: the answer is older than
+        // the close (sign-in's, or a server the close has not reached yet).
+        if let Some(pf) = server.as_mut() {
+            let closed_here = pf
+                .open_till
+                .as_ref()
+                .and_then(|t| t.as_deref())
+                .and_then(|t| till::record(&self.store, &t.id.to_string()))
+                .is_some_and(|r| r.status != "open");
+            if closed_here {
+                pf.open_till = None;
+            }
+        }
         let (sighting, peers) = if server.is_some() {
             (None, false)
         } else {
@@ -512,8 +523,9 @@ impl MadarCore {
     /// cannot say "no till", so the local state stands.
     pub async fn refresh_till(&self) -> Result<Option<TillView>, CoreError> {
         let sp = self.session_parts()?;
-        // Who holds a drawer, framed the same way `open_till` frames it: waiters
-        // and kitchen devices never do; EVERYONE else who may work a till does —
+        // Who holds a drawer, framed the same way `open_till` frames it, by what
+        // they may do and not their role's name (`work_kind`): waiters and
+        // kitchen devices never do; EVERYONE else who may work a till does —
         // managers and owners included (architecture E put them on tills).
         //
         // This used to read `sp.role != "teller"`, so a signed-in manager or
@@ -521,7 +533,7 @@ impl MadarCore {
         // (`_deviceTill`), takes the answer as the truth, and so rendered the
         // open-till form for them forever: opening a till changed nothing on
         // screen even though the open had already landed on the server.
-        if sp.role == "waiter" || sp.role == "kitchen" {
+        if matches!(self.work_kind().as_str(), "waiter" | "kitchen") {
             return Ok(None);
         }
         let local = till::current(&self.store)?;
@@ -594,28 +606,8 @@ impl MadarCore {
     /// Bills left open at the branch (`None` when zero).
     pub async fn open_bills_notice(&self) -> Result<Option<till::OpenBillsNoticeView>, CoreError> {
         let sp = self.session_parts()?;
-        // Computed from the synced rows, like the close preview's: no network.
-        let bills: Vec<till::LocalBill> = self
-            .bill_source()
-            .into_iter()
-            .filter(|t| t.status == "open")
-            .map(|t| till::LocalBill {
-                opened_at: t.opened_at.rfc3339_own(),
-                amount_minor: t.subtotal,
-            })
-            .collect();
-        let seated = self
-            .floor_layout()
-            .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
-            .unwrap_or(0);
-        let hours = crate::sync_pull::old_bill_hours(&self.store, &sp.branch_id);
-        Ok(till::local_open_bills_notice(
-            &bills,
-            seated,
-            hours,
-            None,
-            madar_time::OffsetDateTime::now_utc(),
-        ))
+        // The close preview's own: no network.
+        Ok(self.local_open_bills_notice(&sp.branch_id))
     }
 
     fn open_till_or_err(&self) -> Result<TillView, CoreError> {
@@ -1011,10 +1003,12 @@ impl MadarCore {
         };
         let root = match mine.iter().find(|op| op.status == "dead") {
             Some(dead) => Some(dead.clone()),
-            None => mine
-                .iter()
-                .filter(|op| op.status != "dead")
-                .find_map(dead_root_of),
+            None => {
+                let held = self.store.blocked_by_dead_root()?;
+                mine.iter()
+                    .filter(|op| held.iter().any(|(id, _)| *id == op.id))
+                    .find_map(dead_root_of)
+            }
         };
         let Some(root) = root else {
             return Ok(None);

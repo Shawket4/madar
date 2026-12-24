@@ -82,4 +82,22 @@ void main() {
     expect(canSaveDraft(lines: const [], hasDate: true), isFalse);
     expect(canSaveDraft(lines: unbalanced, hasDate: false), isFalse);
   });
+
+  test('Fill empties the closing line when the others balance without it, and '
+      'leaves one line on the account', () {
+    const cash = EntryLine(key: 1, accountId: 'cash', debit: 1000);
+    EntryLine loan(int v) => EntryLine(key: 2, accountId: 'loan', credit: v);
+    const equity = [
+      EntryLine(key: 3, accountId: 'equity', credit: 1000),
+      EntryLine(key: 4, accountId: 'equity', credit: 50),
+    ];
+    final none = fillBalancingLine([cash, loan(1000), ...equity], 'equity', 9);
+    expect([for (final l in none) l.isBlank], [false, false, true, true]);
+    expect(isBalanced(none), isTrue);
+    final some = fillBalancingLine([cash, loan(400), ...equity], 'equity', 9);
+    expect(some[2].credit, 600);
+    expect(some[3].isBlank, isTrue);
+    final balanced = [cash, loan(1000)];
+    expect(fillBalancingLine(balanced, 'equity', 9), balanced);
+  });
 }

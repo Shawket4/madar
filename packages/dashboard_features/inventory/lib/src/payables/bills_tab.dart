@@ -175,6 +175,7 @@ class _BillsTabState extends ConsumerState<BillsTab> with DashRememberedState {
         title: title,
         rows: rows,
         totals: true,
+        notInTotals: notPosted(t),
         columns: [
           xcol(t('payables.col.ref'), (d) => d.ref, width: 12),
           xcol(t('payables.col.supplier'), (d) => d.supplierName, width: 24),
@@ -196,13 +197,14 @@ class _BillsTabState extends ConsumerState<BillsTab> with DashRememberedState {
           ),
           xcol(
             t('payables.col.open'),
-            (d) => d.residual,
+            (d) => d.status == DocStatus.posted ? d.residual : null,
             type: ExcelColumnType.money,
             total: true,
           ),
           xcol(
             t('payables.col.status'),
             (d) => docStatusLabel(t, d.status),
+            key: 'status',
             width: 14,
           ),
         ],

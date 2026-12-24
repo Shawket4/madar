@@ -850,6 +850,9 @@ pub enum Act {
     PunchFor {
         shift: String,
         reason: String,
+        /// `in` or `out`, as the manager's sheet said when it opened.
+        #[serde(default)]
+        direction: Option<String>,
     },
     File {
         kind: String,
@@ -1359,6 +1362,7 @@ pub(crate) const REFUSAL_CODES: &[&str] = &[
     "NO_SWAP_WAITING",
     "OPEN_SHIFT_CLOSED",
     "OPEN_SHIFT_NOT_FOUND",
+    "OTP_LIMIT",
     "OTP_NONE_ACTIVE",
     "OTP_RECENTLY_SENT",
     "OTP_TOO_MANY_TRIES",
@@ -1576,6 +1580,37 @@ const STALE_CODES: &[&str] = &[
     "PERIOD_NOT_FOUND",
     "SHIFT_NOT_FOUND",
 ];
+
+/// What one read of a refresh gives: its answer, nothing for a view the server
+/// refuses this person (simply left empty), or the error that keeps the old
+/// mirror whole.
+fn answered(r: Result<Value, CoreError>) -> Result<Option<Value>, CoreError> {
+    match r {
+        Ok(v) => Ok(Some(v)),
+        // Transport gone mid-refresh, or a server that failed this read (5xx):
+        // that says nothing about what there is to show, so no view is written
+        // empty for it ("No shift today", E2E S-301).
+        Err(e @ (CoreError::Offline { .. } | CoreError::Transient { .. })) => Err(e),
+        // …and a throttled one says so (addendum 2): the refresh keeps the
+        // picture and the phone says the server asked to slow down.
+        Err(e @ CoreError::Server { status: 429, .. }) => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The call got no answer: it may have landed.
+fn no_answer(e: &CoreError) -> bool {
+    matches!(e, CoreError::Offline { .. } | CoreError::Transient { .. })
+}
+
+/// The server's own "already on that shift", for a day this phone can see is so.
+fn rostered_already() -> CoreError {
+    CoreError::Server {
+        status: 409,
+        code: "ALREADY_ROSTERED".into(),
+        detail: String::new(),
+    }
+}
 
 /// A shift given to someone already on that block: the refusal names them
 /// for the manager who gave it (E2E roster m2). The server's wording, "You're
@@ -2260,6 +2295,9 @@ impl MadarCore {
     /// was given. The next person never sees it, even when their first fetch
     /// fails. Their queued punches stay, parked under them.
     pub(crate) fn dawam_forget(&self) {
+        // Nor does an answer still on its way bring it back.
+        let mut n = self.dawam_fetches.lock().unwrap_or_else(|e| e.into_inner());
+        n.1 = n.0;
         let _ = self.store.with_conn(|c| {
             for t in TABLES {
                 c.execute(&format!("DELETE FROM {t}"), [])?;
@@ -2280,6 +2318,11 @@ impl MadarCore {
     /// Fetch everything this person can see into the mirror (one transaction).
     /// A view the server refuses them is simply left empty.
     async fn dawam_fetch(&self) -> Result<(), CoreError> {
+        let nth = {
+            let mut n = self.dawam_fetches.lock().unwrap_or_else(|e| e.into_inner());
+            n.0 += 1;
+            n.0
+        };
         let me = self.dawam_me()?;
         let ctx = self.dawam_srv("GET", "/staff/me/context", None).await?;
         let role = role_of(&s(&ctx, "role"));
@@ -2400,20 +2443,7 @@ impl MadarCore {
         )
         .await
         .into_iter()
-        .filter_map(|(p, r)| match r {
-            Ok(v) => Some(Ok((p, v))),
-            // Transport gone mid-refresh: keep the old mirror whole.
-            Err(e @ CoreError::Offline { .. }) => Some(Err(e)),
-            // A server that failed or throttled this read (5xx, 429) said
-            // nothing about what there is to show: keep the old mirror whole
-            // rather than write that view empty ("No shift today", E2E S-301).
-            Err(e @ CoreError::Transient { .. }) => Some(Err(e)),
-            // …and a throttled one says so (addendum 2): the refresh keeps
-            // the picture and the phone says the server asked to slow down.
-            Err(e @ CoreError::Server { status: 429, .. }) => Some(Err(e)),
-            // A view the server refuses this person is simply left empty.
-            Err(_) => None,
-        })
+        .filter_map(|(p, r)| Some(answered(r).transpose()?.map(|v| (p, v))))
         .collect::<Result<_, _>>()?;
         let g = |p: &str| got.get(p).cloned().unwrap_or(Value::Null);
 
@@ -2634,7 +2664,7 @@ impl MadarCore {
         if let Some(list) = cur.get_mut("unsettled").and_then(Value::as_array_mut) {
             for u in list.iter_mut().filter(|u| s(u, "status") == "draft") {
                 let path = format!("/staff/payroll/periods/{}/preview", s(u, "period_id"));
-                if let Ok(rows) = self.dawam_srv("GET", &path, None).await {
+                if let Some(rows) = answered(self.dawam_srv("GET", &path, None).await)? {
                     u["preview"] = rows;
                 }
             }
@@ -2665,14 +2695,8 @@ impl MadarCore {
                     "dawam_periods",
                     Row::new(s(h, "id"), h).date(so(h, "start_date")),
                 );
-                if let Ok(rows) = self
-                    .dawam_srv(
-                        "GET",
-                        &format!("/staff/payroll/periods/{}/payslips", s(h, "id")),
-                        None,
-                    )
-                    .await
-                {
+                let path = format!("/staff/payroll/periods/{}/payslips", s(h, "id"));
+                if let Some(rows) = answered(self.dawam_srv("GET", &path, None).await)? {
                     for sl in rows.as_array().into_iter().flatten() {
                         let mut sl = sl.clone();
                         sl["period_start"] = h["start_date"].clone();
@@ -2723,7 +2747,13 @@ impl MadarCore {
             ("presence", g("/staff/team/presence")),
             ("loaded", json!(loaded)),
         ];
-        self.store.with_tx(|tx| write_mirror(tx, &m))?;
+        // A slow answer asked for before a newer one was written (the fetch
+        // after an act) is older than what the screen shows: left out.
+        let mut n = self.dawam_fetches.lock().unwrap_or_else(|e| e.into_inner());
+        if nth > n.1 {
+            self.store.with_tx(|tx| write_mirror(tx, &m))?;
+            n.1 = nth;
+        }
         Ok(())
     }
 
@@ -3356,22 +3386,29 @@ impl MadarCore {
                 self.dawam_enqueue("dawam_cover", "/staff/me/cover", body, gps(&fix).as_deref())
                     .map(Some)
             }
-            Act::PunchFor { shift, reason } => {
+            Act::PunchFor {
+                shift,
+                reason,
+                direction,
+            } => {
                 let (user, ..) = parts(&shift);
-                // What the manager means, from what their screen shows (queued
-                // punches included): the server refuses it if the person's own
-                // phone changed things before it arrives (APPS-U5).
-                let direction = snap
-                    .shifts
-                    .iter()
-                    .find(|x| x.id == shift)
-                    .map_or("in", |sh| {
-                        if sh.in_at.is_some() && sh.out_at.is_none() {
-                            "out"
-                        } else {
-                            "in"
-                        }
-                    });
+                // What the manager means: what their sheet said, else what
+                // their screen shows now (queued punches included). The server
+                // refuses it if the person's own phone changed things before
+                // it arrives (APPS-U5).
+                let direction = direction.unwrap_or_else(|| {
+                    snap.shifts
+                        .iter()
+                        .find(|x| x.id == shift)
+                        .map_or("in", |sh| {
+                            if sh.in_at.is_some() && sh.out_at.is_none() {
+                                "out"
+                            } else {
+                                "in"
+                            }
+                        })
+                        .into()
+                });
                 self.dawam_enqueue(
                     "dawam_punch_for",
                     "/staff/attendance/punch",
@@ -3912,29 +3949,40 @@ impl MadarCore {
                 }
                 let snap = self.dawam_day_known(snap, from_day).await?;
                 let snap = self.dawam_day_known(snap, &to_day).await?;
-                let from: Vec<BlockA> = day_set(&snap, emp, from_day)
+                let (taken, from): (Vec<BlockA>, Vec<BlockA>) = day_set(&snap, emp, from_day)
                     .into_iter()
-                    .filter(|b| b.tpl != from_tpl)
-                    .collect();
+                    .partition(|b| b.tpl == from_tpl);
                 let mut to = if to_day == from_day {
                     from.clone()
                 } else {
                     day_set(&snap, emp, &to_day)
                 };
+                // Dropped where the person already has that block: the two would
+                // become one and a shift be gone.
+                if (to_day != from_day || tpl != from_tpl) && to.iter().any(|b| b.tpl == tpl) {
+                    return Err(already_on_it(rostered_already(), &snap, emp, &locale));
+                }
                 to.retain(|b| b.tpl != tpl);
-                to.push(BlockA {
+                // The same shift keeps its own hours; another block has its own.
+                to.push(taken.into_iter().find(|b| b.tpl == tpl).unwrap_or(BlockA {
                     tpl,
                     start: None,
                     end: None,
-                });
+                }));
                 // The day it goes to first (E2E roster): a refusal there — a
                 // block not worked that weekday, an overlap — must leave both
                 // days as they were, not take the shift off its own day.
                 self.dawam_put_day(emp, &to_day, &to, branch.as_deref())
                     .await?;
                 if to_day != from_day {
-                    self.dawam_put_day(emp, from_day, &from, branch.as_deref())
-                        .await?;
+                    if let Err(e) = self
+                        .dawam_put_day(emp, from_day, &from, branch.as_deref())
+                        .await
+                    {
+                        self.dawam_put_back(&e, &snap, emp, &to_day, branch.as_deref())
+                            .await;
+                        return Err(e);
+                    }
                 }
             }
             Act::Assign { shift, emp, branch } => {
@@ -3943,7 +3991,11 @@ impl MadarCore {
                     // Left open: already so.
                     let Some(e) = emp else { return Ok(None) };
                     // Taken back or claimed since this phone last looked (H2-06:
-                    // it was a silent "done").
+                    // it was a silent "done"), so look again first.
+                    let snap = match self.dawam_fetch().await {
+                        Ok(()) => self.dawam_build()?,
+                        Err(_) => snap,
+                    };
                     let Some((d, tpl)) = snap
                         .shifts
                         .iter()
@@ -3954,6 +4006,9 @@ impl MadarCore {
                     };
                     let snap = self.dawam_day_known(snap, &d).await?;
                     let mut blocks = day_set(&snap, &e, &d);
+                    if blocks.iter().any(|b| b.tpl == tpl) {
+                        return Err(already_on_it(rostered_already(), &snap, &e, &locale));
+                    }
                     blocks.push(BlockA {
                         tpl,
                         start: None,
@@ -3961,12 +4016,19 @@ impl MadarCore {
                     });
                     self.dawam_put_day(&e, &d, &blocks, branch.as_deref())
                         .await?;
-                    self.dawam_srv(
-                        "POST",
-                        &format!("/staff/open-shifts/{open}/cancel"),
-                        Some(json!({})),
-                    )
-                    .await?;
+                    if let Err(err) = self
+                        .dawam_srv(
+                            "POST",
+                            &format!("/staff/open-shifts/{open}/cancel"),
+                            Some(json!({})),
+                        )
+                        .await
+                    {
+                        // Somebody else got it in between: not theirs as well.
+                        self.dawam_put_back(&err, &snap, &e, &d, branch.as_deref())
+                            .await;
+                        return Err(err);
+                    }
                     return Ok(None);
                 }
                 let (owner, d, tpl) = parts(&shift);
@@ -4007,16 +4069,31 @@ impl MadarCore {
                             .into_iter()
                             .filter(|b| b.tpl != tpl)
                             .collect();
-                        self.dawam_put_day(owner, d, &rest, branch.as_deref())
+                        // Offered first, then taken off its person: cut between
+                        // the two, it is on both, never on neither.
+                        let posted = self
+                            .dawam_srv(
+                                "POST",
+                                "/staff/open-shifts",
+                                Some(
+                                    json!({ "branch_id": open_at, "work_shift_id": tpl, "on_date": d }),
+                                ),
+                            )
                             .await?;
-                        self.dawam_srv(
-                            "POST",
-                            "/staff/open-shifts",
-                            Some(
-                                json!({ "branch_id": open_at, "work_shift_id": tpl, "on_date": d }),
-                            ),
-                        )
-                        .await?;
+                        if let Err(e) = self.dawam_put_day(owner, d, &rest, branch.as_deref()).await
+                        {
+                            if !no_answer(&e) {
+                                let _ = self
+                                    .dawam_srv(
+                                        "POST",
+                                        &format!("/staff/open-shifts/{}/cancel", s(&posted, "id")),
+                                        Some(json!({})),
+                                    )
+                                    .await;
+                            }
+                            let _ = self.dawam_fetch().await;
+                            return Err(e);
+                        }
                     }
                 }
             }
@@ -4168,6 +4245,35 @@ impl MadarCore {
             .map(|_| ())
     }
 
+    /// The second call of a two-call board edit failed with `e`: the day the
+    /// first one wrote goes back to what `snap` holds of it. With no answer the
+    /// second may have landed, so nothing is undone. The board is read again
+    /// either way, to show what the server really holds.
+    async fn dawam_put_back(
+        &self,
+        e: &CoreError,
+        snap: &Snapshot,
+        emp: &str,
+        d: &str,
+        branch: Option<&str>,
+    ) {
+        if !no_answer(e) {
+            let _ = if snap.own_days.contains(&format!("{emp}|{d}")) {
+                self.dawam_put_day(emp, d, &day_set(snap, emp, d), branch)
+                    .await
+            } else {
+                self.dawam_srv(
+                    "DELETE",
+                    &format!("/staff/schedules/days?employee_id={emp}&on_date={d}"),
+                    None,
+                )
+                .await
+                .map(|_| ())
+            };
+        }
+        let _ = self.dawam_fetch().await;
+    }
+
     /// Ask for a swap: `mine` must be my own shift (06 B2: the app once sent
     /// the two the wrong way round and every swap was refused).
     async fn dawam_ask_swap(
@@ -4219,17 +4325,23 @@ impl MadarCore {
 
     /// The attendance record behind a shift, for a correction (RQ-9): the
     /// person's OWN record. A colleague's cover of that shift is theirs, and
-    /// the server refuses a correction of it (404).
+    /// the server refuses a correction of it (404). A cover of MINE is its own
+    /// row and names its record; one still queued has none yet.
     fn dawam_record_of(&self, shift: &str) -> Option<String> {
+        let cover = shift.strip_prefix("cover|");
         let (user, d, tpl) = parts(shift);
         self.store
             .with_conn(|c| read_table(c, "dawam_attendance"))
             .ok()?
             .into_iter()
-            .find(|r| {
-                s(r, "employee_id") == user
-                    && s(r, "business_date") == d
-                    && s(r, "work_shift_id") == tpl
+            .find(|r| match cover {
+                Some(id) => s(r, "id") == id,
+                None => {
+                    s(r, "employee_id") == user
+                        && s(r, "business_date") == d
+                        && s(r, "work_shift_id") == tpl
+                        && so(r, "covered_employee_id").is_none()
+                }
             })
             .map(|r| s(&r, "id"))
     }
@@ -4483,7 +4595,11 @@ impl MadarCore {
             absence_days: f(st, "absence_deduction_days"),
             period_start_day: i(st, "period_start_day").clamp(1, 28),
             adjustment_limit: ctx.get("adjustment_limit_piastres").and_then(Value::as_i64),
-            deduction_limit: ctx.get("deduction_limit_piastres").and_then(Value::as_i64),
+            // An older server sends one limit for both; null is no limit.
+            deduction_limit: ctx
+                .get("deduction_limit_piastres")
+                .or_else(|| ctx.get("adjustment_limit_piastres"))
+                .and_then(Value::as_i64),
             // Old servers don't say: assume saved rather than block the screens.
             rules_saved: st
                 .get("rules_saved")
@@ -4854,7 +4970,7 @@ impl MadarCore {
                             sh.in_at = Some(when);
                             sh.in_method = Some("manager".into());
                             sh.punch_reason = so(&p["body"], "reason");
-                        } else {
+                        } else if s(&p["body"], "direction") != "in" {
                             sh.out_at = Some(when);
                             sh.out_method = Some("manager".into());
                             sh.out_reason = so(&p["body"], "reason");
@@ -4949,7 +5065,8 @@ impl MadarCore {
                             );
                             sh.half_leave = r.half;
                             sh.leave_half = r.leave_half.clone();
-                            sh.absent = false;
+                            // Half a day off: the worked half can be missed.
+                            sh.absent &= r.half;
                         }
                         "mission" => {
                             sh.mission = true;
@@ -8268,6 +8385,29 @@ mod tests {
         roster_stub_refusing(day, None).await
     }
 
+    /// The writes the board sent, in order: `METHOD path body`.
+    fn roster_writes(stub: &crate::testkit::Stub) -> Vec<(String, Value)> {
+        stub.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method != "GET" && r.path.starts_with("/staff/"))
+            .map(|r| {
+                let body = serde_json::from_str(&r.body).unwrap_or(Value::Null);
+                (format!("{} {}", r.method, r.path), body)
+            })
+            .collect()
+    }
+
+    fn block_ids(body: &Value) -> Vec<&str> {
+        body["shifts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["work_shift_id"].as_str().unwrap())
+            .collect()
+    }
+
     /// [`roster_stub`], whose day writes on [refuse] are refused: the block
     /// isn't worked that weekday (`SHIFT_NOT_ON_DAY`).
     async fn roster_stub_refusing(day: String, refuse: Option<String>) -> crate::testkit::Stub {
@@ -8310,6 +8450,9 @@ mod tests {
                                   { "employee_id": "Q", "date": day, "day_off": true }],
                 })),
                 (_, "/health") => StubResponse::text(200, "ok"),
+                ("POST", "/staff/open-shifts/o1/cancel") if refuse.is_some() => StubResponse::json(409, json!({
+                    "error": "That shift is no longer open.", "code": "OPEN_SHIFT_CLOSED", "vars": { "status": "filled" } })),
+                ("POST", "/staff/open-shifts") => StubResponse::json(201, json!({ "id": "o2" })),
                 ("POST", "/staff/open-shifts/taken/claim") => StubResponse::json(409, json!({ "error": "Conflict: Someone already claimed that shift." })),
                 ("POST", "/staff/open-shifts/coded/claim") => StubResponse::json(409, json!({
                     "error": "Someone already claimed that shift.", "code": "ALREADY_CLAIMED" })),
@@ -8508,6 +8651,26 @@ mod tests {
             .map(|b| b["work_shift_id"].as_str().unwrap())
             .collect();
         assert_eq!(ids, ["w2", "w3"]);
+        assert!(
+            body["shifts"][1].get("start_time").is_none(),
+            "another block has its own hours: {body}"
+        );
+        // Dragged to the next day it is the same shift, its own hours kept.
+        let next = (date(&day) + Duration::days(1)).to_string();
+        act(json!({ "action": "move_shift", "shift": format!("P|{day}|w2"), "day": next, "tpl": "w2" })).await.unwrap();
+        let put = stub
+            .requests("/staff/schedules/days")
+            .into_iter()
+            .filter(|r| r.method == "PUT")
+            .map(|r| r.json())
+            .rfind(|b| b["on_date"] == next.as_str())
+            .unwrap();
+        assert!(
+            put["shifts"].as_array().unwrap().contains(
+                &json!({ "work_shift_id": "w2", "start_time": "18:00:00", "end_time": "02:00:00" })
+            ),
+            "{put}"
+        );
 
         act(json!({ "action": "cancel_open", "shift": "open|o1" }))
             .await
@@ -8561,6 +8724,106 @@ mod tests {
         assert!(
             !puts.iter().any(|b| b["on_date"] == day.as_str()),
             "the shift's own day must not be rewritten when the move is refused: {puts:?}"
+        );
+    }
+
+    /// The shift's own day is refused (a manager's own today) after the other
+    /// day was saved: the other day goes back, or the shift stood on both.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_move_refused_on_its_own_day_takes_the_other_day_back() {
+        let day = the_day();
+        let next = (date(&day) + Duration::days(1)).to_string();
+        let stub = roster_stub_refusing(day.clone(), Some(day.clone())).await;
+        let core = crate::testkit::online_core(&stub.base, "").await;
+        core.set_online(true);
+        core.dawam_snapshot(true).await.unwrap();
+        core.dawam_do(json!({ "action": "move_shift", "shift": format!("P|{day}|w2"), "day": next, "tpl": "w2" }).to_string())
+            .await
+            .unwrap_err();
+        let sent = roster_writes(&stub);
+        assert_eq!(sent.len(), 3, "{sent:?}");
+        assert_eq!(sent[0].1["on_date"], next.as_str());
+        assert_eq!(sent[1].1["on_date"], day.as_str(), "refused");
+        // It had no set of its own before: back to the pattern.
+        assert_eq!(
+            sent[2].0,
+            format!("DELETE /staff/schedules/days?employee_id=P&on_date={next}")
+        );
+    }
+
+    /// Dropped onto a block the person already has: the two became one, and
+    /// the shift was gone with a "Moved".
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shift_dropped_on_the_same_block_is_refused_and_nothing_written() {
+        let day = the_day();
+        let stub = roster_stub(day.clone()).await;
+        let core = crate::testkit::online_core(&stub.base, "").await;
+        core.set_online(true);
+        core.dawam_snapshot(true).await.unwrap();
+        let err = core
+            .dawam_do(json!({ "action": "move_shift", "shift": format!("P|{day}|w1"), "day": day, "tpl": "w2" }).to_string())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, CoreError::Server { detail, .. } if detail.starts_with("Omar")),
+            "{err:?}"
+        );
+        assert!(roster_writes(&stub).is_empty());
+    }
+
+    /// The open shift went to somebody else between the two calls: the person
+    /// it was being given to does not keep it as well.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_open_shift_gone_meanwhile_is_not_given_twice() {
+        let day = the_day();
+        let stub = roster_stub_refusing(day.clone(), Some("never".into())).await;
+        let core = crate::testkit::online_core(&stub.base, "").await;
+        core.set_online(true);
+        core.dawam_snapshot(true).await.unwrap();
+        let err = core
+            .dawam_do(json!({ "action": "assign", "shift": "open|o1", "emp": "P" }).to_string())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, CoreError::Server { code, .. } if code == "OPEN_SHIFT_CLOSED"),
+            "{err:?}"
+        );
+        let sent = roster_writes(&stub);
+        assert_eq!(sent.len(), 3, "{sent:?}");
+        assert_eq!(block_ids(&sent[0].1), ["w1", "w2", "w3"]);
+        assert_eq!(sent[1].0, "POST /staff/open-shifts/o1/cancel");
+        assert_eq!(
+            sent[2].1["shifts"],
+            json!([
+                { "work_shift_id": "w1" },
+                { "work_shift_id": "w2", "start_time": "18:00:00", "end_time": "02:00:00" }
+            ]),
+            "the day as it was, its own hours too"
+        );
+    }
+
+    /// Let go for anyone to claim: offered before it leaves its person, and
+    /// taken back when the day is refused.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shift_let_go_is_never_on_nobody() {
+        let day = the_day();
+        let stub = roster_stub_refusing(day.clone(), Some(day.clone())).await;
+        let core = crate::testkit::online_core(&stub.base, "").await;
+        core.set_online(true);
+        core.dawam_snapshot(true).await.unwrap();
+        core.dawam_do(
+            json!({ "action": "assign", "shift": format!("P|{day}|w1"), "emp": null }).to_string(),
+        )
+        .await
+        .unwrap_err();
+        let sent: Vec<String> = roster_writes(&stub).into_iter().map(|w| w.0).collect();
+        assert_eq!(
+            sent,
+            [
+                "POST /staff/open-shifts",
+                "PUT /staff/schedules/days",
+                "POST /staff/open-shifts/o2/cancel"
+            ]
         );
     }
 
@@ -9312,13 +9575,21 @@ mod tests {
             // The cover row comes first, as the old match would have taken it.
             ("GET", "/staff/me/attendance") => Some(StubResponse::json(200, json!([
                 { "id": "cover", "employee_id": "e4", "covered_employee_id": TELLER, "business_date": day, "work_shift_id": "w1", "branch_id": BRANCH, "status": "present" },
-                { "id": "mine", "employee_id": TELLER, "business_date": day, "work_shift_id": "w1", "branch_id": BRANCH, "status": "present" }
+                { "id": "mine", "employee_id": TELLER, "business_date": day, "work_shift_id": "w1", "branch_id": BRANCH, "status": "present" },
+                { "id": "i-covered", "employee_id": TELLER, "covered_employee_id": "e4", "business_date": day, "work_shift_id": "w2", "branch_id": BRANCH, "status": "present" }
             ]))),
             ("POST", "/staff/me/requests") => Some(StubResponse::json(201, json!({ "id": "q9", "status": "pending" }))),
             _ => None,
         })
         .await;
         core.dawam_snapshot(true).await.unwrap();
+        // The shift I covered is my own row too: its record goes.
+        let act = json!({ "action": "file", "kind": "correction", "from": d, "shift": "cover|i-covered", "time2": 23 * 60 }).to_string();
+        core.dawam_do(act).await.unwrap();
+        assert_eq!(
+            posted(&stub, "/staff/me/requests")["attendance_record_id"],
+            "i-covered"
+        );
         let shift = format!("{TELLER}|{d}|w1");
         let act = json!({ "action": "file", "kind": "correction", "from": d, "shift": shift, "time2": 12 * 60 + 30 }).to_string();
         core.dawam_do(act).await.unwrap();
@@ -10472,7 +10743,7 @@ mod tests {
     /// shift leaves the morning shift alone. RQ-8: the half shows.
     #[tokio::test(flavor = "multi_thread")]
     async fn an_approved_request_lands_on_its_own_shift_and_night_excuses_count_right() {
-        use crate::testkit::{StubResponse, TELLER};
+        use crate::testkit::{StubResponse, BRANCH, TELLER};
         let today = today_cairo();
         let (d, next) = (today.to_string(), (today + Duration::days(1)).to_string());
         let (day, day2) = (d.clone(), next.clone());
@@ -10487,6 +10758,9 @@ mod tests {
                   "from_time": "22:30:00", "to_time": "00:30:00", "work_shift_id": "w2", "is_paid": true, "created_at": "2026-09-22T08:00:00Z" },
                 { "id": "h", "kind": "leave", "employee_id": TELLER, "status": "approved", "on_date": day2, "end_date": day2,
                   "is_half_day": true, "leave_half": "second", "is_paid": false, "created_at": "2026-09-22T08:00:00Z" }
+            ]))),
+            ("GET", "/staff/me/attendance") => Some(StubResponse::json(200, json!([
+                { "id": "missed", "employee_id": TELLER, "business_date": day2, "work_shift_id": "w2", "branch_id": BRANCH, "status": "absent" }
             ]))),
             _ => None,
         })
@@ -10523,6 +10797,11 @@ mod tests {
                 sh(&next, "w2")["leave_half"].clone()
             ),
             (json!(true), json!("second"))
+        );
+        assert_eq!(
+            sh(&next, "w2")["absent"],
+            true,
+            "the worked half was missed, as the server says"
         );
         let q = snap["requests"]
             .as_array()
@@ -11224,6 +11503,62 @@ mod tests {
             "the second refresh asked again"
         );
         assert_eq!(mine(&again), 1, "a 429 must not blank the roster");
+    }
+
+    /// The same for the reads that bring an older month's people: a throttled or
+    /// failing one never leaves that month with nobody on it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_failed_refresh_keeps_the_older_months_payslips() {
+        use crate::testkit::StubResponse;
+        use std::sync::atomic::{AtomicU16, Ordering};
+        for (path, start) in [
+            ("/staff/payroll/periods/p1/preview", "2026-08-26"),
+            ("/staff/payroll/periods/p0/payslips", "2026-07-26"),
+        ] {
+            let status = std::sync::Arc::new(AtomicU16::new(200));
+            let now = status.clone();
+            let (_stub, core) = cafe(&["hr.attendance.read", "hr.payroll.run"], move |m, p, _| match (m, p) {
+                ("GET", "/staff/payroll/current") => Some(StubResponse::json(200, json!({
+                    "period": { "id": "p2", "start_date": "2026-09-26", "end_date": "2026-10-25", "status": "draft" },
+                    "preview": [], "payslips": [],
+                    "history": [
+                        { "id": "p1", "start_date": "2026-08-26", "end_date": "2026-09-25", "status": "draft" },
+                        { "id": "p0", "start_date": "2026-07-26", "end_date": "2026-08-25", "status": "generated" }
+                    ],
+                    "unsettled": [
+                        { "period_id": "p1", "starts_on": "2026-08-26", "ends_on": "2026-09-25", "status": "draft",
+                          "net_total_piastres": 900000, "paid_count": 0, "people": 1 }
+                    ],
+                }))),
+                ("GET", p) if p == path => Some(match now.load(Ordering::SeqCst) {
+                    200 => StubResponse::json(200, json!([
+                        { "employee_id": "e4", "base_piastres": 900000, "net_piastres": 900000, "salary_missing": false, "breakdown": {} }
+                    ])),
+                    refused => StubResponse::json(refused, json!({ "error": "refused" })),
+                }),
+                _ => None,
+            })
+            .await;
+            let slips = |snap: String| {
+                let snap: Value = serde_json::from_str(&snap).unwrap();
+                snap["slips"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|x| x["emp"] == "e4" && x["start"] == start)
+                    .count()
+            };
+            assert_eq!(slips(core.dawam_snapshot(true).await.unwrap()), 1, "{path}");
+            for refused in [429, 503] {
+                status.store(refused, Ordering::SeqCst);
+                let _ = core.dawam_snapshot(true).await;
+                // What the phone holds now, asked without the network.
+                core.set_online(false);
+                let held = slips(core.dawam_snapshot(false).await.unwrap());
+                assert_eq!(held, 1, "{path} answered {refused}");
+                core.set_online(true);
+            }
+        }
     }
 
     /// E2E posnotif: the Payroll tab's adjustments list showed a rule line in
@@ -13029,6 +13364,11 @@ mod tests {
             ["in", "out"],
             "in, as the queued punch shows"
         );
+        // A sheet that opened to punch in never punches out, however the
+        // shift stands by then.
+        let meant = json!({ "action": "punch_for", "shift": shift, "reason": "Dead phone", "direction": "in" });
+        core.dawam_do(meant.to_string()).await.unwrap();
+        assert_eq!(directions(&core), ["in", "out", "in"], "as the sheet said");
     }
 
     /// APPS-U6 and review S1: a punch whose own send keeps dropping while the

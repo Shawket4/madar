@@ -38,7 +38,7 @@ Future<void> showAddTableDialog(
 /// blank field is 0.
 int? parseSeats(String raw) {
   final s = raw.trim();
-  final n = s.isEmpty ? 0 : num.tryParse(s);
+  final n = s.isEmpty ? 0 : dashParseNumber(s);
   if (n == null || n != n.roundToDouble() || n < 0 || n > 99) return null;
   return n.toInt();
 }

@@ -12,13 +12,15 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show CustomerSheet;
+import 'package:feature_checkout/feature_checkout.dart'
+    show ChargeSheet, CustomerSheet, checkoutProvider;
 import 'package:feature_history/feature_history.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_settings/feature_settings.dart';
@@ -40,6 +42,7 @@ part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
 part 'shell_parked.dart';
+part 'shell_two_charges.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -410,6 +413,7 @@ TillReportView _report({required bool fromServer}) => TillReportView(
   refundsIssuedCashMinor: 0,
   refundsIssuedCount: 0,
   cashInRefundedSalesMinor: 0,
+  cashTipsMinor: 0,
   cashMovementsNetMinor: 11000,
   cashInMinor: 20000,
   cashOutMinor: 9000,
@@ -671,6 +675,13 @@ class _FakeBridge implements MadarBridge {
     final review = fakeManagerActionsInvocation(invocation);
     if (review != null) return review;
     final name = invocation.memberName;
+    if (name == #getTicket) {
+      final id = invocation.namedArguments[#ticketId];
+      final t = (tickets ?? _tickets).where((t) => t.id == id).firstOrNull;
+      return t == null
+          ? Future<TicketView>.error(const MadarError.offline(detail: 'gone'))
+          : Future<TicketView>.value(t);
+    }
     // The core's drawer and Orders decisions (till_views), in miniature.
     if (name == #paymentMethodLabel) {
       final code = invocation.namedArguments[#code] as String;
@@ -1135,6 +1146,18 @@ class _FakeBridge implements MadarBridge {
   }
 }
 
+/// A core whose person can sign out.
+class _HandoverBridge extends _FakeBridge {
+  bool signedIn = true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (!signedIn && invocation.memberName == #appRoute) return AppRoute.login;
+    if (!signedIn && invocation.memberName == #currentSession) return null;
+    return super.noSuchMethod(invocation);
+  }
+}
+
 // ── Harness ────────────────────────────────────────────────────────────────
 
 Future<void> _loadFonts() async {
@@ -1387,6 +1410,7 @@ void main() {
   group('a customer tapped the stand', tapQuestionMain);
   group('the Customers tab', customersMain);
   group('parked orders', parkedMain);
+  group('two Charges at once', twoChargesMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,
@@ -1464,6 +1488,38 @@ void main() {
     expect(find.text('T1 · 4 guests'), findsWidgets);
     expect(container.read(cartProvider('t1')).lines, hasLength(1));
     expect(container.read(cartProvider('t1')).name, 'Nour');
+  });
+
+  testWidgets('a new order rings the Queue tab before its first open, and its '
+      'alert leaves with the person who signs out', (tester) async {
+    final core = _HandoverBridge();
+    final app = await _mount(tester, bridge: core, size: _ipad);
+    app
+        .read(alertProvider.notifier)
+        .emit(
+          const AlertCommand.notify(
+            title: 'New online order',
+            body: 'Mona',
+            tag: 'd-118',
+          ),
+        );
+    await _settle(tester);
+    tester.takeException(); // the chime has no player in a test
+    final view = find.text(coreWord('chrome.view'));
+    expect(view, findsOneWidget);
+    final queue = find.byWidgetPredicate(
+      (w) => w is MadarRailTab && w.tab.key == 'queue',
+    );
+    expect(tester.widget<MadarRailTab>(queue).tab.ring, 1);
+
+    core.signedIn = false;
+    app.read(shellProvider.notifier).refresh();
+    await _settle(tester);
+    core.signedIn = true;
+    app.read(shellProvider.notifier).refresh();
+    await _settle(tester);
+    expect(queue, findsOneWidget);
+    expect(view, findsNothing);
   });
 
   testWidgets('every sale on a table: Floor is home; dark; queued pill', (

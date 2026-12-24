@@ -173,8 +173,8 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
     // fixed (its note is all an edit changes).
     final propose = sw.requestAccept && !_asRequest && !_quickAllowed(sw);
     final fixedLines =
-        _mode == TransferDialogMode.edit &&
-        linesFixed(sw.rule, widget.transfer?.status.value ?? '');
+        (_made != null || _mode == TransferDialogMode.edit) &&
+        linesFixed(sw.rule, (_made ?? widget.transfer)?.status.value ?? '');
     setState(() => _busy = true);
     var tr = _made;
     try {
@@ -222,7 +222,7 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
         tr = await api.updateTransfer(
           id: tr.id,
           body: UpdateTransferRequest(
-            lines: lines,
+            lines: fixedLines ? null : lines,
             note: note.isEmpty ? null : note,
             explicitNulls: noteNull,
           ),
@@ -288,8 +288,8 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
     final sw = watchSwitches(ref);
     final offerFlow = sw.requestAccept && _mode == TransferDialogMode.create;
     final fixedLines =
-        _mode == TransferDialogMode.edit &&
-        linesFixed(sw.rule, widget.transfer?.status.value ?? '');
+        (_made != null || _mode == TransferDialogMode.edit) &&
+        linesFixed(sw.rule, (_made ?? widget.transfer)?.status.value ?? '');
     final branches = ref.watch(activeBranchesProvider) ?? const [];
     final mine = {for (final b in branches) b.id};
     final src = _sourceId, dst = _destId, asRequest = _asRequest;

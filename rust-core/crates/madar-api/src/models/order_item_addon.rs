@@ -17,6 +17,14 @@ pub struct OrderItemAddon {
     pub addon_item_id: uuid::Uuid,
     #[serde(rename = "addon_name")]
     pub addon_name: String,
+    /// A dose: how much of it is in ONE unit of the line, as the sale's own `amount` says it. Absent for anything else, and on a sale rung before the amount was kept.
+    #[serde(
+        rename = "amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount: Option<Option<f64>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Ingredient cost of this addon line in piastres. `null` ⟺ unknown, or a swap addon (its cost lives in the item's recipe cost).
@@ -56,6 +64,7 @@ impl OrderItemAddon {
         OrderItemAddon {
             addon_item_id,
             addon_name,
+            amount: None,
             id,
             line_cost: None,
             line_total,

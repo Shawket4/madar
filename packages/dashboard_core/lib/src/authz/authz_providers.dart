@@ -236,7 +236,9 @@ SetupProgress setupProgress(SetupData d) {
 /// Whether the checklist is asked at all: someone who sets the rules, in an
 /// org with Dawam, with an org in scope (the sidebar's `useSetupProgress`).
 final setupEnabledProvider = Provider<bool>((ref) {
-  final can = ref.watch(authzProvider.select((a) => a.can(Cap.hrRulesEdit)));
+  final can = ref.watch(
+    authzProvider.select((a) => a.canEverywhere(Cap.hrRulesEdit)),
+  );
   final dawam = ref.watch(
     orgModulesProvider.select((m) => m.has(OrgModule.dawam)),
   );

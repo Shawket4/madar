@@ -12,6 +12,7 @@
 // the app's own words come through `bridge.tr`, with the redesign's new
 // keys falling back to `historyFallbackStrings` until the core learns them.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -394,6 +395,10 @@ class _FakeBridge implements MadarBridge {
   OrderDetailView detail = _detail1042;
   ReceiptView receipt = _receipt1042;
 
+  /// The answer on earlier refunds waits for this one (its error is a read
+  /// that failed).
+  Completer<void>? refundsAnswer;
+
   /// Manual syncs asked for (a person's pull), and what landing one does to
   /// the local rows.
   int syncs = 0;
@@ -539,8 +544,8 @@ class _FakeBridge implements MadarBridge {
           : fullyRefunded
           ? 24000
           : 5000;
-      return Future<OrderRefundsView>.value(
-        OrderRefundsView(
+      return (refundsAnswer?.future ?? Future<void>.value()).then(
+        (_) => OrderRefundsView(
           orderId: id,
           orderStatus: 'completed',
           totalMinor: 24000,
@@ -1114,6 +1119,62 @@ void main() {
     await tester.pump();
     expect(amount(), 19000, reason: 'nothing picked: what is left again');
   });
+
+  // The sheet took the whole sale as its limit when it opened before the
+  // earlier refunds were read, and never looked again: the cash went out twice.
+  for (final read in [true, false]) {
+    testWidgets('Refund pressed before the earlier refunds are read waits for '
+        'them ${read ? 'and offers what is left' : 'and says they failed'}', (
+      tester,
+    ) async {
+      final answer = Completer<void>();
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: _FakeBridge(refundLines: true)..refundsAnswer = answer,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'ipad-refund-early-$read',
+        then: (t) => _open(t, 1042),
+      );
+      final refund = find.widgetWithText(MadarButton, 'Refund');
+      await tester.ensureVisible(refund);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(refund);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      bool waiting() => tester
+          .widget<MadarButton>(
+            find.descendant(
+              of: find.byType(MadarEnterKey),
+              matching: find.byWidgetPredicate(
+                (w) => w is MadarButton && w.glyph == MadarGlyph.receipt,
+              ),
+            ),
+          )
+          .loading;
+      expect(waiting(), isTrue, reason: 'nothing goes back before the answer');
+
+      read
+          ? answer.complete()
+          : answer.completeError(const MadarError.offline(detail: 'x'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(waiting(), isFalse);
+      expect(
+        tester
+            .widget<MadarAmountField>(find.byType(MadarAmountField))
+            .amountMinor,
+        read ? 19000 : 19600,
+      );
+      expect(
+        find.text(
+          'Could not check whether some of this sale was already refunded.',
+        ),
+        read ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('a sale refunded in full earns no points', (tester) async {
     await _shoot(

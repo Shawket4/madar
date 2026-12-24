@@ -42861,6 +42861,15 @@
             }
           },
           {
+            "name": "service_mode",
+            "in": "query",
+            "description": "Filter by how the customer takes it: \"dine_in\" or \"takeaway\", as each\norder's own `service_mode` says (a delivery is \"takeaway\"). Additive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "channel",
             "in": "query",
             "description": "Filter delivery orders by channel: \"in_mall\" or \"outside\".",
@@ -43150,6 +43159,15 @@
             "name": "order_type",
             "in": "query",
             "description": "Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list).\nThe dashboards always sent the list's filter here; until 2026-12-04 it\nwas ignored and a list filtered to delivery exported every order.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service_mode",
+            "in": "query",
+            "description": "Filter by how the customer takes it: \"dine_in\" or \"takeaway\", as each\norder's own `service_mode` says (a delivery is \"takeaway\"). Additive.",
             "required": false,
             "schema": {
               "type": "string"
@@ -92929,6 +92947,14 @@
             "format": "uuid",
             "description": "The install's own id (the core's `lan_device_id`)."
           },
+          "holds_work_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The branch whose unsent work the device still holds. A code of any other\nbranch is refused then, and stays free."
+          },
           "platform": {
             "type": [
               "string",
@@ -93099,6 +93125,13 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemInput"
             }
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The order's note typed with this round: added to the bill's own."
           }
         }
       },
@@ -93294,6 +93327,13 @@
             ],
             "format": "uuid"
           },
+          "sized_ingredients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonItemSizedIngredient"
+            },
+            "description": "The lines that differ per size, each with its size's own amount. Beside\n`ingredients`, never in it: an older till adds up all it finds there."
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -93339,6 +93379,42 @@
           "quantity_used": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "AddonItemSizedIngredient": {
+        "type": "object",
+        "description": "An add-on's ingredient line for ONE size: at that size it takes the place of\nthe line of the same ingredient in `AddonItem.ingredients`, or is added.",
+        "required": [
+          "size_label",
+          "quantity_used",
+          "ingredient_name",
+          "ingredient_unit",
+          "category_slug"
+        ],
+        "properties": {
+          "category_slug": {
+            "type": "string"
+          },
+          "ingredient_name": {
+            "type": "string"
+          },
+          "ingredient_unit": {
+            "type": "string"
+          },
+          "org_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "quantity_used": {
+            "type": "number",
+            "format": "double"
+          },
+          "size_label": {
+            "type": "string"
           }
         }
       },
@@ -98837,7 +98913,7 @@
               "string",
               "null"
             ],
-            "description": "`(revenue − cost) / revenue` as a fraction string; `null` when revenue is 0."
+            "description": "`(revenue − cost) / revenue` as a fraction string; `null` when revenue is 0.\nThe revenue here is what the shop kept: without the tax inside its prices,\nand with a deal line's paid extras, whose cost is in `cost`."
           },
           "name": {
             "type": "string"
@@ -98852,7 +98928,7 @@
           "revenue": {
             "type": "integer",
             "format": "int64",
-            "description": "A combo: Σ its parts' line_total + their add-ons. A deal: Σ the\nconsumed lines' line_total (after the deal)."
+            "description": "A combo: Σ its parts' line_total + their add-ons and options. A deal: Σ the\nconsumed lines' line_total (after the deal).\nBoth with the lines' paid extras, whose cost is in `cost`."
           },
           "saving": {
             "type": "integer",
@@ -102012,6 +102088,13 @@
               "format": "uuid"
             }
           },
+          "optional_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargedOptional"
+            },
+            "description": "Replay only: what each optional field was charged, as on a plain line\n(`OrderItemInput::optional_prices`). Absent: today's catalogue price."
+          },
           "quantity": {
             "type": "integer",
             "format": "int32",
@@ -103425,6 +103508,14 @@
           "employee_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "replaces": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The person's assignment this one takes the place of. It is removed in\nthe same step, so a refusal leaves them on it."
           },
           "work_shift_id": {
             "type": "string",
@@ -106663,7 +106754,8 @@
           },
           "orders_count": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Sales, without the ones voided or refunded in full (as is `last_order_at`)."
           },
           "phone": {
             "type": [
@@ -106686,7 +106778,7 @@
           "total_spent": {
             "type": "integer",
             "format": "int64",
-            "description": "Sum of completed sales, minor units."
+            "description": "What those sales came to, less what was given back, minor units."
           },
           "updated_at": {
             "type": "string",
@@ -107676,7 +107768,7 @@
       },
       "DeliveryChannelSales": {
         "type": "object",
-        "description": "Delivery sales for one delivery channel. Revenue and order counts are over\n**delivered** orders only; `cancelled_orders` is shown separately so the UI\ncan surface drop-off without inflating revenue.\n\nRead from `delivery_orders` — the quote — not from `orders`: a delivery that\nnever settled into a sale still tells the shop something about its\nchannels. Refunds are against the sale and are not netted here.",
+        "description": "Delivery sales for one delivery channel. Revenue and order counts are over\n**delivered** orders only; `cancelled_orders` is shown separately so the UI\ncan surface drop-off without inflating revenue.\n\nRead from `delivery_orders` — the quote — not from `orders`: a delivery that\nnever settled into a sale still tells the shop something about its\nchannels. Once it did settle, a sale voided or refunded in full is left out,\nand a part refund comes off the revenue.",
         "required": [
           "channel",
           "orders",
@@ -111198,12 +111290,17 @@
           "BOOKING_LIMIT",
           "BOOKING_NOT_ACTIVE",
           "BOOKING_NOT_CHANGEABLE",
+          "BOOKING_ONLINE_OFF",
           "BOOKING_OTHER_BRANCH",
           "BOOKING_OVERLAP",
+          "BOOKING_PARTY_SIZE",
           "BOOKING_SEATED",
           "BOOKING_SEATED_ELSEWHERE",
           "BOOKING_SEATED_TABLE_TAKEN",
           "BOOKING_SEATED_TOO_SMALL",
+          "BOOKING_TIME_NOT_OFFERED",
+          "BOOKING_TOO_FAR",
+          "BOOKING_TOO_SOON",
           "BRANCHES_REQUIRED",
           "BRANCH_IN_USE",
           "BRANCH_NOT_FOUND",
@@ -111216,6 +111313,7 @@
           "CANCEL_REASON_REQUIRED",
           "CASH_ALREADY_CORRECTED",
           "CATEGORY_IMAGE_UNKNOWN_KEY",
+          "CATEGORY_SWAPPED_BY_CHOICE",
           "CHECKIN_TOO_EARLY",
           "CHECK_OUT_BEFORE_CHECK_IN",
           "CHECK_OUT_BEFORE_SHIFT",
@@ -111268,6 +111366,7 @@
           "DEVICE_CODE_TAKEN",
           "DEVICE_CREDENTIAL_REQUIRED",
           "DEVICE_HAS_CREDENTIAL",
+          "DEVICE_HOLDS_WORK",
           "DEVICE_OTHER_BRANCH",
           "DEVICE_RETIRED",
           "DEVICE_REVOKED",
@@ -111399,6 +111498,7 @@
           "ORG_CURRENCY_LOCKED",
           "ORG_FIELD_MADAR_ONLY",
           "ORG_SUSPENDED",
+          "OTP_COOLDOWN",
           "OTP_LIMIT",
           "OTP_LOCKED",
           "OTP_NONE_ACTIVE",
@@ -113770,7 +113870,8 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int32",
+            "description": "`null` with a `min_override` = any number; without one = the choice's own most."
           },
           "min_override": {
             "type": [
@@ -114708,7 +114809,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`recipe` (a menu item size's recipe) | `modifier_option` (an add-on's\nor option's recipe line, or an option that takes it out) | `swap` (an option that replaces it, e.g. a\nmilk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open:\ndraft, ordered, partially received) | `stocktake` (open count) |\n`transfer` (requested, draft or dispatched)."
+            "description": "`recipe` (a menu item size's recipe) | `modifier_option` (an add-on's\nor option's recipe line, or an option that takes it out) | `swap` (an option that replaces it, e.g. a\nmilk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open:\ndraft, to approve, ordered, partially received) | `stocktake` (open count) |\n`transfer` (requested, draft or dispatched)."
           },
           "name": {
             "type": "string",
@@ -116231,7 +116332,7 @@
           "labour_piastres": {
             "type": "integer",
             "format": "int64",
-            "description": "From the clock: worked minutes at each person's minute rate, plus the\novertime premium. The payslip stays the final word."
+            "description": "From the clock: worked minutes at each person's minute rate, plus the\novertime and public holiday premiums, and confirmed covers as payroll\npays them. The payslip stays the final word."
           },
           "labour_share_bp": {
             "type": [
@@ -118459,7 +118560,8 @@
           },
           "revenue": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "What the shop kept of the lines: paid swaps in (their cost is in `cost`),\nthe tax inside the price out."
           },
           "size_label": {
             "type": "string",
@@ -121489,6 +121591,11 @@
           "voided"
         ],
         "properties": {
+          "deals_amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "This line's part of [`TicketBill::deals_amount`]; `line_total` is before\nit. A line with one takes no reward. Additive."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -122964,6 +123071,14 @@
           },
           "addon_name": {
             "type": "string"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "A dose: how much of it is in ONE unit of the line, as the sale's own\n`amount` says it. Absent for anything else, and on a sale rung before\nthe amount was kept."
           },
           "id": {
             "type": "string",
@@ -128531,7 +128646,7 @@
         "properties": {
           "cost_missing": {
             "type": "boolean",
-            "description": "At least one deducted line has no cost: `total` is partial."
+            "description": "The cost is not known in full, so `total` is partial: a deducted line has no cost, nothing\nis deducted (no recipe), or a paid option has no recipe."
           },
           "margin_pct": {
             "type": [
@@ -129570,6 +129685,7 @@
           "name",
           "unit",
           "quantity",
+          "usable_quantity",
           "position",
           "is_producible"
         ],
@@ -129602,7 +129718,8 @@
           },
           "quantity": {
             "type": "number",
-            "format": "double"
+            "format": "double",
+            "description": "What one batch takes from stock, after yield loss."
           },
           "unit": {
             "type": "string"
@@ -129613,6 +129730,11 @@
               "null"
             ],
             "format": "double"
+          },
+          "usable_quantity": {
+            "type": "number",
+            "format": "double",
+            "description": "The amount before yield loss: what an editor shows and sends back; a\nline sent back unchanged keeps its `quantity`."
           }
         }
       },
@@ -137166,7 +137288,7 @@
           "margin_pct": {
             "type": "number",
             "format": "double",
-            "description": "`(price − cost) / price`, current."
+            "description": "`(price − cost) / price`, current, the price without the tax inside it."
           },
           "menu_item_id": {
             "type": "string",
@@ -137179,7 +137301,7 @@
           "suggested_price": {
             "type": "integer",
             "format": "int64",
-            "description": "Target-restoring price `ceil(cost / (1 − target))` to whole EGP, piastres."
+            "description": "Target-restoring price `ceil(cost / (1 − target))` to whole EGP, piastres,\nthe tax back on where menu prices include it."
           },
           "target_pct": {
             "type": "number",
@@ -141460,6 +141582,14 @@
           "price"
         ],
         "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The stored size this entry edits. With another `label` it is a rename: what was set for the size\n(branch and channel prices, doses, combo sizes) goes with it. Left out = matched by `label` only."
+          },
           "is_active": {
             "type": "boolean"
           },
@@ -146224,7 +146354,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "What the sale came to, in minor units. `None` for an unsettled or\nvoided bill — a table's takings only count money that was taken."
+            "description": "What the sale came to after refunds, in minor units. `None` for an\nunsettled, voided or fully refunded bill — a table's takings only count\nmoney that was taken and kept."
           }
         }
       },
@@ -149961,7 +150091,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "`null` removes it; left out = kept."
           },
           "description_translations": {
             "type": [
@@ -150155,7 +150286,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "`null` clears the footer; absent leaves it unchanged."
           },
           "require_table_for_orders": {
             "type": [
@@ -150617,7 +150749,7 @@
       },
       "UpdateSupplierDoc": {
         "type": "object",
-        "description": "`PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them.",
+        "description": "`PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them.\nA field left out is unchanged; `branch_id`, `supplier_number` and\n`applies_to_doc_id` sent as `null` are cleared.",
         "properties": {
           "applies_to_doc_id": {
             "type": [

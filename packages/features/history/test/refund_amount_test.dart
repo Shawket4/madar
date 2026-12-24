@@ -45,6 +45,24 @@ void main() {
     expect(refundAmountForPicks(lines: lines, picked: {}, cap: 22000), 22000);
   });
 
+  test('everything picked gives back the piastres the shares round away', () {
+    const cookie = RefundableLineView(
+      orderItemId: 'l1',
+      name: 'Cookie',
+      soldQty: 3,
+      refundableQty: 3,
+      unitShareMinor: 3333,
+    );
+    int amount(int qty, int cap) => refundAmountForPicks(
+      lines: const [cookie],
+      picked: {'l1': qty},
+      cap: cap,
+    );
+    expect(amount(3, 10000), 10000);
+    expect(amount(2, 10000), 6666, reason: 'one is still with them');
+    expect(amount(3, 11000), 9999, reason: 'a service charge is no rounding');
+  });
+
   test('lines not loaded still read as what is left', () {
     expect(refundAmountForPicks(lines: null, picked: {}, cap: 4000), 4000);
   });

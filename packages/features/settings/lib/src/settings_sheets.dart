@@ -30,8 +30,8 @@ const int _warningsShown = 15;
 
 /// Public legal documents — a static site independent of the API, so the
 /// address stays valid offline. Shown in full and copied on tap: a till
-/// rarely has a browser.
-const String _legalBase = 'https://legal.madar-pos.cloud';
+/// rarely has a browser. An edition's are at its own server's address.
+const String _legalBase = kEdition ? '' : 'https://legal.madar-pos.cloud';
 
 Future<void> showPrinterSheet(BuildContext context) => showMadarSheet<void>(
   context,
@@ -350,19 +350,20 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
           onChanged: (b) =>
               unawaited(notifier.persistPrinter(_host.text, brand: b)),
         ),
-        _Choice<bool>(
-          label: t('settings.printer_madar_stub'),
-          items: [
-            MadarSegmentItem(true, t('toggle.on')),
-            MadarSegmentItem(false, t('toggle.off')),
-          ],
-          // On Free the core prints the footer whatever was chosen; the
-          // view already reads both on, and the switches are held there.
-          value: config.receiptStub,
-          enabled: !config.receiptFooterLocked,
-          onChanged: (on) => unawaited(notifier.setReceiptStub(on: on)),
-        ),
-        if (config.receiptStub)
+        if (!kEdition)
+          _Choice<bool>(
+            label: t('settings.printer_madar_stub'),
+            items: [
+              MadarSegmentItem(true, t('toggle.on')),
+              MadarSegmentItem(false, t('toggle.off')),
+            ],
+            // On Free the core prints the footer whatever was chosen; the
+            // view already reads both on, and the switches are held there.
+            value: config.receiptStub,
+            enabled: !config.receiptFooterLocked,
+            onChanged: (on) => unawaited(notifier.setReceiptStub(on: on)),
+          ),
+        if (!kEdition && config.receiptStub)
           _Choice<bool>(
             label: t('settings.printer_get_madar'),
             items: [
@@ -373,8 +374,8 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
             enabled: !config.receiptFooterLocked,
             onChanged: (on) => unawaited(notifier.setReceiptGetMadar(on: on)),
           ),
-        const _KitchenChitsChoice(),
-        if (config.receiptFooterLocked)
+        if (!kEdition) const _KitchenChitsChoice(),
+        if (!kEdition && config.receiptFooterLocked)
           _PlanLockNote(
             key: const ValueKey('receipt-footer-locked'),
             badge: t('plan.lock_badge'),
@@ -849,7 +850,7 @@ class _DiagnosticsSheet extends ConsumerWidget {
             // Why there is (or is not) a Kitchen segment on the Queue — the
             // exact question this sheet exists to answer. Read-only: the mode
             // belongs to the branch, and the dashboard owns it.
-            if (routing != null)
+            if (!kEdition && routing != null)
               MadarSummaryLine(
                 label: t('settings.kitchen_routing'),
                 value: t('settings.routing_$routing'),
@@ -1059,6 +1060,7 @@ class _LegalSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
+    final base = kEdition ? Uri.parse(bridge.baseUrl()).origin : _legalBase;
     Widget row(String labelKey, String url) => MadarRow(
       title: bridge.tr(key: labelKey),
       subtitle: url.replaceFirst('https://', ''),
@@ -1074,9 +1076,11 @@ class _LegalSheet extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              row('settings.legal_privacy', '$_legalBase/privacy-policy.html'),
-              const MadarHairline.row(),
-              row('settings.legal_terms', '$_legalBase/terms-of-service.html'),
+              row('settings.legal_privacy', '$base/privacy-policy.html'),
+              if (!kEdition) ...[
+                const MadarHairline.row(),
+                row('settings.legal_terms', '$base/terms-of-service.html'),
+              ],
             ],
           ),
         ),

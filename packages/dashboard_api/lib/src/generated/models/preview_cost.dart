@@ -17,7 +17,8 @@ class PreviewCost {
     total: decInt(json['total'], 'PreviewCost.total'),
   );
 
-  /// At least one deducted line has no cost: `total` is partial.
+  /// The cost is not known in full, so `total` is partial: a deducted line has no cost, nothing
+  /// is deducted (no recipe), or a paid option has no recipe.
   final bool costMissing;
 
   /// `(price − cost) / price` (fraction, like `/costing`); null when the cost

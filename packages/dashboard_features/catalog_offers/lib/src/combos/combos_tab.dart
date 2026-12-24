@@ -158,6 +158,10 @@ class _CombosListState extends ConsumerState<_CombosList>
     final canEdit = ref.watch(
       authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
     );
+    // A combo is deleted as a menu item.
+    final canDelete =
+        canEdit &&
+        ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsDelete)));
 
     final catsQ = orgId == null ? null : ref.watch(offersCategoriesProvider);
     // A remembered category that is gone is dropped once the list says so.
@@ -261,7 +265,7 @@ class _CombosListState extends ConsumerState<_CombosList>
         onRowTap: (c) => _open(c.id),
         rowTo: (c) => comboLocation(c.id),
         rowSemanticLabel: (c) => c.name,
-        rowActions: canEdit
+        rowActions: canEdit || canDelete
             ? (context, c) => DashRowMenu(
                 name: translatedName(c.name, c.nameTranslations, lang),
                 acts: [
@@ -270,12 +274,13 @@ class _CombosListState extends ConsumerState<_CombosList>
                     icon: 'pencil',
                     run: () => _open(c.id),
                   ),
-                  DashAct(
-                    label: t('common.delete'),
-                    icon: 'trash-2',
-                    danger: true,
-                    run: () => _remove(c),
-                  ),
+                  if (canDelete)
+                    DashAct(
+                      label: t('common.delete'),
+                      icon: 'trash-2',
+                      danger: true,
+                      run: () => _remove(c),
+                    ),
                 ],
               )
             : null,

@@ -43,11 +43,14 @@ class UpdateController extends ChangeNotifier {
   Timer? _first;
   Timer? _periodic;
   Timer? _poll;
+  Timer? _watch;
   AppLifecycleListener? _lifecycle;
   bool _busy = false;
   bool _applying = false;
   bool _later = false;
   String? _applyError;
+  bool _failed = false;
+  (bool, bool)? _moment;
 
   /// What the core said last.
   UpdateStatus get status => _status;
@@ -66,6 +69,7 @@ class UpdateController extends ChangeNotifier {
   void start() {
     _set(engine.status());
     if (_status.isOff) return;
+    _failed = !const {null, 'updated'}.contains(_status.lastResult);
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     _first = Timer(firstCheckAfter, () => unawaited(checkNow()));
     _periodic = Timer.periodic(checkEvery, (_) => unawaited(checkNow()));
@@ -113,20 +117,31 @@ class UpdateController extends ChangeNotifier {
   bool get safeToRestart => engine.safeToRestart();
 
   /// The blocking screen: a mandatory build is staged and no order is in
-  /// progress. A build that cannot be installed yet never blocks.
+  /// progress. A build that cannot be installed never blocks: once a try
+  /// failed the shop goes on selling, and it is tried again at close.
   bool get shouldBlock =>
-      _status.isReady && _status.mandatory && !engine.orderInProgress();
+      _status.isReady &&
+      _status.mandatory &&
+      !_failed &&
+      !engine.orderInProgress();
 
   /// Install now: hand off to the helper (which restarts the app) and exit.
-  /// Returns why it could not start, else does not come back.
+  /// Returns why it could not start, else does not come back. Pressed at the
+  /// wrong moment it does nothing (a required build waits for the order only).
   Future<String?> restartNow() async {
     if (_applying || !_status.isReady) return null;
+    if (_status.mandatory ? orderInProgress : !safeToRestart) {
+      notifyListeners();
+      return null;
+    }
     _applying = true;
+    _applyError = null;
     engine.log('restart now pressed');
     final error = engine.apply(restart: true);
     if (error != null) {
       _applying = false;
       _applyError = error;
+      _failed = true;
       engine.log('restart now refused: $error');
       notifyListeners();
       return error;
@@ -171,7 +186,24 @@ class UpdateController extends ChangeNotifier {
   void _set(UpdateStatus s) {
     if (s == _status) return;
     _status = s;
+    if (s.isReady) {
+      _watch ??= Timer.periodic(const Duration(seconds: 2), (_) => _look());
+    } else {
+      _watch?.cancel();
+      _watch = null;
+    }
     notifyListeners();
+  }
+
+  /// While a build waits: a till opened or closed, an order begun or done,
+  /// another language for the notes (local reads, never the network).
+  void _look() {
+    final moment = (safeToRestart, orderInProgress);
+    if (moment != _moment) {
+      _moment = moment;
+      notifyListeners();
+    }
+    if (!_busy) refresh();
   }
 
   @override
@@ -179,6 +211,7 @@ class UpdateController extends ChangeNotifier {
     _first?.cancel();
     _periodic?.cancel();
     _poll?.cancel();
+    _watch?.cancel();
     _lifecycle?.dispose();
     super.dispose();
   }

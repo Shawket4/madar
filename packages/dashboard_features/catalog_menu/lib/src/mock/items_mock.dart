@@ -663,7 +663,7 @@ class ItemsBackend {
                   if (l['source'] == null || l['source'] == 'own')
                     {
                       'org_ingredient_id': l['ingredient_id'],
-                      'quantity_used': jsNumber('${l['quantity']}'),
+                      'quantity_used': typedNumber('${l['quantity']}'),
                       'usable_quantity': d.usableOf(
                         l['ingredient_id'],
                         l['quantity'],
@@ -757,7 +757,7 @@ class ItemsBackend {
       'id': id ?? l['id'],
       'ingredient_id': ingId,
       'ingredient_name': data.ingredientName(ingId),
-      'quantity': fmtQty(jsNumber('${l['quantity']}')),
+      'quantity': fmtQty(typedNumber('${l['quantity']}')),
       'usable_quantity': fmtQty(data.usableOf(ingId, l['quantity'])),
       'unit': l['unit'],
       'size_label': l['size_label'],

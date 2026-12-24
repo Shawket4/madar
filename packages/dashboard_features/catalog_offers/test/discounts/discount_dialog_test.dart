@@ -139,10 +139,16 @@ void main() {
     await h.flushTimers();
   });
 
-  testWidgets('OFFR-DSC-028 a blank value counts as 0', (tester) async {
+  testWidgets('OFFR-DSC-028 a blank value is asked for, a typed 0 is 0', (
+    tester,
+  ) async {
     final h = await pumpDiscounts(tester, path: _new);
     await h.enterText(dialogField('Discount name'), 'Zero Day');
     await h.enterText(dialogField('Percentage (%)'), '');
+    await h.tap(inDialog(find.text('Create')));
+    expect(posts(h), isEmpty);
+    expect(inDialog(find.text('This field is required')), findsOneWidget);
+    await h.enterText(dialogField('Percentage (%)'), '0');
     await h.tap(inDialog(find.text('Create')));
     expect(posts(h).single.body, containsPair('value', 0));
     await h.flushTimers();

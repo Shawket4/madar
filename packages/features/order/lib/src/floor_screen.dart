@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
+import 'package:feature_order/src/arrival_extras.dart';
 import 'package:feature_order/src/bill_screen.dart';
 import 'package:feature_order/src/floor_inspector.dart';
 import 'package:feature_order/src/floor_list.dart';
@@ -36,6 +37,7 @@ import 'package:feature_order/src/tables_screen.dart'
         tableIsReserved;
 import 'package:feature_order/src/ticket_void_gate.dart';
 import 'package:feature_order/src/waiter_sheets.dart';
+import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:flutter/material.dart';
@@ -215,7 +217,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       // A walk-in on a reserved table is seated like a free one.
       table: walkIn ? _asFree(t) : t,
       ticket: ticket,
-      now: DateTime.now(),
+      now: serverNow(ref.read(tillConnectionProvider)),
       currency: s.currency,
       locale: ref.read(localeProvider).locale,
       word: _w,
@@ -263,7 +265,11 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
         if (!takeOrder || !mounted) return;
         await _toTable(t.id);
       case FloorAction.seatBooking:
-        if (tableHasBooking(t) && tableIsReserved(t)) {
+        if (tableHasBooking(t) &&
+            tableIsReserved(
+              t,
+              now: serverNow(ref.read(tillConnectionProvider)),
+            )) {
           if (t.bookingParty case final n? when n > 0) {
             _notifier.setPendingCovers(t.id, n);
           }
@@ -377,7 +383,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       onPrinterSettings: () => unawaited(showPrinterSheet(context)),
     );
     if (outcome == null || !mounted) return;
-    await _notifier.afterBillCharged(ticket.id);
+    await _notifier.afterBillCharged(ticket.tableId);
   }
 
   /// Taking an order FOR A TABLE opens that table's own screen and cart.
@@ -450,23 +456,32 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                               style: TimeStyle.time,
                             ),
                             if (b.tableLabels.isNotEmpty) b.tableLabels.first,
+                            ?arrivalSource(sheetRef, b.id),
                           ].join(' · '),
+                          subtitleLines: arrivalLines,
+                          value: arrivalPill(sheetRef, b.id),
                           glyph: MadarGlyph.calendar,
-                          trailing: MadarButton(
-                            label: _tr('tables.no_show'),
-                            variant: MadarButtonVariant.ghost,
-                            size: MadarButtonSize.compact,
-                            onTap: () =>
-                                unawaited(_notifier.noShowBooking(b.id)),
-                          ),
-                          onTap: () {
-                            MadarSheet.close<void>(sheetContext);
-                            unawaited(
-                              at == null
-                                  ? _notifier.seatArrival(b)
-                                  : _notifier.seatArrivalAt(b, at),
-                            );
-                          },
+                          // Already sitting: nobody to seat again, and no
+                          // no-show.
+                          trailing: b.status == 'seated'
+                              ? MadarTag(label: _tr('tables.seated'))
+                              : MadarButton(
+                                  label: _tr('tables.no_show'),
+                                  variant: MadarButtonVariant.ghost,
+                                  size: MadarButtonSize.compact,
+                                  onTap: () =>
+                                      unawaited(_notifier.noShowBooking(b.id)),
+                                ),
+                          onTap: b.status == 'seated'
+                              ? null
+                              : () {
+                                  MadarSheet.close<void>(sheetContext);
+                                  unawaited(
+                                    at == null
+                                        ? _notifier.seatArrival(b)
+                                        : _notifier.seatArrivalAt(b, at),
+                                  );
+                                },
                         ),
                       ],
                     ],
@@ -569,7 +584,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     final sections = state.floorLayout?.sections ?? const <FloorSectionInfo>[];
     final allTables =
         state.floorLayout?.tables ?? const <FloorTableStateView>[];
-    final now = DateTime.now();
+    final now = serverNow(ref.watch(tillConnectionProvider));
 
     // Tabs = the authored sections, plus an "unassigned" tab when tables sit
     // outside every section; the first tab that has tables is the default.
@@ -809,6 +824,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           section: active,
           tables: tables,
           tickets: tickets,
+          now: now,
           seatsWord: _tr('tables.seats'),
           words: TableStatusWords.of(_bridge),
           zoomable: true,
@@ -820,10 +836,16 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           enabledOf: moveFrom != null
               ? (x) =>
                     x.id == moveFrom ||
-                    tableIsMoveTarget(x, from: moveFrom, tickets: tickets)
+                    tableIsMoveTarget(
+                      x,
+                      from: moveFrom,
+                      tickets: tickets,
+                      now: now,
+                    )
               : filter == null
               ? null
-              : (x) => urgencyOf(x, _ticketOn(tickets, x.id)) == filter,
+              : (x) =>
+                    urgencyOf(x, _ticketOn(tickets, x.id), now: now) == filter,
           onDisabledTap: tap,
           onTap: tap,
         ),

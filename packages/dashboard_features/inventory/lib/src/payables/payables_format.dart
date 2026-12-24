@@ -34,6 +34,16 @@ String docStatusLabel(Translator t, DocStatus s) =>
 String paymentStatusLabel(Translator t, PaymentStatus s) =>
     t('payables.status.${s.value}', defaultValue: s.value);
 
+/// The rows a file of bills or payments lists but does not add up: only what
+/// is posted is owed or paid.
+({String key, List<String> values}) notPosted(Translator t) => (
+  key: 'status',
+  values: [
+    for (final s in DocStatus.values)
+      if (s != DocStatus.posted) docStatusLabel(t, s),
+  ],
+);
+
 String docKindLabel(Translator t, DocKind k) =>
     t('payables.kind.${k.value}', defaultValue: k.value);
 

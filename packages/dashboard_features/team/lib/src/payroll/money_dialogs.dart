@@ -301,6 +301,9 @@ class _AdjustmentDialogState extends ConsumerState<AdjustmentDialog>
   /// it; the form follows it until the month is touched (set in build).
   String _openMonth = '';
 
+  /// Whether [_openMonth] came from the payroll run itself.
+  bool _monthKnown = false;
+
   bool get _percent => _kind == 'bonus' && _by == 'percent';
 
   Future<void> _save() => submit(() async {
@@ -325,7 +328,11 @@ class _AdjustmentDialogState extends ConsumerState<AdjustmentDialog>
             recurring: _recurring,
             amountPiastres: _percent ? null : egpToPiastres(_amount!),
             percentOfBase: _percent ? _amount : null,
-            effectiveDate: monthToDate(month),
+            // Only the server knows whether this month is already approved:
+            // left as offered, it picks the open one.
+            effectiveDate: !_monthKnown && month == _openMonth
+                ? null
+                : monthToDate(month),
             clientRef: keys.keyFor(act),
             explicitNulls: {_percent ? 'amount_piastres' : 'percent_of_base'},
           ),
@@ -345,7 +352,18 @@ class _AdjustmentDialogState extends ConsumerState<AdjustmentDialog>
     final period = ref.watch(payrollCanReadProvider)
         ? ref.watch(payrollCurrentProvider).value?.period
         : null;
-    _openMonth = firstOpenMonth(period, teamTodayIsoOf(ref));
+    // Without the payroll right, the rules' start day says which pay month
+    // today is in.
+    final payPeriod = period == null
+        ? ref.watch(payPeriodsProvider).firstOrNull
+        : null;
+    _monthKnown = period != null;
+    _openMonth = firstOpenMonth(
+      period,
+      payPeriod == null
+          ? teamTodayIsoOf(ref)
+          : payPeriod.last.toIso8601String(),
+    );
     final month = _month ?? _openMonth;
     final percent = _percent;
     return frame(
@@ -814,7 +832,7 @@ class _MarkPaidDialogState extends ConsumerState<MarkPaidDialog>
         : MarkPaidPerson(
             employeeId: row.employeeId,
             name: row.name,
-            payMethod: s.people[row.employeeId]?.payMethod,
+            payMethod: row.payMethod,
             net: row.netPiastres,
           );
     if (!edited) {

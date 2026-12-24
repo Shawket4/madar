@@ -522,7 +522,7 @@ class _BottomItem extends StatelessWidget {
             DashIcon(
               icon,
               size: IconSize.lg,
-              color: active ? MadarColors.dark.brand : c.onChromeMuted,
+              color: active ? c.onChrome : c.onChromeMuted,
             ),
             MadarClippedText(
               label,

@@ -597,6 +597,25 @@ impl ProjectionRouting {
 /// long; Recall offers the last ten minutes of it (KB-4, in the app).
 pub(crate) const FINISHED_WINDOW_MS: i64 = 30 * 60 * 1000;
 
+/// What goes in or on a dish, worded as the server words its kitchen lines
+/// (its copy replaces this one on the same ticket): `2× Oat milk` past one.
+fn dish_modifiers(
+    addons: &[crate::cart::CartAddonView],
+    optionals: &[crate::cart::CartOptionalView],
+) -> Vec<String> {
+    addons
+        .iter()
+        .map(|a| {
+            if a.qty > 1 {
+                format!("{}× {}", a.qty, a.name)
+            } else {
+                a.name.clone()
+            }
+        })
+        .chain(optionals.iter().map(|o| o.name.clone()))
+        .collect()
+}
+
 /// A fire's dishes in the order the server numbers kitchen lines (a combo is
 /// never fired itself: each of its items goes, tagged with it, C12), each with
 /// its derived id, and each dish's menu item (what routes it). Unrouted: the
@@ -635,33 +654,26 @@ fn fire_dishes(
                 return l
                     .parts
                     .iter()
-                    .map(|p| {
-                        let mut modifiers: Vec<String> =
-                            p.addons.iter().map(|a| a.name.clone()).collect();
-                        modifiers.extend(p.optionals.iter().map(|o| o.name.clone()));
-                        KdsLineView {
-                            id: String::new(),
-                            name: p.item_name.clone(),
-                            qty: (p.qty.max(1) * l.qty.max(1)) as i32,
-                            size_label: p.size_label.clone(),
-                            modifiers,
-                            notes: p.notes.clone(),
-                            station_id: None,
-                            station_name: None,
-                            bumped: false,
-                            combo: Some(tag.clone()),
-                        }
+                    .map(|p| KdsLineView {
+                        id: String::new(),
+                        name: p.item_name.clone(),
+                        qty: (p.qty.max(1) * l.qty.max(1)) as i32,
+                        size_label: p.size_label.clone(),
+                        modifiers: dish_modifiers(&p.addons, &p.optionals),
+                        notes: crate::receipt::joined_notes(p.notes.as_deref(), l.notes.as_deref()),
+                        station_id: None,
+                        station_name: None,
+                        bumped: false,
+                        combo: Some(tag.clone()),
                     })
                     .collect();
             }
-            let mut modifiers: Vec<String> = l.addons.iter().map(|a| a.name.clone()).collect();
-            modifiers.extend(l.optionals.iter().map(|o| o.name.clone()));
             vec![KdsLineView {
                 id: String::new(),
                 name: l.name.clone(),
                 qty: l.qty as i32,
                 size_label: l.size_label.clone(),
-                modifiers,
+                modifiers: dish_modifiers(&l.addons, &l.optionals),
                 notes: l.notes.clone(),
                 station_id: None, // set by `routing` below
                 station_name: None,
@@ -821,7 +833,10 @@ pub(crate) fn projection_from_envelope(
                                         .map(str::to_string),
                                 ),
                                 modifiers: Vec::new(),
-                                notes: p.get("notes").and_then(|x| x.as_str()).map(str::to_string),
+                                notes: crate::receipt::joined_notes(
+                                    p.get("notes").and_then(|x| x.as_str()),
+                                    it.get("notes").and_then(|x| x.as_str()),
+                                ),
                                 station_id: None,
                                 station_name: None,
                                 bumped: false,

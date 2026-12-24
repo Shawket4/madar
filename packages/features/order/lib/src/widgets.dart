@@ -4,6 +4,7 @@
 /// each, rather than one per feature.
 library;
 
+import 'package:app_core/app_core.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 // Native metrics (Components.kt) that fall between the 4-pt
@@ -12,9 +13,10 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// Held-order chip height (natives: 46.dp).
 const double kHeldChipHeight = 46;
 
-/// Current instant as an RFC3339 UTC timestamp — the live-cart / New chip's
-/// sort-key fallback when no recorded start time exists yet.
-String nowIso() => DateTime.now().toUtc().toIso8601String();
+/// The server's time now: what is measured from it (how long a table has sat,
+/// whether a booking's hold began) must not follow a wrong tablet clock.
+DateTime serverNow(TillConnection connection) =>
+    DateTime.now().add(Duration(minutes: connection.clockSkewMinutes));
 
 /// The size an item is sold at when nobody picks one: its first ACTIVE size
 /// in the listed order — the same size the server makes a sizeless line's

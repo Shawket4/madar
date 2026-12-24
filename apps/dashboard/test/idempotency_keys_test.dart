@@ -69,6 +69,12 @@ void main() {
     var constructions = 0;
     for (final (rel, src) in _productSources(root)) {
       final code = _stripComments(src);
+      // A form keeps its own keys, one set per opening: held by the app, the
+      // key of a save with no answer waits for the next one like it, which the
+      // server then answers with the first and never does.
+      if (code.contains('Provider<AttemptKeys>')) {
+        bad.add('$rel: AttemptKeys shared by the app, not one form');
+      }
       for (final MapEntry(key: model, value: field) in keyed.entries) {
         for (final args in _calls(code, model)) {
           constructions++;

@@ -28,7 +28,7 @@ use std::time::Duration;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::task::JoinHandle;
 
@@ -313,7 +313,11 @@ fn now_ms() -> i64 {
 }
 
 /// mDNS service type for Madar LAN peers.
-const SERVICE_TYPE: &str = "_madar._tcp.local.";
+const SERVICE_TYPE: &str = if crate::EDITION {
+    "_till._tcp.local."
+} else {
+    "_madar._tcp.local."
+};
 /// Default TCP relay port (fixed so a manual hub-IP needs only the host typed in).
 pub const DEFAULT_TCP_PORT: u16 = 47600;
 /// Default UDP beacon port (shared across a branch's devices).
@@ -759,13 +763,10 @@ impl LanRelay {
         }
     }
 
-    /// Register a manual hub peer (`host`, `port`) — the always-works fallback. Never
-    /// TTL-expires; we always push to it. Idempotent (no duplicate host:port).
-    pub fn add_manual_hub(&self, host: String, port: u16) {
-        let mut m = self.shared.manual.lock().unwrap();
-        if !m.iter().any(|(h, p)| *h == host && *p == port) {
-            m.push((host, port));
-        }
+    /// The manual hub peer (`host`, `port`), the always-works fallback, in place
+    /// of the one before; `None`: no hub. Never TTL-expires; we always push to it.
+    pub fn set_manual_hub(&self, hub: Option<(String, u16)>) {
+        *self.shared.manual.lock().unwrap() = hub.into_iter().collect();
     }
 
     /// Count of currently-live discovered peers + manual hubs (a diagnostics signal).
@@ -1002,7 +1003,11 @@ impl LanRelay {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-        let instance = format!("madar-{}", self.shared.cfg.device_id);
+        let instance = format!(
+            "{}-{}",
+            if crate::EDITION { "till" } else { "madar" },
+            self.shared.cfg.device_id
+        );
         let host = format!("{}.local.", self.shared.cfg.device_id);
         if let Ok(info) = mdns_sd::ServiceInfo::new(SERVICE_TYPE, &instance, &host, "", port, props)
             .map(|i| i.enable_addr_auto())
@@ -1162,7 +1167,7 @@ fn sync_exchange<'a>(
             return;
         }
         let attempt = async {
-            let mut stream = TcpStream::connect((host, port)).await.ok()?;
+            let mut stream = BufReader::new(TcpStream::connect((host, port)).await.ok()?);
             stream.write_all(line.as_bytes()).await.ok()?;
             stream.write_all(b"\n").await.ok()?;
             stream.flush().await.ok()?;
@@ -1203,7 +1208,8 @@ async fn send_frame(host: &str, port: u16, line: &str) {
 
 /// Handle one inbound relay connection: read one `VERB payload` line and dispatch;
 /// a catch-up frame's replies are written back on the same connection.
-async fn handle_conn(shared: Arc<RelayShared>, mut stream: TcpStream) {
+async fn handle_conn(shared: Arc<RelayShared>, stream: TcpStream) {
+    let mut stream = BufReader::new(stream);
     let Some(line) = read_line(&mut stream).await else {
         shared.stats.lock().unwrap().oversized += 1;
         return;
@@ -1371,22 +1377,18 @@ async fn handle_msg(shared: &Arc<RelayShared>, payload: &str) {
 }
 
 /// Read a single `\n`-terminated line (frames are single-line JSON), capped.
-async fn read_line(stream: &mut TcpStream) -> Option<String> {
+/// Buffered: what arrived behind it is the next line's.
+async fn read_line(stream: &mut (impl AsyncBufRead + Unpin)) -> Option<String> {
     let mut buf = Vec::new();
-    let mut chunk = [0u8; 2048];
-    loop {
-        let n = stream.read(&mut chunk).await.ok()?;
-        if n == 0 {
-            break;
-        }
-        if let Some(pos) = chunk[..n].iter().position(|&b| b == b'\n') {
-            buf.extend_from_slice(&chunk[..pos]);
-            break;
-        }
-        buf.extend_from_slice(&chunk[..n]);
-        if buf.len() > MAX_FRAME {
-            return None;
-        }
+    stream
+        .take(MAX_FRAME as u64 + 1)
+        .read_until(b'\n', &mut buf)
+        .await
+        .ok()?;
+    if buf.last() == Some(&b'\n') {
+        buf.pop();
+    } else if buf.len() > MAX_FRAME {
+        return None;
     }
     if buf.is_empty() {
         return None;
@@ -2268,6 +2270,25 @@ mod tests {
         let port = first.local_addr().unwrap().port();
         let second = bind_beacon(port).await;
         assert!(second.is_ok(), "second bind on the beacon port: {second:?}");
+    }
+
+    /// Lines that arrive together are each read: the second reply of an
+    /// exchange is not thrown away with the first.
+    #[tokio::test]
+    async fn every_line_of_one_connection_is_read() {
+        let mut two = BufReader::new(&b"SYNC log\nSYNC rows\nok"[..]);
+        for line in ["SYNC log", "SYNC rows", "ok"] {
+            assert_eq!(read_line(&mut two).await.as_deref(), Some(line));
+        }
+        assert_eq!(read_line(&mut two).await, None);
+        let long = vec![b'x'; MAX_FRAME + 1];
+        assert_eq!(read_line(&mut BufReader::new(&long[..])).await, None);
+        assert_eq!(
+            read_line(&mut BufReader::new(&long[1..]))
+                .await
+                .map(|l| l.len()),
+            Some(MAX_FRAME)
+        );
     }
 
     #[tokio::test]

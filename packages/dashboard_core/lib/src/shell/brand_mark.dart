@@ -8,8 +8,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The wordmark at [height]; [reversed] draws it light, for the ink chrome,
-/// in paper only (the teal "d" is lost on the ink).
+/// The wordmark at [height]; [reversed] draws it light, for the ink chrome.
 class ShellWordmark extends ConsumerWidget {
   const ShellWordmark({
     required this.height,
@@ -38,7 +37,7 @@ class ShellWordmark extends ConsumerWidget {
     final ink = light ? c.onChrome : c.textPrimary;
     final latin = Theme(
       data: light ? MadarTheme.dark() : MadarTheme.light(),
-      child: MadarWordmark(width: height * latinAspect, mono: true),
+      child: MadarWordmark(width: height * latinAspect),
     );
     final Widget mark = t.isRtl || animated
         ? Row(

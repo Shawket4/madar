@@ -67,6 +67,25 @@ pub struct StaffDrinkInput {
     pub line_key: Option<String>,
 }
 
+/// The shared rule's answer for a LINE of `quantity` drinks. The rule judges
+/// one drink, so it is asked about the line's last (as the server asks it);
+/// a refused line has spent nothing, so its pool is the one before it.
+fn decide_line(
+    settings: &staff_pool::StaffPoolSettings,
+    date: &str,
+    item_id: &str,
+    note: &str,
+    used: i32,
+    quantity: i32,
+) -> StaffDrinkDecision {
+    let before = used.saturating_add((quantity - 1).max(0));
+    let mut d = staff_pool::decide(settings, date, item_id, note, before);
+    if d.refusal.is_some() {
+        d.pool = staff_pool::pool_state(date, settings.daily_allowance, used);
+    }
+    d
+}
+
 /// The branch's pool as this device holds it today.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -261,7 +280,14 @@ impl MadarCore {
         // day. The line being asked about is not counted against itself.
         let used = self.staff_drinks_used(&branch, &date)
             + self.staff_units_marked_in_cart(input.line_key.as_deref());
-        let decision = staff_pool::decide(&settings, &date, &input.menu_item_id, &input.note, used);
+        let decision = decide_line(
+            &settings,
+            &date,
+            &input.menu_item_id,
+            &input.note,
+            used,
+            input.quantity,
+        );
         let access = self.staff_drink_access();
         let locale = self.current_locale();
         // Hidden only for the things that can never be fixed on this sheet: a
@@ -330,7 +356,14 @@ impl MadarCore {
         let date = self.staff_pool_date();
         let used = self.staff_drinks_used(&branch, &date);
         let quantity = input.quantity.max(1);
-        let verdict = staff_pool::decide(&settings, &date, &input.menu_item_id, &input.note, used);
+        let verdict = decide_line(
+            &settings,
+            &date,
+            &input.menu_item_id,
+            &input.note,
+            used,
+            quantity,
+        );
         if let Some(r) = verdict.refusal {
             // The blank note is the refusal the database itself makes at the far
             // end; the rest are the engine's, and every one of them is a thing
@@ -584,6 +617,7 @@ impl MadarCore {
     /// sync that took an item off the list is caught the next time the cart is
     /// looked at. Draining: a reason is handed over once.
     pub fn take_staff_drink_notices(&self, table_id: Option<String>) -> Vec<String> {
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         let _ = self.refresh_staff_marks(table_id.as_deref());
         let kept: Vec<String> = self
             .store
@@ -690,14 +724,17 @@ impl MadarCore {
             crate::cart::StoredStaffMark {
                 id,
                 note: note.trim().to_string(),
+                approved_qty: approval.is_some().then_some(line.qty),
                 approval,
                 free_per_unit_minor: 0,
             },
         )?;
         drop(_guard);
-        // Priced at once, by the rule, from the catalogue.
+        // Priced at once, by the rule, from the catalogue. A deal that took
+        // this line comes off: a deal never sits beside a staff drink.
         self.refresh_staff_marks(None);
-        crate::cart::lines(&self.store, None)
+        let lines = crate::cart::lines(&self.store, None)?;
+        self.lines_with_deals_settled(None, lines)
     }
 
     /// Change a marked line's note. A blank note is refused: the note is the
@@ -738,6 +775,7 @@ impl MadarCore {
     /// [`Self::take_staff_drink_notices`]).
     pub fn drop_staff_marks_for_bill(&self, table_id: Option<String>) -> Vec<String> {
         let ctx = table_id.as_deref();
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         let dropped =
             crate::cart::strip_staff_marks(&self.store, ctx, crate::cart::StaffMarkDrop::TableBill)
                 .unwrap_or_default();
@@ -775,8 +813,8 @@ impl MadarCore {
         let mut rows = Vec::new();
         let mut pool = None;
         for s in &prepared.staff_lines {
-            let verdict = staff_pool::decide(&settings, &date, &s.menu_item_id, &s.note, used);
             let quantity = s.quantity.clamp(1, i32::MAX as i64) as i32;
+            let verdict = decide_line(&settings, &date, &s.menu_item_id, &s.note, used, quantity);
             if let Some(Some(sd)) = prepared
                 .command
                 .request

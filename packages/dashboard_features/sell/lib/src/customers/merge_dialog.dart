@@ -265,7 +265,16 @@ class _MergeOptionsState extends ConsumerState<MergeOptions> {
         if (p.id != widget.exclude) p,
     ];
     final Widget items;
-    if (options.isEmpty) {
+    if (list.failedFirst) {
+      items = SingleChildScrollView(
+        child: DashErrorState(
+          framed: false,
+          message: errorMessage(list.error, t),
+          retrying: list.isLoading,
+          onRetry: () => ref.invalidate(mergePickProvider(_q)),
+        ),
+      );
+    } else if (options.isEmpty) {
       items = Padding(
         padding: const EdgeInsets.all(Space.lg),
         child: Text(

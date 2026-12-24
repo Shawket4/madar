@@ -78,12 +78,19 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
     return deliveries.length == 1 ? deliveries.single : null;
   }
 
-  /// The quantity typed for [l], capped at what is still returnable.
+  /// The return as typed.
+  Map<String, Object?> get _act => {
+    'po': _poId,
+    'delivery': _receiptId,
+    'credit': _forCredit,
+    'reason': _reason.trim(),
+    'quantities': _qty,
+  };
+
+  /// The quantity typed for [l].
   double _asked(GoodsReceiptLine l) {
     final v = parseInputNumber(_qty[l.id] ?? '');
-    if (!v.isFinite || v <= 0) return 0;
-    final max = returnableQty(l);
-    return v > max ? max : v;
+    return v.isFinite && v > 0 ? v : 0;
   }
 
   List<(GoodsReceiptLine, double)> _picked(GoodsReceipt? d) => [
@@ -105,6 +112,10 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
     required String? supplierId,
     required GoodsReceipt delivery,
   }) async {
+    if (_qty.values.any(dashAmountRefused)) {
+      DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
+      return;
+    }
     final picked = _picked(delivery);
     if (picked.isEmpty) return;
     final t = ref.read(tProvider);
@@ -118,34 +129,26 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
           receiptLineId: l.id,
         ),
     ];
-    final act = {
-      'branch': branchId,
-      'po': _poId,
-      'credit': _forCredit,
-      'reason': reason,
-      'lines': [for (final l in lines) l.toJson()],
-    };
+    final api = ref.read(apiProvider).purchasing;
+    final act = _act;
     setState(() => _busy = true);
     try {
-      await ref
-          .read(apiProvider)
-          .purchasing
-          .createReturn(
-            branchId: branchId,
-            body: CreateReturnRequest(
-              purchaseOrderId: _poId,
-              supplierId: supplierId,
-              forCredit: _forCredit,
-              reason: reason,
-              lines: lines,
-              clientRef: _keys.keyFor(act),
-              explicitNulls: {
-                if (supplierId == null) 'supplier_id',
-                if (reason == null) 'reason',
-              },
-            ),
-          );
-      _keys.settle(act);
+      await _keys.save(
+        act,
+        () => CreateReturnRequest(
+          purchaseOrderId: _poId,
+          supplierId: supplierId,
+          forCredit: _forCredit,
+          reason: reason,
+          lines: lines,
+          clientRef: _keys.keyFor(act),
+          explicitNulls: {
+            if (supplierId == null) 'supplier_id',
+            if (reason == null) 'reason',
+          },
+        ),
+        (body) => api.createReturn(branchId: branchId, body: body),
+      );
       bus.invalidate(inventoryPathFamilies);
       if (!mounted) return;
       DashToast.success(context, t('inventory.purchasing.newReturn'));
@@ -178,16 +181,18 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
     // ── The order ──
     final scope = widget.branchId ?? allBranchesId;
     final fixed = widget.poId;
+    final ordersKey = (branchId: scope, status: null);
     final orders = fixed == null
-        ? ref.watch(purchaseOrdersProvider((branchId: scope, status: null)))
+        ? ref.watch(purchaseOrdersProvider(ordersKey))
         : null;
     final pickable = [
       for (final o in orders?.value ?? const <PurchaseOrder>[])
         if (returnablePoStatuses.contains(o.status)) o,
     ];
-    final fixedFull = fixed == null
+    final fixedRead = fixed == null
         ? null
-        : ref.watch(purchaseOrderProvider(fixed)).value;
+        : ref.watch(purchaseOrderProvider(fixed));
+    final fixedFull = fixedRead?.value;
     PurchaseOrder? chosen;
     for (final o in pickable) {
       if (o.id == _poId) chosen = o;
@@ -214,8 +219,17 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
               .trim()
         : '${picked.length} ${t('inventory.purchasing.items')}';
 
+    // Typed while more could still go back; a return with no answer yet took
+    // that itself, and goes out again as it was.
+    final overCap =
+        !_keys.unanswered(_act) &&
+        picked.any((p) => p.$2 > returnableQty(p.$1));
     final canSubmit =
-        poBranch != null && delivery != null && picked.isNotEmpty && !_busy;
+        poBranch != null &&
+        delivery != null &&
+        picked.isNotEmpty &&
+        !overCap &&
+        !_busy;
 
     Widget field(String label, Widget child) =>
         DashFormField<String>(label: label, builder: (context, _) => child);
@@ -267,7 +281,7 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
                 _receiptId = null;
                 _qty.clear();
               }),
-              placeholder: pickable.isEmpty && !(orders?.isLoading ?? false)
+              placeholder: pickable.isEmpty && (orders?.hasValue ?? false)
                   ? t('inventory.purchasing.returnNoOrders')
                   : t('inventory.purchasing.returnOrder'),
               semanticLabel: t('inventory.purchasing.returnOrder'),
@@ -275,6 +289,18 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
               searchPlaceholder: t('common.search'),
               emptyText: t('common.noResults'),
             ),
+          ),
+        if (orders?.failedFirst ?? false)
+          DashErrorState(
+            message: errorMessage(orders!.error, t),
+            retrying: orders.isLoading,
+            onRetry: () => ref.invalidate(purchaseOrdersProvider(ordersKey)),
+          ),
+        if (fixedRead?.failedFirst ?? false)
+          DashErrorState(
+            message: errorMessage(fixedRead!.error, t),
+            retrying: fixedRead.isLoading,
+            onRetry: () => ref.invalidate(purchaseOrderProvider(fixed!)),
           ),
         if (_poId != null)
           field(
@@ -290,11 +316,17 @@ class _ReturnDialogState extends ConsumerState<ReturnDialog> {
                 _receiptId = id;
                 _qty.clear();
               }),
-              placeholder: deliveries.isEmpty && !(receipts?.isLoading ?? true)
+              placeholder: deliveries.isEmpty && (receipts?.hasValue ?? false)
                   ? t('inventory.purchasing.returnNoDeliveries')
                   : t('inventory.purchasing.returnDelivery'),
               semanticLabel: t('inventory.purchasing.returnDelivery'),
             ),
+          ),
+        if (receipts?.failedFirst ?? false)
+          DashErrorState(
+            message: errorMessage(receipts!.error, t),
+            retrying: receipts.isLoading,
+            onRetry: () => ref.invalidate(poReceiptsProvider(_poId!)),
           ),
         if (delivery != null) ...[
           Text(

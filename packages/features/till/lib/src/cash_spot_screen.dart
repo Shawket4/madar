@@ -33,17 +33,30 @@ Future<(bool, ApprovalView?)> _unlock(
   return (approval != null, approval);
 }
 
+/// Why the figures did not open: refused is "they stay hidden", in the core's
+/// words, not a failure.
+void _sayWhy(MadarBridge bridge, AppToastNotifier toasts, MadarError e) {
+  final blind = e is MadarError_Forbidden;
+  toasts.show(
+    blind ? bridge.tr(key: 'spot.blind') : bridge.humanMessage(e),
+    tone: blind ? ChipTone.warning : ChipTone.danger,
+    icon: blind ? 'lock' : 'xmark.circle',
+  );
+}
+
 /// Open Cash spot: unlock when needed, read the live report (the core records
 /// the look), and show it with Print (the core records the print).
 Future<void> openCashSpot(BuildContext context, WidgetRef ref) async {
   final bridge = ref.read(bridgeProvider);
+  final toasts = ref.read(appToastProvider.notifier);
   final (ok, approval) = await _unlock(context, ref);
   if (!ok || !context.mounted) return;
   final CashSpotView view;
   try {
     view = await bridge.cashSpotView(approval: approval);
-  } on MadarError catch (_) {
+  } on MadarError catch (e) {
     // Refused or not on this device yet: nothing opens, nothing is recorded.
+    _sayWhy(bridge, toasts, e);
     return;
   }
   if (!context.mounted) return;
@@ -68,11 +81,13 @@ Future<CloseTillPreviewView?> unlockCloseFigures(
   WidgetRef ref,
 ) async {
   final bridge = ref.read(bridgeProvider);
+  final toasts = ref.read(appToastProvider.notifier);
   final (ok, approval) = await _unlock(context, ref);
   if (!ok) return null;
   try {
     return await bridge.closeFigures(approval: approval);
-  } on MadarError catch (_) {
+  } on MadarError catch (e) {
+    _sayWhy(bridge, toasts, e);
     return null;
   }
 }

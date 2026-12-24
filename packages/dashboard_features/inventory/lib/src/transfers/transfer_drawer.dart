@@ -954,7 +954,7 @@ class _ReceiveTransferDialogState extends ConsumerState<ReceiveTransferDialog> {
     final rows = [
       for (final l in tr.lines)
         () {
-          final got = double.tryParse((_qty[l.id] ?? '').trim());
+          final got = dashParseNumber(_qty[l.id] ?? '');
           final open = openQty(l);
           // The server's rule (madar-inventory's `check_receive_line`),
           // against what is still open (the whole of it on a first receipt).

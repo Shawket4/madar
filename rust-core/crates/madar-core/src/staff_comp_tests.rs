@@ -793,8 +793,8 @@ async fn the_receipt_prints_the_normal_price_then_the_comp_as_a_line_discount() 
     .expect("the server's order decodes");
     let again = crate::orders::order_to_receipt(&full, "en");
     assert_eq!(
-        again.lines[0].line_total_minor, 9000,
-        "the size part goes back on: normal price"
+        again.lines[0].line_total_minor, 11000,
+        "the comp goes back on: normal price, as first printed"
     );
     // (the stub server comps 500 less than the till said: ITS figure prints)
     assert_eq!(
@@ -835,7 +835,10 @@ fn server_order(req: &Value, speaks: bool) -> Value {
                     "addon_name": format!("pick {n}"), "unit_price": a["unit_price"], "quantity": a["quantity"],
                     "line_total": a["unit_price"].as_i64().unwrap_or(0) * a["quantity"].as_i64().unwrap_or(1) * qty,
                     "name_translations": {} });
-                if speaks { row["staff_comp_minor"] = json!(if n == 0 && comp >= 500 { 500 } else { 0 }); }
+                if speaks && n == 0 && comp >= 500 {
+                    row["staff_comp_minor"] = json!(500);
+                    row["line_total"] = json!(row["line_total"].as_i64().unwrap() - 500);
+                }
                 row
             }).collect();
             let on_picks: i64 = addons.iter().map(|a| a.get("staff_comp_minor").and_then(Value::as_i64).unwrap_or(0)).sum();
@@ -953,7 +956,7 @@ async fn the_servers_figures_are_adopted_into_the_sale_and_the_drink() {
             again.lines[0].line_total_minor,
             again.subtotal_minor
         ),
-        (6000, 9000, 3500)
+        (6000, 9500, 3500)
     );
     assert_eq!(
         core.staff_pool_today().unwrap().pool.used,
@@ -1111,4 +1114,39 @@ async fn a_teller_without_the_act_marks_with_a_managers_approval_and_it_rides_th
         env["approval"]["capability"],
         crate::staff_drink::CAP_STAFF_DRINK
     );
+}
+
+/// A manager's PIN covers the drinks they saw, never the ones added after.
+#[tokio::test]
+async fn a_managers_approval_covers_no_more_drinks_than_they_saw() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed(&core, 9);
+    if let Some(sess) = core.session.write().unwrap().as_mut() {
+        sess.authz = Some(crate::session::AuthzGrants {
+            capabilities: vec!["orders.create".into()],
+            ask_manager: vec![crate::staff_drink::CAP_STAFF_DRINK.into()],
+            ..Default::default()
+        });
+    }
+    let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 2);
+    let ok = crate::approvals::ApprovalView {
+        id: "00000000-0000-0000-0000-00000000ab01".into(),
+        capability: crate::staff_drink::CAP_STAFF_DRINK.into(),
+        approver_id: "00000000-0000-0000-0000-0000000000cc".into(),
+        approver_name: "Mona".into(),
+        amount_minor: None,
+        value_minor: None,
+        percent_bps: None,
+        token: None,
+    };
+    core.mark_staff_drink(None, key, "for Sara".into(), Some(ok))
+        .unwrap();
+    for (qty, still) in [(1, 1), (2, 1), (3, 0)] {
+        let key = core.cart_lines(None).unwrap()[0].key.clone();
+        core.cart_set_qty(None, key, qty).unwrap();
+        assert_eq!(marked(&core).len(), still, "{qty} of the 2 approved");
+    }
+    let said = core.take_staff_drink_notices(None);
+    assert!(said[0].contains("approved fewer"), "{said:?}");
+    assert_eq!(core.cart_totals(None).unwrap().subtotal_minor, 3 * 6500);
 }

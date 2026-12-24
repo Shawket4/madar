@@ -28,9 +28,8 @@ Future<void> adjustmentSheet(BuildContext context, {String? emp}) {
     builder: (ctx, ref, store) => StatefulBuilder(
       builder: (ctx, setS) {
         final people = store.visibleEmps.where((e) => e.id != store.me);
-        who ??= people.firstOrNull?.id;
         // Nobody I can add this for (06 B6): say so, never crash.
-        if (who == null) return const _NoOneHere();
+        if (emp == null && people.isEmpty) return const _NoOneHere();
         final limit = bonus
             ? store.managerBonusLimit
             : store.managerDeductLimit;
@@ -42,7 +41,7 @@ Future<void> adjustmentSheet(BuildContext context, {String? emp}) {
             if (emp == null)
               _PersonPicker(
                 people: people.toList(),
-                value: who!,
+                value: who,
                 onChanged: (v) => setS(() => who = v),
               )
             else
@@ -99,11 +98,9 @@ Future<void> adjustmentSheet(BuildContext context, {String? emp}) {
             ),
             if (linesLandWords(store.linesLand) case final lands?)
               NoticeBanner(text: lands, tone: ChipTone.info),
-            if (store.user.role != Role.owner)
+            if (store.user.role != Role.owner && limit != null)
               Text(
-                tr('staff.over_waits_for_the_owner_before', {
-                  'amount': egp(limit),
-                }),
+                waitsForOwnerWords(limit),
                 style: MadarType.bodySm.copyWith(
                   color: ctx.madarColors.textMuted,
                 ),
@@ -112,6 +109,12 @@ Future<void> adjustmentSheet(BuildContext context, {String? emp}) {
               label: tr('staff.add'),
               glyph: MadarGlyph.plus,
               onTap: () async {
+                if (who == null) {
+                  ref
+                      .read(toastProvider.notifier)
+                      .show(tr('staff.pick_employee'), tone: ChipTone.danger);
+                  return;
+                }
                 final v = readNumber(amount.text);
                 if (v == null || v <= 0 || reason.text.trim().isEmpty) {
                   ref
@@ -142,11 +145,7 @@ Future<void> adjustmentSheet(BuildContext context, {String? emp}) {
                 ref
                     .read(toastProvider.notifier)
                     .show(
-                      waits
-                          ? tr('staff.over_waits_for_the_owner_before', {
-                              'amount': egp(limit),
-                            })
-                          : tr('staff.added'),
+                      waits ? waitsForOwnerWords(limit) : tr('staff.added'),
                       tone: waits ? ChipTone.warning : ChipTone.success,
                     );
                 if (ctx.mounted) Navigator.of(ctx).maybePop();
@@ -239,8 +238,7 @@ Future<void> expenseSheet(BuildContext context, {String? emp}) {
     builder: (ctx, ref, store) => StatefulBuilder(
       builder: (ctx, setS) {
         final people = store.visibleEmps.toList();
-        who ??= people.firstOrNull?.id;
-        if (who == null) return const _NoOneHere();
+        if (emp == null && people.isEmpty) return const _NoOneHere();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.md,
@@ -248,7 +246,7 @@ Future<void> expenseSheet(BuildContext context, {String? emp}) {
             if (emp == null)
               _PersonPicker(
                 people: people,
-                value: who!,
+                value: who,
                 onChanged: (v) => setS(() => who = v),
               )
             else
@@ -281,6 +279,12 @@ Future<void> expenseSheet(BuildContext context, {String? emp}) {
             MadarButton(
               label: tr('staff.log_it'),
               onTap: () async {
+                if (who == null) {
+                  ref
+                      .read(toastProvider.notifier)
+                      .show(tr('staff.pick_employee'), tone: ChipTone.danger);
+                  return;
+                }
                 final v = readMoney(amount);
                 if (v == null || purpose.text.trim().isEmpty) {
                   ref
@@ -315,7 +319,9 @@ class _PersonPicker extends StatelessWidget {
   });
 
   final List<Emp> people;
-  final String value;
+
+  /// Null until someone is picked: money is never for a person nobody chose.
+  final String? value;
   final ValueChanged<String> onChanged;
 
   @override

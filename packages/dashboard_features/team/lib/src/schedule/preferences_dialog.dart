@@ -208,12 +208,7 @@ class _PreferencesDialogState extends ConsumerState<PreferencesDialog> {
                           ),
                         ),
                         Text(
-                          f.fmtDate(
-                            e.createdAt.toUtc().toIso8601String().substring(
-                              0,
-                              10,
-                            ),
-                          ),
+                          f.fmtDate(e.createdAt),
                           style: DashType.small.copyWith(
                             color: c.textSecondary,
                           ),

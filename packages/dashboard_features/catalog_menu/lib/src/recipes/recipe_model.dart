@@ -98,14 +98,14 @@ typedef RecipeCleanLine = ({
 List<RecipeCleanLine> cleanRecipeRows(Iterable<RecipeDraftRow> rows) => [
   for (final r in rows)
     if (r.ingredientName.isNotEmpty &&
-        jsParseFloat(r.quantity).isFinite &&
-        jsParseFloat(r.quantity) > 0)
+        typedNumber(r.quantity).isFinite &&
+        typedNumber(r.quantity) > 0)
       (
         sizeLabel: r.sizeLabel,
         orgIngredientId: r.orgIngredientId,
         ingredientName: r.ingredientName,
         ingredientUnit: r.ingredientUnit,
-        quantityUsed: jsParseFloat(r.quantity),
+        quantityUsed: typedNumber(r.quantity),
       ),
 ];
 
@@ -147,7 +147,7 @@ rules.CostLine recipeCostLine(OrgIngredient? ing, double qty, String unit) {
 /// A line's cost in whole piastres (madar-money through the core), or null
 /// when it is unknown (shown as "—").
 int? recipeLineCost(OrgIngredient? ing, String quantity, String unit) {
-  final l = recipeCostLine(ing, jsParseFloat(quantity), unit);
+  final l = recipeCostLine(ing, typedNumber(quantity), unit);
   final cost = l.costPerUnit;
   return cost == null ? null : rules.lineCost(qty: l.qty, costPerUnit: cost);
 }
@@ -169,7 +169,7 @@ rules.RecipeCost? recipeSizeEstimate(
     for (final r in rows)
       recipeCostLine(
         ingredientOf(r.orgIngredientId),
-        jsParseFloat(r.quantity),
+        typedNumber(r.quantity),
         r.ingredientUnit,
       ),
   ];
@@ -216,7 +216,7 @@ List<RecipeDraftRow> scaleRecipeRows(
   ];
   final scaled = <String, double>{};
   for (final size in sizes.skip(1)) {
-    final f = jsParseFloat(factors[size] ?? '1');
+    final f = typedNumber(factors[size] ?? '1');
     if (f.isFinite && f > 0) scaled[size] = f;
   }
   return [
@@ -227,9 +227,9 @@ List<RecipeDraftRow> scaleRecipeRows(
         r.copyWith(
           id: nextId(),
           sizeLabel: size,
-          quantity: jsParseFloat(r.quantity).isFinite
+          quantity: typedNumber(r.quantity).isFinite
               ? jsNumberText(
-                  rules.scaleQty(qty: jsParseFloat(r.quantity), factor: f),
+                  rules.scaleQty(qty: typedNumber(r.quantity), factor: f),
                 )
               : '',
         ),

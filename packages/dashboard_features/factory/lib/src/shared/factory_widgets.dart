@@ -7,7 +7,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -135,11 +134,6 @@ class NoFactory extends ConsumerWidget {
   }
 }
 
-/// The digits (Latin or Arabic-Indic) and one decimal sign.
-final TextInputFormatter _numberChars = FilteringTextInputFormatter.allow(
-  RegExp('[0-9٠-٩.٫]'),
-);
-
 /// A number typed as text, left to right and tabular; [onChanged] gets every
 /// keystroke.
 class FactoryNumberInput extends StatelessWidget {
@@ -161,20 +155,23 @@ class FactoryNumberInput extends StatelessWidget {
   final bool invalid;
 
   @override
-  Widget build(BuildContext context) => DashTextInput(
-    value: value,
-    onChanged: onChanged,
-    placeholder: placeholder,
-    semanticLabel: semanticLabel,
-    enabled: enabled,
-    invalid: invalid,
-    mono: true,
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    textDirection: TextDirection.ltr,
-    textAlign: Directionality.of(context) == TextDirection.rtl
-        ? TextAlign.right
-        : TextAlign.left,
-    inputFormatters: [_numberChars],
+  Widget build(BuildContext context) => DashFormField<String>(
+    errorText: dashNumberProblem(context, value),
+    builder: (context, unread) => DashTextInput(
+      value: value,
+      onChanged: onChanged,
+      placeholder: placeholder,
+      semanticLabel: semanticLabel,
+      enabled: enabled,
+      invalid: invalid || unread,
+      mono: true,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textDirection: TextDirection.ltr,
+      textAlign: Directionality.of(context) == TextDirection.rtl
+          ? TextAlign.right
+          : TextAlign.left,
+      inputFormatters: dashAmountInput,
+    ),
   );
 }
 

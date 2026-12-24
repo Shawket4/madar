@@ -40,12 +40,18 @@ void main() {
 
   testWidgets('a rule not in force hides its list', (tester) async {
     final h = await pumpRewards(tester);
-    await h.tap(_choice('rewards-gives', h.t('rewards.tracks.givesAny')));
-    expect(find.byType(RewardItems), findsNothing);
     await h.tap(_choice('rewards-earns', h.t('rewards.tracks.everyOrder')));
     expect(find.byType(EarningItems), findsNothing);
     await h.tap(_choice('rewards-earns', h.t('rewards.tracks.everyItem')));
     expect(find.byType(EarningItems), findsOneWidget);
+  });
+
+  testWidgets('with "Any item" on, a listed reward keeps its price and stays '
+      'on screen', (tester) async {
+    final h = await pumpRewards(tester);
+    await h.tap(_choice('rewards-gives', h.t('rewards.tracks.givesAny')));
+    expect(find.byType(RewardItems), findsOneWidget);
+    expect(find.textContaining('Everything else on the menu'), findsOneWidget);
   });
 
   testWidgets('points have no stamps to earn', (tester) async {

@@ -201,7 +201,7 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
     );
 
     final actions = <Widget>[
-      if (_offersPoints)
+      if (!kEdition && _offersPoints)
         MadarButton(
           label: bridge.tr(key: 'loyalty.add_points'),
           glyph: MadarGlyph.star,
@@ -218,7 +218,7 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
           loading: _print == PrintState.printing,
           onTap: () => unawaited(_reprint()),
         ),
-      if (_kitchenChits.isNotEmpty)
+      if (!kEdition && _kitchenChits.isNotEmpty)
         MadarButton(
           label: tr('printing.reprint_kitchen'),
           glyph: MadarGlyph.printer,
@@ -230,7 +230,7 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
       // The order flow: rounds of this bill still to serve, closed in one
       // tap right after it is charged. Nothing while the flow is off or
       // nothing waits.
-      if (o.target case BillChargeTarget(:final ticket))
+      if (o.target case BillChargeTarget(:final ticket) when !kEdition)
         FlowCloseAllButton(ticketId: ticket.id),
     ];
 

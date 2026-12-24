@@ -226,13 +226,13 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
     final inherited = settingsInherited(settings, branchId);
     final rewards = _rewards ?? rewardRowsFrom(catalogue.items);
     final earning = _earning ?? earningRowsFrom(earners.items);
-    // A list that is not on screen is not in force, so it is neither checked
-    // nor sent.
-    final rewardsDirty = !anyItem && rewardsChanged(rewards, catalogue.items);
+    // The earning list is not on screen when it is not in force, and is then
+    // neither checked nor sent. The rewards always are in force: with "Any
+    // item" on, a listed one still keeps its own price.
+    final rewardsDirty = rewardsChanged(rewards, catalogue.items);
     final earningDirty =
         !points && perItem && earningChanged(earning, earners.items);
-    final startsAt =
-        num.tryParse(values.text('default_reward_cost').trim())?.toInt() ?? 0;
+    final startsAt = wholeOf(values.text('default_reward_cost')) ?? 0;
     final fills = cardSize(startsAt, rewards, anyItem: anyItem);
     String unit(num n) => loyaltyUnit(t, mode, n);
     final small = DashType.small.copyWith(color: c.textSecondary);
@@ -346,7 +346,7 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
                     ),
                   ),
                 ),
-                if (!anyItem && rewards.isNotEmpty && fills != startsAt)
+                if (rewards.isNotEmpty && fills != startsAt)
                   Text(
                     t(
                       'rewards.tracks.fillsAt',
@@ -378,6 +378,12 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
                   Text(
                     !perItem
                         ? t('rewards.tracks.earnsOrder')
+                        : branchId != null
+                        ? t(
+                            earning.isEmpty
+                                ? 'rewards.tracks.earnsBranchNone'
+                                : 'rewards.tracks.earnsBranchSome',
+                          )
                         : earning.isEmpty
                         ? t('rewards.tracks.earnsAll')
                         : t('rewards.tracks.earnsSome'),
@@ -409,15 +415,25 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
                 Text(
                   anyItem
                       ? t(
-                          'rewards.tracks.givesAnyHint',
+                          rewards.isNotEmpty
+                              ? 'rewards.tracks.givesAnyElse'
+                              : branchId != null
+                              ? 'rewards.tracks.givesAnyBranch'
+                              : 'rewards.tracks.givesAnyHint',
                           args: {'n': startsAt, 'unit': unit(startsAt)},
                         )
                       : rewards.isEmpty
-                      ? t('rewards.tracks.givesNone')
+                      ? t(
+                          branchId != null
+                              ? 'rewards.tracks.givesBranchNone'
+                              : 'rewards.tracks.givesNone',
+                        )
                       : t('rewards.tracks.givesListHint'),
                   style: small,
                 ),
-                if (!anyItem)
+                // A listed item keeps its own price with "Any item" on (the
+                // server's rule), so it is shown.
+                if (!anyItem || rewards.isNotEmpty)
                   RewardItems(
                     rows: rewards,
                     menu: menu,
@@ -445,7 +461,7 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
               textRow(
                 'balance_cap',
                 '${t('loyalty.capBalanceMax')} '
-                    '(${unit(num.tryParse(values.text('balance_cap').trim()) ?? 0)})',
+                    '(${unit(dashParseNumber(values.text('balance_cap')) ?? 0)})',
                 hint: values.text('balance_cap').isNotEmpty
                     ? null
                     : cap != null

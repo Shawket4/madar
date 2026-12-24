@@ -10,6 +10,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:dashboard_kit/dashboard_kit.dart' show dashAmountRefused;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import 'menu_text.dart';
@@ -107,16 +108,21 @@ class GridBlock {
 /// quantity.
 typedef OwnLine = ({String ingredientId, double quantity, String unit});
 
+/// An own quantity that is there but cannot be used: the save is refused, or
+/// the ingredient would leave the recipe without a word.
+bool hasUnreadable(Iterable<GridBlock> blocks) => blocks.any(
+  (b) => b.lines.any((l) => l.isOwn && dashAmountRefused(l.quantity)),
+);
+
 /// `ownPayload`: the own lines with an ingredient and a finite quantity.
 List<OwnLine> ownPayload(List<GridLine> lines) => [
   for (final l in lines)
     if (l.isOwn &&
         l.ingredientId.isNotEmpty &&
-        l.quantity.trim().isNotEmpty &&
-        jsNumber(l.quantity).isFinite)
+        typedNumber(l.quantity).isFinite)
       (
         ingredientId: l.ingredientId,
-        quantity: jsNumber(l.quantity),
+        quantity: typedNumber(l.quantity),
         unit: l.unit,
       ),
 ];
@@ -251,8 +257,7 @@ List<B> removeRow<B extends GridBlock>(List<B> blocks, String ingredientId) => [
 /// decimals (madar-units' `scale_qty` through the core), anything else is
 /// kept as typed.
 String scaleQty(String quantity, double factor) {
-  if (quantity.trim().isEmpty) return quantity;
-  final n = jsNumber(quantity);
+  final n = typedNumber(quantity);
   return n.isFinite
       ? jsNumberText(rules.scaleQty(qty: n, factor: factor))
       : quantity;

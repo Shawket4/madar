@@ -282,11 +282,11 @@ class DashFormat {
     return '${_two(z.day)} ${_month(z.month)}$_comma ${_clock12(z.hour, z.minute)}';
   }
 
-  /// `12 Sept 2026, 06:02 PM`.
-  String fmtDateTimeFull(Object? iso) {
+  /// `12 Sept 2026, 06:02 PM`, in [tz] (a record's branch) or the active zone.
+  String fmtDateTimeFull(Object? iso, [String? tz]) {
     final d = _instant(iso);
     if (d == null) return '—';
-    final z = inZone(d, timezone);
+    final z = inZone(d, tz ?? timezone);
     return '${_two(z.day)} ${_month(z.month)} ${z.year}$_comma '
         '${_clock12(z.hour, z.minute)}';
   }

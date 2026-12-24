@@ -529,7 +529,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         // A combo opens its sheet: its slots are the choice to make. One with
         // nothing to choose (a fixed bundle) goes straight into the cart, as
         // the sheet's Add would put it (owner, 2026-09-27); the core decides.
-        if (item.kind == 'combo') {
+        if (!kEdition && item.kind == 'combo') {
           final draft = ref
               .read(bridgeProvider)
               .comboOneTapDraft(itemId: item.id);
@@ -590,7 +590,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   }
 
   Future<void> _openItemSheet(MenuItemView item, {CartLineView? edit}) async {
-    if (item.kind == 'combo') {
+    if (!kEdition && item.kind == 'combo') {
       await _openComboSheet(item.id);
       return;
     }
@@ -624,7 +624,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   }
 
   Future<void> _afterItemSheet(Object? result) async {
-    if (result is ComboDraft && mounted) {
+    if (!kEdition && result is ComboDraft && mounted) {
       await _openComboSheet(result.comboId, draft: result);
     }
   }
@@ -632,6 +632,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// The combo sheet: a fresh combo, or [draft] (a combo line to edit, or a
   /// meal made from an item).
   Future<void> _openComboSheet(String comboId, {ComboDraft? draft}) async {
+    if (kEdition) return;
     final shown = showComboSheet(
       _sheetContext,
       ref,
@@ -650,7 +651,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
 
   Future<void> _editLine(CartLineView line) =>
       _once(failed: () => _failedOn('order.edit_failed', line.name), () async {
-        if (line.kind == 'combo') {
+        if (!kEdition && line.kind == 'combo') {
           // A refusal (the line is gone) is the core's sentence, on the toast.
           final draft = await ref
               .read(bridgeProvider)
@@ -922,7 +923,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     // There, search sits at the top of the menu column instead, beside the
     // orders waiting to be handed over, and the cart starts at the top.
     final compact = panel && header.title.isEmpty && !widget.pushed;
-    final phoneTile = counter && ref.watch(phoneOrdersOnProvider)
+    final phoneTile = !kEdition && counter && ref.watch(phoneOrdersOnProvider)
         ? PhoneTile(onTap: () => _openPhoneOrder(newCall: true))
         : null;
     final headerActions = <Widget>[
@@ -1003,7 +1004,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                     panelNav: _panelNav,
                     hostKey: _hostKey,
                     cartWidth: cartWidth,
-                    cartLocked: _callInPanel
+                    cartLocked: !kEdition && _callInPanel
                         ? orderWord(bridge, 'phone_order.title')
                         : _chargingInPanel
                         ? orderWord(bridge, 'sell.cart_locked')
@@ -1320,7 +1321,7 @@ class _LockableCart extends ConsumerWidget {
     );
   }
   if (cartShowsMode) return (title: '', subtitle: null);
-  if (hasCaller) {
+  if (!kEdition && hasCaller) {
     return (title: orderWord(bridge, 'phone_order.title'), subtitle: null);
   }
   return (
@@ -1403,7 +1404,11 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
     final open = ref.watch(
       orderProvider.select(
         (s) =>
-            s.categoryRow.any((e) => e.id == _categoryId) ? _categoryId : null,
+            s.categoryRow.any((e) => e.id == _categoryId) ||
+                (_categoryId == kOtherItems &&
+                    otherItems(s.menuItems, s.categories).isNotEmpty)
+            ? _categoryId
+            : null,
       ),
     );
     // A combined category opens every item of its member categories, under a
@@ -1549,7 +1554,8 @@ class _CategoryBoxes extends ConsumerWidget {
       orderProvider.select((s) => s.combinedCategories),
     );
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
-    if (!loading && row.isEmpty) {
+    final others = otherItems(items, categories);
+    if (!loading && row.isEmpty && others.isEmpty) {
       return EmptyState(
         icon: 'tray',
         title: bridge.tr(key: 'order.empty'),
@@ -1571,8 +1577,18 @@ class _CategoryBoxes extends ConsumerWidget {
         mainAxisSpacing: kSellTileGap,
         crossAxisSpacing: kSellTileGap,
       ),
-      itemCount: row.length,
+      itemCount: row.length + (others.isEmpty ? 0 : 1),
       itemBuilder: (context, i) {
+        if (i == row.length) {
+          final name = orderWord(bridge, 'sell.other_items');
+          return _CategoryBox(
+            key: const ValueKey('category-box-$kOtherItems'),
+            name: name,
+            count: '${others.length} $itemsWord',
+            accent: hexColor(notifier.categoryStyle(name, dark: dark).accent),
+            onTap: () => onOpen(kOtherItems),
+          );
+        }
         final entry = row[i];
         if (entry.kind == kRowCombined) {
           final k = combined.where((c) => c.id == entry.id).firstOrNull;
@@ -1868,15 +1884,21 @@ class _CategoryBar extends ConsumerWidget {
       orderProvider.select(
         (s) =>
             s.combinedById(categoryId)?.name ??
-            s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
+            s.categories.where((c) => c.id == categoryId).firstOrNull?.name ??
+            (categoryId == kOtherItems
+                ? orderWord(bridge, 'sell.other_items')
+                : null),
       ),
     );
     final count = ref.watch(
       orderProvider.select(
         (s) =>
             s.combinedById(categoryId)?.itemCount ??
-            s.menuItems
-                .where((i) => i.isActive && i.categoryId == categoryId)
+            (categoryId == kOtherItems
+                    ? otherItems(s.menuItems, s.categories)
+                    : s.menuItems.where(
+                        (i) => i.isActive && i.categoryId == categoryId,
+                      ))
                 .length,
       ),
     );
@@ -1929,15 +1951,15 @@ List<MenuItemView> menuItemsMatching(
   String? categoryId,
   String query = '',
 }) {
-  final q = query.trim().toLowerCase();
+  final q = foldForSearch(query);
   return items
       .where(
         (i) =>
             i.isActive &&
             (categoryId == null || i.categoryId == categoryId) &&
             (q.isEmpty ||
-                i.name.toLowerCase().contains(q) ||
-                (i.description?.toLowerCase().contains(q) ?? false)),
+                foldForSearch(i.name).contains(q) ||
+                foldForSearch(i.description ?? '').contains(q)),
       )
       .toList(growable: false);
 }
@@ -2015,11 +2037,9 @@ class _Catalog extends ConsumerWidget {
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
     final cartLines = ref.watch(cartProvider(tableId).select((c) => c.lines));
     final categories = ref.watch(orderProvider.select((s) => s.categories));
-    final visible = menuItemsMatching(
-      items,
-      categoryId: categoryId,
-      query: query,
-    );
+    final visible = categoryId == kOtherItems
+        ? otherItems(items, categories)
+        : menuItemsMatching(items, categoryId: categoryId, query: query);
     if (visible.isEmpty) {
       if (query.trim().isNotEmpty) {
         return EmptyState(
@@ -2052,7 +2072,9 @@ class _Catalog extends ConsumerWidget {
               .categoryStyle(cat.isEmpty ? item.name : cat, dark: dark)
               .accent,
         ),
-        badge: item.kind == 'combo' ? bridge.tr(key: 'combo.badge') : null,
+        badge: !kEdition && item.kind == 'combo'
+            ? bridge.tr(key: 'combo.badge')
+            : null,
         onTap: (origin) => onItemTap(item, origin),
         onLongPress: () => onItemLongPress(item),
       );
@@ -2340,7 +2362,7 @@ class _TilePrice extends StatelessWidget {
   }
 }
 
-/// The in-cart count on a tile's picture: a teal pill with a surface ring so
+/// The in-cart count on a tile's picture: an ink pill with a surface ring so
 /// it reads on a white product shot as well as on the wash.
 class _CountDisc extends StatelessWidget {
   const _CountDisc({required this.count});

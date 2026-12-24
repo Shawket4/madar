@@ -6,12 +6,6 @@ library;
 
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-
-/// Digits (Latin or Arabic-Indic) and one decimal sign.
-final TextInputFormatter _numberChars = FilteringTextInputFormatter.allow(
-  RegExp('[0-9٠-٩.٫]'),
-);
 
 /// A number typed as text (`<input type="number" min="0">`): left to right,
 /// tabular, at the line's start; [onChanged] gets every keystroke.
@@ -24,6 +18,7 @@ class PoNumberInput extends StatelessWidget {
     this.enabled = true,
     this.decimals = true,
     this.invalid = false,
+    this.perUnit = false,
     super.key,
   });
 
@@ -37,20 +32,26 @@ class PoNumberInput extends StatelessWidget {
   /// Marked as needing a value (the field the line lacks).
   final bool invalid;
 
+  /// A cost per unit, where `1,250` may be 1.25 ([dashNumberText]).
+  final bool perUnit;
+
   @override
-  Widget build(BuildContext context) => DashTextInput(
-    value: value,
-    onChanged: onChanged,
-    placeholder: placeholder,
-    semanticLabel: semanticLabel,
-    enabled: enabled,
-    invalid: invalid,
-    mono: true,
-    keyboardType: TextInputType.numberWithOptions(decimal: decimals),
-    textDirection: TextDirection.ltr,
-    textAlign: Directionality.of(context) == TextDirection.rtl
-        ? TextAlign.right
-        : TextAlign.left,
-    inputFormatters: [_numberChars],
+  Widget build(BuildContext context) => DashFormField<String>(
+    errorText: dashNumberProblem(context, value, perUnit: perUnit),
+    builder: (context, unread) => DashTextInput(
+      value: value,
+      onChanged: onChanged,
+      placeholder: placeholder,
+      semanticLabel: semanticLabel,
+      enabled: enabled,
+      invalid: invalid || unread,
+      mono: true,
+      keyboardType: TextInputType.numberWithOptions(decimal: decimals),
+      textDirection: TextDirection.ltr,
+      textAlign: Directionality.of(context) == TextDirection.rtl
+          ? TextAlign.right
+          : TextAlign.left,
+      inputFormatters: dashAmountInput,
+    ),
   );
 }

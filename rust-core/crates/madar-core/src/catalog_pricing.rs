@@ -30,6 +30,20 @@ use crate::store::Store;
 pub(crate) struct PricingMirror {
     items: HashMap<String, ItemView>,
     options: HashMap<String, OptionView>,
+    /// Each add-on's lines that differ per size, WITH their amounts (the
+    /// pricing view names them without). None from an older server.
+    sized: HashMap<String, Vec<SizedIngredient>>,
+}
+
+/// An add-on's ingredient line at one size (`sized_ingredients` on its row).
+#[derive(Clone, Debug, serde::Deserialize)]
+pub(crate) struct SizedIngredient {
+    pub size_label: String,
+    pub org_ingredient_id: Option<String>,
+    pub quantity_used: f64,
+    pub ingredient_name: String,
+    pub ingredient_unit: String,
+    pub category_slug: String,
 }
 
 impl PricingMirror {
@@ -50,12 +64,29 @@ impl PricingMirror {
             .filter_map(madar_catalog::feed::item_of)
             .map(|v| (v.id.clone(), v))
             .collect();
-        let options = rows(menu::K_ADDONS)
+        let addons = rows(menu::K_ADDONS);
+        let options = addons
             .iter()
             .filter_map(madar_catalog::feed::option_of)
             .map(|v| (v.id.clone(), v))
             .collect();
-        Self { items, options }
+        let sized = addons
+            .iter()
+            .filter_map(|r| {
+                let lines = serde_json::from_value(r.get("sized_ingredients")?.clone()).ok()?;
+                Some((r.get("id")?.as_str()?.to_string(), lines))
+            })
+            .collect();
+        Self {
+            items,
+            options,
+            sized,
+        }
+    }
+
+    /// The add-on's lines that differ per size, every size's.
+    pub(crate) fn sized_lines(&self, addon_id: &str) -> &[SizedIngredient] {
+        self.sized.get(addon_id).map_or(&[], Vec::as_slice)
     }
 
     /// The rule's view of `item`, over the add-ons this till offers.

@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "A section added or switched off in the dashboard now reaches the running screens, with no need to reopen the app. A tablet with the wrong time no longer shows orders as late. Without internet, the kitchen screens agree on which dishes are finished: the latest tap shows on all of them.",
+    "ar": "القسم اللي بيتضاف أو يتقفل من لوحة التحكم بقى يوصل للشاشات وهي شغالة، من غير ما تقفل التطبيق وتفتحه. التابلت اللي ساعته غلط مش هيبيّن الطلبات متأخرة. ومن غير إنترنت، شاشات المطبخ متفقة على الأصناف اللي خلصت: آخر ضغطة بتظهر عليهم كلهم."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

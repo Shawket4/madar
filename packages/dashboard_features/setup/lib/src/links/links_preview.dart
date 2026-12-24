@@ -177,7 +177,7 @@ class _PublicPage extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final brand = page.brand;
     final bandBg = brand.backgroundColor.isEmpty
-        ? linksMadarTeal
+        ? linksMadarInk
         : brand.backgroundColor;
     final bandFg = linksReadableOn(
       brand.foregroundColor.isEmpty ? '#FFFFFF' : brand.foregroundColor,

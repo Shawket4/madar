@@ -11,7 +11,7 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// DeliveryChannelSales : Delivery sales for one delivery channel. Revenue and order counts are over **delivered** orders only; `cancelled_orders` is shown separately so the UI can surface drop-off without inflating revenue.  Read from `delivery_orders` — the quote — not from `orders`: a delivery that never settled into a sale still tells the shop something about its channels. Refunds are against the sale and are not netted here.
+/// DeliveryChannelSales : Delivery sales for one delivery channel. Revenue and order counts are over **delivered** orders only; `cancelled_orders` is shown separately so the UI can surface drop-off without inflating revenue.  Read from `delivery_orders` — the quote — not from `orders`: a delivery that never settled into a sale still tells the shop something about its channels. Once it did settle, a sale voided or refunded in full is left out, and a part refund comes off the revenue.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeliveryChannelSales {
     #[serde(rename = "avg_order_value")]
@@ -35,7 +35,7 @@ pub struct DeliveryChannelSales {
 }
 
 impl DeliveryChannelSales {
-    /// Delivery sales for one delivery channel. Revenue and order counts are over **delivered** orders only; `cancelled_orders` is shown separately so the UI can surface drop-off without inflating revenue.  Read from `delivery_orders` — the quote — not from `orders`: a delivery that never settled into a sale still tells the shop something about its channels. Refunds are against the sale and are not netted here.
+    /// Delivery sales for one delivery channel. Revenue and order counts are over **delivered** orders only; `cancelled_orders` is shown separately so the UI can surface drop-off without inflating revenue.  Read from `delivery_orders` — the quote — not from `orders`: a delivery that never settled into a sale still tells the shop something about its channels. Once it did settle, a sale voided or refunded in full is left out, and a part refund comes off the revenue.
     pub fn new(
         avg_order_value: i64,
         cancelled_orders: i64,

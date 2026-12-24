@@ -89,6 +89,21 @@ void main() {
       findsOneWidget,
       reason: 'picked: shown as the value',
     );
+
+    // Looked at again and closed without a choice: still theirs.
+    await tester.tap(find.text('cash.expense_advance'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Person 14'), findsOneWidget);
+
+    // None takes them off.
+    await tester.tap(find.text('cash.expense_advance'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('cash.expense_advance_none'));
+    await tester.pumpAndSettle();
+    expect(find.text('Person 14'), findsNothing);
+    expect(find.text('cash.expense_advance_none'), findsOneWidget);
   });
 
   // Minor #40: with Dawam off a pay-out still offered "Expense advance to",

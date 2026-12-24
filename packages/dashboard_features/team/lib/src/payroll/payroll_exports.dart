@@ -26,15 +26,12 @@ ExcelConfig payListsConfig({
   required Translator t,
   required DashFormat f,
   required List<SlipRow> rows,
-  required Map<String, Employee> people,
   required PayrollPeriod? period,
   String? logoUrl,
 }) {
   List<SlipRow> pick(String method) => [
     for (final r in rows)
-      if (r.netPiastres > 0 &&
-          (people[r.employeeId]?.payMethod ?? 'cash') == method)
-        r,
+      if (r.netPiastres > 0 && r.payMethod == method) r,
   ];
   List<ExcelColumn<SlipRow>> cols(String? account) => [
     ExcelColumn<SlipRow>(
@@ -46,7 +43,7 @@ ExcelConfig payListsConfig({
     if (account != null)
       ExcelColumn<SlipRow>(
         header: account,
-        accessor: (r) => people[r.employeeId]?.payAccount ?? '',
+        accessor: (r) => r.payAccount,
         type: ExcelColumnType.text,
         width: 30,
       ),
@@ -148,7 +145,7 @@ Future<void> savePayrollCsv(
         .exportPeriodCsv(id: period.id);
     await saveText(
       ref.read(fileGatewayProvider),
-      csv,
+      '$csvBom$csv',
       'payroll-${period.startDate}.csv',
     );
   } on Object catch (e) {

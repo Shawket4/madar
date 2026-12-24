@@ -3,7 +3,8 @@
 // itself, and the shared mock reads.
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show DashFormat;
+import 'package:dashboard_core/dashboard_core.dart'
+    show DashFormat, realtimeBusProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_team/dashboard_team.dart';
 import 'package:dashboard_team/src/area_seed.dart';
@@ -150,6 +151,17 @@ void main() {
 
       n.invalidateAttendance();
       expect(rev('/staff/attendance/settings'), 3);
+    });
+
+    test('what another area announces reaches the team reads', () {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      int rev(String p) => c.read(staffRevisionsProvider).revisionOf(p);
+      expect(rev('/staff/payroll'), 0);
+      // A person saved under People.
+      c.read(realtimeBusProvider).invalidate(['/employees', '/staff']);
+      expect(rev('/staff/payroll'), 1);
+      expect(rev('/branches'), 0);
     });
   });
 

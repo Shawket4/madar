@@ -1153,6 +1153,189 @@ fn same_groups(a: &Value, b: &Value) -> bool {
     without_recipes(a) == without_recipes(b)
 }
 
+/// A size on a `menu_item` feed row, at the price this branch sells it for.
+#[derive(Deserialize)]
+struct FeedSize {
+    id: String,
+    label: String,
+    price: i64,
+    #[serde(default = "unified_true")]
+    is_available: bool,
+}
+
+/// Keep the menu mirror equal to the changefeed's `menu_item` rows: names,
+/// category, sizes, prices and what is on sale. The feed has no description,
+/// recipe or steps, so a mirrored row is patched and never replaced; one the
+/// feed no longer lists is switched off, as a manual sync writes it.
+/// Returns the new mirror when something changed. Before the first catalogue
+/// refresh there is nothing to patch: an empty menu is what asks for it.
+pub(crate) fn items_with_feed(raw: Option<&str>, feed: &[Value]) -> Option<String> {
+    let rows: Vec<Value> = serde_json::from_str(raw?).ok()?;
+    // The feed does not say which group is a dose. Sold as an ordinary choice
+    // it would ring one gram, so a new item with one waits for a manual sync.
+    let doses: std::collections::HashSet<String> = rows
+        .iter()
+        .filter_map(madar_catalog::feed::item_of)
+        .flat_map(|i| i.groups)
+        .filter(|g| g.amount.is_some())
+        .map(|g| g.id)
+        .collect();
+    let dosed = |f: &Value| {
+        let groups = f.get("modifier_groups").and_then(Value::as_array);
+        groups.into_iter().flatten().any(|g| {
+            let id = g.get("group_id").and_then(Value::as_str);
+            id.is_some_and(|id| doses.contains(id))
+        })
+    };
+    rows_with_feed(&rows, feed, patch_item, dosed)
+}
+
+/// Keep the category mirror equal to the changefeed's `category` rows (their
+/// pictures are read from the rows themselves).
+pub(crate) fn categories_with_feed(raw: Option<&str>, feed: &[Value]) -> Option<String> {
+    let rows: Vec<Value> = serde_json::from_str(raw?).ok()?;
+    let patch = |row: &mut Value, f: &Value| {
+        copy_fields(
+            row,
+            f,
+            &["name", "name_translations", "is_active", "display_order"],
+        );
+    };
+    rows_with_feed(&rows, feed, patch, |_| false)
+}
+
+fn rows_with_feed(
+    before: &[Value],
+    feed: &[Value],
+    patch: impl Fn(&mut Value, &Value),
+    not_yet: impl Fn(&Value) -> bool,
+) -> Option<String> {
+    // A till is never left with no menu at all on the feed's word alone.
+    if before.is_empty() || feed.is_empty() {
+        return None;
+    }
+    let id_of = |v: &Value| v.get("id").and_then(Value::as_str).map(str::to_string);
+    let mut fresh: std::collections::HashMap<String, &Value> =
+        feed.iter().filter_map(|f| Some((id_of(f)?, f))).collect();
+    let mut rows = before.to_vec();
+    for row in &mut rows {
+        let Some(id) = id_of(row) else { continue };
+        match fresh.remove(&id) {
+            Some(f) => patch(row, f),
+            None => row["is_active"] = Value::Bool(false),
+        }
+    }
+    for f in feed {
+        let Some(id) = id_of(f).filter(|id| fresh.contains_key(id)) else {
+            continue;
+        };
+        let mut row = serde_json::json!({ "id": id });
+        patch(&mut row, f);
+        if row["is_active"] == Value::Bool(true) && !not_yet(f) {
+            rows.push(row);
+        }
+    }
+    (rows != before)
+        .then(|| serde_json::to_string(&rows).ok())
+        .flatten()
+}
+
+fn copy_fields(row: &mut Value, from: &Value, keys: &[&str]) {
+    for k in keys {
+        if let Some(v) = from.get(k).filter(|v| **v != row[*k]) {
+            row[*k] = v.clone();
+        }
+    }
+}
+
+fn patch_item(row: &mut Value, f: &Value) {
+    copy_fields(
+        row,
+        f,
+        &[
+            "name",
+            "name_translations",
+            "category_id",
+            "kind",
+            "meal",
+            "combo",
+        ],
+    );
+    let sizes: Vec<FeedSize> = f
+        .get("sizes")
+        .and_then(|s| serde_json::from_value(s.clone()).ok())
+        .unwrap_or_default();
+    if sizes.is_empty() {
+        return;
+    }
+    // The server takes an item off a branch's menu when any size is off there.
+    row["is_active"] = Value::Bool(sizes.iter().all(|s| s.is_available));
+
+    let mut shown = row
+        .get("sizes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for s in shown.iter_mut().filter(|s| s.is_object()) {
+        let now = sizes.iter().find(|z| s["id"] == z.id.as_str());
+        s["is_active"] = Value::Bool(now.is_some());
+        if let Some(z) = now {
+            s["label"] = z.label.as_str().into();
+            s["price_override"] = z.price.into();
+        }
+    }
+    for z in &sizes {
+        // The placeholder of an item without sizes is not one to pick.
+        if !crate::cart::is_one_size(&z.label) && shown.iter().all(|s| s["id"] != z.id.as_str()) {
+            shown.push(serde_json::json!({ "id": z.id, "label": z.label,
+                "price_override": z.price, "is_active": true }));
+        }
+    }
+    row["sizes"] = Value::Array(shown);
+
+    // The cart prices from this block, the grid from `base_price`: both move.
+    let priced = madar_catalog::feed::item_of(row).and_then(|was| {
+        let mut view = was.clone();
+        for v in &mut view.sizes {
+            let now = sizes.iter().find(|z| z.label == v.label);
+            v.is_active = now.is_some();
+            let Some(z) = now else { continue };
+            // The feed has one figure, the branch's: it goes where the price
+            // charged for this size is read from.
+            // ponytail: a branch's first own price reads as the catalogue's, so
+            // a sized item's "from" price can differ from a manual sync's until
+            // the next one; the feed naming both prices would settle it.
+            let branch = if crate::cart::is_one_size(&v.label) {
+                &mut view.branch_price
+            } else {
+                &mut v.branch_price
+            };
+            match branch {
+                Some(p) => *p = z.price,
+                None => v.price = Some(z.price),
+            }
+        }
+        for z in &sizes {
+            if view.sizes.iter().all(|v| v.label != z.label) {
+                view.sizes.push(madar_catalog::SizeView {
+                    label: z.label.clone(),
+                    price: Some(z.price),
+                    is_active: true,
+                    branch_price: None,
+                });
+            }
+        }
+        if view != was {
+            row["pricing"] = serde_json::to_value(&view).ok()?;
+        }
+        madar_catalog::unit_price(&view, None).ok()
+    });
+    let lowest = || sizes.iter().map(|z| z.price).min();
+    if let Some(base) = priced.or_else(lowest) {
+        row["base_price"] = base.into();
+    }
+}
+
 /// The unified modifier groups for one item. `None` ⇒ no unified mirror, the
 /// item isn't in it, or the item has NO attached groups ⇒ the caller uses the
 /// legacy projection. The empty case matters during the migration: items that

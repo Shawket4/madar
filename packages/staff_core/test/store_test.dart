@@ -139,17 +139,20 @@ Widget _screen(
   overrides: [dawamProvider.overrideWith((_) => store)],
   child: MaterialApp(
     theme: MadarTheme.light(),
-    home: Consumer(
-      builder: (context, ref, _) => Scaffold(
-        body: Column(
-          children: [
-            TextButton(
-              onPressed: () async =>
-                  results.add(await attempt(ref, () => call(store), ok: 'ok')),
-              child: const Text('go'),
-            ),
-            Text(ref.watch(toastProvider)?.text ?? 'no toast'),
-          ],
+    home: SaveArea(
+      child: Consumer(
+        builder: (context, ref, _) => Scaffold(
+          body: Column(
+            children: [
+              TextButton(
+                onPressed: () async => results.add(
+                  await attempt(ref, () => call(store), ok: 'ok'),
+                ),
+                child: const Text('go'),
+              ),
+              Text(ref.watch(toastProvider)?.text ?? 'no toast'),
+            ],
+          ),
         ),
       ),
     ),
@@ -530,9 +533,14 @@ void main() {
   });
 
   test('the server says who is on payroll and both pay-line limits', () async {
-    final (store, _) = await _store();
+    final (store, backend) = await _store();
     expect(store.onPayroll, isTrue, reason: 'the fixture person is paid here');
-    expect(store.managerDeductLimit, isNotNull);
+    backend.edit = (v) => (v['settings'] as Map<String, dynamic>)
+      ..['adjustment_limit'] = 100000
+      ..['deduction_limit'] = null;
+    await store.refresh();
+    expect(store.managerBonusLimit, 100000);
+    expect(store.managerDeductLimit, isNull, reason: 'null is no limit');
   });
 
   test('an unreadable answer keeps the last picture (06 B13)', () async {
@@ -573,6 +581,52 @@ void main() {
       expect(store.shifts, isEmpty, reason: "no fallback to e1's shifts");
     },
   );
+
+  test("an answer that lands after a sign-out is nobody's", () async {
+    final (store, backend) = await _store();
+    await Future<void>.delayed(Duration.zero); // restore's refresh lands
+    final said = <String>[];
+    store.failures.stream.listen(said.add);
+    // Asked, then signed out, then answered.
+    Future<void> late(FutureOr<String> Function() answer) async {
+      backend.restored = 'e1';
+      await store.restore();
+      await Future<void>.delayed(Duration.zero);
+      expect(store.me, 'e1');
+      final gate = Completer<void>();
+      backend.fetched = () async {
+        await gate.future;
+        return await answer();
+      };
+      final pulled = store.pull();
+      store.signOut();
+      gate.complete();
+      await pulled;
+      expect(store.me, isNull, reason: 'the person signed out');
+    }
+
+    await late(_fixture);
+    final before = backend.signOuts;
+    await late(() => throw DawamSignedOut('Signed out', 'خرجت'));
+    expect(backend.signOuts, before + 1, reason: 'the button only');
+    expect(said, isEmpty);
+    // The next person's first fetch is their own, not the old one still out.
+    final old = Completer<String>();
+    backend.fetched = () => old.future;
+    await store.restore();
+    await Future<void>.delayed(Duration.zero);
+    final pulled = store.pull();
+    store.signOut();
+    backend.fetched = () async => _fixture();
+    await store.restore();
+    await Future<void>.delayed(Duration.zero);
+    final asked = backend.syncs;
+    await store.pull();
+    expect(backend.syncs, asked + 1);
+    old.complete(_fixture());
+    await pulled;
+    expect(store.me, 'e1');
+  });
 
   // E2E roster m3: signing out finishes in the background (the server,
   // then Firebase, then the core). A code typed before it finished was

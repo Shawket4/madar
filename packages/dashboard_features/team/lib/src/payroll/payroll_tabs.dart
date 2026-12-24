@@ -134,10 +134,9 @@ class PayLinesTab extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
-    final canAdjust = authz.canAny(const [
-      Cap.hrAdjustmentsCreate,
-      Cap.hrDeductionsCreate,
-    ]);
+    // Bonuses and deductions are separate rights (AD-5).
+    final canBonus = authz.can(Cap.hrAdjustmentsCreate);
+    final canDeduct = authz.can(Cap.hrDeductionsCreate);
     final owner = authz.can(Cap.hrPayrollRun);
     final today = teamTodayIsoOf(ref);
     final read = payrollAdjustmentsProvider(branchId);
@@ -156,7 +155,15 @@ class PayLinesTab extends ConsumerWidget {
       rows: (rows) => DashListCard(
         children: [
           for (final a in rows)
-            _lineRow(context, t, f, a, today, owner, canAdjust),
+            _lineRow(
+              context,
+              t,
+              f,
+              a,
+              today,
+              owner,
+              a.kind == 'bonus' ? canBonus : canDeduct,
+            ),
         ],
       ),
     );
@@ -206,11 +213,18 @@ class PayLinesTab extends ConsumerWidget {
       ].where((s) => s.isNotEmpty).join(' · '),
       trailing: [
         _figure(context, value),
-        DashStatusPill(
-          tone: adjustmentTone(a.status),
-          small: true,
-          label: t('dawam.adj_${a.status}', defaultValue: a.status),
-        ),
+        if (a.waivedAt != null)
+          DashStatusPill(
+            tone: DashTone.neutral,
+            small: true,
+            label: t('dawam.lineWaived'),
+          )
+        else
+          DashStatusPill(
+            tone: adjustmentTone(a.status),
+            small: true,
+            label: t('dawam.adj_${a.status}', defaultValue: a.status),
+          ),
         if (owner && a.status == 'pending')
           const DecideInRequests(section: 'money'),
         if (canAdjust &&

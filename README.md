@@ -18,7 +18,7 @@ madar/
 ├── apps/madar/            # app shell: DI, go_router (core-driven), chrome, wiring
 ├── packages/
 │   ├── rust_bridge/       # flutter_rust_bridge bindings + domain repositories (M1)
-│   ├── design_system/     # ink/teal tokens, Cairo type, MadarIcon, shared widgets (M2)
+│   ├── design_system/     # ink tokens, Cairo type, MadarIcon, shared widgets (M2)
 │   └── features/          # auth, shift, order, checkout, incoming, kds, history,
 │                          # settings, floor — one package per feature
 ├── docs/reference/        # exploration reports: core API, screen specs, tokens, assets

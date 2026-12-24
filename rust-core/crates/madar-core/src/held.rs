@@ -200,6 +200,10 @@ pub(crate) struct TransferWire {
 #[derive(Serialize, Deserialize)]
 pub(crate) struct SwapCommand {
     pub request: serde_json::Value,
+    /// The bills the move carried, by id, and the table it gave each. Read here
+    /// only ([`MadarCore::overlay_bills`]); the server moves its own.
+    #[serde(default)]
+    pub bills: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -846,6 +850,44 @@ pub(crate) fn swap_local(store: &Store, table_a: &str, table_b: &str, now: &str)
     }
     save_held(store, &list)?;
     Ok(())
+}
+
+/// Take a refused [`swap_tables_local`] back: the two tables as `tables` had
+/// them, and the orders of `held` that it moved, where they still stand where
+/// it put them. Everything else keeps what happened since.
+pub(crate) fn unswap_local(
+    store: &Store,
+    tables: &[TableWire],
+    held: &[HeldWire],
+    table_a: &str,
+    table_b: &str,
+) -> CoreResult<()> {
+    let mut now = load_tables(store)?;
+    for t in now
+        .iter_mut()
+        .filter(|t| t.id == table_a || t.id == table_b)
+    {
+        if let Some(was) = tables.iter().find(|w| w.id == t.id) {
+            *t = was.clone();
+        }
+    }
+    store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&now)?)?;
+    let mut list = load_held(store)?;
+    for h in list.iter_mut() {
+        let Some(was) = held.iter().find(|w| w.id == h.id && w.is_live()) else {
+            continue;
+        };
+        let moved_to = match was.table_id.as_deref() {
+            Some(t) if t == table_a => table_b,
+            Some(t) if t == table_b => table_a,
+            _ => continue,
+        };
+        if h.table_id.as_deref() == Some(moved_to) {
+            h.table_id = was.table_id.clone();
+            h.table_label = was.table_label.clone();
+        }
+    }
+    save_held(store, &list)
 }
 
 /// Record how many sat at a seated table (the host's count). Unknown or

@@ -6,11 +6,7 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
-    show
-        BranchStockRow,
-        CreateProductionOrderRequest,
-        ProductionBom,
-        ProductionProduct;
+    show CreateProductionOrderRequest, ProductionBom, ProductionProduct;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -97,7 +93,7 @@ class NewOrderDialog extends ConsumerWidget {
   ) async {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).production;
-    final keys = ref.read(factoryAttemptKeysProvider);
+    final keys = cell.keys;
     final bus = ref.read(realtimeBusProvider);
     final note = form.note.trim();
     final act = {
@@ -172,11 +168,12 @@ class NewOrderDialog extends ConsumerWidget {
             )),
           );
     final bom = bomAsync?.value?.firstWhereOrNull((b) => b.isActive);
-    final stock = ref.watch(factoryStockProvider(place.branchId)).value;
-    final onHand = <String, double>{
-      for (final s in stock ?? const <BranchStockRow>[])
-        s.orgIngredientId: s.onHand,
-    };
+    final stock = ref.watch(factoryStockProvider(place.branchId));
+    final rows = stock.value;
+    // Null until it is read: stock that did not load is not a shortage.
+    final onHand = rows == null
+        ? null
+        : {for (final s in rows) s.orgIngredientId: s.onHand};
     final valid = product != null && hasBom && qty != null && qty > 0;
     final scaled = bom != null && qty != null && qty > 0
         ? scaleBom(bom, qty, onHand)
@@ -220,6 +217,17 @@ class NewOrderDialog extends ConsumerWidget {
           ],
           onChanged: (v) => cell.update((s) => s.copyWith(productId: v)),
         ),
+        if (products.failedFirst)
+          DashErrorState(
+            message: errorMessage(products.error, t),
+            onRetry: () => ref.invalidate(productionProductsProvider),
+          ),
+        if (bomAsync?.failedFirst ?? false)
+          DashErrorState(
+            title: t('factory.create.recipeFailed'),
+            message: errorMessage(bomAsync!.error, t),
+            onRetry: () => ref.invalidate(productionBomsProvider),
+          ),
         if (product != null && !hasBom)
           FactoryCallout(
             tone: DashTone.warning,
@@ -264,6 +272,12 @@ class NewOrderDialog extends ConsumerWidget {
           ),
           style: DashType.small.copyWith(color: c.textMuted),
         ),
+        if (scaled.isNotEmpty && stock.failedFirst)
+          DashErrorState(
+            title: t('factory.create.stockFailed'),
+            message: errorMessage(stock.error, t),
+            onRetry: () => ref.invalidate(factoryStockProvider),
+          ),
         if (scaled.isNotEmpty && bom != null)
           _Preview(bom: bom, lines: scaled, cost: cost!),
         DashFormField<String>(
@@ -323,7 +337,7 @@ class _Preview extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          FigureText(qtyWithUnit(f, l.onHand, l.unit)),
+                          FigureText(qtyWithUnit(f, l.onHand!, l.unit)),
                           Text(
                             t.f(
                               'factory.create.shortBy',
@@ -335,7 +349,11 @@ class _Preview extends ConsumerWidget {
                           ),
                         ],
                       )
-                    : FigureText(qtyWithUnit(f, l.onHand, l.unit)),
+                    : FigureText(
+                        l.onHand == null
+                            ? '—'
+                            : qtyWithUnit(f, l.onHand!, l.unit),
+                      ),
               ],
           ],
         ),
