@@ -226,12 +226,12 @@ def shared(tree):
 def rename(tree):
     for path in [p for p in tree.rglob('*') if p.is_file()]:
         try:
-            old = path.read_text(newline='')
+            old = path.read_bytes().decode()
         except UnicodeDecodeError:
             continue
         text = word(old)
         if text != old:
-            path.write_text(text, newline='')
+            path.write_bytes(text.encode())
     for path in sorted(tree.rglob('*'), key=lambda p: -len(p.parts)):
         if word(path.name) != path.name:
             path.rename(path.with_name(word(path.name)))
