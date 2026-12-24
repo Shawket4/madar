@@ -96,6 +96,8 @@ class MadarApp extends ConsumerWidget {
       switchInCurve: MotionSpec.gentleCurve,
       switchOutCurve: MotionSpec.gentleCurve,
       child: boot.when(
+        // "Retry" shows the splash again: the tap did something.
+        skipLoadingOnRefresh: false,
         loading: () => const _BootApp(key: ValueKey('splash'), home: _Splash()),
         error: (error, _) => _BootApp(
           key: const ValueKey('boot-failed'),
