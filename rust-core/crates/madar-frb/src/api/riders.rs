@@ -22,13 +22,21 @@ pub struct _RiderView {
     pub orders_out: i64,
     /// When the earliest of their orders left.
     pub out_since: Option<String>,
-    /// What they bring if every order goes as said.
+    /// What they bring: as they said at each door, the rest as the customers
+    /// said.
     pub cash_minor: i64,
     /// Delivered today at this branch: what a shop pays riders by.
     pub today_orders: i64,
     pub today_fees_minor: i64,
     /// A count was sent and never answered; their pane opens with it.
     pub unsaved: bool,
+    /// Of the orders they have, how many they said the end of.
+    pub done: Option<i64>,
+    /// And of those, how many were not handed over.
+    pub coming_back: Option<i64>,
+    /// A phone with Tayar, the riders' app, is connected to them. `None`: an
+    /// older server, which connects none.
+    pub app: Option<bool>,
 }
 
 /// What became of one order, as the teller says it.
@@ -44,6 +52,9 @@ pub struct _CountLine {
     /// The order's "already paid" mark as this line was drawn. The core
     /// compares it with the order's own; a screen only hands it back.
     pub prepaid: Option<String>,
+    /// The teller tapped this row, so it stands. `false`: the core filled it
+    /// in, and does so again at every redraw. Absent: the teller's.
+    pub touched: Option<bool>,
 }
 
 /// One order of the count, ready to draw.
@@ -54,6 +65,11 @@ pub struct _CountRow {
     pub method_label: Option<String>,
     /// How the customer said they would pay.
     pub said: Option<String>,
+    /// What the rider said at the door, as a sentence, where it is not what
+    /// the customer said or not what this row says ("Ahmed said InstaPay").
+    pub rider_said: Option<String>,
+    /// When they said it.
+    pub door_at: Option<String>,
 }
 
 /// A method an order may be paid with here: its wire name, and its word in the
@@ -101,8 +117,9 @@ pub struct _RiderTakenView {
     pub warnings: Vec<String>,
 }
 
-/// The address of a rider's page, as a code to scan. It is the key to the
-/// page: never printed, never logged.
+/// The address of a rider's page, as a code to scan: Tayar reads the key in it
+/// and connects, a phone's own camera opens the page. Never printed, never
+/// logged.
 #[frb(mirror(RiderLinkView))]
 pub struct _RiderLinkView {
     /// The QR, as `order_flow::qr_rows` draws it.
@@ -119,9 +136,10 @@ impl MadarBridge {
         self.inner.riders()
     }
 
-    /// The count for one rider. Empty `lines` opens it (the kept count, else
-    /// everything as said); `counted_minor` is the typed figure, `None` while
-    /// it is what is expected. `None`: they have nothing. Local.
+    /// The count for one rider. Empty `lines` opens it; each row the teller
+    /// tapped stands, the others follow the orders and what the rider says at
+    /// the door. `counted_minor` is the typed figure, `None` while it is what is
+    /// expected. `None`: they have nothing. Local.
     #[frb(sync)]
     pub fn rider_count(
         &self,
@@ -212,7 +230,17 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-    /// The code that opens the rider's page on their own phone. Live.
+    /// Sign the riders' app out on their phone; a new code connects it again.
+    /// Live.
+    pub async fn disconnect_rider_phone(&self, rider_id: String) -> Result<(), MadarError> {
+        self.inner
+            .disconnect_rider_phone(rider_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The code that connects Tayar on the rider's phone, or opens their page
+    /// in its browser. Live.
     pub async fn rider_link(&self, rider_id: String) -> Result<RiderLinkView, MadarError> {
         self.inner
             .rider_link(rider_id)

@@ -1,14 +1,55 @@
 // A till with riders, for the tests of the strip, the Send sheet, the pane and
 // the Queue they stand in: the rows, and just enough of the core's rules (who
-// has an order, what they owe) to draw every state. The real rules and their
-// tests are madar-shared's `madar-delivery` and the core's `riders.rs`.
+// has an order, how a count opens, what they owe) to draw every state. The
+// real rules and their tests are madar-shared's `madar-delivery` and the core's
+// `riders.rs`; `riders_fake_test.dart` holds this copy to the core's own table.
 
 import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
+import 'package:design_system/design_system.dart';
 import 'package:rust_bridge/rust_bridge.dart';
+
+/// When it is in this shop: 42 minutes after the riders left, unless an order
+/// says otherwise.
+final DateTime _now = DateTime.utc(2026, 12, 24, 18, 42);
+
+String _ago(int minutes) =>
+    _now.subtract(Duration(minutes: minutes)).toIso8601String();
+
+/// What a rider said at one door, as the order's row carries it.
+class DoorWord {
+  const DoorWord({
+    required this.outcome,
+    this.method,
+    this.cash,
+    this.reason,
+    this.ago = 1,
+    this.by,
+  });
+
+  const DoorWord.delivered({this.method, this.cash, this.ago = 1, this.by})
+    : outcome = 'delivered',
+      reason = null;
+
+  const DoorWord.notDelivered(this.reason, {this.ago = 1, this.by})
+    : outcome = 'not_delivered',
+      method = null,
+      cash = null;
+
+  final String outcome;
+  final String? method;
+  final int? cash;
+  final String? reason;
+
+  /// Minutes since they said it.
+  final int ago;
+
+  /// Whose word it is; null: whoever has the order.
+  final String? by;
+}
 
 DeliveryOrderView streetOrder(
   String number, {
@@ -24,10 +65,11 @@ DeliveryOrderView streetOrder(
   String? riderName,
   bool byPhone = false,
   String? promised,
+  int minutesOut = 42,
   List<TicketLineView> lines = const [],
 }) => DeliveryOrderView(
   id: number,
-  orderRef: 'D-NIT-261224-$number',
+  orderRef: 'D-OCT-261224-$number',
   number: number,
   channel: channel,
   status: status,
@@ -50,7 +92,7 @@ DeliveryOrderView streetOrder(
         'out_for_delivery',
       }.contains(status) &&
       (rider == null || status != 'out_for_delivery'),
-  outAt: status == 'out_for_delivery' ? '2026-12-24T18:00:00Z' : null,
+  outAt: status == 'out_for_delivery' ? _ago(minutesOut) : null,
   promisedReadyAt: promised,
   subtotalMinor: total - 4000,
   discountMinor: 0,
@@ -118,8 +160,15 @@ class RidersCore implements MadarBridge {
 
   List<DeliveryOrderView> orders;
 
+  /// What was said at the doors, by order.
+  final Map<String, DoorWord> doors = {};
+
   /// The branch's list: id to name.
   Map<String, String> people;
+
+  /// Whose phone has the riders' app connected. Somebody not named here is
+  /// another server's: it knows of no phones.
+  Map<String, bool> phones = {};
   final bool arabic;
   final bool tillOpen;
 
@@ -156,53 +205,152 @@ class RidersCore implements MadarBridge {
       if (o.riderId == rider && (o.withRider ?? false)) o,
   ];
 
-  bool _isCash(String? method) => method == null || method == 'Cash';
+  static const List<CountMethod> _methods = [cashMethod, instapay, cardMethod];
 
-  int _cash(CountLine l, int total) =>
-      _isCash(l.method) ? total : l.cashMinor ?? 0;
+  bool _takes(String? method) => _methods.any((m) => m.name == method);
 
-  CountLine _asSaid(DeliveryOrderView o) => CountLine(
+  bool _isPart(int? cash, String? method, int total) =>
+      cash != null && cash > 0 && cash < total && method != 'Cash';
+
+  int _cash(CountLine l, int total) => switch (l) {
+    _ when l.outcome != 'delivered' => 0,
+    _ when l.method == 'Cash' => total,
+    _ => l.cashMinor ?? 0,
+  };
+
+  // ── How a count opens: `door::opens` and `of_this_trip` in madar-delivery,
+  //    `rider_count` in the core. The same order, the same answers. ─────────
+
+  int _minutesOut(DeliveryOrderView o) =>
+      _now.difference(DateTime.parse(o.outAt!)).inMinutes;
+
+  /// The word of the rider who has it, about this trip.
+  DoorWord? _word(DeliveryOrderView o) {
+    final said = doors[o.id];
+    if (said == null || !(o.withRider ?? false)) return null;
+    final known = const {'delivered', 'not_delivered'}.contains(said.outcome);
+    final theirs = (said.by ?? o.riderId) == o.riderId;
+    return known && theirs && said.ago <= _minutesOut(o) ? said : null;
+  }
+
+  CountLine _line(
+    DeliveryOrderView o,
+    String outcome, {
+    String? method,
+    int? cash,
+  }) => CountLine(
     orderId: o.id,
-    outcome: 'delivered',
-    method: o.prepaidMethod ?? o.paymentHint ?? 'Cash',
+    outcome: outcome,
+    method: method,
+    cashMinor: cash,
     prepaid: o.prepaidMethod,
+    touched: false,
   );
+
+  String _pays(DeliveryOrderView o) =>
+      o.prepaidMethod ?? (_takes(o.paymentHint) ? o.paymentHint! : 'Cash');
+
+  CountLine _asSaid(DeliveryOrderView o) =>
+      _line(o, 'delivered', method: _pays(o));
+
+  CountLine _open(DeliveryOrderView o, {required bool unsure}) {
+    final said = _word(o);
+    if (said == null) {
+      return unsure || _minutesOut(o) < 10 ? _line(o, 'still_out') : _asSaid(o);
+    }
+    if (said.outcome == 'not_delivered') return _line(o, 'back');
+    if (o.prepaidMethod != null || !_takes(said.method)) return _asSaid(o);
+    return _line(
+      o,
+      'delivered',
+      method: said.method,
+      cash: _isPart(said.cash, said.method, o.totalMinor) ? said.cash : null,
+    );
+  }
+
+  /// `rider_said` in the core: the word where the row does not say it.
+  String? _riderSaid(String rider, DeliveryOrderView o, CountLine l) {
+    final said = _word(o);
+    if (said == null) return null;
+    final part = _isPart(said.cash, said.method, o.totalMinor)
+        ? said.cash
+        : null;
+    final asExpected =
+        said.outcome == 'delivered' &&
+        l.outcome == 'delivered' &&
+        l.method == (said.method ?? o.prepaidMethod) &&
+        l.method == _pays(o) &&
+        l.cashMinor == part;
+    if (asExpected) return null;
+    final what = switch (said) {
+      DoorWord(outcome: 'delivered', :final method?) =>
+        part == null || part == l.cashMinor
+            ? method
+            : word('riders.word_part')
+                  .replaceAll('{method}', method)
+                  .replaceAll('{amount}', _money(part)),
+      DoorWord(outcome: 'delivered') => word('riders.word_paid'),
+      DoorWord(reason: 'no_answer' || 'refused' || 'wrong_address') => word(
+        'riders.word_${said.reason}',
+      ),
+      _ => word('riders.word_not_delivered'),
+    };
+    return word(
+      'riders.rider_said',
+    ).replaceAll('{name}', rider).replaceAll('{what}', what);
+  }
+
+  String _money(int minor) =>
+      MadarFormat.money(minor, currency: 'EGP', locale: arabic ? 'ar' : 'en');
 
   RiderView _rider(String id) {
     final mine = _with(id);
+    final said = [for (final o in mine) ?_word(o)];
+    CountLine settles(DeliveryOrderView o) =>
+        _word(o) == null ? _asSaid(o) : _open(o, unsure: false);
     return RiderView(
       id: id,
       name: people[id] ?? 'Gone',
       phone: '01001234567',
       onList: people.containsKey(id),
       ordersOut: mine.length,
-      outSince: mine.isEmpty ? null : '2026-12-24T18:00:00Z',
-      cashMinor: mine.fold(0, (s, o) => s + _cash(_asSaid(o), o.totalMinor)),
+      outSince: mine.isEmpty ? null : _ago(42),
+      cashMinor: mine.fold(0, (s, o) => s + _cash(settles(o), o.totalMinor)),
       todayOrders: today,
       todayFeesMinor: today * 2000,
       unsaved: unsaved == id,
+      done: said.length,
+      comingBack: said.where((w) => w.outcome == 'not_delivered').length,
+      app: phones[id],
     );
   }
 
   RiderCountView? _count(String id, List<CountLine> lines, int? typed) {
     final mine = _with(id);
     if (mine.isEmpty) return null;
-    final waiting = unsaved == id && lines.isEmpty ? kept : null;
-    final said = waiting?.lines ?? lines;
+    final waiting = unsaved == id ? kept : null;
+    final speaks = mine.any((o) => _word(o) != null);
+    CountLine draw(DeliveryOrderView o) {
+      final l = lines.where((l) => l.orderId == o.id).firstOrNull;
+      if (l != null && l.touched != false) return l;
+      if (waiting != null) {
+        return waiting.lines.where((l) => l.orderId == o.id).firstOrNull ??
+            _line(o, 'still_out');
+      }
+      final out = lines.isNotEmpty && (l == null || l.outcome == 'still_out');
+      return _open(o, unsure: speaks || out);
+    }
+
     final rows = [
       for (final o in mine)
-        CountRow(
-          line: said.where((l) => l.orderId == o.id).firstOrNull ?? _asSaid(o),
-          order: o,
-          said: o.paymentHint,
-        ),
+        CountRow(line: draw(o), order: o, said: o.paymentHint),
     ];
     Iterable<CountRow> of(String outcome) =>
         rows.where((r) => r.line.outcome == outcome);
     final due = of(
       'delivered',
     ).fold(0, (s, r) => s + _cash(r.line, r.order.totalMinor));
-    final counted = typed ?? waiting?.counted ?? due;
+    final counted = typed ?? (lines.isEmpty ? waiting?.counted : null) ?? due;
     final other = <String, int>{};
     for (final r in of('delivered')) {
       final rest = r.order.totalMinor - _cash(r.line, r.order.totalMinor);
@@ -217,9 +365,14 @@ class RidersCore implements MadarBridge {
             order: r.order,
             methodLabel: r.line.method,
             said: r.said,
+            riderSaid: _riderSaid(people[id] ?? 'Gone', r.order, r.line),
+            doorAt: switch (_word(r.order)) {
+              final w? => _ago(w.ago),
+              null => null,
+            },
           ),
       ],
-      methods: const [cashMethod, instapay, cardMethod],
+      methods: _methods,
       expectedMinor: due,
       countedMinor: counted,
       shortMinor: counted < due ? due - counted : 0,
@@ -349,7 +502,7 @@ class RidersCore implements MadarBridge {
           ),
         );
       case #deliveryMethods:
-        return const [cashMethod, instapay, cardMethod];
+        return _methods;
       case #listDeliveryOrders:
         final wanted = (a[#status] as String).split(',');
         return Future<List<DeliveryOrderView>>.value([
@@ -426,6 +579,7 @@ class RidersCore implements MadarBridge {
         final name = a[#name] as String;
         return _live('add:$name:${a[#phone]}', () {
           people = {...people, 'k': name};
+          phones = {...phones, 'k': false};
           return _rider('k');
         });
       case #updateRider:
@@ -435,6 +589,10 @@ class RidersCore implements MadarBridge {
       case #stopRider:
         return _live('stop:${a[#riderId]}', () {
           people = {...people}..remove(a[#riderId]);
+        });
+      case #disconnectRiderPhone:
+        return _live('disconnect:${a[#riderId]}', () {
+          phones = {...phones, a[#riderId] as String: false};
         });
       case #riderLink:
         return _live('link:${a[#riderId]}', () {

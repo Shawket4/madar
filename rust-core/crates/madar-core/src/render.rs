@@ -1310,7 +1310,10 @@ impl Renderer {
 /// A label and what somebody typed after it, each in its own direction.
 fn labelled(label: &str, words: &str) -> String {
     use crate::display;
-    format!("{label} {}", display::typed(words.trim(), display::has_rtl(label)))
+    format!(
+        "{label} {}",
+        display::typed(words.trim(), display::has_rtl(label))
+    )
 }
 
 /// The catalog's sentinel for an item with no real size choice — noise on a
@@ -2325,7 +2328,11 @@ mod tests {
         let buf = r.shape(line, RS_SMALL, Weight::NORMAL, r.content_w());
         let at = line.find(c).unwrap();
         let glyphs: Vec<_> = buf.layout_runs().flat_map(|run| run.glyphs).collect();
-        glyphs.iter().find(|g| g.start <= at && at < g.end).unwrap().x
+        glyphs
+            .iter()
+            .find(|g| g.start <= at && at < g.end)
+            .unwrap()
+            .x
     }
 
     /// The rider reads the address off the bag: "villa 3", never "villa 37".

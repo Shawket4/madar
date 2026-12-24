@@ -25,12 +25,17 @@ class CountLine {
   /// compares it with the order's own; a screen only hands it back.
   final String? prepaid;
 
+  /// The teller tapped this row, so it stands. `false`: the core filled it
+  /// in, and does so again at every redraw. Absent: the teller's.
+  final bool? touched;
+
   const CountLine({
     required this.orderId,
     required this.outcome,
     this.method,
     this.cashMinor,
     this.prepaid,
+    this.touched,
   });
 
   @override
@@ -39,7 +44,8 @@ class CountLine {
       outcome.hashCode ^
       method.hashCode ^
       cashMinor.hashCode ^
-      prepaid.hashCode;
+      prepaid.hashCode ^
+      touched.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -50,7 +56,8 @@ class CountLine {
           outcome == other.outcome &&
           method == other.method &&
           cashMinor == other.cashMinor &&
-          prepaid == other.prepaid;
+          prepaid == other.prepaid &&
+          touched == other.touched;
 }
 
 /// A method an order may be paid with here: its wire name, and its word in the
@@ -99,16 +106,30 @@ class CountRow {
   /// How the customer said they would pay.
   final String? said;
 
+  /// What the rider said at the door, as a sentence, where it is not what
+  /// the customer said or not what this row says ("Ahmed said InstaPay").
+  final String? riderSaid;
+
+  /// When they said it.
+  final String? doorAt;
+
   const CountRow({
     required this.line,
     required this.order,
     this.methodLabel,
     this.said,
+    this.riderSaid,
+    this.doorAt,
   });
 
   @override
   int get hashCode =>
-      line.hashCode ^ order.hashCode ^ methodLabel.hashCode ^ said.hashCode;
+      line.hashCode ^
+      order.hashCode ^
+      methodLabel.hashCode ^
+      said.hashCode ^
+      riderSaid.hashCode ^
+      doorAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -118,7 +139,9 @@ class CountRow {
           line == other.line &&
           order == other.order &&
           methodLabel == other.methodLabel &&
-          said == other.said;
+          said == other.said &&
+          riderSaid == other.riderSaid &&
+          doorAt == other.doorAt;
 }
 
 class CountTotal {
@@ -207,8 +230,9 @@ class RiderCountView {
           block == other.block;
 }
 
-/// The address of a rider's page, as a code to scan. It is the key to the
-/// page: never printed, never logged.
+/// The address of a rider's page, as a code to scan: Tayar reads the key in it
+/// and connects, a phone's own camera opens the page. Never printed, never
+/// logged.
 class RiderLinkView {
   /// The QR, as `order_flow::qr_rows` draws it.
   final List<String> rows;
@@ -273,7 +297,8 @@ class RiderView {
   /// When the earliest of their orders left.
   final String? outSince;
 
-  /// What they bring if every order goes as said.
+  /// What they bring: as they said at each door, the rest as the customers
+  /// said.
   final PlatformInt64 cashMinor;
 
   /// Delivered today at this branch: what a shop pays riders by.
@@ -282,6 +307,16 @@ class RiderView {
 
   /// A count was sent and never answered; their pane opens with it.
   final bool unsaved;
+
+  /// Of the orders they have, how many they said the end of.
+  final PlatformInt64? done;
+
+  /// And of those, how many were not handed over.
+  final PlatformInt64? comingBack;
+
+  /// A phone with Tayar, the riders' app, is connected to them. `None`: an
+  /// older server, which connects none.
+  final bool? app;
 
   const RiderView({
     required this.id,
@@ -294,6 +329,9 @@ class RiderView {
     required this.todayOrders,
     required this.todayFeesMinor,
     required this.unsaved,
+    this.done,
+    this.comingBack,
+    this.app,
   });
 
   @override
@@ -307,7 +345,10 @@ class RiderView {
       cashMinor.hashCode ^
       todayOrders.hashCode ^
       todayFeesMinor.hashCode ^
-      unsaved.hashCode;
+      unsaved.hashCode ^
+      done.hashCode ^
+      comingBack.hashCode ^
+      app.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -323,5 +364,8 @@ class RiderView {
           cashMinor == other.cashMinor &&
           todayOrders == other.todayOrders &&
           todayFeesMinor == other.todayFeesMinor &&
-          unsaved == other.unsaved;
+          unsaved == other.unsaved &&
+          done == other.done &&
+          comingBack == other.comingBack &&
+          app == other.app;
 }

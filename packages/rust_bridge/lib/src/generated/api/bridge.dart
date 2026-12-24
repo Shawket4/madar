@@ -880,6 +880,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// if a dead command with that id was removed.
   Future<bool> discardOutboxItem({required String id, ApprovalView? approval});
 
+  /// Sign the riders' app out on their phone; a new code connects it again.
+  /// Live.
+  Future<void> disconnectRiderPhone({required String riderId});
+
   /// The cart is becoming a table's bill (aimed at a table or a ticket): its
   /// staff-drink marks go. Returns the reasons, already worded.
   List<String> dropStaffMarksForBill({String? tableId});
@@ -1752,9 +1756,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<RewardPick> picks,
   });
 
-  /// The count for one rider. Empty `lines` opens it (the kept count, else
-  /// everything as said); `counted_minor` is the typed figure, `None` while
-  /// it is what is expected. `None`: they have nothing. Local.
+  /// The count for one rider. Empty `lines` opens it; each row the teller
+  /// tapped stands, the others follow the orders and what the rider says at
+  /// the door. `counted_minor` is the typed figure, `None` while it is what is
+  /// expected. `None`: they have nothing. Local.
   RiderCountView? riderCount({
     required String riderId,
     required List<CountLine> lines,
@@ -1765,7 +1770,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// what the teller was not told then. Said once. Local.
   RiderTakenView? riderCountBooked({required String riderId});
 
-  /// The code that opens the rider's page on their own phone. Live.
+  /// The code that connects Tayar on the rider's phone, or opens their page
+  /// in its browser. Live.
   Future<RiderLinkView> riderLink({required String riderId});
 
   /// Book the count on this till: the delivered orders become sales, the

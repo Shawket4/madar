@@ -32,6 +32,7 @@ Future<void> _pump(
   RidersCore core, {
   required Widget Function(BuildContext context) home,
   DateTime Function() clock = DateTime.now,
+  Future<void> Function(Uri uri)? opens,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(900, 1100);
@@ -43,6 +44,7 @@ Future<void> _pump(
         printerServiceProvider.overrideWithValue(NotingPrinter(core)),
         tillConnectionOverride(_live),
         connectionClockProvider.overrideWithValue(clock),
+        if (opens != null) externalLinkOpenerProvider.overrideWithValue(opens),
       ],
       child: MaterialApp(
         theme: MadarTheme.light(),
@@ -68,9 +70,30 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 
-String? _toast(WidgetTester tester) => ProviderScope.containerOf(
-  tester.element(find.byType(Material).first),
-).read(appToastProvider)?.text;
+ProviderContainer _scope(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(Material).first));
+
+String? _toast(WidgetTester tester) =>
+    _scope(tester).read(appToastProvider)?.text;
+
+/// The rows of the orders moved; the list of riders did.
+Future<void> _ordersMoved(WidgetTester tester) async {
+  _scope(tester).read(deliveryTickProvider.notifier).bump();
+  await _settle(tester);
+}
+
+Future<void> _listMoved(WidgetTester tester) async {
+  _scope(tester).read(catalogTickProvider.notifier).bump();
+  await _settle(tester);
+}
+
+Finder _within(String key, Finder finder) =>
+    find.descendant(of: _key(key), matching: finder);
+
+Future<void> _type(WidgetTester tester, String key, String text) async {
+  await tester.enterText(_within(key, find.byType(EditableText)), text);
+  await _settle(tester);
+}
 
 Future<void> _openSend(WidgetTester tester, RidersCore core, String order) =>
     _pump(
@@ -82,15 +105,21 @@ Future<void> _openSend(WidgetTester tester, RidersCore core, String order) =>
       ),
     ).then((_) => _tap(tester, find.text('open')));
 
+/// A row's second line as the screen joins it: each part in its own direction.
+String _detail(List<String> parts) =>
+    parts.map(MadarFormat.isolate).join(' · ');
+
 Future<void> _openPane(
   WidgetTester tester,
   RidersCore core,
   String rider, {
   DateTime Function() clock = DateTime.now,
+  Future<void> Function(Uri uri)? opens,
 }) => _pump(
   tester,
   core,
   clock: clock,
+  opens: opens,
   home: (context) => TextButton(
     onPressed: () => showRiderPane(context, rider),
     child: const Text('open'),
@@ -176,6 +205,17 @@ void main() {
       ).read(deliveryTickProvider.notifier).bump();
       await _settle(tester);
       expect(find.text(coreWord('riders.not_saved')), findsOneWidget);
+
+      // As they say how it goes: how far they are, and what comes back.
+      core
+        ..unsaved = null
+        ..doors['D42'] = const DoorWord.delivered(method: 'Cash');
+      await _ordersMoved(tester);
+      expect(find.text('Ahmed · 1 of 2 done'), findsOneWidget);
+      expect(find.textContaining('coming back'), findsNothing);
+      core.doors['D42'] = const DoorWord.notDelivered('no_answer');
+      await _ordersMoved(tester);
+      expect(find.text('1 coming back · EGP 0.00 · 42m'), findsOneWidget);
 
       // Nothing of Omar's to count: the day's figures, in full.
       await _tap(tester, _key('rider-chip:o'));
@@ -470,6 +510,115 @@ void main() {
       );
     });
 
+    testWidgets('it opens as they said at the doors: both words where they '
+        'differ, why one comes back, and when', (tester) async {
+      final core =
+          RidersCore(
+              orders: [_out('D42'), _out('D43'), _out('D44')],
+              people: {'a': 'Ahmed'},
+            )
+            ..doors.addAll(const {
+              'D42': DoorWord.delivered(method: 'InstaPay', cash: 16000),
+              'D43': DoorWord.notDelivered('no_answer'),
+              'D44': DoorWord.delivered(method: 'Cash'),
+            });
+      await _openPane(tester, core, 'a');
+      Finder row(String id, String words) =>
+          _within('count-row:$id', find.text(words));
+      expect(
+        row(
+          'D42',
+          _detail([
+            'Part in cash EGP 160.00',
+            'Customer said Cash',
+            'Ahmed said InstaPay',
+            '07:25\u00A0PM',
+          ]),
+        ),
+        findsOneWidget,
+      );
+      // On their word alone: the bag may still be on the road.
+      expect(row('D43', coreWord('riders.not_delivered')), findsOneWidget);
+      expect(
+        row('D43', _detail(['Ahmed said nobody answered', '07:25\u00A0PM'])),
+        findsOne,
+      );
+      expect(row('D44', _detail(['Delivered 07:25\u00A0PM'])), findsOneWidget);
+      await _tap(tester, _key('take-cash'));
+      expect(
+        core.sent.first,
+        'take:a:48000/48000:null:'
+        'D42/delivered/InstaPay/16000,D43/back,D44/delivered/Cash',
+      );
+    });
+
+    testWidgets('what is said while the pane is open draws the rows nobody '
+        'tapped, and the teller keeps theirs', (tester) async {
+      final core = RidersCore(
+        orders: [_out('D42'), _out('D43'), _out('D44')],
+        people: {'a': 'Ahmed'},
+      );
+      await _openPane(tester, core, 'a');
+      await _tap(tester, _key('count-row:D42'));
+      await _tap(tester, _key('count-outcome:back'));
+      core.doors.addAll(const {
+        'D42': DoorWord.delivered(method: 'Cash'),
+        'D43': DoorWord.delivered(method: 'InstaPay'),
+      });
+      await _ordersMoved(tester);
+      expect(
+        _within(
+          'count-row:D42',
+          find.text(_detail(['Ahmed said Cash', '07:25\u00A0PM'])),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        _within('count-row:D42', find.text(coreWord('riders.back'))),
+        findsOneWidget,
+      );
+      await _tap(tester, _key('close-orders'));
+      expect(
+        core.sent.single,
+        'take:a:0/0:null:D42/back,D43/delivered/InstaPay,D44/still_out',
+      );
+    });
+
+    testWidgets("the order's sheet has both words, and the customer's number "
+        'to ring', (tester) async {
+      final core = RidersCore(orders: [_out('D42')], people: {'a': 'Ahmed'})
+        ..doors['D42'] = const DoorWord.notDelivered('wrong_address');
+      final rung = <Uri>[];
+      await _openPane(tester, core, 'a', opens: (uri) async => rung.add(uri));
+      await _tap(tester, _key('count-row:D42'));
+      expect(find.text('CUSTOMER SAID CASH'), findsOneWidget);
+      expect(find.text('AHMED SAID THE ADDRESS IS WRONG'), findsOneWidget);
+      await _tap(tester, _key('customer-call'));
+      expect(rung.single, Uri(scheme: 'tel', path: '0100 123 4567'));
+    });
+
+    testWidgets('more cash than is due may be of an order taken to be on the '
+        'road: it is asked about, not given back', (tester) async {
+      final core = RidersCore(
+        orders: [_out('D42'), _out('D43')],
+        people: {'a': 'Ahmed'},
+      )..doors['D42'] = const DoorWord.delivered(method: 'Cash');
+      await _openPane(tester, core, 'a');
+      expect(
+        _within('count-row:D43', find.text(coreWord('riders.still_out'))),
+        findsOneWidget,
+      );
+      await _tap(tester, _key('different-amount'));
+      await _type(tester, 'count-amount', '640');
+      expect(find.textContaining('Give back'), findsNothing);
+      await _tap(tester, _key('paid-cash:D43'));
+      await _tap(tester, _key('take-cash'));
+      expect(
+        core.sent.first,
+        'take:a:64000/64000:null:D42/delivered/Cash,D43/delivered/Cash',
+      );
+    });
+
     testWidgets('no cash due closes the orders; only returns are put back, '
         'and no drawer opens', (tester) async {
       final core = RidersCore(
@@ -674,6 +823,31 @@ void main() {
       expect(core.sent, ['send:o:D42:a']);
     });
 
+    testWidgets("what they said they handed over is in nobody's bag: another "
+        'rider is not sent with it', (tester) async {
+      final core =
+          RidersCore(
+              orders: [_out('D42'), _out('D43'), _out('D44')],
+              people: {'a': 'Ahmed', 'o': 'Omar'},
+            )
+            ..doors.addAll(const {
+              'D42': DoorWord.delivered(method: 'Cash'),
+              'D43': DoorWord.notDelivered('no_answer'),
+            });
+      await _openPane(tester, core, 'a');
+      await _tap(tester, _key('rider-more'));
+      await _tap(tester, _key('rider-act:change'));
+      expect(_key('send-order:D42'), findsNothing);
+      await _tap(tester, _key('send-bar'));
+      expect(core.sent, ['send:o:D43+D44:a']);
+
+      // The bag is empty now, though its order still waits for the count.
+      await _ordersMoved(tester);
+      await _tap(tester, _key('rider-more'));
+      expect(_key('rider-act:code'), findsOneWidget);
+      expect(_key('rider-act:change'), findsNothing);
+    });
+
     testWidgets('the code for their phone, and why there is none', (
       tester,
     ) async {
@@ -693,6 +867,115 @@ void main() {
       await _tap(tester, _key('rider-act:code'));
       expect(_key('rider-code'), findsNothing);
       expect(find.text(coreWord('err.rider_page_off')), findsOneWidget);
+    });
+  });
+
+  group('their phone', () {
+    /// The strip alone: a rider's chip opens their form when nothing is out.
+    Future<void> openForm(WidgetTester tester, RidersCore core) async {
+      await _pump(
+        tester,
+        core,
+        home: (_) =>
+            const Align(alignment: Alignment.topLeft, child: RidersStrip()),
+      );
+      await _tap(tester, _key('rider-chip:a'));
+      expect(_key('rider-form'), findsOneWidget);
+    }
+
+    testWidgets('one with nothing out is connected from their form; the code '
+        'goes by itself, and Disconnect asks first', (tester) async {
+      final core = RidersCore(orders: [], people: {'a': 'Ahmed'})
+        ..phones = {'a': false};
+      await openForm(tester, core);
+      expect(_key('rider-disconnect'), findsNothing);
+      await _tap(tester, _key('rider-connect'));
+      expect(_key('rider-code'), findsOneWidget);
+      expect(find.textContaining('Tayar'), findsOneWidget);
+      // Something else on the list moved: the code stays for the phone.
+      await _listMoved(tester);
+      expect(_key('rider-code'), findsOneWidget);
+
+      core.phones = {'a': true};
+      await _listMoved(tester);
+      expect(_key('rider-code'), findsNothing);
+      expect(_toast(tester), "Ahmed's phone is connected");
+      expect(_key('rider-connect'), findsNothing);
+
+      await _tap(tester, _key('rider-disconnect'));
+      expect(core.sent, ['link:a']);
+      await _tap(tester, find.text(coreWord('riders.disconnect')).last);
+      expect(core.sent, ['link:a', 'disconnect:a']);
+      expect(_key('rider-connect'), findsOneWidget);
+    });
+
+    testWidgets('a refusal is said on the form, and the phone is still there', (
+      tester,
+    ) async {
+      final core = RidersCore(orders: [], people: {'a': 'Ahmed'})
+        ..phones = {'a': true}
+        ..refuse = _noAnswer;
+      await openForm(tester, core);
+      await _tap(tester, _key('rider-disconnect'));
+      await _tap(tester, find.text(coreWord('riders.disconnect')).last);
+      expect(find.text(coreWord('err.network')), findsOneWidget);
+      expect(_key('rider-disconnect'), findsOneWidget);
+    });
+
+    testWidgets('sent with one whose phone is not connected: the toast has '
+        'the code, after the sheet is gone', (tester) async {
+      final core = RidersCore(
+        orders: [streetOrder('D42')],
+        people: {'a': 'Ahmed'},
+      )..phones = {'a': false};
+      await _openSend(tester, core, 'D42');
+      expect(_key('rider-connect'), findsNothing, reason: 'not on every send');
+      await _tap(tester, _key('send-bar'));
+      expect(_key('send-sheet'), findsNothing);
+      final toast = _scope(tester).read(appToastProvider)!;
+      expect(toast.text, 'On the way with Ahmed');
+      expect(toast.actionLabel, 'Connect their phone');
+      _scope(tester).read(appToastProvider.notifier).runAction();
+      await _settle(tester);
+      expect(_key('rider-code'), findsOneWidget);
+    });
+
+    testWidgets('no offer to one who is connected, nor from a server that '
+        'connects none', (tester) async {
+      for (final phones in [
+        {'a': true},
+        <String, bool>{},
+      ]) {
+        final core = RidersCore(
+          orders: [streetOrder('D42')],
+          people: {'a': 'Ahmed'},
+        )..phones = phones;
+        await _openSend(tester, core, 'D42');
+        await _tap(tester, _key('send-bar'));
+        expect(_toast(tester), 'On the way with Ahmed');
+        expect(_scope(tester).read(appToastProvider)!.actionLabel, isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a new rider is connected from the sheet they were added in', (
+      tester,
+    ) async {
+      final core = RidersCore(
+        orders: [streetOrder('D42')],
+        people: {'a': 'Ahmed'},
+      )..phones = {'a': false};
+      await _openSend(tester, core, 'D42');
+      await _tap(tester, _key('rider-tile:new'));
+      await tester.enterText(_key('rider-name'), 'Karim');
+      await tester.pump();
+      await _tap(tester, find.text(coreWord('common.save')));
+      await _tap(tester, _key('rider-connect'));
+      expect(core.sent.last, 'link:k');
+      await _tap(tester, find.text(coreWord('common.close')));
+      // Another rider is picked: nothing about phones.
+      await _tap(tester, _key('rider-tile:a'));
+      expect(_key('rider-connect'), findsNothing);
     });
   });
 }
