@@ -1796,7 +1796,7 @@ fn en(key: &str) -> Option<&'static str> {
         "riders.offline" => "Riders need a connection.",
         "riders.today" => "Today: {orders} · delivery fees {amount}",
         "riders.show_code" => "Connect their phone",
-        "riders.code_hint" => "Scan it with Tayar, the riders' app, within 10 minutes. The phone's own camera opens their orders as a page instead, until {time}.",
+        "riders.code_hint" => "Their phone's camera opens their orders as a page, until {time}. With Tayar, the riders' app, scan it from the app within 10 minutes.",
         "riders.was_with" => "Was with {name}",
         // What a rider said at the door, on their phone.
         "riders.rider_said" => "{name} said {what}",
@@ -4811,7 +4811,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "riders.offline" => "يحتاج هذا إلى اتصال بالإنترنت.",
         "riders.today" => "اليوم: {orders} · رسوم التوصيل {amount}",
         "riders.show_code" => "ربط هاتف المندوب",
-        "riders.code_hint" => "امسحه بتطبيق المندوبين «طيار» خلال 10 دقائق. أما كاميرا الهاتف نفسها فتفتح الطلبات كصفحة حتى {time}.",
+        "riders.code_hint" => "كاميرا هاتف المندوب تفتح طلباته كصفحة حتى {time}. ومن لديه تطبيق المندوبين «طيار» يمسحه من داخل التطبيق خلال 10 دقائق.",
         "riders.was_with" => "كان مع {name}",
         // What a rider said at the door, on their phone.
         "riders.rider_said" => "قال {name}: {what}",
