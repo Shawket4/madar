@@ -602,7 +602,7 @@ class DashLineChart extends StatelessWidget {
   /// Tooltip figures (full); defaults to [formatY].
   final String Function(double)? formatValue;
 
-  /// A flat 12% fill under the lines (the web's `fillOpacity={0.12}`).
+  /// A flat 7% fill under the lines (the web's `fillOpacity={0.12}`).
   final bool area;
   final bool curved;
   final double height;
@@ -738,7 +738,7 @@ class DashLineChart extends StatelessWidget {
                       dotData: const FlDotData(show: false),
                       belowBarData: BarAreaData(
                         show: area,
-                        color: colors[si].withValues(alpha: 0.12),
+                        color: colors[si].withValues(alpha: 0.07),
                       ),
                     ),
                 ],

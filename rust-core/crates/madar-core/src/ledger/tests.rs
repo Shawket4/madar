@@ -1027,6 +1027,22 @@ fn an_ack_without_a_body_and_a_list_read_count_the_sale_once() {
     }
 }
 
+/// A past till's list brings its sales without their refunds: what went back
+/// on one is then not known here (the server is asked), never "nothing". A
+/// sale the feed brought, or one rung here, is known.
+#[test]
+fn a_sale_known_only_from_its_tills_list_does_not_say_what_went_back() {
+    let store = Store::open("").unwrap();
+    open_till(&store, 0);
+    views::store_fetched_orders(&store, &[server_order("srv-1", None, 6000)]).unwrap();
+    assert!(views::order_refunds(&store, "srv-1").unwrap().is_none());
+    feed_full(&store, &[(T_ORDER, server_order("srv-1", None, 6000), 80)]).unwrap();
+    let known = views::order_refunds(&store, "srv-1").unwrap().unwrap();
+    assert_eq!(known.refundable_remaining_minor, 6000);
+    sell(&store, "k1", 700);
+    assert!(views::order_refunds(&store, "k1").unwrap().is_some());
+}
+
 /// Movements and refunds: a server-id row meets its client_ref.
 #[test]
 fn movements_and_refunds_rekey_on_client_ref() {
@@ -1222,6 +1238,38 @@ fn a_queued_partial_refund_takes_its_share_of_tax_and_service_off_the_z() {
         (f.refunds_issued_tax, f.refunds_issued_service_charge),
         (431, 280)
     );
+}
+
+/// The drawer's lines add up to its expected cash with a cash tip and a cash
+/// refund in it, and "cash sales" is the sales alone.
+#[test]
+fn a_cash_tip_and_a_refund_are_their_own_lines_of_the_drawer() {
+    let store = Store::open("").unwrap();
+    open_till(&store, 1000);
+    store
+        .with_tx(|tx| {
+            let mut sale = cash_sale("srv-t", 700);
+            sale["tip_amount"] = json!(300);
+            sale["tip_is_cash"] = json!(true);
+            write_row(tx, T_ORDER, "srv-t", &sale, Origin::Fetch, None)?;
+            write_row(
+                tx,
+                T_REFUND,
+                "srv-r",
+                &json!({"id": "srv-r", "order_id": "srv-t", "till_id": TILL, "amount": 200,
+                "method": "Cash", "is_cash": true, "issued_at": "2026-09-14T10:00:00Z"}),
+                Origin::Fetch,
+                None,
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let r = views::till_report_rows(&store, TILL, &|m| m.to_string())
+        .unwrap()
+        .unwrap();
+    assert_eq!(r.expected_cash_minor, 1800);
+    assert_eq!((r.cash_tips_minor, r.refunds_issued_cash_minor), (300, 200));
+    assert_eq!(crate::till_views::cash_sales_minor(&r), 700);
 }
 
 // ── A receipt must be previewable offline (owner bug 2) ────────────────────

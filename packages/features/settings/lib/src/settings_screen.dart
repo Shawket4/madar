@@ -23,6 +23,7 @@ import 'package:feature_settings/src/sync_screen.dart';
 import 'package:feature_settings/src/sync_section.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge/rust_bridge.dart' show kEdition;
 
 /// The settings screen. All state flows from [settingsProvider] (plus the
 /// Signing a till out mid-service. Queued sales survive on the device and go
@@ -104,7 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               const _Preferences(),
               sync,
-              const UpdateSettingsSection(),
+              if (!kEdition) const UpdateSettingsSection(),
             ],
           ),
         ),
@@ -772,7 +773,7 @@ class _RowList extends ConsumerWidget {
         onTap: () => unawaited(showPrinterSheet(context)),
       ),
       // The loyalty scanner's camera: only a phone or tablet has two.
-      if (Platform.isAndroid || Platform.isIOS)
+      if (!kEdition && (Platform.isAndroid || Platform.isIOS))
         MadarListRow.nav(
           title: t('settings.scan_camera'),
           meta: t(

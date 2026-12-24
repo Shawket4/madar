@@ -144,7 +144,16 @@ class _ReplenishDialogState extends ConsumerState<ReplenishDialog> {
         label: t('inventory.transfers.reviewTransfer', count: picked.length),
         onSave: picked.isEmpty
             ? null
-            : () => Navigator.of(context).pop((dest: branchId!, lines: picked)),
+            : () {
+                // A ticked line whose text is no number isn't left out.
+                if (_qty.entries.any(
+                  (e) => (_on[e.key] ?? false) && dashAmountRefused(e.value),
+                )) {
+                  DashToast.error(context, t('inputs.unreadable'));
+                  return;
+                }
+                Navigator.of(context).pop((dest: branchId!, lines: picked));
+              },
       ),
       children: [
         DashFormField<String>(

@@ -318,13 +318,6 @@ class _Report extends ConsumerWidget {
           minor: -r.cashOutMinor,
           currency: currency,
         ),
-      if (r.voidedAmountMinor > 0)
-        MadarSummaryLine(
-          label: t('history.voided'),
-          minor: -r.voidedAmountMinor,
-          currency: currency,
-          muted: true,
-        ),
       // Money given back from this drawer — its own line, with the cash slice
       // broken out because that is the only part the count can see.
       if (r.refundsIssuedMinor > 0)
@@ -349,12 +342,27 @@ class _Report extends ConsumerWidget {
           currency: currency,
           muted: true,
         ),
+      if (r.cashTipsMinor > 0)
+        MadarSummaryLine(
+          label: t('till.cash_tips'),
+          minor: r.cashTipsMinor,
+          currency: currency,
+          muted: true,
+        ),
       MadarSummaryLine(
         label: t('till.expected_cash'),
         minor: r.expectedCashMinor,
         currency: currency,
         emphasis: true,
       ),
+      // Told, not taken off: a voided sale was never in the figure.
+      if (r.voidedAmountMinor > 0)
+        MadarSummaryLine(
+          label: t('history.voided'),
+          minor: r.voidedAmountMinor,
+          currency: currency,
+          muted: true,
+        ),
       if (declared != null && diff != null) ...[
         MadarSummaryLine(
           label: t('till.counted_cash'),
@@ -565,13 +573,19 @@ class _Report extends ConsumerWidget {
                 MadarColumn(
                   id: 'declared',
                   label: t('till.reconcile_amount'),
-                  text: (l) => l.declaredAmountMinor == null
-                      ? '—'
-                      : bridge.formatMoney(
-                          minor: l.declaredAmountMinor!,
-                          currency: currency,
-                          signed: false,
-                        ),
+                  // Checked means it agreed with the system's figure, and only
+                  // a disagreement records its own.
+                  text: (l) => switch (l.declaredAmountMinor ??
+                      (kEdition && l.status == 'checked'
+                          ? l.systemTotalMinor
+                          : null)) {
+                    null => '—',
+                    final minor => bridge.formatMoney(
+                      minor: minor,
+                      currency: currency,
+                      signed: false,
+                    ),
+                  },
                   width: 150,
                   align: MadarColumnAlign.end,
                   mono: true,
@@ -675,31 +689,39 @@ class _Report extends ConsumerWidget {
   }
 }
 
+/// Open a listed sale's receipt, or say why it cannot be read.
+Future<void> previewTillOrder(
+  BuildContext context,
+  WidgetRef ref,
+  OrderSummaryView order,
+) async {
+  final bridge = ref.read(bridgeProvider);
+  final toasts = ref.read(appToastProvider.notifier);
+  final ReceiptView receipt;
+  try {
+    receipt = await bridge.orderReceiptView(orderId: order.id);
+  } on MadarError catch (e) {
+    toasts.show(
+      bridge.humanMessage(e),
+      tone: ChipTone.danger,
+      icon: 'xmark.circle',
+    );
+    return;
+  }
+  if (!context.mounted) return;
+  await showMadarSheet<void>(
+    context,
+    size: SheetSize.large,
+    builder: (_) => ReceiptSheet(receipt: receipt),
+  );
+}
+
 /// The till's orders, collapsed until asked for — they cost a round trip
 /// and a lot of rows.
 class _Orders extends ConsumerWidget {
   const _Orders({required this.request});
 
   final TillReportRequest request;
-
-  Future<void> _preview(
-    BuildContext context,
-    MadarBridge bridge,
-    OrderSummaryView order,
-  ) async {
-    final ReceiptView receipt;
-    try {
-      receipt = await bridge.orderReceiptView(orderId: order.id);
-    } on MadarError {
-      return;
-    }
-    if (!context.mounted) return;
-    await showMadarSheet<void>(
-      context,
-      size: SheetSize.large,
-      builder: (_) => ReceiptSheet(receipt: receipt),
-    );
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -743,7 +765,7 @@ class _Orders extends ConsumerWidget {
             state: table,
             scrollable: false,
             empty: MadarEmptyContent(title: t('tills.no_orders')),
-            onTap: (o) => unawaited(_preview(context, bridge, o)),
+            onTap: (o) => unawaited(previewTillOrder(context, ref, o)),
             trailing: (context, o) => MadarGlyphTile(
               glyph: MadarGlyph.printer,
               semanticLabel: t('history.reprint'),

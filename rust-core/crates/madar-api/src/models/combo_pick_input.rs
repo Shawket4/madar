@@ -27,6 +27,9 @@ pub struct ComboPickInput {
     pub notes: Option<Option<String>>,
     #[serde(rename = "optional_field_ids", skip_serializing_if = "Option::is_none")]
     pub optional_field_ids: Option<Vec<uuid::Uuid>>,
+    /// Replay only: what each optional field was charged, as on a plain line (`OrderItemInput::optional_prices`). Absent: today's catalogue price.
+    #[serde(rename = "optional_prices", skip_serializing_if = "Option::is_none")]
+    pub optional_prices: Option<Vec<models::ChargedOptional>>,
     /// Units per combo unit; the part line's quantity is this × the line's.
     #[serde(rename = "quantity", skip_serializing_if = "Option::is_none")]
     pub quantity: Option<i32>,
@@ -65,6 +68,7 @@ impl ComboPickInput {
             menu_item_id,
             notes: None,
             optional_field_ids: None,
+            optional_prices: None,
             quantity: None,
             share: None,
             size_label: None,

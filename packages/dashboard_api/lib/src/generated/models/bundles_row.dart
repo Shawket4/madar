@@ -54,6 +54,8 @@ class BundlesRow {
   final int listValue;
 
   /// `(revenue − cost) / revenue` as a fraction string; `null` when revenue is 0.
+  /// The revenue here is what the shop kept: without the tax inside its prices,
+  /// and with a deal line's paid extras, whose cost is in `cost`.
   final String? margin;
 
   final String name;
@@ -62,8 +64,9 @@ class BundlesRow {
 
   final int orders;
 
-  /// A combo: Σ its parts' line_total + their add-ons. A deal: Σ the
+  /// A combo: Σ its parts' line_total + their add-ons and options. A deal: Σ the
   /// consumed lines' line_total (after the deal).
+  /// Both with the lines' paid extras, whose cost is in `cost`.
   final int revenue;
 
   /// `list_value − revenue`.

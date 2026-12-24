@@ -19,6 +19,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
     show
         CustomerTierTag,
+        chargeOpenProvider,
         customerProfileProvider,
         showCustomerCard,
         showCustomerProfile,
@@ -45,6 +46,7 @@ Future<void> addProfileLines(
     final ok = await notifier.addConfigured(
       itemId: l.itemId,
       addons: l.addons,
+      doses: l.doses,
       optionalIds: l.optionalFieldIds,
       qty: l.qty,
       sizeLabel: l.sizeLabel,
@@ -62,16 +64,34 @@ Future<void> addProfileLines(
       );
 }
 
+/// Whether Charge is up: the counter's cart is then what is being charged, so
+/// another tab may not change it. The teller is told why, as on the locked
+/// cart beside it.
+bool cartHeldByCharge(WidgetRef ref) {
+  if (!ref.read(chargeOpenProvider)) return false;
+  ref
+      .read(appToastProvider.notifier)
+      .show(
+        ref.read(bridgeProvider).tr(key: 'sell.cart_locked'),
+        tone: ChipTone.warning,
+        icon: 'exclamationmark.triangle',
+      );
+  return true;
+}
+
 /// Start (or carry on) the counter's order for [customer] from the Customers
 /// tab, with [lines] on it. An order in hand for nobody yet is carried on
 /// (the customer is put on it); an order in hand that is SOMEONE ELSE'S (their
 /// customer's, or a caller's) is parked first, with whoever it is for, so it
 /// waits on the strip instead of becoming this customer's.
+///
+/// While Charge is up nothing changes here ([cartHeldByCharge]).
 Future<void> startOrderFor(
   WidgetRef ref,
   CustomerView customer, {
   List<ProfileLineView> lines = const [],
 }) async {
+  if (cartHeldByCharge(ref)) return;
   if (ref.read(phoneDraftProvider) != null) {
     // An order on its way still owns the cart, and words just typed for the
     // caller are not kept yet: neither may land on this customer's.
@@ -250,7 +270,7 @@ class CustomerPicksBar extends ConsumerWidget {
               // A member's balance in their programme's words, where the feed
               // carries it: the first thing they ask, on its own line so it
               // is never squeezed out by the name.
-              if (!named && held?.balanceLabel != null)
+              if (!kEdition && !named && held?.balanceLabel != null)
                 Row(
                   key: const ValueKey('cart.customer-balance'),
                   spacing: Space.sm,

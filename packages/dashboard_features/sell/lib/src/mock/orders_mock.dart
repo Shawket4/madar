@@ -1155,6 +1155,7 @@ class _Handlers {
     final to = req.qDateTime('to');
     final updatedAfter = full ? req.qDateTime('updated_after') : null;
     final type = req.q('order_type');
+    final service = req.q('service_mode');
     final channel = req.q('channel');
     final rows = db[OrderTables.orders].where((o) {
       if (!inScope(o)) return false;
@@ -1173,6 +1174,9 @@ class _Handlers {
         if (!u.isAfter(updatedAfter)) return false;
       }
       if (type != null && o['order_type'] != type) return false;
+      if (service != null && (o['service_mode'] ?? 'takeaway') != service) {
+        return false;
+      }
       if (channel != null && o['delivery_channel'] != channel) return false;
       return true;
     });

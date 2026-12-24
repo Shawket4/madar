@@ -180,7 +180,7 @@ class RewardItems extends ConsumerWidget {
     Widget row(int i) {
       final r = rows[i];
       final problem = problems[i];
-      final unit = loyaltyUnit(t, mode, num.tryParse(r.cost.trim()));
+      final unit = loyaltyUnit(t, mode, dashParseNumber(r.cost));
       return Column(
         key: ValueKey('reward-${r.menuItemId}'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,7 +213,7 @@ class RewardItems extends ConsumerWidget {
                   enabled: change != null,
                   invalid: problem == RewardProblem.cost,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [dashLatinDigits],
+                  inputFormatters: dashAmountInput,
                   textDirection: TextDirection.ltr,
                 ),
               ),

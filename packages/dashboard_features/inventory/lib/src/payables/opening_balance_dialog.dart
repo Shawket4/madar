@@ -4,7 +4,12 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show CreateSupplierDoc, DocKind, DocLineInput;
+    show
+        CreateSupplierDoc,
+        DocKind,
+        DocLineInput,
+        SupplierDocFull,
+        UpdateSupplierDoc;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -19,15 +24,19 @@ import 'payables_logic.dart';
 Future<bool?> showOpeningBalanceDialog(
   BuildContext context, {
   required String orgId,
+  SupplierDocFull? doc,
 }) => DashDialog.show<bool>(
   context,
-  builder: (_) => OpeningBalanceDialog(orgId: orgId),
+  builder: (_) => OpeningBalanceDialog(orgId: orgId, doc: doc),
 );
 
 class OpeningBalanceDialog extends ConsumerStatefulWidget {
-  const OpeningBalanceDialog({required this.orgId, super.key});
+  const OpeningBalanceDialog({required this.orgId, this.doc, super.key});
 
   final String orgId;
+
+  /// A draft being edited.
+  final SupplierDocFull? doc;
 
   @override
   ConsumerState<OpeningBalanceDialog> createState() =>
@@ -36,14 +45,15 @@ class OpeningBalanceDialog extends ConsumerStatefulWidget {
 
 class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
   final _keys = AttemptKeys();
-  String? _supplierId;
-  String? _branchId;
-  String? _date;
-  int? _total;
-  String _note = '';
+  late final SupplierDocFull? _doc = widget.doc;
+  late String? _supplierId = _doc?.supplierId;
+  late String? _branchId = _doc?.branchId;
+  late String? _date = _doc?.docDate;
+  late int? _total = _doc?.total;
+  late String _note = _doc?.note ?? '';
   bool _busy = false;
   String? _refusal;
-  bool _branchPicked = false;
+  late bool _branchPicked = _doc != null;
 
   /// The branch tag in force: the person's pick, else the default for them.
   String? _effBranch() {
@@ -64,6 +74,8 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
     final t = ref.read(tProvider);
     final api = ref.read(apiProvider).payables;
     final bus = ref.read(realtimeBusProvider);
+    final doc = _doc;
+    final note = _note.trim().isEmpty ? null : _note.trim();
     final act = {
       'org': widget.orgId,
       'supplier': _supplierId,
@@ -74,20 +86,32 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
     };
     setState(() => _busy = true);
     try {
-      await api.createSupplierDoc(
-        orgId: widget.orgId,
-        body: CreateSupplierDoc(
-          kind: DocKind.opening,
-          supplierId: _supplierId!,
-          branchId: _effBranch(),
-          docDate: date,
-          lines: const <DocLineInput>[],
-          total: _total,
-          note: _note.trim().isEmpty ? null : _note.trim(),
-          clientRef: _keys.keyFor(act),
-        ),
-      );
-      _keys.settle(act);
+      if (doc != null) {
+        await api.updateSupplierDoc(
+          id: doc.id,
+          body: UpdateSupplierDoc(
+            branchId: _effBranch(),
+            docDate: date,
+            total: _total,
+            note: note,
+          ),
+        );
+      } else {
+        await api.createSupplierDoc(
+          orgId: widget.orgId,
+          body: CreateSupplierDoc(
+            kind: DocKind.opening,
+            supplierId: _supplierId!,
+            branchId: _effBranch(),
+            docDate: date,
+            lines: const <DocLineInput>[],
+            total: _total,
+            note: note,
+            clientRef: _keys.keyFor(act),
+          ),
+        );
+        _keys.settle(act);
+      }
       bus.invalidate(payablesPathFamilies);
       if (!mounted) return;
       DashToast.success(context, t('payables.toast.saved'));
@@ -110,7 +134,9 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
     final branches = ref.watch(activeBranchesProvider) ?? const [];
 
     return DashDialog(
-      title: t('payables.action.openingBalance'),
+      title: _doc == null
+          ? t('payables.action.openingBalance')
+          : t('payables.action.editDoc', args: {'ref': _doc.ref}),
       description: t('payables.field.openingHint'),
       actions: DashDialogActions(
         label: t('payables.action.saveDraft'),
@@ -130,6 +156,7 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
           ],
           value: _supplierId,
           onChanged: (v) => setState(() => _supplierId = v),
+          enabled: _doc == null,
         ),
         DashMoneyField(
           key: const ValueKey('ob-amount'),

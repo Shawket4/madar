@@ -14,7 +14,6 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show ReceiptSheet;
 import 'package:feature_history/feature_history.dart' show OrdersTable;
 import 'package:feature_till/src/till_providers.dart';
 import 'package:feature_till/src/till_report_sheet.dart';
@@ -258,25 +257,6 @@ class _TillOrders extends ConsumerWidget {
 
   final String tillId;
 
-  Future<void> _preview(
-    BuildContext context,
-    MadarBridge bridge,
-    OrderSummaryView order,
-  ) async {
-    final ReceiptView receipt;
-    try {
-      receipt = await bridge.orderReceiptView(orderId: order.id);
-    } on MadarError {
-      return; // Best-effort — a missing cached receipt just no-ops.
-    }
-    if (!context.mounted) return;
-    await showMadarSheet<void>(
-      context,
-      size: SheetSize.large,
-      builder: (_) => ReceiptSheet(receipt: receipt),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
@@ -310,7 +290,7 @@ class _TillOrders extends ConsumerWidget {
       framed: false,
       scrollable: false,
       empty: MadarEmptyContent(title: t('tills.no_orders')),
-      onTap: (o) => unawaited(_preview(context, bridge, o)),
+      onTap: (o) => unawaited(previewTillOrder(context, ref, o)),
       trailing: (context, o) => MadarGlyphTile(
         glyph: MadarGlyph.printer,
         semanticLabel: t('history.reprint'),

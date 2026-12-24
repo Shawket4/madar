@@ -47,6 +47,10 @@ const Set<String> staleRefusalCodes = {
   'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN',
   // A pay-out somebody else fixed first, or whose till has closed since.
   'CASH_ALREADY_CORRECTED', 'PAYOUT_TILL_CLOSED',
+  // They were clocked in or out meanwhile, by themselves or by this press.
+  'PUNCH_DIRECTION_CHANGED',
+  // A production order a colleague started, finished or cancelled first.
+  'PRODUCTION_WRONG_STATUS',
 };
 
 /// Whether [error] is a stale refusal (`isStaleRefusal`).

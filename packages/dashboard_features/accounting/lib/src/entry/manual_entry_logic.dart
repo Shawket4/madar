@@ -129,25 +129,32 @@ bool canSaveDraft({
 
 /// Puts the entry's difference on [accountId] (the opening-balance equity
 /// account): an existing line on that account takes it, else the first blank
-/// line, else a new one keyed [nextKey]. Balanced lines come back as they are.
+/// line, else a new one keyed [nextKey]. When the other lines balance without
+/// it, the account's own lines are emptied. Only one line on the account is
+/// ever left.
 List<EntryLine> fillBalancingLine(
   List<EntryLine> lines,
   String accountId,
   int nextKey,
 ) {
   final gap = imbalance(lines.where((l) => l.accountId != accountId));
-  if (gap == 0) return lines;
   EntryLine fill(EntryLine l) {
     final on = l.copyWith(accountId: accountId);
     return gap < 0 ? setDebit(on, -gap) : setCredit(on, gap);
   }
 
   var at = lines.indexWhere((l) => l.accountId == accountId);
+  if (at < 0 && gap == 0) return lines;
   if (at < 0) at = lines.indexWhere((l) => l.isBlank);
   if (at < 0) return [...lines, fill(EntryLine(key: nextKey))];
   return [
     for (final (i, l) in lines.indexed)
-      if (i == at) fill(l) else l,
+      if (i == at && gap != 0)
+        fill(l)
+      else if (l.accountId == accountId)
+        EntryLine(key: l.key)
+      else
+        l,
   ];
 }
 

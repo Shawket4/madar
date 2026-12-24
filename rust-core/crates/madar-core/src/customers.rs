@@ -861,8 +861,8 @@ impl MadarCore {
         let okey = okey.to_string();
         let op_id = format!("attach:{okey}");
         // Behind the sale's own create (a counter sale is queued under its key,
-        // a settle under `<ticket>:settle`) and behind the customer's, whichever
-        // was queued last: FIFO means its ack implies the others.
+        // a settle under `<ticket>:settle`) and behind the customer's: the one
+        // queued last is named here, `Store::must_wait` asks for the others.
         let mut gates = vec![
             self.store.live_seq_of(&okey)?,
             self.store.live_seq_of(&format!("{okey}:settle"))?,
@@ -1001,7 +1001,15 @@ impl MadarCore {
             .bill_source()
             .iter()
             .find(|v| v.id.to_string() == ticket_id)
-            .is_some_and(|v| v.customer_id.flatten().is_none());
+            .is_some_and(|v| v.customer_id.flatten().is_none())
+            // Unless this till has told it somebody since that copy came down.
+            && !self
+                .store
+                .kv_get(&format!("{TICKET_CUSTOMER_KV}{ticket_id}"))?
+                .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+                .is_some_and(|kept| {
+                    kept["customer_id"].is_string() && kept.get("sent_seq").is_some()
+                });
         // Behind the bill's own fire (in flight, or dead and waiting for a
         // retry) and behind a customer added here whom the server has not met.
         let (user_id, clock_offset_ms) = self.outbox_meta();
@@ -1080,6 +1088,7 @@ impl MadarCore {
                     .flatten()
                 };
                 if let Some(seq) = inflight {
+                    names_nobody = false; // it may be naming somebody right now
                     tx.execute(&format!("DELETE FROM outbox WHERE ({waiting_choice}) AND status IN ('pending','dead')"), [&op.id])?;
                     let id = format!("{}:{}", op.id, uuid::Uuid::new_v4());
                     crate::store::enqueue_on(tx, &crate::store::NewOutboxOp {
@@ -1221,7 +1230,10 @@ impl MadarCore {
             .filter(|c| !c.is_empty());
         let choice = match explicit {
             Some(c) => Some(Some(c)),
-            None => self.ticket_customer_choice(ticket_id),
+            // The choice follows a bill that landed to the server's id.
+            None => self
+                .ticket_customer_choice(ticket_id)
+                .or_else(|| self.ticket_customer_choice(&self.server_ticket_id(ticket_id))),
         };
         match choice {
             Some(Some(c)) => uuid::Uuid::parse_str(&c)

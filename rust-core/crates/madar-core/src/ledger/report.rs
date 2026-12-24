@@ -144,14 +144,15 @@ type MovementRow = (
 
 fn sales(conn: &Connection, till_id: &str) -> CoreResult<Vec<Loaded>> {
     let rows: Vec<SaleRow> = {
-        let mut st = conn.prepare(
-            "SELECT o.okey, o.status, o.payment_method, o.total_amount, o.tip_amount, o.tip_payment_method, o.tip_is_cash,
+        let mut st = conn.prepare(&format!(
+            "SELECT o.okey, {}, o.payment_method, o.total_amount, o.tip_amount, o.tip_payment_method, o.tip_is_cash,
                     o.srv_seq, o.acked,
                     EXISTS(SELECT 1 FROM outbox x WHERE x.entity_type='order' AND x.entity_id=o.okey
-                             AND x.op_type='create_order' AND x.status IN ('pending','inflight','dead')),
+                             AND x.op_type IN ('create_order','settle_open_ticket') AND x.status IN ('pending','inflight','dead')),
                     o.server_id, o.raw
                FROM ledger_orders o WHERE o.till_id=?1 ORDER BY o.okey",
-        )?;
+            super::ORDER_STATUS,
+        ))?;
         let v = st
             .query_map([till_id], |r| {
                 Ok((

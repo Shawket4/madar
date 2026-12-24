@@ -33,11 +33,15 @@ abstract final class SellInvalidate {
   /// `isPersonQuery` (`customers/util.ts:70`): customers and loyalty.
   static const List<String> people = ['/customers', '/loyalty/'];
 
-  /// The orders void (`void-order-dialog.tsx:44-45`): the order list and
-  /// [orderId]'s own read.
+  /// The orders void: the order list and [orderId]'s own read, and what a void
+  /// also moves (the till's money, the reports, the stock and its customer).
   static List<String> orderVoided(String orderId) => [
     '/orders',
     '/orders/$orderId',
+    ...tills,
+    '/inventory',
+    '/stocktakes',
+    ...people,
   ];
 }
 

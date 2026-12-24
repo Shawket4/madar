@@ -14,6 +14,7 @@ class ProductionBomLine {
     required this.quantity,
     required this.unit,
     this.unitCost,
+    required this.usableQuantity,
     this.explicitNulls = const {},
   });
 
@@ -34,6 +35,10 @@ class ProductionBomLine {
         quantity: decDouble(json['quantity'], 'ProductionBomLine.quantity'),
         unit: decString(json['unit'], 'ProductionBomLine.unit'),
         unitCost: decDoubleN(json['unit_cost'], 'ProductionBomLine.unit_cost'),
+        usableQuantity: decDouble(
+          json['usable_quantity'],
+          'ProductionBomLine.usable_quantity',
+        ),
       );
 
   final String id;
@@ -49,11 +54,16 @@ class ProductionBomLine {
 
   final int position;
 
+  /// What one batch takes from stock, after yield loss.
   final double quantity;
 
   final String unit;
 
   final double? unitCost;
+
+  /// The amount before yield loss: what an editor shows and sends back; a
+  /// line sent back unchanged keeps its `quantity`.
+  final double usableQuantity;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -71,6 +81,7 @@ class ProductionBomLine {
     'unit': unit,
     if (unitCost != null || explicitNulls.contains('unit_cost'))
       'unit_cost': unitCost,
+    'usable_quantity': usableQuantity,
   };
 
   @override

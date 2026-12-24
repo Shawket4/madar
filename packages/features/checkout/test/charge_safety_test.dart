@@ -107,6 +107,15 @@ class _Fake implements MadarBridge {
   /// The core's till: open unless a test closes it.
   bool tillOpen = true;
 
+  /// What the cart costs now.
+  int cartMinor = 10000;
+
+  /// Who the core says the cart is for.
+  CartMeta meta = const CartMeta(name: '');
+
+  /// The sale as the core was handed it.
+  CheckoutInput? input;
+
   int checkoutCalls = 0;
   int settleCalls = 0;
   List<CheckoutSplit>? settledSplits;
@@ -124,6 +133,9 @@ class _Fake implements MadarBridge {
     if (name == #tr) return coreWord(a[#key] as String);
     // The PIN user holds no `orders:waive_service` here.
     if (name == #canWaiveServiceCharge) return false;
+    if (name == #decideBillDiscount) {
+      return const ActDecisionView(outcome: 'allow', reason: '');
+    }
     if (name == #cartRewardLines || name == #ticketRewardLines) {
       return const <RewardLineInput>[];
     }
@@ -170,16 +182,17 @@ class _Fake implements MadarBridge {
     if (name == #cartDiscountId) return Future<String?>.value();
     if (name == #cartTotals) {
       return Future<CartTotals>.value(
-        const CartTotals(
+        CartTotals(
           itemCount: 1,
-          subtotalMinor: 10000,
+          subtotalMinor: cartMinor,
           discountMinor: 0,
           taxMinor: 0,
           serviceChargeMinor: 0,
-          totalMinor: 10000,
+          totalMinor: cartMinor,
         ),
       );
     }
+    if (name == #cartMeta) return Future<CartMeta>.value(meta);
     if (name == #cartLines) return Future<List<CartLineView>>.value(const []);
     // The one owner's sync read: this person's OWN open till, or none.
     if (name == #ownOpenTill) return tillOpen ? _openTill : null;
@@ -188,6 +201,7 @@ class _Fake implements MadarBridge {
     }
     if (name == #checkout) {
       checkoutCalls += 1;
+      input = a[#input] as CheckoutInput;
       return checkoutGate.future;
     }
     if (name == #settleTicket) {
@@ -351,6 +365,52 @@ void main() {
     expect(bridge.checkoutCalls, 1);
   });
 
+  testWidgets('nothing opens over a payment on its way, and Charge goes once '
+      'it lands', (tester) async {
+    final bridge = _Fake();
+    final container = await _mount(tester, bridge);
+    final pending = showCharge(
+      tester.element(find.byType(_Host)),
+      const ChargeTarget.bill(_ticket),
+      presentDoneCard: false,
+    );
+    await _settle(tester);
+    container.read(checkoutProvider.notifier).selectMethod('card');
+    await _settle(tester);
+    final customer = find.text(coreWord('customers.search_hint'));
+    expect(customer, findsOneWidget);
+    await tester.tap(find.byType(MadarMoneyBar));
+    await tester.pump();
+    expect(bridge.settleCalls, 1);
+    await tester.tap(customer, warnIfMissed: false);
+    await _settle(tester);
+    expect(find.byType(CustomerSheet), findsNothing);
+    bridge.settleGate.complete(null);
+    await _settle(tester);
+    expect(find.byType(ChargeSheet), findsNothing);
+    expect(await pending, isNotNull);
+  });
+
+  testWidgets('a double tap on Charge opens one Charge on the bill', (
+    tester,
+  ) async {
+    await _mount(tester, _Fake());
+    final host = tester.element(find.byType(_Host));
+    Future<ChargeOutcome?> tap() => showCharge(
+      host,
+      const ChargeTarget.bill(_ticket),
+      presentDoneCard: false,
+    );
+    final first = tap();
+    expect(await tap(), isNull);
+    await _settle(tester);
+    expect(find.byType(ChargeSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+    await _settle(tester);
+    expect(await first, isNull);
+    expect(find.byType(ChargeSheet), findsNothing);
+  });
+
   testWidgets('a charge says it is open from the moment it is presented '
       'until it is put away', (tester) async {
     final bridge = _Fake();
@@ -369,6 +429,60 @@ void main() {
     await _settle(tester);
     expect(await pending, isNull);
     expect(container.read(chargeOpenProvider), isFalse);
+  });
+
+  testWidgets('on a split the method lit under the tip is the one it is '
+      'booked on', (tester) async {
+    final container = await _mount(tester, _Fake());
+    unawaited(
+      showCharge(
+        tester.element(find.byType(_Host)),
+        const ChargeTarget.cart(),
+        presentDoneCard: false,
+      ),
+    );
+    await _settle(tester);
+    final session = container.read(checkoutProvider.notifier)
+      ..selectMethod('cash')
+      ..openTip()
+      ..setTip(500);
+    Iterable<String> lit() => tester
+        .widgetList<MadarChip>(find.byType(MadarChip))
+        .where((c) => c.selected)
+        .map((c) => c.label);
+    await _settle(tester);
+    expect(lit(), ['Cash']);
+    session
+      ..toggleSplit()
+      ..setSplitAmount('card', 8000);
+    await _settle(tester);
+    expect(container.read(checkoutProvider).effectiveTipMethodId, 'card');
+    expect(lit(), ['Card']);
+  });
+
+  testWidgets('a charge whose screen is taken away under it is put away', (
+    tester,
+  ) async {
+    final container = await _mount(tester, _Fake());
+    tester.view.physicalSize = const Size(500, 834);
+    await _settle(tester);
+    final pending = showCharge(
+      tester.element(find.byType(_Host)),
+      const ChargeTarget.cart(),
+      presentDoneCard: false,
+    );
+    await _settle(tester);
+    // A window made wide builds the sheet again: Charge is still up.
+    tester.view.physicalSize = const Size(1194, 834);
+    await _settle(tester);
+    expect(container.read(chargeOpenProvider), isTrue);
+    // The till closed, or a sign-out: the navigator goes, nothing is popped.
+    await tester.pumpWidget(
+      UncontrolledProviderScope(container: container, child: const SizedBox()),
+    );
+    await _settle(tester);
+    expect(container.read(chargeOpenProvider), isFalse);
+    expect(await pending, isNull);
   });
 
   testWidgets('a charge put away while the money is landing stays open '
@@ -512,6 +626,30 @@ void main() {
     );
   });
 
+  test('a customer this till does not hold yet is still named after the app '
+      'was closed and opened', () async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona',
+        customerId: 'c-mona',
+        customerName: 'Mona',
+      );
+    bridge.checkoutGate.complete(_receipt());
+    final c = ProviderContainer(
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+    );
+    addTearDown(c.dispose);
+    addTearDown(c.listen(checkoutProvider, (_, _) {}).close);
+    final charge = c.read(checkoutProvider.notifier);
+    await charge.start(const ChargeTarget.cart(customerId: 'c-mona'));
+    expect(c.read(checkoutProvider).customer?.name, 'Mona');
+    charge
+      ..selectMethod('cash')
+      ..setTendered(10000);
+    await charge.charge();
+    expect(bridge.input?.customerId, 'c-mona');
+  });
+
   testWidgets('the next sale inherits nothing from the last one', (
     tester,
   ) async {
@@ -600,7 +738,11 @@ void main() {
       ..setTendered(10000);
     await session.charge();
     await _settle(tester);
-    expect(container.read(checkoutProvider).outcome?.queued, isTrue);
+    final outcome = container.read(checkoutProvider).outcome!;
+    expect(outcome.queued, isTrue);
+    // What Add points, and the card's turn from "Queued", find the sale by.
+    expect(outcome.orderKey, _ticket.id);
+    expect(outcome.canAwardPoints, isTrue);
     expect(printer.kicked, isTrue, reason: 'cash went in; the drawer opens');
   });
 
@@ -628,6 +770,30 @@ void main() {
     await _settle(tester);
     expect(bridge.checkoutCalls, 1);
     expect(printer.kicked, isTrue, reason: '30.00 in notes went in');
+  });
+
+  testWidgets('a cart refused because its price moved shows the new price, '
+      'and the old cash no longer pays it', (tester) async {
+    final bridge = _Fake();
+    final container = await _mount(tester, bridge);
+    final session = container.read(checkoutProvider.notifier);
+    final keep = container.listen(checkoutProvider, (_, _) {});
+    addTearDown(keep.close);
+    await session.start(const ChargeTarget.cart());
+    session
+      ..selectMethod('cash')
+      ..setTendered(10000);
+    final charging = session.charge();
+    bridge
+      ..cartMinor = 12500
+      ..checkoutGate.completeError(
+        const MadarError.validation(field: 'staff_drink', detail: 'charged'),
+      );
+    await charging;
+    final s = container.read(checkoutProvider);
+    expect(s.error, isNotNull);
+    expect(s.dueMinor, 12500);
+    expect(s.block, ChargeBlock.needTender);
   });
 
   // TILL-1: the settle carries the total the sheet showed, so a bill that

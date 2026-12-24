@@ -107,6 +107,12 @@ class _Fake implements MadarBridge {
   /// The sizes the sheet asked the doses for.
   final asked = <String?>[];
 
+  /// The item as this device last sold it.
+  LastItemConfig? last;
+
+  /// What the sheet closed with.
+  Object? closed;
+
   @override
   dynamic noSuchMethod(Invocation i) {
     final can = fakeCanInvocation(i, () => currentSession()?.role);
@@ -118,6 +124,7 @@ class _Fake implements MadarBridge {
       return coreWord(key, arabic: rtl);
     }
     if (n == #isRtl) return rtl;
+    if (n == #lastItemConfig) return last;
     if (n == #locale) return rtl ? 'ar' : 'en';
     if (n == #currentSession) {
       return const SessionSnapshot(
@@ -232,6 +239,8 @@ Future<_Fake> _open(
   WidgetTester tester, {
   String item = 'latte',
   CartLineView? editLine,
+  ComboPickInput? pick,
+  LastItemConfig? last,
   bool ar = false,
   bool dark = false,
   Size size = const Size(1194, 834),
@@ -239,7 +248,7 @@ Future<_Fake> _open(
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  final fake = _Fake(rtl: ar);
+  final fake = _Fake(rtl: ar)..last = last;
   final container = ProviderContainer(
     overrides: [bridgeProvider.overrideWithValue(fake)],
   );
@@ -264,20 +273,22 @@ Future<_Fake> _open(
           builder: (context) => Scaffold(
             body: Center(
               child: TextButton(
-                onPressed: () => showMadarSheet<void>(
-                  context,
-                  size: SheetSize.hug,
-                  builder: (_) => ItemDetailSheet(
-                    item: _item(item, switch (item) {
-                      'latte' => 'Latte',
-                      'turkish' => 'Turkish Coffee',
-                      'many' => 'Syrup drink',
-                      _ => 'Tea',
-                    }),
-                    addons: const [],
-                    editLine: editLine,
-                  ),
-                ),
+                onPressed: () async =>
+                    fake.closed = await showMadarSheet<Object>(
+                      context,
+                      size: SheetSize.hug,
+                      builder: (_) => ItemDetailSheet(
+                        item: _item(item, switch (item) {
+                          'latte' => 'Latte',
+                          'turkish' => 'Turkish Coffee',
+                          'many' => 'Syrup drink',
+                          _ => 'Tea',
+                        }),
+                        addons: const [],
+                        editLine: editLine,
+                        pick: pick,
+                      ),
+                    ),
                 child: const Text('open'),
               ),
             ),
@@ -481,6 +492,51 @@ void main() {
     final doses = fake.adds.single[#doses] as List<DoseSelection>;
     expect(doses.single.optionId, 'coffee');
     expect(doses.single.ticks, 0);
+  });
+
+  testWidgets("a combo's pick is dialled, and keeps it when opened again", (
+    tester,
+  ) async {
+    const pick = ComboPickInput(
+      slotId: 'drink',
+      itemId: 'latte',
+      sizeLabel: 'Small',
+      qty: 1,
+      addons: [],
+      doses: [],
+      optionalFieldIds: [],
+    );
+    var fake = await _open(tester, pick: pick);
+    expect(_resting(tester), '14.0');
+    await _turn(tester, 7);
+    await _tap(tester, 'Done');
+    final dialled = fake.closed! as ComboPickInput;
+    expect(dialled.doses.single.optionId, 'coffee');
+    expect(dialled.doses.single.ticks, 175);
+
+    await tester.pumpWidget(const SizedBox());
+    fake = await _open(tester, pick: dialled);
+    expect(_resting(tester), '17.5');
+    await _tap(tester, 'Done');
+    expect((fake.closed! as ComboPickInput).doses.single.ticks, 175);
+  });
+
+  testWidgets('"Last" puts the dial where it was', (tester) async {
+    final fake = await _open(
+      tester,
+      last: const LastItemConfig(
+        sizeLabel: 'Small',
+        addons: [],
+        doses: [DoseSelection(optionId: 'coffee', ticks: 175)],
+        optionalFieldIds: [],
+        words: 'Small · Coffee 17.5 g',
+        text: 'Last: Small · Coffee 17.5 g',
+      ),
+    );
+    await _tap(tester, 'Last: Small · Coffee 17.5 g');
+    expect(_resting(tester), '17.5');
+    await _tap(tester, 'Add to cart');
+    expect((fake.adds.single[#doses] as List<DoseSelection>).single.ticks, 175);
   });
 
   testWidgets('editing a line: a dialled dose is kept, another follows', (

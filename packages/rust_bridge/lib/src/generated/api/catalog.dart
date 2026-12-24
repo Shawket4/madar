@@ -508,6 +508,9 @@ class ComboPickInput {
   /// Units per combo (usually 1).
   final PlatformInt64 qty;
   final List<AddonSelection> addons;
+
+  /// The doses someone dialled on it.
+  final List<DoseSelection> doses;
   final List<String> optionalFieldIds;
   final String? notes;
 
@@ -517,6 +520,7 @@ class ComboPickInput {
     this.sizeLabel,
     required this.qty,
     required this.addons,
+    required this.doses,
     required this.optionalFieldIds,
     this.notes,
   });
@@ -528,6 +532,7 @@ class ComboPickInput {
       sizeLabel.hashCode ^
       qty.hashCode ^
       addons.hashCode ^
+      doses.hashCode ^
       optionalFieldIds.hashCode ^
       notes.hashCode;
 
@@ -541,6 +546,7 @@ class ComboPickInput {
           sizeLabel == other.sizeLabel &&
           qty == other.qty &&
           addons == other.addons &&
+          doses == other.doses &&
           optionalFieldIds == other.optionalFieldIds &&
           notes == other.notes;
 }
@@ -801,6 +807,9 @@ class ItemSizeView {
 class LastItemConfig {
   final String? sizeLabel;
   final List<AddonSelection> addons;
+
+  /// The doses, in the amounts they were sold in.
+  final List<DoseSelection> doses;
   final List<String> optionalFieldIds;
 
   /// In the cart line's words: "Large · Oat milk".
@@ -812,6 +821,7 @@ class LastItemConfig {
   const LastItemConfig({
     this.sizeLabel,
     required this.addons,
+    required this.doses,
     required this.optionalFieldIds,
     required this.words,
     required this.text,
@@ -821,6 +831,7 @@ class LastItemConfig {
   int get hashCode =>
       sizeLabel.hashCode ^
       addons.hashCode ^
+      doses.hashCode ^
       optionalFieldIds.hashCode ^
       words.hashCode ^
       text.hashCode;
@@ -832,6 +843,7 @@ class LastItemConfig {
           runtimeType == other.runtimeType &&
           sizeLabel == other.sizeLabel &&
           addons == other.addons &&
+          doses == other.doses &&
           optionalFieldIds == other.optionalFieldIds &&
           words == other.words &&
           text == other.text;

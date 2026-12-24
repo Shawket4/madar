@@ -45,7 +45,8 @@ class SalesBranchesTab extends ConsumerWidget {
       ReportColumn(
         'average',
         t.nAverageBill,
-        (r) => r.avgOrderValue,
+        // On the sales after refunds, as the Overview's.
+        (r) => averageTicket(r.totalRevenue, r.totalOrders),
         type: ExcelColumnType.money,
       ),
       // `void_rate_pct` is a percentage number (12.3 = 12.3%).

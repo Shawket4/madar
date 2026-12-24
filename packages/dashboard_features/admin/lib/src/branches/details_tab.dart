@@ -109,7 +109,8 @@ class _BranchDetailsTabState extends ConsumerState<BranchDetailsTab> {
     final zones = ref.watch(branchTimezonesProvider).value ?? const <String>[];
     final kind = _d.get<BranchKind>('kind');
     final sells = kind == BranchKind.branch;
-    final withTax = platform && sells;
+    // Without the business's own figures a partly set branch would be sent 0% tax.
+    final withTax = platform && sells && org != null;
     final businessZone = b.timezoneOwn == null ? b.timezone : org?.timezone;
 
     Widget number(
@@ -246,7 +247,11 @@ class _BranchDetailsTabState extends ConsumerState<BranchDetailsTab> {
                   'geo_radius_meters',
                   t('branches.geoRadius'),
                   suffix: t('branches.metres'),
-                  check: (v) => v != null && (v.isNaN || v < 0)
+                  allowEmpty: false,
+                  // The server never clears a radius: an empty one is refused.
+                  check: (v) => v == null
+                      ? t('common.requiredField')
+                      : v.isNaN || v < 0
                       ? context.dashStrings.atLeast(
                           context.dashFormats.figure(0),
                           '',

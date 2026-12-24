@@ -235,7 +235,8 @@ void main() {
     final call = h.server.callsTo(exportRoute).single;
     expect(call.headers['X-Madar-Export'], '1');
     expect(call.query['branch_id'], [SeedIds.heliopolis]);
-    expect(call.query['status'], ['completed']);
+    // Picked out here after the walk: a sale voided meanwhile then moves no other.
+    expect(call.query['status'], isNull);
     expect(call.query['from'], [scope.from]);
     expect(call.query['to'], [scope.to]);
     await h.expectToast(
@@ -277,6 +278,7 @@ void main() {
       'Discount',
       'Service charge',
       'Tax',
+      'Tax included in prices',
       'Tip',
       'Delivery fee',
       'Total',
@@ -287,7 +289,7 @@ void main() {
     ]);
     expect(sheet.totalsRow, isNotNull);
     final rows = sheet.rows;
-    expect(rows.every((r) => r[16] == 'Completed'), isTrue);
+    expect(rows.every((r) => r[17] == 'Completed'), isTrue);
     // The staff drink: given free 160.00, subtotal 25.00 (money in pounds).
     final staffRef = h.db!['orders'].find(
       OrderSeedIds.showcase('staff'),
@@ -296,10 +298,10 @@ void main() {
     expect(staff[6], 160);
     expect(staff[7], 25);
     // The outside delivery: a Maps link and the Delivery type.
-    final out = rows.firstWhere((r) => r[15] != '—');
-    expect(out[14], 'Delivery');
+    final out = rows.firstWhere((r) => r[16] != '—');
+    expect(out[15], 'Delivery');
     expect(
-      out[15],
+      out[16],
       startsWith('https://www.google.com/maps/search/?api=1&query='),
     );
   });
@@ -338,12 +340,14 @@ void main() {
       'Qty',
       'Price',
       'Total',
+      'Total with extras',
       'Staff drinks given free',
       'Staff drink charged (with extras)',
       'COGS',
       'Addons',
       'Optionals',
       'Notes',
+      'Status',
     ]);
     expect(book.sheets[2].columns.map((c) => c.header), [
       'Ref',
@@ -352,6 +356,7 @@ void main() {
       'Payment Method',
       'Amount',
       'Reference',
+      'Status',
     ]);
     expect(book.sheets[3].columns.map((c) => c.header), [
       'Ref',
@@ -369,13 +374,33 @@ void main() {
       'Unit',
       'Occurrences',
     ]);
-    // The split sale: one payment row per leg, its order's total on each.
+    // No total counts a voided sale; it stays listed.
+    for (final s in book.sheets.take(3)) {
+      final sum = s.totalsRow!.whereType<ExcelFormula>().first.formula;
+      expect(sum, startsWith('SUMIFS('), reason: s.name);
+      expect(sum, contains('"<>Voided"'), reason: s.name);
+    }
+    // A sale's lines, extras in, come to its subtotal.
+    final sale = h.db!['orders'].find(OrderSeedIds.showcase('split'))!;
+    expect(
+      book.sheets[1].rows
+          .where((r) => r[0] == sale['order_ref'])
+          .fold<num>(0, (sum, r) => sum + (r[9]! as num)),
+      (sale['subtotal']! as int) / 100,
+    );
+    expect(
+      book.sheets[1].rows.any((r) => (r[9]! as num) > (r[8]! as num)),
+      isTrue,
+      reason: 'a line with a paid extra',
+    );
+    // The split sale: one payment row per leg, its order's total once.
     final splitRef = h.db!['orders'].find(
       OrderSeedIds.showcase('split'),
     )!['order_ref'];
     final legs = book.sheets[2].rows.where((r) => r[0] == splitRef).toList();
     expect(legs.map((r) => r[3]), ['Cash', 'Card']);
-    expect(legs.first[2], legs.last[2]);
+    expect(legs.first[2], isNotNull);
+    expect(legs.last[2], isNull);
     // The Orders sheet names both legs.
     final order = book.sheets[0].rows.firstWhere((r) => r[0] == splitRef);
     expect(order[5], contains(' + '));

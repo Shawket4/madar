@@ -352,6 +352,9 @@ fn step7_spot_views(tx: &Transaction<'_>) -> CoreResult<()> {
 /// locally with its outbox op, from a LAN peer, and from the feed's
 /// `staff_drink` type.
 fn step8_staff_drinks(tx: &Transaction<'_>) -> CoreResult<()> {
+    if crate::EDITION {
+        return Ok(());
+    }
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS ledger_staff_drinks (
            id            TEXT PRIMARY KEY,
@@ -435,6 +438,9 @@ fn step5_drop_legacy_read_caches(tx: &Transaction<'_>) -> CoreResult<()> {
 /// Each row keeps the server's JSON verbatim in `data`, beside the columns the
 /// screens filter on; `dawam_meta` holds the single-object payloads.
 fn step9_dawam(tx: &Transaction<'_>) -> CoreResult<()> {
+    if crate::EDITION {
+        return Ok(());
+    }
     let mut ddl = String::from(
         "CREATE TABLE IF NOT EXISTS dawam_meta (k TEXT PRIMARY KEY, data TEXT NOT NULL, fetched_at INTEGER NOT NULL);",
     );

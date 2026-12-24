@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class SizeInput {
   const SizeInput({
+    this.id,
     this.isActive,
     required this.label,
     required this.price,
@@ -13,11 +14,16 @@ class SizeInput {
   });
 
   factory SizeInput.fromJson(Map<String, Object?> json) => SizeInput(
+    id: decStringN(json['id'], 'SizeInput.id'),
     isActive: decBoolN(json['is_active'], 'SizeInput.is_active'),
     label: decString(json['label'], 'SizeInput.label'),
     price: decInt(json['price'], 'SizeInput.price'),
     sort: decIntN(json['sort'], 'SizeInput.sort'),
   );
+
+  /// The stored size this entry edits. With another `label` it is a rename: what was set for the size
+  /// (branch and channel prices, doses, combo sizes) goes with it. Left out = matched by `label` only.
+  final String? id;
 
   final bool? isActive;
 
@@ -32,6 +38,7 @@ class SizeInput {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (id != null || explicitNulls.contains('id')) 'id': id,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
     'label': label,

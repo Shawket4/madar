@@ -55,10 +55,15 @@ class _CoverageCardState extends ConsumerState<CoverageCard> {
     }
   }
 
+  /// The cells as typed: text that is no number stays, marked, and is not
+  /// saved as "no need".
+  final _typed = <String, String>{};
+
   void _set(int dow, int hour, String v) {
     final n = readCoverageCell(v);
     setState(() {
       _dirty = true;
+      _typed[coverageKey(dow, hour)] = v;
       _grid = {..._grid};
       if (n == null) {
         _grid.remove(coverageKey(dow, hour));
@@ -70,6 +75,10 @@ class _CoverageCardState extends ConsumerState<CoverageCard> {
 
   Future<void> _save(CoverageView view) async {
     final t = ref.read(tProvider);
+    if (_typed.values.any(dashAmountRefused)) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     final f = ref.read(formatProvider);
     final api = ref.read(apiProvider);
     final staff = ref.read(staffRevisionsProvider.notifier);
@@ -115,6 +124,7 @@ class _CoverageCardState extends ConsumerState<CoverageCard> {
     if (view != null && !identical(view, _seeded) && !_dirty) {
       _seeded = view;
       _grid = toGrid(view.needs);
+      _typed.clear();
     }
 
     if (q.failedFirst) {
@@ -211,11 +221,16 @@ class _CoverageCardState extends ConsumerState<CoverageCard> {
                                 child: DashTextInput(
                                   key: ValueKey('coverage-$d-$h'),
                                   value:
+                                      _typed[coverageKey(d, h)] ??
                                       _grid[coverageKey(d, h)]?.toString() ??
                                       '',
                                   placeholder: derived[coverageKey(d, h)]
                                       ?.toString(),
                                   semanticLabel: '${day(d)} ${hourLabel(h)}',
+                                  invalid: dashAmountRefused(
+                                    _typed[coverageKey(d, h)] ?? '',
+                                  ),
+                                  inputFormatters: dashAmountInput,
                                   keyboardType: TextInputType.number,
                                   textAlign: TextAlign.center,
                                   textDirection: TextDirection.ltr,

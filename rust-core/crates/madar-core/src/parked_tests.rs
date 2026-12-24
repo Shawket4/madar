@@ -256,6 +256,27 @@ fn a_parked_order_keeps_its_guest_and_covers() {
     assert_eq!(back.name, "Mona");
 }
 
+/// Dine in or pickup is the order's: it parks with it, leaves nothing for the
+/// next customer, and an order parked before it was kept goes the default way.
+#[test]
+fn a_parked_order_keeps_its_dine_in_and_leaves_none_behind() {
+    let core = device();
+    put(&core, None, "Omar");
+    let mut meta = core.cart_meta(None).unwrap();
+    meta.dine_in = Some(true);
+    core.cart_set_meta(None, meta).unwrap();
+    core.hold_cart(None, "Omar".into(), None, None).unwrap();
+    assert_eq!(core.cart_meta(None).unwrap().dine_in, None);
+
+    let id = core.list_drafts().unwrap()[0].id.clone();
+    core.switch_to_draft(None, id, None, None).unwrap();
+    assert_eq!(core.cart_meta(None).unwrap().dine_in, Some(true));
+
+    let mut meta = core.cart_meta(None).unwrap();
+    cart::apply_payload_meta(&json!({ "lines": [], "meta": {} }), &mut meta);
+    assert_eq!(meta.dine_in, None);
+}
+
 #[test]
 fn a_parked_order_takes_its_kitchen_notes_and_leaves_none_behind() {
     let core = device();
@@ -348,6 +369,52 @@ fn a_resumed_order_rings_at_todays_prices_and_says_what_moved() {
     );
     assert!(view.notices[1].contains("Cake"), "{:?}", view.notices);
     assert_eq!(core.cart_totals(None).unwrap().subtotal_minor, 7000 + 4500);
+}
+
+/// Switched off while it waited, the item or only its size: kept as parked and
+/// named, never rung at another size's price.
+#[test]
+fn a_resumed_line_no_longer_sold_keeps_its_price_and_is_named() {
+    let latte = |on: bool, large_on: bool| {
+        let mut it = item(TEA, "Latte", 5500);
+        it["is_active"] = json!(on);
+        it["sizes"] = json!([
+            { "id": "00000000-0000-0000-0000-000000000501", "label": "Small", "price_override": 5500, "is_active": true },
+            { "id": "00000000-0000-0000-0000-000000000502", "label": "Large", "price_override": 7500, "is_active": large_on },
+        ]);
+        it
+    };
+    for (now, named) in [
+        (latte(true, true), false),
+        (latte(true, false), true),
+        (latte(false, true), true),
+    ] {
+        let core = device();
+        menu_of(&core, &[latte(true, true)]);
+        core.cart_add_configured(
+            None,
+            TEA.into(),
+            Some("Large".into()),
+            vec![],
+            vec![],
+            1,
+            None,
+        )
+        .unwrap();
+        core.hold_cart(None, "Window".into(), None, None).unwrap();
+        menu_of(&core, &[now]);
+        let id = core.list_drafts().unwrap()[0].id.clone();
+        let view = core.switch_to_draft(None, id, None, None).unwrap();
+        assert_eq!(view.lines[0].unit_price_minor, 7500);
+        assert_eq!(
+            view.notices
+                .iter()
+                .any(|n| n.contains("check before charging: Latte")),
+            named,
+            "{:?}",
+            view.notices
+        );
+    }
 }
 
 #[test]

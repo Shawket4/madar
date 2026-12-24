@@ -265,6 +265,25 @@ void main() {
       },
     );
 
+    testWidgets(
+      'without the payroll right, a line left at the offered month is filed '
+      'by the server in the open one',
+      (tester) async {
+        final s = payrollServer(persona: Persona.manager);
+        answerAuthz(s.server, ['hr.adjustments.create', 'hr.rules.view']);
+        final h = await pumpPayroll(tester, persona: Persona.manager, s: s);
+        await h.tap(
+          inPage(find.widgetWithText(DashButton, h.t('dawam.addPayLine'))),
+        );
+        await pick(h, 'Employee', 'Adham Reda');
+        await h.enterText(field<DashMoneyField>('Amount (EGP)'), '200');
+        await type<DashTextField>(h, 'Reason', 'Best week');
+        await press(h, 'Save');
+        expect(lastBody(h, linesT, 'POST'), isNot(contains('effective_date')));
+        await h.expectToast('Pay line added');
+      },
+    );
+
     testWidgets('TEAM-MNY-017 a line over the limit waits: the info toast', (
       tester,
     ) async {

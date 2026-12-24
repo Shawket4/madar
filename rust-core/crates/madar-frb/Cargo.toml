@@ -24,5 +24,9 @@ madar-usbprint = { path = "../madar-usbprint" }
 flutter_rust_bridge = "=2.13.0"
 thiserror = "2"
 
+# The separate edition: the bridge answers only what edition.txt lists.
+[features]
+edition = ["madar-core/edition"]
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

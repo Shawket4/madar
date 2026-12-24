@@ -171,6 +171,15 @@ class _DumpScreenState extends State<DumpScreen> {
             final name = f.path.split('/').last;
             f.copySync('${dest.path}/$name');
           }
+          // A sidecar an earlier copy left here would be applied to this one,
+          // and the sales rung since would vanish from it.
+          for (final n in names) {
+            final old = File('${dest.path}/$n');
+            if (!present.any((f) => f.path.endsWith('/$n')) &&
+                old.existsSync()) {
+              old.deleteSync();
+            }
+          }
           wrote = dest;
           break;
         } catch (e) {

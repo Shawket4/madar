@@ -298,7 +298,7 @@ class _ProvisionWizardState extends ConsumerState<ProvisionWizard> {
                 signed: true,
               ),
               direction: TextDirection.ltr,
-              formatters: percentInputFormatters,
+              formatters: dashAmountInput,
               onChanged: (v) => _form.taxRate = v,
             ),
           ),

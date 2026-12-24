@@ -15,6 +15,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// re-read whenever the changefeed moves (`catalog` / `sync` ticks: the plan
 /// rides the branch settings row, the till's own flag its device row).
 final entitlementsProvider = Provider<EntitlementsView>((ref) {
+  if (kEdition) return paidEntitlements;
   ref
     ..watch(catalogTickProvider)
     ..watch(syncTickProvider);

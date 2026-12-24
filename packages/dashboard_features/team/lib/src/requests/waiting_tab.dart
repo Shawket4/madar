@@ -199,7 +199,12 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
     try {
       final out = await fn();
       if (identical(out, _backedOut)) return;
-      if (mounted) setState(() => _gone.add(key));
+      if (mounted) {
+        setState(() {
+          _gone.add(key);
+          _selected.remove(key);
+        });
+      }
       staff.invalidateStaff();
       if (!mounted) return;
       DashToast.success(context, t('staff.decisionSaved'));
@@ -423,6 +428,11 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
       covers: coversQ?.value,
       overtime: overtimeQ?.value,
     );
+    final loading = all.any((v) => v.awaitingFirst);
+    // Once the lists no longer hold it, a decided item is forgotten: an open
+    // shift whose claim was declined goes back up under the same id, and the
+    // next person's claim on it must show.
+    if (!loading) _gone.retainAll({for (final i in items) i.key});
     final live = [
       for (final i in items)
         if (!_gone.contains(i.key)) i,
@@ -436,7 +446,6 @@ class _WaitingTabState extends ConsumerState<WaitingTab>
       for (final i in batchable)
         if (_selected.contains(i.key)) i,
     ];
-    final loading = all.any((v) => v.awaitingFirst);
     final failed = [
       for (final s in sections.values)
         if (s.value.failedFirst) s,

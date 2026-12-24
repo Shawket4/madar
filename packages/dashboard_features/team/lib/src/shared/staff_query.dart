@@ -25,6 +25,8 @@
 /// - A read that failed with nothing to show is dashboard_core's
 ///   `failedFirst` (TEAM-ALL-010).
 ///
+/// - What another area announces on the bus reaches these reads too.
+///
 /// Reads outside the team area (the core's `branchesProvider`, another
 /// area's staff-drinks reads) do not watch these revisions: a page that shows
 /// them invalidates them itself (Set-up's Refresh also covers `/branches`).
@@ -70,7 +72,22 @@ class StaffRevisions {
 /// The web's invalidation helpers and the Refresh button's refetch.
 class StaffRevisionsNotifier extends Notifier<StaffRevisions> {
   @override
-  StaffRevisions build() => const StaffRevisions();
+  StaffRevisions build() {
+    // What other areas announce (a person saved under People, a live event).
+    final sub = ref.watch(realtimeBusProvider).invalidations.listen((prefixes) {
+      if (_sending) return;
+      final plain = Map<String, int>.of(state.plain);
+      for (final p in prefixes) {
+        plain[p] = (plain[p] ?? 0) + 1;
+      }
+      state = StaffRevisions(plain: plain, segment: state.segment);
+    });
+    ref.onDispose(sub.cancel);
+    return const StaffRevisions();
+  }
+
+  /// Our own bump on its way to the bus, already counted here.
+  bool _sending = false;
 
   void _bump(String prefix, {required bool segment}) {
     final s = state;
@@ -81,7 +98,9 @@ class StaffRevisionsNotifier extends Notifier<StaffRevisions> {
         : StaffRevisions(plain: map, segment: s.segment);
     // The Dawam reads dashboard_core shares (the set-up check's) listen on
     // the bus, by plain prefix.
+    _sending = true;
     ref.read(realtimeBusProvider).invalidate([prefix]);
+    _sending = false;
   }
 
   /// Every read whose path starts with [prefix] (`invalidatePrefix`).

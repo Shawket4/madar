@@ -1076,10 +1076,14 @@ List<MockRow> _lastPriceUnits(
   double storedFactor,
   double unitPrice,
 ) {
-  final oldBasePer =
-      _basePer(ing, unit) ?? (storedFactor > 0 ? storedFactor : null);
-  final targets = [...rules.unitsOf(base: ing['unit']! as String)];
   final pack = ing['pack_unit'] as String?;
+  // A pack held what the line says it held when it was bought.
+  final now = _basePer(ing, unit);
+  final isPack = pack != null && unit.toLowerCase() == pack.toLowerCase();
+  final oldBasePer = storedFactor > 0 && (isPack || now == null)
+      ? storedFactor
+      : now;
+  final targets = [...rules.unitsOf(base: ing['unit']! as String)];
   final size = (ing['pack_size'] as num?)?.toDouble();
   if (pack != null &&
       pack.isNotEmpty &&
@@ -1091,7 +1095,7 @@ List<MockRow> _lastPriceUnits(
   final out = <MockRow>[];
   for (final target in targets) {
     double? price;
-    if (target.toLowerCase() == unit.toLowerCase()) {
+    if (target.toLowerCase() == unit.toLowerCase() && oldBasePer == now) {
       price = unitPrice;
     } else {
       final newBasePer = _basePer(ing, target);

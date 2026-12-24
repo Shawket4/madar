@@ -311,6 +311,9 @@ pub struct _CartMeta {
     pub customer_id: Option<String>,
     /// The name the order took from that customer when they were put on it.
     pub customer_name: Option<String>,
+    /// The order's own Dine in (true) / Pickup (false); null goes the cart's
+    /// default way.
+    pub dine_in: Option<bool>,
     /// Which order this cart holds (bumped when it is spent or a held order is
     /// put in it); an Undo checks it. Read only.
     pub order_epoch: Option<i64>,
@@ -986,17 +989,27 @@ impl MadarBridge {
     }
 
     /// "Make it a meal" from the item sheet, before the item is in the cart.
+    #[allow(clippy::too_many_arguments)]
     pub fn item_meal_draft(
         &self,
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
         notes: Option<String>,
     ) -> Result<crate::api::catalog::ComboDraft, MadarError> {
         self.inner
-            .item_meal_draft(item_id, size_label, addons, optional_field_ids, qty, notes)
+            .item_meal_draft(
+                item_id,
+                size_label,
+                addons,
+                doses,
+                optional_field_ids,
+                qty,
+                notes,
+            )
             .map_err(MadarError::from)
     }
 

@@ -619,7 +619,13 @@ fn reward_view(r: &madar_api::models::RewardItem, unit: &str) -> LoyaltyRewardVi
     }
 }
 
-pub fn scan_view(s: &madar_api::models::ScanResult, locale: &str) -> LoyaltyScanView {
+/// The server's answer as the till shows it. `now` is the server-corrected
+/// clock, never the tablet's own: the gift's last day ends by it.
+pub fn scan_view(
+    s: &madar_api::models::ScanResult,
+    now: madar_time::OffsetDateTime,
+    locale: &str,
+) -> LoyaltyScanView {
     LoyaltyScanView {
         member: member_view(&s.member, locale),
         rewards: s
@@ -647,7 +653,7 @@ pub fn scan_view(s: &madar_api::models::ScanResult, locale: &str) -> LoyaltyScan
             .birthday_gift
             .clone()
             .flatten()
-            .map(|g| gift_view(&g, madar_time::OffsetDateTime::now_utc(), locale)),
+            .map(|g| gift_view(&g, now, locale)),
         any_item: s.any_item,
         any_item_cost: s.any_item_cost as i64,
         max_rewards_per_order: s.max_rewards_per_order.flatten().map(i64::from),
@@ -987,7 +993,18 @@ pub fn reward_lines_from_cart(lines: &[crate::cart::CartLineView]) -> Vec<Reward
 /// A bill's lines a reward could name: live (not voided), synced (an id the
 /// server can resolve), and carrying a menu item. Rounds added later simply
 /// appear; a line voided after the tap drops out and its reward with it.
-pub fn reward_lines_from_ticket(lines: &[crate::tickets::TicketLineView]) -> Vec<RewardLineInput> {
+///
+/// `raw` is the server's bill: which lines its deals are on. An older server
+/// names only their total, so then every line of the bill counts as in one.
+pub fn reward_lines_from_ticket(
+    lines: &[crate::tickets::TicketLineView],
+    raw: Option<&madar_api::models::OpenTicketView>,
+) -> Vec<RewardLineInput> {
+    let bill_cut = raw.and_then(|r| r.bill.as_ref()?.deals_amount).unwrap_or(0);
+    let in_deal = |id: &str| {
+        raw.and_then(|r| r.items.iter().find(|i| i.id.to_string() == id))
+            .is_some_and(|i| i.deals_amount.unwrap_or(bill_cut) > 0)
+    };
     lines
         .iter()
         .filter(|l| !l.voided && !l.id.is_empty())
@@ -997,7 +1014,7 @@ pub fn reward_lines_from_ticket(lines: &[crate::tickets::TicketLineView]) -> Vec
             ticket_line_id: Some(l.id.clone()),
             is_staff_drink: false,
             in_combo: l.is_combo,
-            in_deal: false,
+            in_deal: in_deal(&l.id),
             menu_item_id: l.menu_item_id.clone(),
             qty: l.qty,
             line_total_minor: l.line_total_minor,
@@ -1808,6 +1825,45 @@ mod tests {
         }
     }
 
+    /// A table's bill: the line the server's deal is on takes no reward, the
+    /// others may. An older server says only that the bill has a deal.
+    #[test]
+    fn a_bills_line_in_a_deal_is_known_from_the_servers_bill() {
+        let in_deal = |bill_cut: i64, cuts: [Option<i64>; 2]| -> Vec<bool> {
+            let items: Vec<_> = cuts
+                .iter()
+                .map(|cut| {
+                    serde_json::json!({
+                        "id": uuid::Uuid::new_v4(), "menu_item_id": uuid::Uuid::new_v4(),
+                        "line": { "name": "Croissant", "qty": 2 }, "line_total": 11_000,
+                        "round_number": 1, "round_fired_at": "2026-12-24T10:00:00Z",
+                        "voided": false, "deals_amount": cut
+                    })
+                })
+                .collect();
+            let raw: madar_api::models::OpenTicketView = serde_json::from_value(serde_json::json!({
+                "id": uuid::Uuid::new_v4(), "branch_id": uuid::Uuid::new_v4(), "status": "open",
+                "opened_by": uuid::Uuid::new_v4(), "opened_at": "2026-12-24T10:00:00Z",
+                "subtotal": 22_000, "items": items,
+                "bill": {
+                    "subtotal": 22_000 - bill_cut, "deals_amount": bill_cut, "discount_amount": 0,
+                    "service_charge_amount": 0, "service_charge_rate": 0.0, "tax_amount": 0,
+                    "tax_inclusive": false, "tax_rate": 0.0, "total": 22_000 - bill_cut
+                }
+            }))
+            .unwrap();
+            let view = crate::tickets::to_view(&raw, false);
+            reward_lines_from_ticket(&view.lines, Some(&raw))
+                .iter()
+                .map(|l| l.in_deal)
+                .collect()
+        };
+        assert_eq!(in_deal(2_000, [Some(2_000), Some(0)]), [true, false]);
+        assert_eq!(in_deal(0, [Some(0), Some(0)]), [false, false]);
+        assert_eq!(in_deal(2_000, [None, None]), [true, true], "older server");
+        assert_eq!(in_deal(0, [None, None]), [false, false], "older server");
+    }
+
     /// C7: a combo's items earn stamps (the server's), but no reward is taken
     /// inside a combo; a line in a deal is already discounted. The board says
     /// why, in the till's language, and trims a pick asked for on either.
@@ -2072,7 +2128,7 @@ mod tests {
             ])),
             ..Default::default()
         };
-        scan_view(&s, locale)
+        scan_view(&s, madar_time::OffsetDateTime::now_utc(), locale)
     }
 
     fn basket() -> Vec<RewardLineInput> {
@@ -2507,7 +2563,8 @@ mod tests {
         let b = gift_board(&lines, &scan(2, None, true), &[], Some(0), "en");
         assert!(!b.open && b.eligible.is_empty() && b.line.is_none());
         let s = madar_api::models::ScanResult::default();
-        assert!(scan_view(&s, "en").birthday_gift.is_none());
+        let now = madar_time::OffsetDateTime::now_utc();
+        assert!(scan_view(&s, now, "en").birthday_gift.is_none());
     }
 
     #[test]
@@ -2534,7 +2591,8 @@ mod tests {
             "../../../../tool/old_client_api_check/loyalty_tracks/scan_result.json"
         ))
         .unwrap();
-        let v = scan_view(&three, "en");
+        let now = crate::time_compat::api_instant("2026-11-01T10:00:00+02:00").unwrap();
+        let v = scan_view(&three, now, "en");
         assert_eq!(v.member.tracks.len(), 3);
         assert_eq!(
             v.member.tracks[0].balance, v.member.balance,
@@ -2553,13 +2611,18 @@ mod tests {
         .unwrap();
         let g = gift_view(
             gift.birthday_gift.clone().flatten().as_deref().unwrap(),
-            crate::time_compat::api_instant("2026-11-01T10:00:00+02:00").unwrap(),
+            now,
             "en",
         );
         // Valid until 22:00Z on the 22nd = midnight in Cairo: the 22nd is the last day.
         assert!(g.open);
         assert_eq!(g.until_label, "22 Nov");
-        assert!(scan_view(&gift, "en").member.tracks.is_empty());
+        let v = scan_view(&gift, now, "en");
+        assert!(v.member.tracks.is_empty());
+        // Open by the clock it is handed, not by the tablet's own.
+        assert!(v.birthday_gift.unwrap().open);
+        let after = now + madar_time::Duration::days(60);
+        assert!(!scan_view(&gift, after, "en").birthday_gift.unwrap().open);
     }
 
     /// The lookup's whole catalogue (api v1.24.0+) decides the gift's lines,

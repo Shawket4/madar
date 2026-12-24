@@ -37,6 +37,10 @@ class FormCell<T> extends Notifier<T> {
 
   final T Function() _init;
 
+  /// The form's saves: as long as one opening, so Save again after an answer
+  /// that never came is the same save, and the next opening is another.
+  final AttemptKeys keys = AttemptKeys();
+
   @override
   T build() => _init();
 
@@ -44,12 +48,6 @@ class FormCell<T> extends Notifier<T> {
 
   void update(T Function(T current) change) => state = change(state);
 }
-
-/// One `AttemptKeys` for the app's factory writes: Save again after an answer
-/// that never came reuses the same `client_ref`.
-final factoryAttemptKeysProvider = Provider<AttemptKeys>(
-  (ref) => AttemptKeys(),
-);
 
 // ── Locations ───────────────────────────────────────────────────────────────
 
@@ -136,15 +134,18 @@ final factoryPlaceProvider = Provider.autoDispose<FactoryPlace>((ref) {
 
 // ── Orders ──────────────────────────────────────────────────────────────────
 
-/// The orders list's key: the factory and how far "Load more" went.
-typedef OrdersKey = ({String branchId, int limit});
+/// The orders list's key: the factory, the status asked for (null: every
+/// one) and how far the window was widened.
+typedef OrdersKey = ({String branchId, String? status, int limit});
 
-/// The list is a window from the newest (the endpoint answers 100 rows when
-/// no limit is sent and caps `limit` at 500).
+/// The list is a window from the newest, widened once (the endpoint answers
+/// 100 rows when no limit is sent and caps `limit` at 500).
 const int ordersWindow = 200;
+const int ordersWindowMax = 500;
 
-/// `GET /production/branches/{branch_id}/orders` (listProductionOrders): every
-/// status, newest first; the tabs filter what was read.
+/// `GET /production/branches/{branch_id}/orders` (listProductionOrders),
+/// newest first. The server filters by status: an old order still open is
+/// behind any number of newer ones.
 final productionOrdersProvider = FutureProvider.autoDispose
     .family<List<ProductionOrder>, OrdersKey>((ref, k) {
       ref.webCache();
@@ -156,10 +157,32 @@ final productionOrdersProvider = FutureProvider.autoDispose
           .production
           .listProductionOrders(
             branchId: k.branchId,
+            status: k.status,
             limit: k.limit,
             offset: 0,
           );
     });
+
+/// Every order of [k]'s factory and status, walked for a file.
+Future<List<ProductionOrder>> fetchAllOrders(
+  ApiTransport transport,
+  OrdersKey k, {
+  ExportRun? run,
+}) {
+  final api = apiWithHeaders(transport, exportRequestHeaders).production;
+  return fetchAllPages(
+    idOf: (o) => o.id,
+    run: run,
+    (offset, limit) async => ExportPage(
+      await api.listProductionOrders(
+        branchId: k.branchId,
+        status: k.status,
+        limit: limit,
+        offset: offset,
+      ),
+    ),
+  );
+}
 
 /// `GET /production/orders/{id}` (getProductionOrder): inputs included, live
 /// on-hand and short while the order is open.

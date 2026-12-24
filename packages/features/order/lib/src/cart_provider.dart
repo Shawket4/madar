@@ -20,6 +20,7 @@ CartMeta cartMetaWith(
   Object? covers = _unset,
   Object? customerId = _unset,
   Object? customerName = _unset,
+  Object? dineIn = _unset,
 }) => CartMeta(
   orderEpoch: m.orderEpoch,
   name: name ?? m.name,
@@ -41,6 +42,7 @@ CartMeta cartMetaWith(
             ? m.customerName
             : null)
       : customerName as String?,
+  dineIn: identical(dineIn, _unset) ? m.dineIn : dineIn as bool?,
 );
 
 /// One context's cart: its lines, totals, identity (the core's persisted
@@ -134,6 +136,35 @@ class CartState {
   );
 }
 
+/// Where the line an open edit page was opened on ([key]) is now, and its new
+/// count if the cart changed it: the page stays up beside the cart, and a save
+/// must not undo what the cart took meanwhile. A line's own dine in / pickup
+/// is part of its key, so it may have a new key or have joined its twin; a
+/// line taken off keeps its old key, and the core refuses the save.
+({String key, int? qty}) followCartLine(
+  String key,
+  List<CartLineView> before,
+  List<CartLineView> after,
+) {
+  CartLineView? at(List<CartLineView> lines, String key) =>
+      lines.where((l) => l.key == key).firstOrNull;
+  String picked(String key) => key.replaceFirst(RegExp(r'#(in|out)$'), '');
+  final was = at(before, key);
+  final now =
+      at(after, key) ??
+      (was == null
+          ? null
+          : after
+                .where(
+                  (l) =>
+                      picked(l.key) == picked(key) &&
+                      at(before, l.key)?.qty != l.qty,
+                )
+                .firstOrNull);
+  if (now == null) return (key: key, qty: null);
+  return (key: now.key, qty: now.qty == was?.qty ? null : now.qty);
+}
+
 /// The bill [c]'s next round goes on: the one explicitly picked, else — for
 /// a table's cart — the open bill on that table. Keyed on the situation, not
 /// the role: a teller adding to a table's bill sees the bill so far too.
@@ -146,6 +177,13 @@ TicketView? cartTicket(OrderState s, CartState c) {
   final table = c.tableId;
   if (table == null) return null;
   return s.openTickets.where((t) => t.tableId == table).firstOrNull;
+}
+
+/// Who the order [c] is ringing for names: the bill its round goes on, else
+/// the cart. A round carries no customer of its own.
+String? cartCustomerId(OrderState s, CartState c) {
+  final ticket = cartTicket(s, c);
+  return ticket == null ? c.meta.customerId : ticket.customerId;
 }
 
 /// The floor's label for [c]'s table (else the one remembered with the
@@ -239,6 +277,7 @@ class CartNotifier extends Notifier<CartState> {
       dealSuggestions: deals?.$1,
       appliedDeals: deals?.$2,
     );
+    _showDineIn();
     await _sayDealDrops(order, bridge);
   }
 
@@ -248,6 +287,7 @@ class CartNotifier extends Notifier<CartState> {
   (List<DealSuggestion>, List<AppliedDealView>)? _readDeals(
     MadarBridge bridge,
   ) {
+    if (kEdition) return null;
     try {
       return (
         bridge.cartDealSuggestions(tableId: arg),
@@ -268,6 +308,7 @@ class CartNotifier extends Notifier<CartState> {
     MadarBridge bridge, {
     bool say = true,
   }) async {
+    if (kEdition) return const [];
     try {
       final said = await bridge.takeDealNotices(tableId: arg);
       if (say) {
@@ -284,6 +325,7 @@ class CartNotifier extends Notifier<CartState> {
   /// Toast why staff-drink marks left their lines, in the core's words. Local
   /// and synchronous in the core; never a reason to fail a cart read.
   bool _sayStaffDrops(OrderNotifier order, MadarBridge bridge) {
+    if (kEdition) return false;
     try {
       final said = bridge.takeStaffDrinkNotices(tableId: arg);
       for (final why in said) {
@@ -298,7 +340,7 @@ class CartNotifier extends Notifier<CartState> {
   /// This cart is becoming a table's bill (it fires now): its staff-drink
   /// marks go, with a toast saying why. A bill never carries one.
   Future<void> dropStaffMarksForBill() async {
-    if (!state.lines.any((l) => l.staffDrink != null)) return;
+    if (kEdition || !state.lines.any((l) => l.staffDrink != null)) return;
     try {
       _bridge.dropStaffMarksForBill(tableId: arg);
     } on Object {
@@ -325,27 +367,67 @@ class CartNotifier extends Notifier<CartState> {
           await _order._quiet(() => _bridge.cartMeta(tableId: arg)) ??
           state.meta;
       final next = change(current);
-      if (ref.mounted) state = state.copyWith(meta: next);
+      if (ref.mounted) {
+        state = state.copyWith(meta: next);
+        _showDineIn();
+      }
       await _order._quiet(() => _bridge.cartSetMeta(tableId: arg, meta: next));
     });
     _metaEdits = run.catchError((Object _) {});
     return run;
   }
 
+  /// [dineInProvider] (what the switch, Charge and the chits read) says what
+  /// the order in this cart says, else the cart's default.
+  void _showDineIn() {
+    final own = state.meta.dineIn;
+    final shown = ref.read(dineInProvider(arg).notifier);
+    own == null ? shown.reset() : shown.set(dineIn: own);
+  }
+
   /// The tail of the queued [updateMeta] edits.
   Future<void> _metaEdits = Future.value();
 
+  /// What the last change made the cart forget by emptying it; null when it
+  /// did not. The Undo of a removal puts it back.
+  CartMeta? _forgotten;
+
   /// Run a mutation that returns the new lines, then re-read the totals. The
   /// order's identity is stamped on its first line and forgotten once the
-  /// cart empties (the booking, guest and covers stay with the table).
+  /// cart empties (the booking, guest and covers stay with the table). A cart
+  /// that was empty already keeps it: the next sale starts with them.
+  /// [hadLines] is for a caller that took a line off the state first.
   ///
   /// Returns why applied deals came off the cart. They are toasted here
   /// unless [sayDeals] is false (the caller then says them with its own).
+  ///
+  /// Changes run one at a time: a slower earlier answer landed on top of a
+  /// later one and took its line off the screen. [op] may not call this.
   Future<List<String>> _apply(
     Future<List<CartLineView>> Function() op, {
     bool sayDeals = true,
+    bool? hadLines,
+  }) {
+    final run = _changes.then<List<String>>(
+      (_) => ref.mounted
+          ? _change(op, sayDeals: sayDeals, hadLines: hadLines)
+          : const <String>[],
+    );
+    _changes = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  /// The tail of the queued [_apply] changes.
+  Future<void> _changes = Future.value();
+
+  Future<List<String>> _change(
+    Future<List<CartLineView>> Function() op, {
+    required bool sayDeals,
+    required bool? hadLines,
   }) async {
     _writes += 1;
+    _forgotten = null;
+    final had = hadLines ?? state.lines.isNotEmpty;
     var dropped = const <String>[];
     try {
       var lines = await op();
@@ -368,21 +450,25 @@ class CartNotifier extends Notifier<CartState> {
       );
       dropped = await _sayDealDrops(_order, _bridge, say: sayDeals);
       if (!ref.mounted) return dropped;
-      if (lines.isEmpty &&
+      if (had &&
+          lines.isEmpty &&
           (meta.name.isNotEmpty ||
               meta.draftId != null ||
               meta.customerId != null ||
-              meta.startedAt != null)) {
-        await updateMeta(
-          (m) => cartMetaWith(
+              meta.startedAt != null ||
+              meta.dineIn != null)) {
+        await updateMeta((m) {
+          _forgotten = m;
+          return cartMetaWith(
             m,
             name: '',
             draftId: null,
             startedAt: null,
             customerId: null,
             customerName: null,
-          ),
-        );
+            dineIn: null,
+          );
+        });
         // The last line of a resumed order went: the core handed the order
         // back to the strip — re-read it, or it stays hidden (looks lost).
         if (meta.draftId != null && ref.mounted) {
@@ -392,7 +478,14 @@ class CartNotifier extends Notifier<CartState> {
         // Only if the core has no start either: a stale copy saying "none"
         // must not restart an order that has been running for an hour.
         await updateMeta(
-          (m) => m.startedAt == null ? cartMetaWith(m, startedAt: nowIso()) : m,
+          (m) => m.startedAt == null
+              ? cartMetaWith(
+                  m,
+                  startedAt: serverNow(
+                    ref.read(tillConnectionProvider),
+                  ).toUtc().toIso8601String(),
+                )
+              : m,
         );
       }
     } on MadarError catch (e) {
@@ -498,9 +591,15 @@ class CartNotifier extends Notifier<CartState> {
     ),
   );
 
-  /// The cart's own switch was flipped: every line goes its way.
-  Future<void> clearLineModes() =>
-      _apply(() => _bridge.cartClearLineModes(tableId: arg));
+  /// The cart's own switch was flipped: the order goes that way, and every
+  /// line with it. Kept with the order, so it parks and comes back with it;
+  /// the cart's default is kept as null.
+  Future<void> setDineIn({required bool dineIn}) async {
+    await updateMeta(
+      (m) => cartMetaWith(m, dineIn: dineIn == (arg != null) ? null : dineIn),
+    );
+    await _apply(() => _bridge.cartClearLineModes(tableId: arg));
+  }
 
   /// Add a combo (or, when [replaceLineKey] names a cart line, replace that line with
   /// it — an edited combo, or "make it a meal"). One core call, so a refused
@@ -513,6 +612,7 @@ class CartNotifier extends Notifier<CartState> {
     String? notes,
     String? replaceLineKey,
   }) async {
+    if (kEdition) return false;
     var ok = true;
     await _apply(() async {
       try {
@@ -545,6 +645,7 @@ class CartNotifier extends Notifier<CartState> {
   /// Apply a suggested deal — the teller's tap (C8). A refusal (no
   /// permission, or the cart moved on) is the core's sentence on the toast.
   Future<void> applyDeal(String dealId) => _apply(() async {
+    if (kEdition) return state.lines;
     try {
       return await _bridge.cartApplyDeal(tableId: arg, dealId: dealId);
     } on MadarError catch (e) {
@@ -555,7 +656,9 @@ class CartNotifier extends Notifier<CartState> {
 
   /// Take an applied deal off the cart.
   Future<void> removeDeal(String applicationId) => _apply(
-    () => _bridge.cartRemoveDeal(tableId: arg, applicationId: applicationId),
+    () => kEdition
+        ? Future.value(state.lines)
+        : _bridge.cartRemoveDeal(tableId: arg, applicationId: applicationId),
   );
 
   void _refused(MadarError e) => _order.showToast(
@@ -579,7 +682,9 @@ class CartNotifier extends Notifier<CartState> {
     final dropped = await _apply(
       () => _bridge.cartRemove(tableId: arg, itemId: line.key),
       sayDeals: false,
+      hadLines: true,
     );
+    final forgotten = _forgotten;
     // The last line of a resumed order: the order went back to the strip as
     // it was parked, so there is nothing to undo into this cart (the core
     // forgets the stash — restoring it would ring the order twice).
@@ -594,14 +699,34 @@ class CartNotifier extends Notifier<CartState> {
           ? ChipTone.neutral
           : ChipTone.warning,
       actionLabel: handedBack ? null : _tr('order.undo'),
-      action: handedBack ? null : () => unawaited(undoRemove()),
+      action: handedBack ? null : () => unawaited(undoRemove(forgotten)),
       seconds: dropped.isEmpty && !handedBack ? 4 : 6,
       icon: handedBack ? 'pause-circle' : 'trash',
     );
   }
 
-  Future<void> undoRemove() =>
-      _apply(() => _bridge.cartRestoreRemoved(tableId: arg));
+  /// Put the removed line back, and with it who the order was for when the
+  /// removal had emptied the cart ([forgotten]): never onto an order started
+  /// in it since.
+  Future<void> undoRemove([CartMeta? forgotten]) async {
+    final untouched = state.lines.isEmpty;
+    await _apply(() => _bridge.cartRestoreRemoved(tableId: arg));
+    if (forgotten == null || !untouched) return;
+    if (!ref.mounted || state.lines.isEmpty) return;
+    await updateMeta(
+      (m) =>
+          sameCartOrder(m, forgotten) && m.customerId == null && m.name.isEmpty
+          ? cartMetaWith(
+              m,
+              name: forgotten.name,
+              startedAt: forgotten.startedAt,
+              customerId: forgotten.customerId,
+              customerName: forgotten.customerName,
+              dineIn: m.dineIn ?? forgotten.dineIn,
+            )
+          : m,
+    );
+  }
 
   /// Empty this cart (its meta goes with it, in the core). A cart resumed
   /// from a parked order hands that order back as it was parked: it is on
@@ -764,6 +889,11 @@ class CartNotifier extends Notifier<CartState> {
     // Captured BEFORE the fire: a successful one clears the cart.
     final round = List<CartLineView>.unmodifiable(state.lines);
     state = state.copyWith(isBusy: true);
+    final orderNote =
+        notes ?? await _note(() => _bridge.cartNote(tableId: arg));
+    final kitchenNote = kEdition
+        ? null
+        : await _note(() => _bridge.cartKitchenNote(tableId: arg));
     var ok = false;
     try {
       if (ticket != null) {
@@ -804,11 +934,27 @@ class CartNotifier extends Notifier<CartState> {
     if (!ok || !ref.mounted) return false;
     await Future.wait([load(), _order.loadOpenTickets()]);
     unawaited(
-      _order.printRound(round, tableLabel: label, ticketRef: ticket?.ticketRef),
+      _order.printRound(
+        round,
+        tableLabel: label,
+        ticketRef: ticket?.ticketRef,
+        orderNote: orderNote,
+        kitchenNote: kitchenNote,
+      ),
     );
     state = state.copyWith(activeTicketId: null, firedSeq: state.firedSeq + 1);
     _order._refreshShell();
     return true;
+  }
+
+  /// One of the cart's notes, for the round's chits. One that cannot be read
+  /// never stops the round.
+  Future<String?> _note(Future<String?> Function() read) async {
+    try {
+      return await read();
+    } on Object {
+      return null;
+    }
   }
 
   /// This cart just CHECKED OUT through Charge — close the loop: the held

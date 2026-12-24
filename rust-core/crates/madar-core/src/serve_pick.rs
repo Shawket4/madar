@@ -181,7 +181,15 @@ pub(crate) fn standing(
         })
         .collect();
     covering.sort_by(|a, b| (a.at, a.id.as_str()).cmp(&(b.at, b.id.as_str())));
-    covering.last().map(|t| t.pick.clone())
+    // Closing the whole bill leaves a round somebody already handed over with
+    // them, as the server does (`madar_flow::flow`).
+    covering
+        .into_iter()
+        .fold(None, |stands: Option<&LocalPick>, t| match stands {
+            Some(s) if s.pick.is_some() && t.unit_id.is_none() && t.pick.is_some() => Some(s),
+            _ => Some(t),
+        })
+        .map(|t| t.pick.clone())
 }
 
 /// The credit a row's basis gets from `picks` (by unit): `sold_by` and the

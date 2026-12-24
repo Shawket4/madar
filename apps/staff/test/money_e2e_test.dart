@@ -52,7 +52,14 @@ void main() {
   testWidgets(
     'CB1: a line over the limit is said to wait for the owner, never "Added"',
     (t) async {
-      final c = await pumpApp(t, lang: 'en', who: 'e2', manage: true);
+      final c = await pumpApp(
+        t,
+        lang: 'en',
+        who: 'e2',
+        manage: true,
+        core: (f) => f.edit = (v) =>
+            (v['settings'] as Map<String, dynamic>)['deduction_limit'] = 100000,
+      );
       final store = c.read(dawamProvider);
       Future<void> add(String amount) async {
         unawaited(
@@ -87,7 +94,7 @@ void main() {
       expect(
         find.text(
           tr('staff.over_waits_for_the_owner_before', {
-            'amount': egp(store.managerDeductLimit),
+            'amount': egp(store.managerDeductLimit!),
           }),
         ),
         findsWidgets,
@@ -284,5 +291,146 @@ void main() {
     );
     await frames(t, 120);
     await finish(t);
+  });
+
+  for (final (sheet, action, button) in [
+    ('adjustment', 'add_adjustment', 'staff.add'),
+    ('expense', 'log_expense', 'staff.log_it'),
+  ]) {
+    testWidgets('$sheet: nobody is picked until the manager picks', (t) async {
+      final c = await pumpApp(t, lang: 'en', who: 'e2', manage: true);
+      final app = t.element(find.byType(MadarShellScaffold));
+      unawaited(sheet == 'expense' ? expenseSheet(app) : adjustmentSheet(app));
+      await frames(t);
+      final fields = find.byType(EditableText);
+      await t.enterText(fields.at(0), '200');
+      await t.enterText(fields.last, 'milk');
+      await t.tap(find.text(tr(button)).last);
+      await frames(t);
+      expect(testCore.acts.where((a) => a['action'] == action), isEmpty);
+      expect(find.text(tr('staff.pick_employee')), findsOneWidget);
+
+      final omar = firstName(c.read(dawamProvider).emp('e4'));
+      await t.tap(find.text(omar).last);
+      await frames(t);
+      await t.tap(find.text(tr(button)).last);
+      await frames(t);
+      expect(lastAct()['action'], action);
+      expect(lastAct()['emp'], 'e4');
+      await finish(t);
+    });
+  }
+
+  /// A deduction the rules made, as the core hands it over.
+  Map<String, dynamic> late(String day, {bool waived = false}) => {
+    'id': 'a|deduction|$day',
+    'emp': 'e4',
+    'bonus': false,
+    'amount': 3125,
+    'value': 3125,
+    'waived': waived,
+    'pct': null,
+    'reason': 'Late on $day',
+    'by': 'e2',
+    'at': '${day}T12:00:00+03:00',
+    'period': day,
+    'recurring': false,
+    'status': 'active',
+    'ends_on': null,
+    'rule': null,
+  };
+
+  /// The owner's Payroll, Adjustments, for 26 Aug - 25 Sep 2026.
+  Future<void> adjustments(
+    WidgetTester t,
+    List<Map<String, dynamic>> lines,
+  ) async {
+    await pumpApp(
+      t,
+      lang: 'en',
+      who: 'e3',
+      manage: true,
+      tab: _payrollTab,
+      // Tall: every line is built, whatever its place in the list.
+      size: const Size(390, 2400),
+      core: (f) => f.edit = (v) => v['adjustments'] = lines,
+    );
+    await frames(t);
+    await t.tap(find.text(tr('staff.adjustments')));
+    await frames(t);
+  }
+
+  testWidgets('a waived deduction says so on the list too', (t) async {
+    final waived = find.textContaining(
+      RegExp(tr('staff.waived_short'), caseSensitive: false),
+    );
+    await adjustments(t, [late('2026-09-20')]);
+    expect(waived, findsNothing);
+    await finish(t);
+    await adjustments(t, [late('2026-09-20', waived: true)]);
+    expect(waived, findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('"This period" lists only the lines that count in it', (t) async {
+    Map<String, dynamic> line(String day, Map<String, dynamic> over) => {
+      ...late(day),
+      ...over,
+      'id': 'a|deduction|$day$over',
+      'reason': 'L ${over['as']}',
+    };
+    await adjustments(t, [
+      line('2026-08-25', {'as': 'day before'}),
+      line('2026-08-26', {'as': 'first day'}),
+      line('2026-09-25', {'as': 'last day'}),
+      line('2026-09-26', {'as': 'day after'}),
+      line('2026-07-01', {'as': 'monthly', 'recurring': true}),
+      line('2026-07-01', {
+        'as': 'monthly to August',
+        'recurring': true,
+        'ends_on': '2026-08-25',
+      }),
+      line('2026-07-30', {'as': 'still waiting', 'status': 'pendingOwner'}),
+    ]);
+    final shown = [
+      for (final r in t.widgetList<MadarListRow>(find.byType(MadarListRow)))
+        r.title.split(' · L ').last,
+    ];
+    expect(
+      shown,
+      unorderedEquals(['first day', 'last day', 'monthly', 'still waiting']),
+    );
+    await finish(t);
+  });
+
+  testWidgets('a limit is said only where there is one', (t) async {
+    for (final (bonus, deduct, said) in [
+      (100000, 50000, 'EGP 500'),
+      (100000, null, null),
+      (null, null, null),
+    ]) {
+      await pumpApp(
+        t,
+        lang: 'en',
+        who: 'e2',
+        manage: true,
+        core: (f) => f.edit = (v) => (v['settings'] as Map<String, dynamic>)
+          ..['adjustment_limit'] = bonus
+          ..['deduction_limit'] = deduct,
+      );
+      unawaited(
+        adjustmentSheet(t.element(find.byType(MadarShellScaffold)), emp: 'e4'),
+      );
+      await frames(t);
+      await t.tap(find.text(tr('staff.deduction')).last);
+      await frames(t);
+      expect([
+        for (final w in t.widgetList<Text>(
+          find.textContaining('waits for the owner'),
+        ))
+          w.data,
+      ], said == null ? isEmpty : [contains(said)]);
+      await finish(t);
+    }
   });
 }

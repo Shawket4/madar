@@ -4,13 +4,15 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/org_errors.dart';
 import 'staff_rules.dart';
 
 /// The quick salary calculator beside a monthly salary (`SalaryCalculator`):
 /// type the monthly salary, a day rate or an hourly rate and the other two
 /// follow, from the rules' working days a month and day length; with a hire
 /// date it names the first pay. Only the monthly figure is saved; the boxes
-/// read Arabic digits and separators.
+/// read Arabic digits and separators. Until the rules are read only the
+/// monthly box is open: a guessed month length would save a wrong salary.
 class SalaryCalculator extends ConsumerStatefulWidget {
   const SalaryCalculator({
     required this.label,
@@ -56,7 +58,8 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     // The rules (stale 60 s on the web): the business's, when readable.
-    final s = ref.watch(staffAttendanceSettingsProvider).value;
+    final rules = ref.watch(staffAttendanceSettingsProvider);
+    final s = rules.value;
     final days = s != null && s.workingDaysPerMonth != 0
         ? s.workingDaysPerMonth
         : defaultPayBasis.workingDays;
@@ -69,7 +72,7 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
     final startDay = s != null && s.periodStartDay != 0 ? s.periodStartDay : 1;
 
     final m = readPounds(widget.monthly);
-    final r = m == null ? null : ratesFrom(basis, monthly: m);
+    final r = m == null || s == null ? null : ratesFrom(basis, monthly: m);
     final typed = _typed;
     final dailyText = typed != null && typed.daily
         ? typed.text
@@ -85,7 +88,9 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
     void fromRate(bool daily, String text) {
       setState(() => _typed = (daily: daily, text: text));
       final p = readPounds(text);
-      if (p == null) return widget.onMonthly('');
+      // What is no rate is no salary either: the form refuses the text, never
+      // saves "no salary".
+      if (p == null) return widget.onMonthly(text.trim());
       final rr = daily
           ? ratesFrom(basis, daily: p)
           : ratesFrom(basis, hourly: p);
@@ -93,7 +98,7 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
     }
 
     final hire = widget.hireDate;
-    final first = m != null && isIsoDate(hire)
+    final first = m != null && s != null && isIsoDate(hire)
         ? firstPay(m, hire!, startDay)
         : null;
     // "While that period is open" on the shop's day, not UTC's: from
@@ -109,16 +114,18 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
       ValueChanged<String> onChanged, {
       String? placeholder,
       String? error,
+      bool open = true,
     }) => DashFormField<String>(
       label: label,
-      errorText: error,
+      errorText: error ?? dashNumberProblem(context, value),
       builder: (context, invalid) => DashTextInput(
         value: value,
         semanticLabel: label,
         placeholder: placeholder,
         invalid: invalid,
-        enabled: widget.enabled,
+        enabled: widget.enabled && open,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: dashAmountInput,
         textDirection: TextDirection.ltr,
         onChanged: onChanged,
       ),
@@ -135,8 +142,18 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
         placeholder: widget.placeholder,
         error: widget.errorText,
       ),
-      box(t('dawam.dailyRateEgp'), dailyText, (v) => fromRate(true, v)),
-      box(t('dawam.hourlyRateEgp'), hourlyText, (v) => fromRate(false, v)),
+      box(
+        t('dawam.dailyRateEgp'),
+        dailyText,
+        (v) => fromRate(true, v),
+        open: s != null,
+      ),
+      box(
+        t('dawam.hourlyRateEgp'),
+        hourlyText,
+        (v) => fromRate(false, v),
+        open: s != null,
+      ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -152,16 +169,35 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
           )
         else
           ...boxes,
-        Text(
-          t(
-            'dawam.salaryBasis',
-            args: {
-              'days': jsNumber(basis.workingDays),
-              'hours': jsNumber(basis.dayMinutes / 60),
-            },
+        if (s != null)
+          Text(
+            t(
+              'dawam.salaryBasis',
+              args: {
+                'days': jsNumber(basis.workingDays),
+                'hours': jsNumber(basis.dayMinutes / 60),
+              },
+            ),
+            style: DashType.small.copyWith(color: c.textSecondary),
+          )
+        else if (rules.hasError)
+          Wrap(
+            spacing: Space.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${t('staff.rulesLoadError')}: ${orgErrorWords(rules.error, t)}',
+                style: DashType.small.copyWith(color: c.danger),
+              ),
+              DashButton(
+                label: t('common.retry'),
+                variant: DashButtonVariant.ghost,
+                loading: rules.isLoading,
+                onPressed: () =>
+                    ref.invalidate(staffAttendanceSettingsProvider),
+              ),
+            ],
           ),
-          style: DashType.small.copyWith(color: c.textSecondary),
-        ),
         if (showFirst)
           Text(
             t(

@@ -498,6 +498,9 @@ class _FakeBridge implements MadarBridge {
     userId = nextUser;
   }
 
+  /// Nobody is signed in: the core gives no session.
+  bool signedOut = false;
+
   TillView? get _till => tillOpen
       ? const TillView(
           id: 'sh-1',
@@ -535,6 +538,7 @@ class _FakeBridge implements MadarBridge {
       return null;
     }
     if (name == #currentSession) {
+      if (signedOut) return null;
       return SessionSnapshot(
         userId: userId,
         displayName: 'Sara',
@@ -1716,6 +1720,21 @@ void _cartContextTests() {
         expect(linesOf(c, 't2'), isEmpty);
         expect(c.read(cartProvider('t2')).name, isNull);
         expectTakeaway(tester, find.byType(OrderScreen));
+
+        // The same person out and in again: their old lines are put away too.
+        bridge.carts['t2'] = [_cartLine('latte', 'Latte', 4500, 2)];
+        await c.read(cartProvider('t2').notifier).load();
+        expect(linesOf(c, 't2'), ['Lattex2']);
+        bridge
+          ..signOut('u-2')
+          ..signedOut = true;
+        c.read(shellProvider.notifier).refresh();
+        await settle(tester);
+        bridge.signedOut = false;
+        c.read(shellProvider.notifier).refresh();
+        await c.read(orderProvider.notifier).ensureInit();
+        await settle(tester);
+        expect(linesOf(c, 't2'), isEmpty);
       },
     );
   });

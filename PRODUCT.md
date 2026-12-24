@@ -14,7 +14,7 @@
 
 ## Brand & Personality
 
-Ink-on-paper calm, teal accent (`#0D6273` light / `#2E94A6` dark), one type family, restrained color: tone is reserved for **state** (success/warning/danger/accent), never decoration. Money is the hero on money surfaces (heavy teal, tabular figures). Existing design system: `packages/design_system` — `MadarColors` (semantic tokens + `*Bg` tinted pairs, full dark theme), `MadarType`, `Space`, `Radii`, `MadarIcon` (SF-symbol-style names → Lucide), `MadarHaptics`, sheets/toasts/chips. The Flutter app is a pixel-and-behavior port of the Kotlin/Swift natives — consistency with them is a feature.
+Ink-on-paper calm, ink accent (`#0D1A1E` light / `#D3DEE1` dark), one type family, restrained color: tone is reserved for **state** (success/warning/danger/accent), never decoration. Money is the hero on money surfaces (heavy ink, tabular figures). Existing design system: `packages/design_system` — `MadarColors` (semantic tokens + `*Bg` tinted pairs, full dark theme), `MadarType`, `Space`, `Radii`, `MadarIcon` (SF-symbol-style names → Lucide), `MadarHaptics`, sheets/toasts/chips. The Flutter app is a pixel-and-behavior port of the Kotlin/Swift natives — consistency with them is a feature.
 
 ## Anti-references
 

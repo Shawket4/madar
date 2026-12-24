@@ -11,7 +11,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'tax_rate.dart' show jsNumber;
@@ -225,11 +224,7 @@ class _LimitsButtonState extends ConsumerState<LimitsButton> {
                     ),
                     invalid: _invalid.contains(k),
                     // Arabic-Indic digits and separators too (sweep WEB-U8).
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(
-                        RegExp('[0-9.,٠-٩۰-۹٫٬]'),
-                      ),
-                    ],
+                    inputFormatters: dashAmountInput,
                     onChanged: (v) => setState(() {
                       _draft[k] = v;
                       _touched = true;

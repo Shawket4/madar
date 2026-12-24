@@ -516,6 +516,10 @@ class WasteFigures extends ConsumerWidget {
       );
     }
     final rows = q.value ?? const [];
+    final unknown = {
+      for (final r in rows)
+        if (r.wasteValue == null) r.orgIngredientId,
+    }.length;
     return DashFigures(
       key: const ValueKey('waste-figures'),
       items: [
@@ -523,6 +527,12 @@ class WasteFigures extends ConsumerWidget {
           key: 'total',
           label: t('inventory.waste.totalPeriod'),
           value: wasteTotal(rows),
+          valueText: rows.isNotEmpty && rows.every((r) => r.wasteValue == null)
+              ? '—'
+              : null,
+          hint: unknown > 0
+              ? t('inventory.reports.noCost', count: unknown)
+              : null,
           format: DashStatFormat.money,
           loading: q.awaitingFirst,
         ),

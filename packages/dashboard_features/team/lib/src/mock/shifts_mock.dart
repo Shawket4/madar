@@ -468,7 +468,18 @@ void registerShiftsMocks(MockServer server, MockDb db) {
           ? at
           : null,
     };
-    _refuseOverlap(req, db, '${e['id']}', [row, ...roster.rows]);
+    // The row it takes the place of goes only once the new one stands.
+    final replaces = b['replaces'] as String?;
+    if (replaces != null &&
+        roster.find(replaces)?['employee_id'] != row['employee_id']) {
+      coded(req, 404, 'ASSIGNMENT_NOT_FOUND', 'Assignment not found');
+    }
+    _refuseOverlap(req, db, '${e['id']}', [
+      row,
+      for (final a in roster.rows)
+        if (a['id'] != replaces) a,
+    ]);
+    if (replaces != null) roster.delete(replaces);
     roster.insert(row, timestamps: false);
     return MockResponse.created(row);
   });

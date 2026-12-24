@@ -2,7 +2,7 @@
 // address; a bill's own sheet; a supplier's statement on their page.
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
-import 'package:dashboard_core/dashboard_core.dart' show Cap;
+import 'package:dashboard_core/dashboard_core.dart' show Cap, ExcelFormula;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_inventory/src/payables/bill_sheet.dart';
 import 'package:dashboard_inventory/src/purchasing/supplier_page.dart';
@@ -77,6 +77,47 @@ void main() {
       expect(_key('payables-new-bill'), findsNothing);
       expect(_key('payables-new-debit-note'), findsOneWidget);
       expect(_key('payables-paid'), findsNothing);
+    });
+
+    testWidgets('its file adds up what is posted; a draft owes nothing', (
+      tester,
+    ) async {
+      final h = await _open(tester);
+      await h.exportVia('Excel', _key('payables-export'));
+      final sheet = h.exports.built.single.sheets.single;
+      final draft = sheet.rows.firstWhere((r) => r.first == 'BL-3');
+      expect(draft[4], isNotNull);
+      expect(draft[5], isNull);
+      expect(
+        (sheet.totalsRow![5]! as ExcelFormula).formula,
+        contains('"<>Draft"'),
+      );
+      await h.flushTimers();
+    });
+
+    testWidgets("days that could not be read are a dash, never the bill's "
+        'last date, with another try', (tester) async {
+      final s = _backend();
+      s.server.fail(
+        'GET',
+        PayT.due,
+        MockResponse.error(500, 'Database is resting'),
+        times: null,
+      );
+      final h = await DashHarness.pump(
+        tester,
+        areas: [payablesArea],
+        path: _path,
+        server: s.server,
+        db: s.db,
+      );
+      expect(_refs(tester), ['BL-1', 'BL-2', 'BL-3']);
+      expect(find.textContaining('20 Oct'), findsNothing);
+      expect(_key('docs-due-failed'), findsOneWidget);
+      s.server.clearFailures();
+      await h.tapText('Retry');
+      expect(find.textContaining('5 Oct'), findsWidgets);
+      expect(_key('docs-due-failed'), findsNothing);
     });
 
     testWidgets('a supplier in the address filters the list', (tester) async {

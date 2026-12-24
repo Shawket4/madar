@@ -11,7 +11,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/invalidate.dart';
@@ -175,8 +174,14 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
     _seeded = _values;
   }
 
-  /// `Number(value)`: blank or not a number reads 0.
-  int get _partyN => int.tryParse(_party) ?? 0;
+  /// A whole number above 0, else null.
+  static int? _whole(String v) {
+    final n = dashParseNumber(v);
+    return n == null || n <= 0 || n != n.roundToDouble() ? null : n.toInt();
+  }
+
+  /// Blank or not a whole number reads 0, which is refused.
+  int get _partyN => _whole(_party) ?? 0;
 
   String? _nameError(String v, Translator t) =>
       v.trim().isEmpty ? t('bookings.errName') : null;
@@ -205,11 +210,14 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
     final startsAt = _startsAt;
     if (startsAt == null) return setState(() => _error = t('bookings.errSlot'));
     if (_partyN <= 0) return setState(() => _error = t('bookings.errParty'));
+    final duration = _whole(_duration);
+    if (_duration.trim().isNotEmpty && duration == null) {
+      return setState(() => _error = t('inputs.unreadable'));
+    }
     setState(() => _busy = true);
     final api = ref.read(apiProvider).bookings;
     // Captured now: the refresh runs even if the dialog closes mid-save.
     final bus = ref.read(realtimeBusProvider);
-    final duration = _duration.isEmpty ? null : int.tryParse(_duration);
     final tableIds = _manualTables ? _tableIds : null;
     try {
       final b = _b;
@@ -329,7 +337,6 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
         .fold(0, (n, x) => n + x.seats);
     final muted = DashType.small.copyWith(color: c.textSecondary);
     final today = serviceToday(ref.read(clockProvider)(), _tz);
-    final digits = [dashLatinDigits, FilteringTextInputFormatter.digitsOnly];
 
     Widget pair(Widget a, Widget b) => wide
         ? Row(
@@ -392,7 +399,14 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
               ),
           ],
         ),
-        if (slots.isEmpty && !availQ.awaitingFirst)
+        if (availQ.failedFirst)
+          DashErrorState(
+            message: errorMessage(availQ.error, t),
+            retrying: availQ.isLoading,
+            onRetry: () =>
+                ref.invalidate(bookingAvailabilityProvider(availKey!)),
+          )
+        else if (slots.isEmpty && !availQ.awaitingFirst)
           Text(t('bookings.noSlots'), style: muted)
         else
           BookingGrid(
@@ -578,7 +592,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
                   label: t('bookings.party'),
                   value: _party,
                   keyboardType: TextInputType.number,
-                  inputFormatters: digits,
+                  inputFormatters: dashAmountInput,
                   onChanged: (v) => setState(() => _party = v),
                 ),
               ),
@@ -630,7 +644,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
                   value: _duration,
                   placeholder: '${settings?.defaultDurationMinutes ?? 90}',
                   keyboardType: TextInputType.number,
-                  inputFormatters: digits,
+                  inputFormatters: dashAmountInput,
                   onChanged: (v) => setState(() => _duration = v),
                 ),
               ),

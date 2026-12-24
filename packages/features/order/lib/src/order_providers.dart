@@ -223,6 +223,33 @@ class OrderState {
   );
 }
 
+/// One paper on its way to the kitchen: a line's `chit` or `recipe`, or the
+/// whole `cart` (no line).
+String kitchenPrintJob(String what, String? tableId, [String line = '']) =>
+    '$what|${tableId ?? ''}|$line';
+
+/// The papers on their way to the kitchen's printer now. A second press while
+/// one prints is the same press, not a second paper.
+class KitchenPrinting extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  /// False when that paper is already printing.
+  bool start(String job) {
+    if (state.contains(job)) return false;
+    state = {...state, job};
+    return true;
+  }
+
+  void end(String job) {
+    if (ref.mounted) state = {...state}..remove(job);
+  }
+}
+
+final kitchenPrintingProvider = NotifierProvider<KitchenPrinting, Set<String>>(
+  KitchenPrinting.new,
+);
+
 /// The order surface's notifier — the old OrderController re-homed on the
 /// provider spine. Screens call methods via
 /// `ref.read(orderProvider.notifier)`; rendered state flows from
@@ -243,6 +270,13 @@ class OrderNotifier extends Notifier<OrderState> {
       if (!state.isWaiter) {
         unawaited(ref.read(shellProvider.notifier).reconcileTill());
       }
+    });
+    // Signed out: the core put every cart away, so the next [ensureInit]
+    // reads everything again, for the same person too.
+    ref.listen(shellProvider.select((s) => s.session == null), (_, out) {
+      if (!out) return;
+      _initedFor = null;
+      ref.invalidate(cartProvider);
     });
     final session = _bridge.currentSession();
     return OrderState(
@@ -595,17 +629,18 @@ class OrderNotifier extends Notifier<OrderState> {
     required List<String> optionalIds,
     List<DoseSelection> doses = const [],
     String? sizeLabel,
-  }) async =>
-      await _quiet(
-        () => _bridge.computeRecipe(
-          itemId: itemId,
-          sizeLabel: sizeLabel,
-          addons: addons,
-          doses: doses,
-          optionalFieldIds: optionalIds,
-        ),
-      ) ??
-      const [];
+  }) async => kEdition
+      ? const []
+      : await _quiet(
+              () => _bridge.computeRecipe(
+                itemId: itemId,
+                sizeLabel: sizeLabel,
+                addons: addons,
+                doses: doses,
+                optionalFieldIds: optionalIds,
+              ),
+            ) ??
+            const [];
 
   // ── drafts / held orders ───────────────────────────────────────────────────
   Future<void> loadDrafts() async {
@@ -802,12 +837,9 @@ class OrderNotifier extends Notifier<OrderState> {
   /// money, printed the receipt and asks about the table itself. What is
   /// left is the board: bus the table in the local mirror so the room is
   /// right before the next pull, reload the bills and the floor, and let the
-  /// shell know a sale landed on the till.
-  Future<void> afterBillCharged(String ticketId) async {
-    final table = state.openTickets
-        .where((t) => t.id == ticketId)
-        .firstOrNull
-        ?.tableId;
+  /// shell know a sale landed on the till. [table] is the charged bill's own:
+  /// the bill itself has left the open ones by now.
+  Future<void> afterBillCharged(String? table) async {
     if (table != null) await _busTableLocally(table);
     await Future.wait([loadOpenTickets(), loadFloor(), loadTillStats()]);
     _refreshShell();
@@ -958,15 +990,43 @@ class OrderNotifier extends Notifier<OrderState> {
   /// which asks only for a name. The cart is the counter's; the name rides on
   /// the first round as the ticket's customer.
   /// [customer] is a real customer picked for it; a typed name makes none.
-  Future<void> startNewBill(String? guestName, {CustomerView? customer}) async {
-    final cart = cartOf(null)..selectTicket(null);
-    await cart.updateMeta(
+  /// False when the counter's cart still holds someone else's order (said).
+  Future<bool> startNewBill(String? guestName, {CustomerView? customer}) async {
+    if (!await lendCounterCart(null)) return false;
+    await cartOf(null).updateMeta(
       (m) => cartMetaWith(
         m,
         name: guestName?.trim() ?? '',
         customerId: customer?.id,
       ),
     );
+    return true;
+  }
+
+  /// The bill whose unfired round a waiter left in the counter's cart.
+  String? _roundFor;
+
+  /// Lend the counter's cart to bill [ticketId] (null = a new one). An order
+  /// already in it is somebody else's and is parked first; only the round a
+  /// waiter began for this same bill carries on. False when it could not be
+  /// parked (said).
+  Future<bool> lendCounterCart(String? ticketId) async {
+    final cart = cartOf(null);
+    await cart.load();
+    final sameRound =
+        state.isWaiter && ticketId != null && _roundFor == ticketId;
+    if (!sameRound && !await cart.parkForNext()) return false;
+    _roundFor = ticketId;
+    cart.selectTicket(ticketId);
+    return true;
+  }
+
+  /// The bill's screen has the counter's cart no more. What was not fired is
+  /// parked, or a teller's next sale would have it; a waiter has no parked
+  /// strip, so theirs waits here for the same bill.
+  Future<void> takeCounterCartBack() async {
+    final cart = cartOf(null)..selectTicket(null);
+    if (!state.isWaiter) await cart.parkForNext();
   }
 
   /// Give a seated table back without a sale — they left before ordering, or
@@ -1123,6 +1183,8 @@ class OrderNotifier extends Notifier<OrderState> {
     var ok = true;
     try {
       await _bridge.clearTable(tableId: tableId);
+      // The core emptied its cart with it; the screen's copy goes too.
+      await cartOf(tableId).clear();
     } on MadarError catch (e) {
       ok = false;
       showToast(
@@ -1249,8 +1311,15 @@ class OrderNotifier extends Notifier<OrderState> {
       state = state.copyWith(pendingCovers: next);
     }
     // Both roles: see the note in `init`. A floor without its bills is a floor
-    // that cannot tell you which tables have ordered.
-    await Future.wait([loadDrafts(), loadFloor(), loadOpenTickets()]);
+    // that cannot tell you which tables have ordered. The carts too: what is
+    // rung up and not sent moved with its party.
+    await Future.wait([
+      loadDrafts(),
+      loadFloor(),
+      loadOpenTickets(),
+      cartOf(tableA).load(),
+      cartOf(tableB).load(),
+    ]);
     if (ok) {
       showToast(
         _tr('tables.moved'),
@@ -1324,14 +1393,28 @@ class OrderNotifier extends Notifier<OrderState> {
 
   /// Who an OPEN bill is for (null takes them off). The core keeps the choice,
   /// shows it at once and sends it to the other tills; the settle carries it.
-  Future<void> setBillCustomer(String ticketId, CustomerView? customer) async {
+  /// False when it was refused (and said).
+  Future<bool> setBillCustomer(String ticketId, String? customerId) async {
     try {
-      _bridge.setTicketCustomer(ticketId: ticketId, customerId: customer?.id);
+      _bridge.setTicketCustomer(ticketId: ticketId, customerId: customerId);
     } on MadarError catch (e) {
       _fail(e);
-      return;
+      return false;
     }
     await loadOpenTickets();
+    return true;
+  }
+
+  /// An Undo's way back: [to] on the bill again, only while it is open and
+  /// still names [from]. Whether it was put back.
+  Future<bool> replaceBillCustomer(
+    String ticketId, {
+    required String? from,
+    required String? to,
+  }) async {
+    final bill = state.openTickets.where((t) => t.id == ticketId).firstOrNull;
+    if (bill == null || bill.customerId != from) return false;
+    return await setBillCustomer(ticketId, to);
   }
 
   Future<void> loadOpenTickets() async {
@@ -1363,12 +1446,17 @@ class OrderNotifier extends Notifier<OrderState> {
   /// per-line button is where that warning belongs, because there somebody
   /// asked for a chit and deserves to hear it did not happen. A printer that
   /// is there and fails is said, once.
+  ///
+  /// [orderNote] and [kitchenNote] are the cart's, read before the send that
+  /// cleared it: every chit carries them.
   Future<void> printRound(
     List<CartLineView> lines, {
     String? tableLabel,
     String? ticketRef,
+    String? orderNote,
+    String? kitchenNote,
   }) async {
-    if (lines.isEmpty) return;
+    if (kEdition || lines.isEmpty) return;
     final printer = ref.read(printerServiceProvider);
     final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
     var lost = false;
@@ -1381,6 +1469,8 @@ class OrderNotifier extends Notifier<OrderState> {
           ticketRef: ticketRef,
           width: kReceiptChars,
           tillBrand: brand,
+          orderNote: orderNote,
+          kitchenNote: kitchenNote,
         );
       } on Object {
         continue;
@@ -1417,7 +1507,7 @@ class OrderNotifier extends Notifier<OrderState> {
       final tx = printer.activeTransport();
       if (tx == null) return false;
       final bytes = _bridge.renderKitchenSlip(slip: slip, brand: brand);
-      await tx.send(bytes).timeout(kPrintTimeout);
+      await withinPrintTimeout(tx, tx.send(bytes));
       return true;
       // Every failure: a platform channel can throw an `Error`.
       // ignore: avoid_catches_without_on_clauses
@@ -1439,6 +1529,10 @@ class OrderNotifier extends Notifier<OrderState> {
     String? tableLabel,
     String? ticketRef,
   }) async {
+    if (kEdition) return;
+    final job = kitchenPrintJob('chit', tableId, line.key);
+    final printing = ref.read(kitchenPrintingProvider.notifier);
+    if (!printing.start(job)) return;
     PrintState result;
     try {
       final chit = await buildCartLineChit(
@@ -1464,6 +1558,8 @@ class OrderNotifier extends Notifier<OrderState> {
       }
     } on Object {
       result = PrintState.failed;
+    } finally {
+      printing.end(job);
     }
     sayChitPrint(ref.read(appToastProvider.notifier), _bridge, result);
   }
@@ -1477,6 +1573,10 @@ class OrderNotifier extends Notifier<OrderState> {
     String? tableLabel,
     String? ticketRef,
   }) async {
+    if (kEdition) return;
+    final job = kitchenPrintJob('recipe', tableId, line.key);
+    final printing = ref.read(kitchenPrintingProvider.notifier);
+    if (!printing.start(job)) return;
     PrintState result;
     try {
       final chit = await buildCartLineRecipeChit(
@@ -1494,6 +1594,8 @@ class OrderNotifier extends Notifier<OrderState> {
       );
     } on Object {
       result = PrintState.failed;
+    } finally {
+      printing.end(job);
     }
     sayChitPrint(
       ref.read(appToastProvider.notifier),
@@ -1508,7 +1610,7 @@ class OrderNotifier extends Notifier<OrderState> {
   /// any of its dishes does. The core's rule (`cart_line_has_recipe`): a Pepsi
   /// whose only ingredient is its "Diet" choice has one.
   bool lineHasRecipe(CartLineView line) =>
-      _bridge.cartLineHasRecipe(line: line);
+      !kEdition && _bridge.cartLineHasRecipe(line: line);
 
   /// Void a whole bill. [approval] is the manager's, when the person does
   /// not hold `tickets.void` themselves (`gateTicketVoid`).
@@ -1527,7 +1629,11 @@ class OrderNotifier extends Notifier<OrderState> {
         reason: reason,
         approval: approval,
       );
-      if (table != null) await _freeTableLocally(table);
+      if (table != null) {
+        await _freeTableLocally(table);
+        // As in [unseatTable]: nobody is left to eat it.
+        await cartOf(table).clear();
+      }
       await loadOpenTickets();
       await loadFloor();
     } on MadarError catch (e) {

@@ -9,7 +9,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../items/items_widgets.dart' show MenuImageTile, menuImageUrl;
 import 'pricing_model.dart';
@@ -74,18 +73,21 @@ class PricingControl extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.xs,
       children: [
-        PriceField(
-          value: draft.price,
-          onChanged: (v) => onChange(price: v),
-          placeholder: pricePlaceholder(resolved.effectivePrice),
-          label:
-              '$name: ${t('menu.pricing.priceAria', args: {'currency': currencyLabel})}',
-          enabled: enabled,
-          strong: explicit,
-          clearLabel: enabled && resolved.priceExplicit && !dirty
-              ? t('menu.pricing.clearOverride')
-              : null,
-          onClear: onClear,
+        DashFormField<String>(
+          errorText: dashNumberProblem(context, draft.price),
+          builder: (context, _) => PriceField(
+            value: draft.price,
+            onChanged: (v) => onChange(price: v),
+            placeholder: pricePlaceholder(resolved.effectivePrice),
+            label:
+                '$name: ${t('menu.pricing.priceAria', args: {'currency': currencyLabel})}',
+            enabled: enabled,
+            strong: explicit,
+            clearLabel: enabled && resolved.priceExplicit && !dirty
+                ? t('menu.pricing.clearOverride')
+                : null,
+            onClear: onClear,
+          ),
         ),
         Row(
           children: [
@@ -328,11 +330,7 @@ class _PriceFieldState extends State<PriceField> {
             decimal: true,
             signed: true,
           ),
-          // A number input: what `type=number` lets through.
-          inputFormatters: [
-            dashLatinDigits,
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-]')),
-          ],
+          inputFormatters: dashAmountInput,
           // Digits read left to right, aligned to the line's start.
           textDirection: TextDirection.ltr,
           textAlign: context.isRtl ? TextAlign.right : TextAlign.left,

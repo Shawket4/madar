@@ -121,7 +121,7 @@ class _CombinedCatalog extends ConsumerWidget {
                       accent: hexColor(
                         notifier.categoryStyle(section.name, dark: dark).accent,
                       ),
-                      badge: item.kind == 'combo'
+                      badge: !kEdition && item.kind == 'combo'
                           ? bridge.tr(key: 'combo.badge')
                           : null,
                       onTap: (origin) => onItemTap(item, origin),

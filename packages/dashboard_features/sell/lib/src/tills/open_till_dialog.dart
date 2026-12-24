@@ -39,11 +39,15 @@ class _OpenTillDialogState extends ConsumerState<OpenTillDialog> {
   /// What the person typed; null while untouched, the field then follows
   /// the suggestion as the pre-fill read lands or changes.
   String? _typed;
+  String _reason = '';
   bool _pending = false;
 
   /// The suggested float in minor units, as of the last build; 0 = none
   /// (`suggested_opening_cash`).
   int _suggested = 0;
+
+  /// What the drawer was last counted at (0 counts); null when it never was.
+  int? _lastClose;
 
   String get _cash =>
       _typed ??
@@ -54,9 +58,21 @@ class _OpenTillDialogState extends ConsumerState<OpenTillDialog> {
     return n != null && n.isFinite && n >= 0 ? n : null;
   }
 
+  /// The server refuses an opening that differs from the last count without
+  /// a reason.
+  bool get _needsReason {
+    final amount = _amount;
+    return amount != null &&
+        _lastClose != null &&
+        egpToPiastres(amount) != _lastClose;
+  }
+
+  bool get _ready =>
+      _amount != null && (!_needsReason || _reason.trim().isNotEmpty);
+
   Future<void> _submit() async {
     final amount = _amount;
-    if (amount == null || _pending) return;
+    if (amount == null || !_ready || _pending) return;
     final t = ref.read(tProvider);
     final refresh = tillsInvalidator(ref);
     setState(() => _pending = true);
@@ -66,7 +82,10 @@ class _OpenTillDialogState extends ConsumerState<OpenTillDialog> {
           .tills
           .openTill(
             branchId: widget.branchId,
-            body: OpenTillRequest(openingCash: egpToPiastres(amount)),
+            body: OpenTillRequest(
+              openingCash: egpToPiastres(amount),
+              editReason: _needsReason ? _reason.trim() : null,
+            ),
           );
       refresh();
       if (!mounted) return;
@@ -83,19 +102,16 @@ class _OpenTillDialogState extends ConsumerState<OpenTillDialog> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
-    _suggested =
-        ref
-            .watch(tillPreFillProvider(widget.branchId))
-            .value
-            ?.suggestedOpeningCash ??
-        0;
+    final preFill = ref.watch(tillPreFillProvider(widget.branchId)).value;
+    _suggested = preFill?.suggestedOpeningCash ?? 0;
+    _lastClose = preFill?.lastCloseDeclared;
     return DashDialog(
       title: t('tills.openShift'),
       description: t('tills.openDesc'),
       actions: DashDialogActions(
         label: t('tills.openShift'),
         busy: _pending,
-        onSave: _amount == null ? null : _submit,
+        onSave: _ready ? _submit : null,
       ),
       children: [
         DashTextField(
@@ -110,6 +126,14 @@ class _OpenTillDialogState extends ConsumerState<OpenTillDialog> {
               ? '${t('tills.suggested')}: ${fmt.fmtMoney(_suggested)}'
               : null,
         ),
+        if (_needsReason)
+          DashTextField(
+            key: const ValueKey('opening-reason'),
+            label: t('tills.openingReason'),
+            value: _reason,
+            onChanged: (v) => setState(() => _reason = v),
+            description: t('tills.openingReasonHint'),
+          ),
       ],
     );
   }

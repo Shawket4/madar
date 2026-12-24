@@ -541,3 +541,111 @@ async fn a_force_close_names_a_stuck_root_down_a_chain_in_real_words() {
         other => panic!("expected the stuck root named, got {other:?}"),
     }
 }
+
+// ── A PIN the server answered (the rest of the sign-in is extra) ────────────
+
+fn omar_types(pin: &str) -> crate::session::LoginRequest {
+    crate::session::LoginRequest {
+        mode: crate::session::LoginMode::Pin,
+        name: None,
+        pin: Some(pin.into()),
+        branch_id: Some(BRANCH.into()),
+        email: None,
+        password: None,
+        org_id: None,
+    }
+}
+
+/// Someone new to this till, on a line so slow that nothing after the sign-in
+/// itself is answered: he is signed in, on his own session, with the rights
+/// this till has heard of. He is never judged by a list he is not on yet.
+#[tokio::test]
+async fn a_pin_the_server_accepted_signs_in_however_slow_the_rest_is() {
+    let token = token_of(OMAR);
+    let answer = json!({
+        "token": token, "currency_code": "EGP", "tax_rate": 0.14,
+        "tax_policy": { "tax_rate": 0.14, "tax_inclusive": false, "service_charge_rate": 0.0, "service_charge_taxable": true },
+        "user": { "id": OMAR, "org_id": testkit::ORG, "branch_id": BRANCH, "name": "Omar", "role": "teller", "is_active": true }
+    });
+    let stub = Stub::start(move |req| match req.path.as_str() {
+        "/auth/login" if req.json()["pin"] == "5678" => {
+            Some(StubResponse::json(200, answer.clone()).on_auth())
+        }
+        "/auth/login" => None,
+        _ => Some(StubResponse::text(404, "").after_ms(60_000).on_auth()),
+    })
+    .await;
+    let core = testkit::offline_core(&stub.base, "").await;
+    core.logout(false).unwrap();
+    let row =
+        json!({ "id": OMAR, "name": "Omar", "permissions": [], "capabilities": ["till.open"] });
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                rusqlite::params![BRANCH, OMAR, row.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let got = core
+        .sign_in(omar_types("5678"))
+        .await
+        .expect("the server let him in");
+    assert_eq!(
+        (got.user_id.as_str(), got.display_name.as_str()),
+        (OMAR, "Omar")
+    );
+    assert!(core.can("till.open".into()));
+    let saved = core.session.read().unwrap().as_ref().unwrap().token.clone();
+    assert_eq!(saved, Some(token), "his own session, not an offline unlock");
+}
+
+/// A wrong PIN is said online as it is offline: the app has words for that
+/// one in both languages.
+#[tokio::test]
+async fn a_wrong_pin_online_is_the_same_refusal_as_offline() {
+    let stub = Stub::start(|req| {
+        (req.path == "/auth/login" && req.json()["pin"] == "9999").then(|| {
+            StubResponse::json(401, json!({ "error": "Unauthorized: Invalid credentials" }))
+                .on_auth()
+        })
+    })
+    .await;
+    let core = testkit::offline_core(&stub.base, "").await;
+    let e = core.sign_in(omar_types("9999")).await.unwrap_err();
+    assert!(
+        matches!(&e, crate::error::CoreError::Unauthenticated { detail }
+            if detail == crate::session::PIN_NOT_RECOGNIZED),
+        "{e:?}"
+    );
+}
+
+/// The owner corrects the name of someone signed in here: the till takes it
+/// from their row, so the "sign in again" sheet, which sends the name with the
+/// PIN, sends the one the server knows. An older server's row (no grants) too.
+#[tokio::test]
+async fn a_corrected_name_reaches_the_person_signed_in() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    for (row, name) in [
+        (
+            json!({ "id": TELLER, "name": "Sara Ali", "permissions": [] }),
+            "Sara Ali",
+        ),
+        (json!({ "id": TELLER, "name": "Sara Adel" }), "Sara Adel"),
+        (json!({ "id": TELLER, "name": " " }), "Sara Adel"),
+    ] {
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT OR REPLACE INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                    rusqlite::params![BRANCH, TELLER, row.to_string()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        core.adopt_feed_permissions(BRANCH);
+        assert_eq!(core.current_session().unwrap().display_name, name);
+    }
+}

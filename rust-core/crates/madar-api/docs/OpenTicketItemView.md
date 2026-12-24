@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**deals_amount** | Option<**i64**> | This line's part of [`TicketBill::deals_amount`]; `line_total` is before it. A line with one takes no reward. Additive. | [optional]
 **id** | **uuid::Uuid** |  | 
 **item_name** | Option<**String**> | The line's name and quantity from its relational columns (DB Phase 5.1). Additive: older tills keep reading them out of `line`. | [optional]
 **line** | Option<**serde_json::Value**> | The frozen priced SnapshotLine (name, size, addons, totals). | 

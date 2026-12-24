@@ -10,6 +10,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 /// What decides which tabs show.
 typedef ReportAccess = ({
   bool Function(String cap) can,
+  bool Function(String cap) canEverywhere,
   List<String> modules,
 
   /// The plan's features; null = not known, which reads as Paid.
@@ -22,6 +23,7 @@ class ReportTab {
     this.labelKey,
     this.fallback, {
     this.caps = const [],
+    this.everywhere = false,
     this.modules = const [],
     this.anyModule = const [],
     this.feature,
@@ -36,6 +38,10 @@ class ReportTab {
   /// Every one of these.
   final List<String> caps;
 
+  /// The report is the whole business's: held at one branch only, the server
+  /// refuses it.
+  final bool everywhere;
+
   /// Every one of these modules switched on.
   final List<String> modules;
 
@@ -48,7 +54,8 @@ class ReportTab {
   final bool dates;
 
   bool opensFor(ReportAccess a) =>
-      closedTo(a.modules, a.features) == null && caps.every(a.can);
+      closedTo(a.modules, a.features) == null &&
+      caps.every(everywhere ? a.canEverywhere : a.can);
 
   /// What this SHOP lacks for the tab, the module first; null when it is open
   /// to the shop.
@@ -363,6 +370,7 @@ enum Report {
       'reports.tabs.payroll',
       'Payroll',
       caps: [Cap.hrPayrollRead],
+      everywhere: true,
       modules: _dawam,
       feature: 'dawam',
     ),

@@ -281,8 +281,10 @@ class _ShiftsTabState extends ConsumerState<ShiftsTab> {
               MadarSegmentItem('any', tr('staff.any')),
             ],
             value: u.prefTime ?? 'any',
-            onChanged: (v) =>
-                store.setPrefs(u.id, v == 'any' ? null : v, u.cantWork),
+            onChanged: (v) => attempt(
+              ref,
+              () => store.setPrefs(u.id, v == 'any' ? null : v, u.cantWork),
+            ),
           ),
           MadarSectionHeader(text: tr('staff.days_i_can_t_work')),
           Wrap(
@@ -293,12 +295,15 @@ class _ShiftsTabState extends ConsumerState<ShiftsTab> {
                 MadarChip(
                   label: weekday(d),
                   selected: u.cantWork.contains(d),
-                  onTap: () => store.setPrefs(
-                    u.id,
-                    u.prefTime,
-                    u.cantWork.contains(d)
-                        ? ({...u.cantWork}..remove(d))
-                        : {...u.cantWork, d},
+                  onTap: () => attempt(
+                    ref,
+                    () => store.setPrefs(
+                      u.id,
+                      u.prefTime,
+                      u.cantWork.contains(d)
+                          ? ({...u.cantWork}..remove(d))
+                          : {...u.cantWork, d},
+                    ),
                   ),
                 ),
             ],

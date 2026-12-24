@@ -233,7 +233,7 @@ void main() {
     expect(roleRow(created['id']! as String), findsOneWidget);
   });
 
-  testWidgets('ADM-ROL-024 (divergence) changing "Works like" drops a '
+  testWidgets('ADM-ROL-024 changing "Works like" drops a '
       '"Start from" of another kind', (tester) async {
     final h = await _openNew(tester);
     await h.tap(field('role-copy-from'));

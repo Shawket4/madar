@@ -315,6 +315,22 @@ class _Expected extends ConsumerWidget {
             minor: cashSales,
             currency: currency,
           ),
+          if (r.cashTipsMinor > 0) ...[
+            const MadarHairline.row(),
+            MadarListRow.ledger(
+              title: t('till.cash_tips'),
+              minor: r.cashTipsMinor,
+              currency: currency,
+            ),
+          ],
+          if (r.cashInRefundedSalesMinor > 0) ...[
+            const MadarHairline.row(),
+            MadarListRow.ledger(
+              title: t('till.cash_in_refunded'),
+              minor: r.cashInRefundedSalesMinor,
+              currency: currency,
+            ),
+          ],
           if (r.cashInMinor > 0) ...[
             const MadarHairline.row(),
             MadarListRow.ledger(
@@ -331,6 +347,14 @@ class _Expected extends ConsumerWidget {
               currency: currency,
             ),
           ],
+          if (r.refundsIssuedCashMinor > 0) ...[
+            const MadarHairline.row(),
+            MadarListRow.ledger(
+              title: t('till.refunds_cash'),
+              minor: -r.refundsIssuedCashMinor,
+              currency: currency,
+            ),
+          ],
           const MadarHairline.row(),
           Padding(
             padding: const EdgeInsetsDirectional.symmetric(
@@ -339,19 +363,20 @@ class _Expected extends ConsumerWidget {
             ),
             child: Column(
               children: [
-                if (r.voidedAmountMinor > 0)
-                  MadarSummaryLine(
-                    label: t('history.voided'),
-                    minor: -r.voidedAmountMinor,
-                    currency: currency,
-                    muted: true,
-                  ),
                 MadarSummaryLine(
                   label: t('till.expected_cash'),
                   minor: r.expectedCashMinor,
                   currency: currency,
                   emphasis: true,
                 ),
+                // Told, not taken off: a voided sale was never in the figure.
+                if (r.voidedAmountMinor > 0)
+                  MadarSummaryLine(
+                    label: t('history.voided'),
+                    minor: r.voidedAmountMinor,
+                    currency: currency,
+                    muted: true,
+                  ),
               ],
             ),
           ),

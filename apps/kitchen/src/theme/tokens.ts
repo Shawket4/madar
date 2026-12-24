@@ -6,7 +6,7 @@
  *
  * The WORK SURFACE is paper (light) or deep slate (dark). The CHROME — the
  * kitchen's top bar — is ink in both themes, so the frame never changes colour
- * when the room does. Madar teal (`brand`) is for brand marks only.
+ * when the room does.
  */
 
 export type ColorScheme = "light" | "dark";
@@ -21,10 +21,6 @@ export interface Palette {
   muted: string;
   mutedForeground: string;
   accent: string;
-  brand: string;
-  brandForeground: string;
-  /** The kitchen's product accent (KS spec APP-4). APP-5 is open: Madar teal stands in until the logo work lands. */
-  kitchen: string;
   destructive: string;
   destructiveForeground: string;
   success: string;
@@ -56,9 +52,6 @@ export const palettes: Record<ColorScheme, Palette> = {
     muted: "#EDF0F1",
     mutedForeground: "#4F5F66",
     accent: "#DDE4E6",
-    brand: "#0F7A8A",
-    brandForeground: "#FFFFFF",
-    kitchen: "#0F7A8A",
     destructive: "#D0392C",
     destructiveForeground: "#FFFFFF",
     success: "#178A4C",
@@ -88,9 +81,6 @@ export const palettes: Record<ColorScheme, Palette> = {
     muted: "#1D2D32",
     mutedForeground: "#B3C2C7",
     accent: "#26393F",
-    brand: "#2AA7B8",
-    brandForeground: "#0B2226",
-    kitchen: "#2AA7B8",
     destructive: "#F26B5E",
     destructiveForeground: "#2A0F0C",
     success: "#3BCB7E",

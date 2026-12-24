@@ -39,6 +39,14 @@ pub(crate) const T_ORDER: &str = "order";
 pub(crate) const T_CASH: &str = "cash_movement";
 pub(crate) const T_REFUND: &str = "refund";
 
+/// The status of the sale `o` (`ledger_orders`) as every figure reads it:
+/// `refunded` as soon as the refunds this device holds reach its total. The
+/// server says so in its answer; a refund still waiting here, or thrown away,
+/// needs nothing written on the sale.
+pub(crate) const ORDER_STATUS: &str = "CASE WHEN o.status NOT IN ('voided','refunded') AND o.total_amount > 0 \
+      AND (SELECT COALESCE(SUM(r.amount),0) FROM ledger_refunds r WHERE r.order_id IN (o.okey, o.server_id)) >= o.total_amount \
+     THEN 'refunded' ELSE o.status END";
+
 pub(crate) fn now_ms() -> i64 {
     madar_time::OffsetDateTime::now_utc().unix_millis()
 }
@@ -240,8 +248,16 @@ pub(crate) fn resolve_key(
     } else {
         None
     };
+    // A bill fired here is known by this device's own id too.
+    let own = match ticket {
+        Some(t) => crate::store::client_id_on(conn, "open_ticket", t)?,
+        None => None,
+    };
     if let Some(t) = ticket {
         probe_keys.push(t);
+    }
+    if let Some(o) = own.as_deref() {
+        probe_keys.push(o);
     }
     for k in probe_keys {
         if let Some(hit) = conn

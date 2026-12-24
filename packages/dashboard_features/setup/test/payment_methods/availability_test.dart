@@ -2,6 +2,7 @@
 // SET-SHL-019): the branch, teller and device allow-lists, driven through the
 // real app shell at Zamalek (restricted to cash, card, wallet and InstaPay;
 // Youssef to cash; the second counter to card, wallet and InstaPay).
+import 'package:dashboard_api/dashboard_api.dart' show UserPublic;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -53,6 +54,36 @@ List<String> _ticked(WidgetTester tester, String key) => [
 ];
 
 void main() {
+  test('the tellers of a branch work there by their roles', () {
+    UserPublic at(String id, {bool all = false, List<String> ids = const []}) =>
+        UserPublic.fromJson({
+          'id': id,
+          'name': id,
+          'role': 'teller',
+          'is_active': true,
+          'created_at': '2026-01-01T00:00:00Z',
+          'roles': [
+            {
+              'all_branches': all,
+              'branch_ids': ids,
+              'kind': 'teller',
+              'name_ar': '',
+              'name_en': '',
+              'role_id': 'r',
+            },
+          ],
+        });
+    final people = [
+      at('here', ids: ['b2', 'b1']),
+      at('elsewhere', ids: ['b2']),
+      at('everywhere', all: true),
+    ];
+    expect(
+      [for (final u in availabilityTellers(people, 'b1')) u.id],
+      ['here', 'everywhere'],
+    );
+  });
+
   group('one form', () {
     testWidgets('no branch: asks which one, and reads nothing of a branch', (
       tester,
@@ -568,7 +599,7 @@ void main() {
     });
 
     testWidgets('SET-PAY-040 narrower editors offer the branch\'s methods, '
-        'in the active language; the count includes ids no longer offered', (
+        'in the active language; the count leaves out ids no longer offered', (
       tester,
     ) async {
       final m = setupMockServer();
@@ -583,7 +614,7 @@ void main() {
       final k = _user('mariam');
       expect(_offered(tester, k), ['نقدي', 'بطاقة', 'محفظة رقمية', 'إنستاباي']);
       expect(_ticked(tester, k), isEmpty);
-      expect(inEditor(k, find.text('1 محددة')), findsOneWidget);
+      expect(inEditor(k, find.text('0 محددة')), findsOneWidget);
     });
   });
 }

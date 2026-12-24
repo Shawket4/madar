@@ -5,7 +5,6 @@ library;
 import 'package:dashboard_api/dashboard_api.dart' show VoidOrderRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
-import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,12 +19,10 @@ const List<String> voidReasons = [
 
 /// What the dialog holds between openings, as the web's component state
 /// does (SELL-ORD-088): Cancel keeps the reason and the note, even for
-/// another order; only a void that went through resets them; the restore
-/// switch always keeps its last value.
+/// another order; only a void that went through resets them.
 class VoidDraft {
   String reason = 'customer_request';
   String note = '';
-  bool restore = true;
 }
 
 /// Opens the dialog for the order [orderId] (shown as [ref]).
@@ -81,10 +78,8 @@ class _VoidOrderDialogState extends ConsumerState<VoidOrderDialog> {
             body: VoidOrderRequest(
               reason: d.reason,
               note: note.isEmpty ? null : note,
-              restoreInventory: d.restore,
             ),
           );
-      // `["/orders"]` and `["/orders/<id>"]`, nothing else.
       bus.invalidate(SellInvalidate.orderVoided(widget.orderId));
       d
         ..reason = 'customer_request'
@@ -102,7 +97,6 @@ class _VoidOrderDialogState extends ConsumerState<VoidOrderDialog> {
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final c = context.madarColors;
     return DashDialog(
       title: '${t('orders.voidTitle')} ${widget.orderRef}',
       description: t('orders.voidDesc'),
@@ -137,19 +131,6 @@ class _VoidOrderDialogState extends ConsumerState<VoidOrderDialog> {
             minLines: 3,
             maxLines: 3,
             onChanged: (v) => setState(() => d.note = v),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.md),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.control),
-            border: Border.all(color: c.hairline),
-          ),
-          child: DashSwitchField(
-            key: const ValueKey('void-restore'),
-            label: t('orders.restoreInventory'),
-            value: d.restore,
-            onChanged: (v) => setState(() => d.restore = v),
           ),
         ),
       ],

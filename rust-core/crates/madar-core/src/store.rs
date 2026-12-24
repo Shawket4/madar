@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS id_map (
   server_id      TEXT NOT NULL,
   PRIMARY KEY (entity_type, client_temp_id)
 );
+CREATE INDEX IF NOT EXISTS id_map_server ON id_map(entity_type, server_id);
 
 CREATE TABLE IF NOT EXISTS sync_cursors (
   stream          TEXT PRIMARY KEY,
@@ -151,6 +152,7 @@ fn dawam_stuck_sql(alias: &str, before_ms: i64) -> String {
 const POST_MIGRATION_SCHEMA: &str = r#"
 CREATE INDEX IF NOT EXISTS outbox_till_seq ON outbox(till_id, status, seq);
 CREATE INDEX IF NOT EXISTS outbox_entity ON outbox(entity_type, entity_id, status);
+CREATE INDEX IF NOT EXISTS outbox_dep ON outbox(depends_on_seq);
 -- One changefeed mirror for every POS-synced type (`sync_pull.rs`).
 CREATE TABLE IF NOT EXISTS sync_rows (
   type      TEXT NOT NULL,
@@ -295,7 +297,10 @@ impl Store {
         conn.set_prepared_statement_cache_capacity(64);
         // Best-effort pragmas (in-memory ignores WAL).
         let _ = conn.pragma_update(None, "journal_mode", "WAL");
-        let _ = conn.pragma_update(None, "synchronous", "NORMAL");
+        // FULL: a commit is on the disk before it returns, so the power going
+        // right after a sale does not take the sale. A lone kv write skips the
+        // wait (`Store::kv_exec`).
+        let _ = conn.pragma_update(None, "synchronous", "FULL");
         let _ = conn.pragma_update(None, "foreign_keys", "ON");
         // Give freed pages back to the filesystem instead of holding the file at
         // its high-water mark forever. Without this, deleting a year of cached
@@ -640,17 +645,29 @@ impl Store {
         all.get(&std::thread::current().id())?.kv.get(key).cloned()
     }
 
+    /// One kv write on its own (a cart tap, a setting) does not wait for the
+    /// disk: there are many, and a slow tablet would feel each. The next commit
+    /// that does wait takes them along; a power cut before it can only lose the
+    /// last few.
+    fn kv_exec(&self, sql: &str, params: impl rusqlite::Params) -> CoreResult<()> {
+        let conn = self.lock();
+        let _ = conn.pragma_update(None, "synchronous", "NORMAL");
+        let done = conn.execute(sql, params);
+        let _ = conn.pragma_update(None, "synchronous", "FULL");
+        done?;
+        Ok(())
+    }
+
     // ── read-through mirror ─────────────────────────────────────
     pub fn kv_put(&self, key: &str, json: &str) -> CoreResult<()> {
         if self.hold_kv(key, Some(json)) {
             return Ok(());
         }
-        self.lock().execute(
+        self.kv_exec(
             "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
              ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
             params![key, json, now_iso()],
-        )?;
-        Ok(())
+        )
     }
     /// Write several kv rows in ONE transaction: all land or none do (a crash
     /// can never leave half a catalog).
@@ -682,8 +699,7 @@ impl Store {
         if self.hold_kv(key, None) {
             return Ok(());
         }
-        self.lock().execute("DELETE FROM kv WHERE k=?1", [key])?;
-        Ok(())
+        self.kv_exec("DELETE FROM kv WHERE k=?1", [key])
     }
     pub fn kv_get(&self, key: &str) -> CoreResult<Option<String>> {
         if let Some(held) = self.held_kv(key) {
@@ -747,6 +763,15 @@ impl Store {
             .optional()?)
     }
 
+    /// The id this device gave what the server knows as `server_id`.
+    pub(crate) fn id_map_client(
+        &self,
+        entity: &str,
+        server_id: &str,
+    ) -> CoreResult<Option<String>> {
+        client_id_on(&self.lock(), entity, server_id)
+    }
+
     // ── per-stream sync cursors ─────────────────────────────────
     pub fn cursor_get(&self, stream: &str) -> CoreResult<i64> {
         Ok(self
@@ -770,7 +795,9 @@ impl Store {
 
     // ── durable outbox ──────────────────────────────────────────
     /// Enqueue an op. Idempotent on `id`: re-enqueuing the same id is a no-op
-    /// and returns the existing `seq` (so a double-tap or a re-run never dups).
+    /// and returns the existing `seq` (so a double-tap or a re-run never dups),
+    /// unless the server refused that op: then the new one takes its place
+    /// ([`enqueue_on`]).
     pub fn enqueue(&self, op: &NewOutboxOp) -> CoreResult<i64> {
         // Inside a `kv_atomic`: queued with its writes, in the same commit.
         {
@@ -939,7 +966,21 @@ impl Store {
         Ok(rows)
     }
 
-    /// The status of one row by seq (`None` if discarded) — prerequisite gating.
+    /// Dead ops the server never gave an answer to: it kept failing until they
+    /// were given up, so what they say happened stands (a refusal clears
+    /// `failing_since`).
+    pub(crate) fn dead_unanswered(&self) -> CoreResult<Vec<OutboxItem>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLS} FROM outbox WHERE status='dead' AND failing_since IS NOT NULL"
+        ))?;
+        let rows = stmt
+            .query_map([], map_item)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// The status of one row by seq (`None` if discarded).
     pub fn status_of_seq(&self, seq: i64) -> CoreResult<Option<String>> {
         Ok(self
             .lock()
@@ -985,7 +1026,7 @@ impl Store {
     /// Returns `(client id, op_type)` oldest first.
     ///
     /// Two shapes of block, matching [`Self::must_wait`] exactly:
-    /// * its explicit dependency dead-lettered (an order onto its `open_till`);
+    /// * an op it needs dead-lettered ([`HELD`]);
     /// * a dead `open_till`/`open_shift` sits EARLIER in its till's FIFO, which
     ///   holds every later op of that till — `close_till` included.
     ///
@@ -995,16 +1036,15 @@ impl Store {
     /// came. Any op that can be blocked is now reported.
     pub fn blocked_by_dead_root(&self) -> CoreResult<Vec<(String, String)>> {
         let conn = self.lock();
-        let mut stmt = conn.prepare(
-            "SELECT o.id, o.op_type FROM outbox o \
+        let mut stmt = conn.prepare(&format!(
+            "{HELD} SELECT o.id, o.op_type FROM outbox o \
              WHERE o.status IN ('pending','inflight') AND ( \
-                 EXISTS (SELECT 1 FROM outbox d \
-                          WHERE d.seq=o.depends_on_seq AND d.status='dead') \
+                 o.seq IN (SELECT seq FROM held) \
               OR EXISTS (SELECT 1 FROM outbox e \
                           WHERE e.till_id=o.till_id AND e.seq<o.seq AND e.status='dead' \
                             AND e.op_type IN ('open_till','open_shift')) ) \
-             ORDER BY o.seq ASC",
-        )?;
+             ORDER BY o.seq ASC"
+        ))?;
         let rows = stmt
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .collect::<Result<Vec<_>, _>>()?;
@@ -1013,15 +1053,17 @@ impl Store {
 
     /// G3 (TILLS_CONTRACT §4.4): true while a LOWER-seq order/void/cash/refund/settle
     /// for `till_id` is still pending or inflight (excluding `exclude_seq`, the close
-    /// itself). A `dead` op does NOT hold the close: it surfaces in the stuck list
-    /// and a late replay onto the closed till is accepted server-side (the server
+    /// itself). A `dead` op, or one held behind it, does NOT hold the close: it
+    /// surfaces in the stuck list and a late replay onto the closed till is accepted server-side (the server
     /// recomputes cash and reconciliation), so closing never deadlocks on it.
     pub fn has_live_till_writes(&self, till_id: &str, exclude_seq: i64) -> CoreResult<bool> {
         let n: i64 = self.lock().query_row(
-            "SELECT COUNT(*) FROM outbox \
-             WHERE status IN ('pending','inflight') AND till_id=?1 AND seq<>?2 \
-               AND (?2 < 0 OR seq < ?2) \
-               AND op_type NOT IN ('open_till','open_shift','close_till','close_shift')",
+            &format!(
+                "{HELD} SELECT COUNT(*) FROM outbox \
+                 WHERE status IN ('pending','inflight') AND till_id=?1 AND seq<>?2 \
+                   AND (?2 < 0 OR seq < ?2) AND seq NOT IN (SELECT seq FROM held) \
+                   AND op_type NOT IN ('open_till','open_shift','close_till','close_shift')"
+            ),
             params![till_id, exclude_seq],
             |r| r.get(0),
         )?;
@@ -1067,11 +1109,16 @@ impl Store {
         Ok(rows)
     }
 
-    /// G1/G2 gating for one due op: `true` when it must wait this pass.
-    /// - its explicit dependency is pending/inflight/dead (never cascades);
+    /// G1/G2 gating for one due op: `true` when it must wait this pass. The one
+    /// rule: the drain asks nothing else about dependencies.
+    /// - its explicit dependency is pending or in flight;
+    /// - an op it needs was refused ([`HELD`]; it waits, it never cascades dead);
     /// - an EARLIER op of the same till is still pending/inflight (per-till FIFO;
-    ///   a dead earlier op isolates itself and does not hold the till's queue,
-    ///   except a dead `open_till`, which holds every op of its till);
+    ///   a dead earlier op isolates itself, and what is held behind it, and does
+    ///   not hold the till's queue, except a dead `open_till`, which holds every
+    ///   op of its till);
+    /// - it has no till, and an earlier tap on the same dish, table, booking,
+    ///   transfer or cart has not landed yet: the last tap must land last;
     /// - it is a close and the till still has live writes (G3);
     /// - it is a settle and an earlier round or line void of the SAME bill is
     ///   still pending or in flight (SYNC-5). Not a dead one: a round that
@@ -1080,23 +1127,19 @@ impl Store {
     ///   until someone discards it. The settle then lands and the server books
     ///   what the till took and flags the gap.
     pub fn must_wait(&self, item: &OutboxItem) -> CoreResult<bool> {
-        if let Some(dep) = item.depends_on_seq {
-            let held = self
-                .lock()
-                .query_row(
-                    "SELECT status, op_type FROM outbox WHERE seq=?1",
-                    [dep],
-                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            match held.as_ref().map(|(s, op)| (s.as_str(), op.as_str())) {
-                Some(("pending" | "inflight", _)) => return Ok(true),
-                // A DEAD backup of a peer's op holds nothing (kitchen review
-                // round 3): nobody on this device made it, so nobody here would
-                // clear it, and the op gets the server's own answer instead.
-                Some(("dead", op)) if op != "lan_mirror" => return Ok(true),
-                _ => {}
-            }
+        // The row's own dependency, not the copy's: a choice changed while the
+        // pass was running may wait for something else now.
+        let waits: bool = self.lock().query_row(
+            &format!(
+                "{HELD} SELECT EXISTS(SELECT 1 FROM held WHERE seq=?1) OR EXISTS( \
+                   SELECT 1 FROM outbox WHERE status IN ('pending','inflight') \
+                      AND seq=(SELECT depends_on_seq FROM outbox WHERE seq=?1))"
+            ),
+            [item.seq],
+            |r| r.get(0),
+        )?;
+        if waits {
+            return Ok(true);
         }
         if item.op_type == "settle_open_ticket" && self.bill_edit_in_flight(item)? {
             return Ok(true);
@@ -1104,21 +1147,51 @@ impl Store {
         if self.bill_backup_in_flight(item)? {
             return Ok(true);
         }
+        if self.named_in_flight(item)? {
+            return Ok(true);
+        }
         let Some(till) = item.till_id.as_deref() else {
-            return Ok(false);
+            return self.earlier_tap_in_flight(item);
         };
         if till.starts_with("dawam:") {
             return self.dawam_must_wait(till, item.seq, now_ms() - DAWAM_STUCK_MS);
         }
         let conn = self.lock();
+        // An earlier op that itself waits for this one (a sale charged again
+        // after a refusal, `enqueue_on`) does not hold it.
         let blocking: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM outbox WHERE till_id=?1 AND seq < ?2 AND ( \
-                 status IN ('pending','inflight') \
-                 OR (status='dead' AND op_type IN ('open_till','open_shift')) )",
+            &format!(
+                "{HELD} SELECT COUNT(*) FROM outbox WHERE till_id=?1 AND seq < ?2 AND ( \
+                     (status IN ('pending','inflight') AND depends_on_seq IS NOT ?2 \
+                      AND seq NOT IN (SELECT seq FROM held)) \
+                     OR (status='dead' AND op_type IN ('open_till','open_shift')) )"
+            ),
             params![till, item.seq],
             |r| r.get(0),
         )?;
         Ok(blocking > 0)
+    }
+
+    /// An earlier tap on something `item` touches too, pending or in flight.
+    /// Per thing and not one line for all of them: one failing tap must not
+    /// stop the whole floor and kitchen.
+    fn earlier_tap_in_flight(&self, item: &OutboxItem) -> CoreResult<bool> {
+        if !TAPS.contains(&item.op_type.as_str()) {
+            return Ok(false);
+        }
+        let mine = tapped(&item.payload);
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT payload FROM outbox WHERE seq < ?1 AND status IN ('pending','inflight') \
+               AND op_type IN ('{}')",
+            TAPS.join("','")
+        ))?;
+        let earlier = stmt
+            .query_map([item.seq], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(earlier
+            .iter()
+            .any(|p| tapped(p).iter().any(|t| mine.contains(t))))
     }
 
     /// One person's Dawam queue (staff review r2 S2, r3 S1): FIFO, so a
@@ -1192,8 +1265,37 @@ impl Store {
             .is_some())
     }
 
-    /// A round or line void of `settle`'s bill queued before it and still
-    /// pending or in flight.
+    /// The bill, the sale or the new customer `item` names is still on its way
+    /// from here. Asked at drain time and not only by `depends_on_seq`: that
+    /// names one op, the last queued, and the ones before it need not have gone
+    /// first (a fire waits for a customer put on its bill). A refused one holds
+    /// nothing here.
+    fn named_in_flight(&self, item: &OutboxItem) -> CoreResult<bool> {
+        let payload: serde_json::Value = serde_json::from_str(&item.payload).unwrap_or_default();
+        let at = |p: &str| payload.pointer(p).and_then(|v| v.as_str());
+        let (sale, customer) = match item.op_type.as_str() {
+            "create_order" | "open_ticket" | "settle_open_ticket" => {
+                (None, at("/request/customer_id"))
+            }
+            "award_loyalty_points" => (at("/request/order_key"), at("/request/customer_id")),
+            "attach_customer" => (at("/order_id"), at("/customer_id")),
+            "set_ticket_customer" => (at("/ticket_id"), at("/customer_id")),
+            _ => return Ok(false),
+        };
+        // A bill's customer goes before its settle; the other two are about the
+        // sale the settle makes.
+        let settle = sale.filter(|_| item.op_type != "set_ticket_customer");
+        Ok(self.lock().query_row(
+            "SELECT EXISTS(SELECT 1 FROM outbox WHERE status IN ('pending','inflight') \
+                AND id IN (?1, ?2 || ':settle', 'customer:' || ?3, \
+                           'lanmirror:create_customer:' || ?3))",
+            params![sale, settle, customer],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// The fire, a round or a line void of `settle`'s bill queued before it and
+    /// still pending or in flight.
     fn bill_edit_in_flight(&self, settle: &OutboxItem) -> CoreResult<bool> {
         let ticket = |payload: &str| {
             serde_json::from_str::<serde_json::Value>(payload)
@@ -1207,17 +1309,28 @@ impl Store {
         let Some(bill) = ticket(&settle.payload) else {
             return Ok(false);
         };
+        // One bill, two ids: this device's own until the feed brings it, the
+        // server's after.
+        let server_id = |id: String| -> CoreResult<String> {
+            Ok(self.id_map_get("open_ticket", &id)?.unwrap_or(id))
+        };
+        let bill = server_id(bill)?;
         let conn = self.lock();
         let mut stmt = conn.prepare_cached(
             "SELECT payload FROM outbox WHERE seq < ?1 AND status IN ('pending','inflight') \
-               AND op_type IN ('ticket_add_round','void_ticket_line')",
+               AND op_type IN ('open_ticket','ticket_add_round','void_ticket_line')",
         )?;
         let payloads = stmt
             .query_map(params![settle.seq], |r| r.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(payloads
-            .iter()
-            .any(|p| ticket(p).as_deref() == Some(bill.as_str())))
+        drop(stmt);
+        drop(conn); // `id_map_get` takes it
+        for id in payloads.iter().filter_map(|p| ticket(p)) {
+            if server_id(id)? == bill {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Run `f` inside ONE SQLite transaction (commit on Ok, roll back on Err).
@@ -1284,14 +1397,23 @@ impl Store {
         Ok(merged.into_iter().collect())
     }
 
-    /// Mark an op inflight (about to hit the network). Crash recovery
-    /// (`recover_inflight`) returns it to pending if we die before the ack.
-    pub fn mark_inflight(&self, seq: i64) -> CoreResult<()> {
-        self.lock().execute(
-            "UPDATE outbox SET status='inflight' WHERE seq=?1",
-            params![seq],
-        )?;
-        Ok(())
+    /// Mark an op inflight (about to hit the network) and answer it as it stands
+    /// now, or `None` when it is not waiting any more: a pass listed it some
+    /// time ago, and it may have been changed or taken away since. Crash
+    /// recovery (`recover_inflight`) returns it to pending if we die before the
+    /// ack.
+    pub fn mark_inflight(&self, seq: i64) -> CoreResult<Option<OutboxItem>> {
+        Ok(self
+            .lock()
+            .query_row(
+                &format!(
+                    "UPDATE outbox SET status='inflight' WHERE seq=?1 AND status='pending' \
+                     RETURNING {COLS}"
+                ),
+                params![seq],
+                map_item,
+            )
+            .optional()?)
     }
 
     /// Crash recovery: any row stranded `inflight` (killed mid-request) goes back
@@ -1315,7 +1437,7 @@ impl Store {
 
     pub fn mark_dead(&self, seq: i64, error: &str) -> CoreResult<()> {
         self.lock().execute(
-            "UPDATE outbox SET status='dead', last_error=?2 WHERE seq=?1",
+            "UPDATE outbox SET status='dead', last_error=?2, refused_cap=NULL WHERE seq=?1",
             params![seq, error],
         )?;
         self.changes.emit([crate::changes::OUTBOX]);
@@ -1708,7 +1830,34 @@ fn install_outbox_hooks(conn: &mut Connection) -> CoreResult<Arc<tokio::sync::No
     Ok(wake)
 }
 
+/// Queue `op`; one already queued or done under the same id is left as it is.
+///
+/// Doing a thing again after the server refused it (a void with the right
+/// manager, a booking at another table) is a new op: the refused one goes, and
+/// what waited for it waits for the new one. A refused backup of a peer's op
+/// stays refused: the peer's frames repeat by themselves.
+pub(crate) fn client_id_on(
+    conn: &Connection,
+    entity: &str,
+    server_id: &str,
+) -> CoreResult<Option<String>> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT client_temp_id FROM id_map WHERE entity_type=?1 AND server_id=?2 LIMIT 1",
+        )?
+        .query_row([entity, server_id], |r| r.get(0))
+        .optional()?)
+}
+
 pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64> {
+    let refused: Option<i64> = conn
+        .query_row(
+            "DELETE FROM outbox WHERE id=?1 AND status='dead' AND op_type<>'lan_mirror' \
+             RETURNING seq",
+            [&op.id],
+            |r| r.get(0),
+        )
+        .optional()?;
     conn.execute(
         "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                             depends_on_seq, user_id, clock_offset_ms, till_id,
@@ -1733,7 +1882,14 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
             crate::dawam::boot_ms()
         ],
     )?;
-    Ok(conn.query_row("SELECT seq FROM outbox WHERE id=?1", [&op.id], |r| r.get(0))?)
+    let seq = conn.query_row("SELECT seq FROM outbox WHERE id=?1", [&op.id], |r| r.get(0))?;
+    if let Some(refused) = refused {
+        conn.execute(
+            "UPDATE outbox SET depends_on_seq=?2 WHERE depends_on_seq=?1",
+            params![refused, seq],
+        )?;
+    }
+    Ok(seq)
 }
 
 /// kv writes held back by [`Store::kv_capture`] (`None` = a delete).
@@ -1784,13 +1940,76 @@ const COLS: &str = "seq,id,op_type,idempotency_key,payload,event_at,status,attem
 
 pub(crate) const OUTBOX_COLS: &str = COLS;
 
+/// The queued ops that cannot go because one they need was refused, down the
+/// whole chain, as `held(seq)`; a query follows it. An op needs the one it
+/// depends on, and a payment its bill's fire. Two refusals hold less:
+/// - a peer's op this device only backs up holds nothing (kitchen review round
+///   3): nobody here made it, so nobody here would clear it, and the op gets
+///   the server's own answer instead;
+/// - a new customer holds what is about them (an edit, an attach), never a
+///   sale, an order or a payment: the server books those without the customer.
+///
+/// Asked for every queued op of every pass: `+` keeps each step on the index of
+/// `depends_on_seq`, or a till's refused open with a day's sales behind it is
+/// read whole once for each of them.
+const HELD: &str = "WITH RECURSIVE held(seq) AS ( \
+       SELECT o.seq FROM outbox d CROSS JOIN outbox o \
+        WHERE d.status='dead' AND d.op_type<>'lan_mirror' \
+          AND o.depends_on_seq=d.seq AND +o.status IN ('pending','inflight') \
+          AND NOT (d.op_type='create_customer' \
+                   AND o.op_type IN ('create_order','open_ticket','settle_open_ticket')) \
+       UNION ALL \
+       SELECT o.seq FROM outbox d CROSS JOIN outbox o \
+        WHERE d.status='dead' AND d.op_type='open_ticket' AND o.entity_id=d.id \
+          AND o.op_type='settle_open_ticket' AND o.status IN ('pending','inflight') \
+       UNION \
+       SELECT o.seq FROM held h CROSS JOIN outbox o \
+        WHERE o.depends_on_seq=h.seq AND +o.status IN ('pending','inflight'))";
+
+/// Ops that say how one thing stands now, so two on the same thing must land
+/// in the order they were tapped. None of them belongs to a till.
+const TAPS: [&str; 12] = [
+    "bump_kitchen",
+    "unbump_kitchen",
+    "send_cart_to_kitchen",
+    "hold_table",
+    "release_table",
+    "clear_table",
+    "swap_tables",
+    "seat_booking",
+    "no_show_booking",
+    "create_table_transfer",
+    "fulfill_table_transfer",
+    "cancel_table_transfer",
+];
+
+/// The ids of what a tap touches: its dish, cart, booking or transfer, and
+/// every table it names.
+fn tapped(payload: &str) -> Vec<String> {
+    let v: serde_json::Value = serde_json::from_str(payload).unwrap_or_default();
+    [
+        "/item_id",
+        "/cart_key",
+        "/booking_id",
+        "/transfer_id",
+        "/table_id",
+        "/request/table_id",
+        "/request/table_ids/0",
+        "/request/table_a",
+        "/request/table_b",
+    ]
+    .iter()
+    .filter_map(|p| v.pointer(p)?.as_str().map(str::to_string))
+    .collect()
+}
+
 /// [`map_item`] for other modules (the ledger backfill).
 pub(crate) fn map_outbox_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<OutboxItem> {
     map_item(r)
 }
 
 /// Map a row selected with `COLS` into an `OutboxItem`.
-fn map_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<OutboxItem> {
+pub(crate) fn map_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<OutboxItem> {
     Ok(OutboxItem {
         seq: r.get(0)?,
         id: r.get(1)?,
@@ -2067,6 +2286,97 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
+    /// An op waits for everything it names that is still on its way from here,
+    /// not only for the one its `depends_on_seq` names.
+    #[test]
+    fn an_op_waits_for_every_thing_it_names() {
+        let s = Store::open("").unwrap();
+        let put = |id: &str, ty: &str, dep: Option<i64>, payload: serde_json::Value| {
+            s.enqueue(&NewOutboxOp {
+                payload: payload.to_string(),
+                depends_on_seq: dep,
+                ..till_op(id, ty, None)
+            })
+            .unwrap()
+        };
+        let waits = |id: &str| {
+            let due = s.due_for_sync(now_ms() + 1, None).unwrap();
+            s.must_wait(due.iter().find(|i| i.id == id).unwrap())
+                .unwrap()
+        };
+        let named = serde_json::json!({ "request": { "customer_id": "C" } });
+        let fire = put(
+            "T7",
+            "open_ticket",
+            None,
+            serde_json::json!({ "ticket_id": "T7", "request": { "customer_id": "C" } }),
+        );
+        let sale = put("S1", "create_order", None, named);
+        let guest = put("customer:C", "create_customer", None, serde_json::json!({}));
+        let on_c = |v: serde_json::Value| {
+            let mut v = v;
+            v["customer_id"] = "C".into();
+            v
+        };
+        put(
+            "bill",
+            "set_ticket_customer",
+            Some(guest),
+            on_c(serde_json::json!({ "ticket_id": "T7" })),
+        );
+        put(
+            "attach",
+            "attach_customer",
+            Some(guest),
+            on_c(serde_json::json!({ "order_id": "S1" })),
+        );
+        put(
+            "points",
+            "award_loyalty_points",
+            Some(guest),
+            serde_json::json!({ "request": { "order_key": "S1", "customer_id": "C" } }),
+        );
+        put(
+            "T7:settle",
+            "settle_open_ticket",
+            Some(guest),
+            serde_json::json!({ "ticket_id": "T7", "request": { "customer_id": "C" } }),
+        );
+        assert!(waits("T7") && waits("S1"), "the new customer first");
+        s.mark_acked(guest, None).unwrap();
+        assert!(!waits("T7") && !waits("S1"));
+        for id in ["bill", "attach", "points", "T7:settle"] {
+            assert!(waits(id), "{id} waits for the bill or the sale");
+        }
+        s.mark_acked(fire, None).unwrap();
+        s.mark_acked(sale, None).unwrap();
+        for id in ["bill", "attach", "points", "T7:settle"] {
+            assert!(!waits(id), "{id}");
+        }
+    }
+
+    /// A payment under the server's id waits for the round added under this
+    /// device's own id of the same bill.
+    #[test]
+    fn a_settle_waits_for_a_round_queued_under_the_bills_other_id() {
+        let s = Store::open("").unwrap();
+        s.id_map_put("open_ticket", "mine", "theirs").unwrap();
+        let op = |id: &str, ty: &str, ticket: &str| NewOutboxOp {
+            payload: format!(r#"{{"ticket_id":"{ticket}"}}"#),
+            ..till_op(id, ty, None)
+        };
+        let round = s.enqueue(&op("round", "ticket_add_round", "mine")).unwrap();
+        s.enqueue(&op("other", "void_ticket_line", "another"))
+            .unwrap();
+        s.enqueue(&op("settle", "settle_open_ticket", "theirs"))
+            .unwrap();
+        let due = s.due_for_sync(now_ms() + 1, None).unwrap();
+        let settle = due.iter().find(|i| i.id == "settle").unwrap();
+        assert!(s.must_wait(settle).unwrap());
+        s.mark_acked(round, None).unwrap();
+        assert!(!s.must_wait(settle).unwrap(), "only for its own bill");
+    }
+
     /// B1: a settle waits for its bill's round only while that round can
     /// still land. A round that dies after the settle was queued releases it,
     /// and the till's later ops behind the settle drain once it has.
@@ -2114,6 +2424,289 @@ mod tests {
         assert!(!s.must_wait(&item("sale")).unwrap(), "the till moves on");
     }
 
+    /// `(id, must_wait)` of everything still queued.
+    fn waits(s: &Store) -> Vec<(String, bool)> {
+        s.due_for_sync(i64::MAX, None)
+            .unwrap()
+            .iter()
+            .map(|i| (i.id.clone(), s.must_wait(i).unwrap()))
+            .collect()
+    }
+
+    /// The server books a sale whose customer it does not know, so a refused new
+    /// customer is stuck alone; what is about the customer waits for them.
+    #[test]
+    fn a_refused_new_customer_holds_no_sale() {
+        let s = Store::open("").unwrap();
+        let customer = s
+            .enqueue(&till_op("customer:c", "create_customer", None))
+            .unwrap();
+        let queue = |id: &str, ty: &str, till: Option<&str>| {
+            s.enqueue(&NewOutboxOp {
+                depends_on_seq: (till.is_none() || id == "sale").then_some(customer),
+                entity_id: Some("bill".into()),
+                payload: r#"{"ticket_id":"bill"}"#.into(),
+                ..till_op(id, ty, till)
+            })
+            .unwrap()
+        };
+        let sale = queue("sale", "create_order", Some("T"));
+        let fire = queue("bill", "open_ticket", None);
+        queue("edit", "update_customer", None);
+        let paid = queue("bill:settle", "settle_open_ticket", Some("T"));
+        let close = queue("T:close", "close_till", Some("T"));
+        assert!(waits(&s)[1..].iter().all(|(_, w)| *w), "all behind them");
+
+        s.mark_dead(customer, "403").unwrap();
+        let go = |s: &Store| -> Vec<String> {
+            let all = waits(s).into_iter();
+            all.filter(|(_, w)| !w).map(|(id, _)| id).collect()
+        };
+        assert_eq!(go(&s), ["sale", "bill"]);
+        assert_eq!(
+            s.blocked_by_dead_root().unwrap(),
+            vec![("edit".to_string(), "update_customer".to_string())]
+        );
+        s.mark_acked(sale, None).unwrap();
+        assert_eq!(go(&s), ["bill"], "a payment waits for its own fire");
+        s.mark_acked(fire, None).unwrap();
+        assert_eq!(go(&s), ["bill:settle"]);
+        s.mark_acked(paid, None).unwrap();
+        assert!(!s.has_live_till_writes("T", close).unwrap());
+        assert_eq!(go(&s), ["T:close"]);
+    }
+
+    /// A payment whose kitchen order was refused waits for it, and so does what
+    /// follows from that payment. The till's later sales and its close go.
+    #[test]
+    fn a_payment_held_by_a_refused_fire_does_not_hold_its_till() {
+        let s = Store::open("").unwrap();
+        let fire = s.enqueue(&till_op("bill", "open_ticket", None)).unwrap();
+        let paid = s
+            .enqueue(&NewOutboxOp {
+                entity_id: Some("bill".into()),
+                ..till_op("bill:settle", "settle_open_ticket", Some("T"))
+            })
+            .unwrap();
+        s.enqueue(&NewOutboxOp {
+            depends_on_seq: Some(paid),
+            ..till_op("bill:void", "void_order", Some("T"))
+        })
+        .unwrap();
+        let sale = s
+            .enqueue(&till_op("sale", "create_order", Some("T")))
+            .unwrap();
+        let close = s
+            .enqueue(&till_op("T:close", "close_till", Some("T")))
+            .unwrap();
+        s.mark_dead(fire, "422").unwrap();
+        let expect = |held: [bool; 4]| {
+            let got: Vec<bool> = waits(&s).into_iter().map(|(_, w)| w).collect();
+            assert_eq!(got, held);
+        };
+        expect([true, true, false, true]);
+        assert_eq!(s.blocked_by_dead_root().unwrap().len(), 2, "both are said");
+        s.mark_acked(sale, None).unwrap();
+        assert!(!s.has_live_till_writes("T", close).unwrap());
+        assert!(!waits(&s).pop().unwrap().1, "the close goes");
+    }
+
+    /// What waits behind a refused op is found by index: a till's refused open
+    /// with a day's sales behind it is asked about once for each of them.
+    #[test]
+    fn what_a_refusal_holds_is_found_by_index() {
+        let s = Store::open("").unwrap();
+        let open = s.enqueue(&till_op("T", "open_till", Some("T"))).unwrap();
+        let mut last = open;
+        for i in 0..5 {
+            last = s
+                .enqueue(&NewOutboxOp {
+                    depends_on_seq: Some(last),
+                    ..till_op(&format!("sale{i}"), "create_order", Some("T"))
+                })
+                .unwrap();
+        }
+        s.mark_dead(open, "401").unwrap();
+        let (held, plan) = s
+            .with_conn(|c| {
+                let held: i64 =
+                    c.query_row(&format!("{HELD} SELECT COUNT(*) FROM held"), [], |r| {
+                        r.get(0)
+                    })?;
+                let mut st = c.prepare(&format!("EXPLAIN QUERY PLAN {HELD} SELECT * FROM held"))?;
+                let plan = st
+                    .query_map([], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok((held, plan))
+            })
+            .unwrap();
+        assert_eq!(held, 5, "down the whole chain");
+        let by_index = plan.iter().filter(|p| p.contains("outbox_dep")).count();
+        assert_eq!(by_index, 2, "the first step and the next ones: {plan:?}");
+    }
+
+    /// Two taps on one thing land in the order they were made, also when the
+    /// first is waiting to be sent again; a tap on another thing goes.
+    #[test]
+    fn a_later_tap_waits_for_the_earlier_one_on_the_same_thing() {
+        let first_then = |first: (&str, &str), next: (&str, &str)| {
+            let s = Store::open("").unwrap();
+            let tap = |id: &str, (ty, payload): (&str, &str)| {
+                s.enqueue(&NewOutboxOp {
+                    payload: payload.into(),
+                    ..till_op(id, ty, None)
+                })
+                .unwrap()
+            };
+            let seq = tap("first", first);
+            let next = tap("next", next);
+            s.mark_retry_no_count(seq, now_ms() + 15_000).unwrap();
+            let due = s.due_for_sync(now_ms() + 1, None).unwrap();
+            assert_eq!(due.len(), 1);
+            let waits = s.must_wait(&due[0]).unwrap();
+            // Refused, or landed: nothing to wait for.
+            s.mark_dead(seq, "409").unwrap();
+            assert!(!s.must_wait(&due[0]).unwrap());
+            s.mark_acked(next, None).unwrap();
+            waits
+        };
+        let bump = ("bump_kitchen", r#"{"item_id":"d1"}"#);
+        assert!(first_then(bump, ("unbump_kitchen", r#"{"item_id":"d1"}"#)));
+        assert!(!first_then(bump, ("bump_kitchen", r#"{"item_id":"d2"}"#)));
+        let hold = ("hold_table", r#"{"table_id":"t1","request":{}}"#);
+        let swap = (
+            "swap_tables",
+            r#"{"request":{"table_a":"t2","table_b":"t1"}}"#,
+        );
+        for next in [
+            ("release_table", r#"{"table_id":"t1","request":{}}"#),
+            swap,
+            (
+                "seat_booking",
+                r#"{"booking_id":"b","request":{"table_ids":["t1"]}}"#,
+            ),
+        ] {
+            assert!(first_then(hold, next), "{next:?}");
+        }
+        assert!(!first_then(
+            hold,
+            ("release_table", r#"{"table_id":"t3","request":{}}"#)
+        ));
+        let wish = (
+            "create_table_transfer",
+            r#"{"transfer_id":"w","request":{}}"#,
+        );
+        assert!(first_then(
+            wish,
+            (
+                "cancel_table_transfer",
+                r#"{"transfer_id":"w","request":{}}"#
+            )
+        ));
+        let cart = ("send_cart_to_kitchen", r#"{"cart_key":"k"}"#);
+        assert!(first_then(cart, cart));
+    }
+
+    /// Doing a refused thing again queues it anew, and what waited for the first
+    /// try waits for this one. One still on its way, or done, is not repeated.
+    #[test]
+    fn a_second_try_after_a_refusal_is_sent() {
+        let s = Store::open("").unwrap();
+        let try_ = |payload: &str| {
+            s.enqueue(&NewOutboxOp {
+                payload: payload.into(),
+                ..till_op("bill:settle", "settle_open_ticket", Some("T"))
+            })
+            .unwrap()
+        };
+        let first = try_("first");
+        assert_eq!(try_("again"), first, "a double tap is one op");
+        s.enqueue(&NewOutboxOp {
+            depends_on_seq: Some(first),
+            ..till_op("bill:void", "void_order", Some("T"))
+        })
+        .unwrap();
+        s.mark_dead_refused(first, "403", "orders.discount")
+            .unwrap();
+        let second = try_("second");
+        assert!(second > first, "after what was queued since");
+        let queued = s.list_active().unwrap();
+        let sent = queued.iter().find(|i| i.seq == second).unwrap();
+        assert_eq!(
+            (sent.payload.as_str(), sent.status.as_str()),
+            ("second", "pending")
+        );
+        assert!(s.refused_ops().unwrap().is_empty());
+        assert_eq!(
+            waits(&s),
+            [("bill:void".into(), true), ("bill:settle".into(), false)],
+            "and the two never wait for each other"
+        );
+        s.mark_acked(second, None).unwrap();
+        assert_eq!(try_("third"), second);
+        assert_eq!(
+            s.pending().unwrap().len(),
+            1,
+            "a landed one is not repeated"
+        );
+
+        // A peer's op backed up here repeats by itself: refused stays refused.
+        let backup = till_op("lanmirror:x", "lan_mirror", None);
+        let seq = s.enqueue(&backup).unwrap();
+        s.mark_dead(seq, "409").unwrap();
+        assert_eq!(s.enqueue(&backup).unwrap(), seq);
+        assert_eq!(s.dead_count().unwrap(), 1);
+    }
+
+    /// A pass lists the queue once. What it sends is the op as it stands at its
+    /// turn: a choice changed meanwhile, and nothing that was taken away.
+    #[test]
+    fn an_op_is_sent_as_it_stands_at_its_turn() {
+        let s = Store::open("").unwrap();
+        let seq = s
+            .enqueue(&till_op("attach:o", "attach_customer", None))
+            .unwrap();
+        assert_eq!(s.due_for_sync(i64::MAX, None).unwrap()[0].payload, "{}");
+        s.set_payload(seq, "mona").unwrap();
+        assert_eq!(s.mark_inflight(seq).unwrap().unwrap().payload, "mona");
+        assert!(
+            s.mark_inflight(seq).unwrap().is_none(),
+            "already on its way"
+        );
+        s.wipe_outbox().unwrap();
+        assert!(s.mark_inflight(seq).unwrap().is_none(), "taken away");
+    }
+
+    /// The manager list is for what a permission stopped: a void refused for want
+    /// of one, tried again and refused for another reason, leaves it.
+    #[test]
+    fn a_later_refusal_no_manager_can_lift_leaves_the_manager_list() {
+        let s = Store::open("").unwrap();
+        let seq = s.enqueue(&till_op("b:void", "void_ticket", None)).unwrap();
+        s.mark_dead_refused(seq, "403", "tickets.void").unwrap();
+        assert_eq!(s.refused_ops().unwrap().len(), 1);
+        s.requeue_dead().unwrap();
+        s.mark_dead(seq, "409 already paid").unwrap();
+        assert!(s.refused_ops().unwrap().is_empty());
+        assert_eq!(s.dead_count().unwrap(), 1);
+    }
+
+    /// A sale is on the disk before the teller sees it done (2 = FULL), and a
+    /// lone kv write never leaves the store at less.
+    #[test]
+    fn a_commit_waits_for_the_disk() {
+        let s = Store::open("").unwrap();
+        let level = || -> i64 {
+            s.with_conn(|c| Ok(c.pragma_query_value(None, "synchronous", |r| r.get(0))?))
+                .unwrap()
+        };
+        assert_eq!(level(), 2);
+        s.kv_put("a", "1").unwrap();
+        assert_eq!(level(), 2);
+        s.kv_delete("a").unwrap();
+        assert_eq!(level(), 2);
+    }
+
     #[test]
     fn per_till_fifo_independent_tills() {
         let s = Store::open("").unwrap();
@@ -2150,6 +2743,31 @@ mod tests {
         assert!(s.must_wait(&a2).unwrap());
         s.mark_acked(a1, None).unwrap();
         assert!(!s.must_wait(&a2).unwrap());
+    }
+
+    #[test]
+    fn a_sale_waits_for_the_new_customer_it_names() {
+        for customer in ["customer:hana", "lanmirror:create_customer:hana"] {
+            let s = Store::open("").unwrap();
+            let c = s
+                .enqueue(&till_op(customer, "create_customer", None))
+                .unwrap();
+            for (id, who) in [("hers", "hana"), ("nobodys", "")] {
+                let mut sale = till_op(id, "create_order", Some(id));
+                sale.payload = serde_json::json!({"request": {"customer_id": who}}).to_string();
+                s.enqueue(&sale).unwrap();
+            }
+            let waits = |id: &str| {
+                let due = s.list_active().unwrap();
+                s.must_wait(due.iter().find(|i| i.id == id).unwrap())
+                    .unwrap()
+            };
+            // Hers named no dependency: her record failed once and is waiting.
+            assert!(waits("hers"), "{customer}");
+            assert!(!waits("nobodys"));
+            s.mark_dead(c, "422").unwrap();
+            assert!(!waits("hers"), "a rung sale is never held for good");
+        }
     }
 
     #[test]

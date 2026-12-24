@@ -9,8 +9,6 @@
   "inventory.purchasing.returnOrder": "الأمر",
   "inventory.purchasing.returnQuantity": "الكمية المرتجعة",
   "inventory.purchasing.sentAt": "أُرسل {{when}}",
-  "inventory.purchasing.unitName": "اسم الوحدة",
-  "inventory.purchasing.unitsPerPurchaseUnit": "وحدات لكل عبوة",
   "inventory.settings.deleteCategoryReassign_few": "{{count}} مكوّنات تستخدم هذه الفئة. اختر الفئة التي ستنتقل إليها.",
   "inventory.settings.deleteCategoryReassign_many": "{{count}} مكوّنًا تستخدم هذه الفئة. اختر الفئة التي ستنتقل إليها.",
   "inventory.settings.deleteCategoryReassign_one": "مكوّن واحد يستخدم هذه الفئة. اختر الفئة التي سينتقل إليها.",

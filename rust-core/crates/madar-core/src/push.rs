@@ -91,7 +91,7 @@ impl MadarCore {
 /// `X-Madar-Device-Token`, when the install holds a credential.
 fn credential_header(credential: Option<&str>) -> Vec<(&'static str, &str)> {
     credential
-        .map(|t| vec![("X-Madar-Device-Token", t)])
+        .map(|t| vec![(crate::net::header::DEVICE_TOKEN, t)])
         .unwrap_or_default()
 }
 

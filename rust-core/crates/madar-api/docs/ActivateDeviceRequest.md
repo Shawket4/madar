@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **code** | **String** | The 8-digit code from the dashboard. | 
 **device_code** | Option<**String**> | The device's short code on receipts (`T1`); a default is derived when absent or invalid. | [optional]
 **device_id** | **uuid::Uuid** | The install's own id (the core's `lan_device_id`). | 
+**holds_work_of** | Option<**uuid::Uuid**> | The branch whose unsent work the device still holds. A code of any other branch is refused then, and stays free. | [optional]
 **platform** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

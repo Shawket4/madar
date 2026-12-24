@@ -32,7 +32,7 @@ export function TopBar({ title, subtitle, count, actions }: { title: string; sub
   return (
     <View style={{ backgroundColor: c.chrome, paddingTop: insets.top, borderBottomWidth: 1, borderBottomColor: c.chromeBorder }}>
       <View style={{ height: 72, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl }}>
-        <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: c.kitchen, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: c.chromeRaised, alignItems: "center", justifyContent: "center" }}>
           <ChefHat size={24} color="#FFFFFF" />
         </View>
         <View style={{ flexShrink: 1 }}>

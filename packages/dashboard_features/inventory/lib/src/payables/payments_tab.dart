@@ -99,6 +99,7 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab>
         title: t('payables.tabs.payments'),
         rows: rows,
         totals: true,
+        notInTotals: notPosted(t),
         columns: [
           xcol(t('payables.col.ref'), (p) => p.ref, width: 12),
           xcol(t('payables.col.supplier'), (p) => p.supplierName, width: 24),
@@ -126,6 +127,7 @@ class _PaymentsTabState extends ConsumerState<PaymentsTab>
           xcol(
             t('payables.col.status'),
             (p) => paymentStatusLabel(t, p.status),
+            key: 'status',
             width: 14,
           ),
         ],

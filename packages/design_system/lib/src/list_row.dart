@@ -116,7 +116,8 @@ class MadarListRow extends StatelessWidget {
     this.trailing,
     this.chevron = true,
     this.titleLines = 1,
-    this.metaLines = 1,
+    // The edition shows a waiter's or a guest's whole name.
+    this.metaLines = const bool.fromEnvironment('EDITION') ? 3 : 1,
     this.detail,
     this.detailLines = 2,
     this.struck = false,

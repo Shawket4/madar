@@ -111,7 +111,7 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
 
   bool get _dirty => _values != _base || _inherit.isNotEmpty || _coverOwnNew;
 
-  bool get _canEdit => ref.read(authzProvider).can(Cap.hrRulesEdit);
+  bool get _canEdit => ref.read(authzProvider).canEverywhere(Cap.hrRulesEdit);
 
   /// The branch list always, the settings only for someone who can't edit: a
   /// refetch never resets an editor's typing.
@@ -299,10 +299,12 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
-    final canEdit = authz.can(Cap.hrRulesEdit);
-    final canView = authz.ready && (canEdit || authz.can(Cap.hrRulesView));
+    // They are the whole business's: held at one branch, they are read-only.
+    final canEdit = authz.canEverywhere(Cap.hrRulesEdit);
+    final canView =
+        authz.ready && authz.canAny(const [Cap.hrRulesEdit, Cap.hrRulesView]);
     final readOnly = !canEdit;
-    final canGender = canEdit && authz.can(Cap.hrRosterSettings);
+    final canGender = canEdit && authz.canEverywhere(Cap.hrRosterSettings);
     final branchId = _branchId;
     final settingsP = rulesSettingsFor(branchId);
 
@@ -538,7 +540,18 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
               RulesErrorText(shownErrors[RulesField.dawam]!),
           ],
         ),
-        if (branchId == null && branches.isNotEmpty)
+        if (branchId == null && branchesQ.failedFirst)
+          DashFormSection(
+            title: t('kit.branchesThatDiffer'),
+            hint: t('staff.rulesDifferHint'),
+            children: [
+              DashErrorState(
+                message: errorMessage(branchesQ.error, t),
+                onRetry: () => ref.invalidate(rulesBranchesProvider),
+              ),
+            ],
+          )
+        else if (branchId == null && branches.isNotEmpty)
           RulesBranchesThatDiffer(
             branches: branches,
             canAdd: canEdit,

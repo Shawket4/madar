@@ -102,7 +102,8 @@ export 'src/receipt_printing.dart'
         printCartKitchenChit,
         printCartLineChit,
         printReceiptView,
-        printerBrandOf;
+        printerBrandOf,
+        withinPrintTimeout;
 export 'src/receipt_sheet.dart'
     show
         PrintPreviewFrame,

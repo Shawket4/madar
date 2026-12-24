@@ -217,7 +217,7 @@ class _PackagingTabState extends ConsumerState<PackagingTab> {
         : [
             for (final l in r.lines)
               '${l.ingredientName} '
-                  '${f.fmtNumber(jsNumber(l.usableQuantity))} '
+                  '${f.fmtNumber(typedNumber(l.usableQuantity))} '
                   '${unitWord(t, l.unit)}',
           ].join(' · ');
 

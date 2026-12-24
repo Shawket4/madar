@@ -188,15 +188,21 @@ class EntrySheet extends ConsumerWidget {
     final fromDocument = isFromDocument(e.sourceType);
     final isDraft = e.status == EntryStatus.draft;
     final isPosted = e.status == EntryStatus.posted;
+    // The books are the whole business's: the server refuses an entry from
+    // someone held to some branches.
     final canEdit =
-        isDraft && !fromDocument && authz.can(Cap.accountingEntriesCreate);
+        isDraft &&
+        !fromDocument &&
+        authz.canEverywhere(Cap.accountingEntriesCreate);
     final canPost =
-        isDraft && !fromDocument && authz.can(Cap.accountingEntriesPost);
+        isDraft &&
+        !fromDocument &&
+        authz.canEverywhere(Cap.accountingEntriesPost);
     final canReverse =
         isPosted &&
         isHandWritten(e.kind) &&
         e.reversedById == null &&
-        authz.can(Cap.accountingEntriesPost);
+        authz.canEverywhere(Cap.accountingEntriesPost);
     final c = context.madarColors;
 
     final facts = <(String, Widget)>[
@@ -325,11 +331,10 @@ class EntryLines extends ConsumerWidget {
     final lines = entry.lines;
     final showBranch = lines.any((l) => (l.branchName ?? '').isNotEmpty);
     final showSupplier = lines.any((l) => (l.supplierName ?? '').isNotEmpty);
-    // A posted entry balances (the database refuses otherwise), so its credit
-    // total is its debit total; a draft may not.
-    final credit = entry.status == EntryStatus.draft
-        ? lines.fold<int>(0, (n, l) => n + l.credit)
-        : entry.total;
+    // Of the lines shown: someone limited to some branches reads a part of
+    // the entry, which need not balance.
+    final debitTotal = lines.fold<int>(0, (n, l) => n + l.debit);
+    final creditTotal = lines.fold<int>(0, (n, l) => n + l.credit);
     DashSheetColumn figures(String label) =>
         DashSheetColumn(label, figures: true, minWidth: Space.xxl * 3);
     final debit = t.a('accounting.common.debit', 'Debit');
@@ -369,8 +374,8 @@ class EntryLines extends ConsumerWidget {
           figures(t.a('accounting.statements.amount', 'Amount')),
         ],
         rows: [
-          ...group(debit, entry.total, (l) => l.debit),
-          ...group(credits, credit, (l) => l.credit),
+          ...group(debit, debitTotal, (l) => l.debit),
+          ...group(credits, creditTotal, (l) => l.credit),
         ],
       );
     }
@@ -411,8 +416,8 @@ class EntryLines extends ConsumerWidget {
           if (showBranch) null,
           if (showSupplier) null,
           null,
-          f.fmtMoney(entry.total),
-          f.fmtMoney(credit),
+          f.fmtMoney(debitTotal),
+          f.fmtMoney(creditTotal),
         ]),
       ],
     );

@@ -26,6 +26,21 @@ void main() {
     );
   });
 
+  testWidgets('a draft nobody made yesterday is still due today', (
+    tester,
+  ) async {
+    final s = factoryServer();
+    s.db.clock.advance(const Duration(days: 1));
+    await pumpFactory(tester, server: s.server, db: s.db);
+    expect(
+      find.descendant(
+        of: byKey('orders-group-dueToday'),
+        matching: find.text('PR-14'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the Done tab shows only done orders', (tester) async {
     final h = await pumpFactory(tester);
     await h.tapText('Done');
@@ -40,6 +55,28 @@ void main() {
     grantWithout(s.server, Persona.owner, {'production.orders.create'});
     await pumpFactory(tester, server: s.server, db: s.db);
     expect(byKey('orders-new'), findsNothing);
+  });
+
+  testWidgets('a new order: stock that did not load is not a shortage, it says '
+      'so with Retry', (tester) async {
+    final s = factoryServer();
+    s.server.fail(
+      'GET',
+      '/inventory/branches/{branch_id}/stock',
+      MockResponse.error(500, 'boom'),
+      times: null,
+    );
+    final h = await pumpFactory(tester, server: s.server, db: s.db);
+    await h.tap(byKey('orders-new'));
+    await h.tap(byKey('order-product'));
+    await h.tap(find.text('Chocolate cake').last);
+    await h.enterText(byKey('order-qty'), '10');
+    expect(byKey('order-preview'), findsOneWidget);
+    expect(find.textContaining('short '), findsNothing);
+    expect(find.text("Couldn't load what is on hand"), findsOneWidget);
+    s.server.clearFailures();
+    await h.tap(find.text('Retry').last);
+    expect(find.textContaining('short '), findsWidgets);
   });
 
   testWidgets('an order opens as a page: a draft has Edit and Start, says '

@@ -246,6 +246,31 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('a second press while it prints is not a second paper, and '
+        'one after it is', (tester) async {
+      final bridge = _FakeBridge()..printing = Completer<void>();
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: bridge,
+      );
+      await _selectLine(tester, 'k-espresso');
+      await tester.tap(find.byKey(tile));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byKey(tile), warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(bridge.chitsSent, hasLength(1));
+      expect(find.byKey(tile), findsOneWidget, reason: 'the line stays open');
+
+      bridge.printing!.complete();
+      await _settle(tester);
+      await tester.tap(find.byKey(tile));
+      await _settle(tester);
+      expect(bridge.chitsSent, hasLength(2), reason: 'printed on purpose');
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets(
       'a long press opens the row sheet, titled with the item, with its own note/preview/print',
       (tester) async {
@@ -378,6 +403,28 @@ void main() {
       await tester.tap(find.byKey(cartPrintButton));
       await _settle(tester);
       expect(bridge.cartKitchenChitsBuilt, 1);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a second press while it goes is not a second send, and one '
+        'after it is', (tester) async {
+      final bridge = _FakeBridge()..printing = Completer<void>();
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: bridge,
+      );
+      for (var press = 0; press < 2; press++) {
+        await tester.tap(find.byKey(cartPrintButton), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      bridge.printing!.complete();
+      await _settle(tester);
+      expect(bridge.cartKitchenChitsBuilt, 1);
+      await tester.tap(find.byKey(cartPrintButton));
+      await _settle(tester);
+      expect(bridge.cartKitchenChitsBuilt, 2, reason: 'sent on purpose');
       await tester.pump(const Duration(seconds: 5));
     });
 

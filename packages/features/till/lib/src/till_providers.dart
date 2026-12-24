@@ -405,6 +405,7 @@ class TillNotifier extends Notifier<TillState> {
 /// sign-in), and off on a plan without Dawam (Free). A bridge that cannot
 /// answer at all keeps both offered, and the server still decides.
 bool tillDawamOn(MadarBridge bridge) {
+  if (kEdition) return false;
   try {
     return bridge.tillDawamOn();
   } on Object {
@@ -961,10 +962,15 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
     state.checkFor(method).copyWith(status: 'disagreed', amountMinor: minor),
   );
 
-  /// A blind count of [method]: the amount the teller sees.
+  /// A blind count of [method]: the amount the teller sees. Cleared, the
+  /// method is unanswered again (not reviewed, never Checked).
   void countMethod(String method, int? minor) => _setCheck(
     method,
-    state.checkFor(method).copyWith(status: 'counted', amountMinor: minor),
+    minor == null
+        ? const MethodCheck()
+        : state
+              .checkFor(method)
+              .copyWith(status: 'counted', amountMinor: minor),
   );
 
   /// The expected figures a one-time PIN unlocked.
@@ -1315,8 +1321,10 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   /// What the pay-out was for. Only a stock purchase keeps an item.
   void setPayoutType(String? type) => state = state.copyWith(
     payoutType: type,
-    payoutItem: type == 'stock_purchase' ? state.payoutItem : null,
-    payoutItemName: type == 'stock_purchase' ? state.payoutItemName : null,
+    payoutItem: !kEdition && type == 'stock_purchase' ? state.payoutItem : null,
+    payoutItemName: !kEdition && type == 'stock_purchase'
+        ? state.payoutItemName
+        : null,
   );
 
   /// The stock purchase's inventory item, or none (null).
@@ -1530,9 +1538,29 @@ class TillHistoryNotifier extends Notifier<TillHistoryState> {
     // Held, not re-read: a print answered after the screen closed is still
     // said (the app's toast outlives this auto-disposed screen).
     _toasts = ref.read(appToastProvider.notifier);
-    ref.onDispose(() => _disposed = true);
+    ref
+      ..onDispose(() => _disposed = true)
+      // A past till's sales arrive after its row was opened: read again.
+      ..listen(drawerTickProvider, (_, _) => unawaited(_rereadOrders()));
     unawaited(Future<void>.microtask(load));
     return const TillHistoryState();
+  }
+
+  /// The orders of every till opened so far, read again behind what is shown.
+  /// One that failed keeps its Retry.
+  Future<void> _rereadOrders() async {
+    for (final id in state.ordersByTill.keys.toList()) {
+      try {
+        final orders = await _bridge.listOrdersForTill(tillId: id);
+        if (_disposed) return;
+        state = state.copyWith(
+          ordersByTill: {...state.ordersByTill, id: orders},
+        );
+      } on Exception catch (_) {
+        // What is shown stays.
+      }
+      if (_disposed) return;
+    }
   }
 
   /// Past tills (newest first). A failed list is an error with a retry, not
@@ -1796,7 +1824,10 @@ class TillReportNotifier extends Notifier<TillReportSheetState> {
   @override
   TillReportSheetState build() {
     _bridge = ref.read(bridgeProvider);
-    ref.onDispose(() => _disposed = true);
+    ref
+      ..onDispose(() => _disposed = true)
+      // A past till's sales and figures arrive after its report was opened.
+      ..listen(drawerTickProvider, (_, _) => unawaited(_reread()));
     // Orders are NOT loaded until the teller expands the section (they add a
     // round trip + a lot of rows). Only the summary loads eagerly.
     unawaited(
@@ -1828,6 +1859,23 @@ class TillReportNotifier extends Notifier<TillReportSheetState> {
       if (!_disposed) state = state.copyWith(figuresHidden: true);
     } on Exception catch (e) {
       if (!_disposed) state = state.copyWith(loadError: _failure(e));
+    }
+  }
+
+  /// A named till's report and orders, read again behind what is shown. Not
+  /// one handed over without a till (Cash spot: one look, recorded as such).
+  Future<void> _reread() async {
+    final id = arg.tillId;
+    if (id == null || state.report == null) return;
+    try {
+      final report = await _bridge.tillReportFor(tillId: id);
+      if (_disposed) return;
+      state = state.copyWith(report: report);
+      if (state.orders == null) return;
+      final orders = await _bridge.listOrdersForTill(tillId: id);
+      if (!_disposed) state = state.copyWith(orders: orders);
+    } on Exception catch (_) {
+      // What is shown stays.
     }
   }
 

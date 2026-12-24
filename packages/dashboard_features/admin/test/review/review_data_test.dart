@@ -155,7 +155,7 @@ void main() {
 
     test('ADM-REV-008 a sale queued by someone since deleted or switched '
         'off: a warning that names it', () {
-      for (final d in ['author_deleted', 'author_inactive']) {
+      for (final d in ['author_deleted', 'author_inactive', 'author_moved']) {
         final r = readFlagCapability('pos.sign_in:$d');
         expect(r.capability, 'pos.sign_in');
         expect(r.known?.tone, DashTone.warning, reason: d);

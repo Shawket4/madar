@@ -731,9 +731,9 @@ class _AllOrdersState extends ConsumerState<AllOrders>
         label: t('common.date'),
         numeric: true,
         align: DashAlign.start,
-        text: (o) => fmt.fmtDateTime(o.createdAt),
+        text: (o) => fmt.fmtDateTime(o.createdAt, o.timezone),
         cell: (context, o) => Text(
-          fmt.fmtDateTime(o.createdAt),
+          fmt.fmtDateTime(o.createdAt, o.timezone),
           maxLines: 1,
           softWrap: false,
           style: DashType.mono.copyWith(color: c.textSecondary),

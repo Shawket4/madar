@@ -4,33 +4,17 @@
 /// `_reversed` variant that is picked automatically in dark theme.
 library;
 
-import 'package:design_system/src/tokens/colors.dart';
 import 'package:flutter/material.dart';
 
 const String _package = 'design_system';
 const String _brandPath = 'assets/brand';
-const String _semanticLabel = 'Madar';
+const String _semanticLabel = String.fromEnvironment(
+  'APP_NAME',
+  defaultValue: 'Madar',
+);
 
 bool _isDark(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
-
-/// Colours of the Madar orbit that are the brand's own, not the theme's.
-///
-/// Since 2026-09-25 the orbit wears the app icon's colouring everywhere: the
-/// ring and the centre dot in the ground's ink (Ink on light, Paper on dark)
-/// and the satellite in Madar Teal deep on both (the Madar Design System
-/// kit's "THE ORBIT'S COLOURS"). The PNG marks below carry it baked in; a
-/// mark drawn in vector (`AnimatedBrandMark`) takes the satellite from here.
-abstract final class MadarBrandColors {
-  /// Madar Teal deep, #0D6273: the orbit's satellite on a light ground.
-  static const Color satellite = Color(0xFF0D6273);
-
-  /// The satellite beside [ink]: on a dark ground (light ink: the POS rail,
-  /// the dashboard sidebar) the dark theme's brand teal, as Teal deep is lost
-  /// on the ink there.
-  static Color satelliteFor(Color ink) =>
-      ink.computeLuminance() > 0.5 ? MadarColors.dark.brand : satellite;
-}
 
 /// The full Madar logo lockup (symbol + wordmark).
 ///
@@ -111,20 +95,11 @@ class MadarSymbol extends StatelessWidget {
 /// the ambient [Theme] brightness is dark.
 class MadarWordmark extends StatelessWidget {
   /// Creates the Madar wordmark at [width] logical pixels wide.
-  const MadarWordmark({
-    super.key,
-    this.width = 160,
-    this.mono = false,
-    this.arabic = false,
-  });
+  const MadarWordmark({super.key, this.width = 160, this.arabic = false});
 
   /// Rendered width in logical pixels; height follows the asset's
   /// aspect ratio.
   final double width;
-
-  /// On dark, paper letters only: the teal "d" loses contrast on the ink
-  /// chrome (the dashboard's sidebar).
-  final bool mono;
 
   /// The Arabic wordmark (مدار, plain form), always solid ink or paper.
   final bool arabic;
@@ -135,7 +110,7 @@ class MadarWordmark extends StatelessWidget {
     final variant = arabic
         ? (dark ? 'arabic_reversed' : 'arabic')
         : dark
-        ? (mono ? 'mono_paper' : 'reversed')
+        ? 'reversed'
         : 'primary';
     return Image.asset(
       '$_brandPath/wordmark_$variant.png',

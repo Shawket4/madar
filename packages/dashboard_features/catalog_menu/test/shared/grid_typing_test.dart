@@ -90,12 +90,10 @@ void main() {
     ]);
     final all = h.t('modeling.grid.allSizes');
     final typing = await TypingSession.start(h, _cell(h, _blend, all));
-    // A blank line reads 0 when loaded; the person deletes it first.
-    await typing.clear();
     await typing.type('18');
     expect(typing.text, '18');
     expect(_qty(blocks(), allSizes, _blendId), '18');
-    expect(_qty(blocks(), allSizes, _milkId), '0');
+    expect(_qty(blocks(), allSizes, _milkId), '');
     typing.expectFocusHeld();
   });
 

@@ -130,6 +130,7 @@ class ExcelSheet<T> extends AnyExcelSheet {
     this.subtitle,
     this.stats = const [],
     this.totals = false,
+    this.notInTotals,
   });
 
   @override
@@ -143,6 +144,10 @@ class ExcelSheet<T> extends AnyExcelSheet {
   @override
   final List<ExcelStat> stats;
   final bool totals;
+
+  /// Rows whose [ExcelColumn.key] column reads one of these are listed but not
+  /// added to the totals row (a voided sale).
+  final ({String key, List<String> values})? notInTotals;
 
   int get rowCount => rows.length;
 
@@ -174,6 +179,7 @@ class ExcelSheet<T> extends AnyExcelSheet {
           subtitle: subtitle,
           stats: stats,
           totals: totals,
+          notInTotals: notInTotals,
         ),
     ];
   }
@@ -1053,11 +1059,24 @@ class DashExporter {
     if (sheet.totals && sheet.rows.isNotEmpty) {
       const start = SheetSpec.firstDataRow;
       final end = start + sheet.rows.length - 1;
+      String range(int i) {
+        final column = excelColumnLetter(i);
+        return '$column$start:$column$end';
+      }
+
+      final skip = sheet.notInTotals;
+      final skipColumn = cols.indexWhere((c) => c.key == skip?.key);
+      final criteria = [
+        for (final v in skip?.values ?? const <String>[])
+          ',${range(skipColumn)},"<>${v.replaceAll('"', '""')}"',
+      ].join();
       totals = [
         for (var i = 0; i < cols.length; i++)
           cols[i].total
               ? ExcelFormula(
-                  'SUM(${excelColumnLetter(i)}$start:${excelColumnLetter(i)}$end)',
+                  skip == null
+                      ? 'SUM(${range(i)})'
+                      : 'SUMIFS(${range(i)}$criteria)',
                 )
               : i == 0
               ? t('excel.totals', defaultValue: 'TOTALS')
@@ -1276,11 +1295,16 @@ class DashExporter {
     final raw = sheet.rawRows();
     List<String>? totals;
     if (sheet.totals && raw.isNotEmpty) {
+      final skip = sheet.notInTotals;
+      final skipColumn = cols.indexWhere((c) => c.key == skip?.key);
+      final counted = skip == null
+          ? raw
+          : raw.where((r) => !skip.values.contains(r[skipColumn]));
       totals = [
         for (var i = 0; i < cols.length; i++)
           if (cols[i].total)
             excelDisplayValue(
-              raw.fold<num>(0, (sum, r) {
+              counted.fold<num>(0, (sum, r) {
                 final v = _jsNumberOf(r[i]);
                 return sum + (v.isNaN ? 0 : v);
               }),

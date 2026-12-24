@@ -94,7 +94,9 @@ DiscountErrors validateDiscount({
 }) {
   final v = jsNumber(value);
   String? valueError;
-  if (v.isNaN || v < 0) {
+  if (value.trim().isEmpty) {
+    valueError = 'common.requiredField';
+  } else if (v.isNaN || v < 0) {
     valueError = 'discounts.valueNegative';
   } else if (dtype == DiscountType.percentage && v > maxPercent) {
     valueError = 'discounts.percentRange';

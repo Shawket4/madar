@@ -43,6 +43,31 @@ const List<String> payablesPathFamilies = [
 void invalidatePayables(WidgetRef ref) =>
     ref.read(realtimeBusProvider).invalidate(payablesPathFamilies);
 
+/// The most rows the server gives in one answer. A read that asks for them
+/// wants the whole list, so it goes on until the end; pages on screen are
+/// never this long.
+const int payablesAll = 500;
+
+/// Every row of a list, [first] in hand; once each, as a row added meanwhile
+/// moves the others down a place.
+Future<List<T>> _toTheEnd<T>(
+  List<T> first,
+  int total,
+  String Function(T row) idOf,
+  Future<List<T>> Function(int offset) next,
+) async {
+  final rows = {for (final r in first) idOf(r): r};
+  for (var offset = first.length; offset < total;) {
+    final page = await next(offset);
+    if (page.isEmpty) break;
+    for (final r in page) {
+      rows[idOf(r)] = r;
+    }
+    offset += page.length;
+  }
+  return rows.values.toList();
+}
+
 // ── Documents ──────────────────────────────────────────────────────────────
 
 /// `listSupplierDocs(orgId, query)`.
@@ -63,26 +88,35 @@ typedef DocsKey = ({
 
 /// `GET /purchasing/orgs/{org_id}/docs`.
 final supplierDocsProvider = FutureProvider.autoDispose
-    .family<SupplierDocPage, DocsKey>((ref, k) {
+    .family<SupplierDocPage, DocsKey>((ref, k) async {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/docs'));
-      return ref
-          .watch(apiProvider)
-          .payables
-          .listSupplierDocs(
-            orgId: k.orgId,
-            kind: k.kind,
-            status: k.status,
-            supplierId: k.supplierId,
-            branchId: k.branchId,
-            payState: k.payState,
-            onHold: k.onHold,
-            from: k.from,
-            to: k.to,
-            q: k.q,
-            limit: k.limit,
-            offset: k.offset,
-          );
+      final api = ref.watch(apiProvider).payables;
+      Future<SupplierDocPage> read(int offset) => api.listSupplierDocs(
+        orgId: k.orgId,
+        kind: k.kind,
+        status: k.status,
+        supplierId: k.supplierId,
+        branchId: k.branchId,
+        payState: k.payState,
+        onHold: k.onHold,
+        from: k.from,
+        to: k.to,
+        q: k.q,
+        limit: k.limit,
+        offset: offset,
+      );
+      final page = await read(k.offset);
+      if (k.limit < payablesAll) return page;
+      return SupplierDocPage(
+        items: await _toTheEnd(
+          page.items,
+          page.total,
+          (r) => r.id,
+          (offset) async => (await read(offset)).items,
+        ),
+        total: page.total,
+      );
     });
 
 /// `GET /purchasing/docs/{id}`: a document with its lines, installments and
@@ -121,23 +155,32 @@ typedef PaymentsKey = ({
 
 /// `GET /purchasing/orgs/{org_id}/payments`.
 final supplierPaymentsProvider = FutureProvider.autoDispose
-    .family<SupplierPaymentPage, PaymentsKey>((ref, k) {
+    .family<SupplierPaymentPage, PaymentsKey>((ref, k) async {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/purchasing/orgs/${k.orgId}/payments'));
-      return ref
-          .watch(apiProvider)
-          .payables
-          .listSupplierPayments(
-            orgId: k.orgId,
-            status: k.status,
-            supplierId: k.supplierId,
-            branchId: k.branchId,
-            method: k.method,
-            from: k.from,
-            to: k.to,
-            limit: k.limit,
-            offset: k.offset,
-          );
+      final api = ref.watch(apiProvider).payables;
+      Future<SupplierPaymentPage> read(int offset) => api.listSupplierPayments(
+        orgId: k.orgId,
+        status: k.status,
+        supplierId: k.supplierId,
+        branchId: k.branchId,
+        method: k.method,
+        from: k.from,
+        to: k.to,
+        limit: k.limit,
+        offset: offset,
+      );
+      final page = await read(k.offset);
+      if (k.limit < payablesAll) return page;
+      return SupplierPaymentPage(
+        items: await _toTheEnd(
+          page.items,
+          page.total,
+          (r) => r.id,
+          (offset) async => (await read(offset)).items,
+        ),
+        total: page.total,
+      );
     });
 
 // ── Money owed ─────────────────────────────────────────────────────────────

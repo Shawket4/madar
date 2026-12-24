@@ -17,12 +17,17 @@
 /// - once the act is known to have happened (a success), its key is spent.
 ///
 /// `act` names the act: what makes two requests the same save, and nothing
-/// that may change between two tries of one. `apps/dashboard/test/
+/// that may change between two tries of one: what the person typed, never
+/// what a page read (it is read again after a lost answer). Where the request
+/// also holds something read, [AttemptKeys.save] sends the first one again.
+/// `apps/dashboard/test/
 /// idempotency_keys_test.dart` holds every keyed request to this.
 library;
 
 import 'dart:convert';
 import 'dart:math';
+
+import 'package:dashboard_api/dashboard_api.dart' show ApiException;
 
 /// A v4 UUID: the server parses the key as one.
 String newAttemptKey([Random? random]) {
@@ -58,13 +63,47 @@ class AttemptKeys {
 
   final String Function() _mint;
   final Map<String, String> _keys = {};
+  final Map<String, Object> _unanswered = {};
 
   /// The key for [act]: the one it was first tried with, else a new one.
   String keyFor(Object? act) => _keys.putIfAbsent(actName(act), _mint);
 
+  /// Saves [act]: [body] makes the request, [send] sends it. While a try has
+  /// no answer the next one sends that same request, whatever the pages read
+  /// since: the server refuses a key it has seen with another body. A refusal
+  /// is an answer: the next try asks [body] again.
+  Future<T> save<B extends Object, T>(
+    Object? act,
+    B Function() body,
+    Future<T> Function(B body) send,
+  ) async {
+    final name = actName(act);
+    final request = (_unanswered[name] ??= body()) as B;
+    try {
+      final done = await send(request);
+      _settle(name);
+      return done;
+    } on ApiException catch (e) {
+      if (e.status >= 400 && e.status < 500) _unanswered.remove(name);
+      rethrow;
+    }
+  }
+
+  /// Whether [act] was sent and no answer came: it may be saved already, so a
+  /// form lets it go out again even where what it read since would stop it.
+  bool unanswered(Object? act) => _unanswered.containsKey(actName(act));
+
   /// [act] happened (the server said so): its key is spent.
-  void settle(Object? act) => _keys.remove(actName(act));
+  void settle(Object? act) => _settle(actName(act));
+
+  void _settle(String name) {
+    _keys.remove(name);
+    _unanswered.remove(name);
+  }
 
   /// Forget every pending act.
-  void reset() => _keys.clear();
+  void reset() {
+    _keys.clear();
+    _unanswered.clear();
+  }
 }

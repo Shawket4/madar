@@ -126,9 +126,8 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('an unknown unit asks for the units per purchase unit', (
-      tester,
-    ) async {
+    testWidgets('only units the item knows are offered, and no figure per unit '
+        'is asked: the server prices no other', (tester) async {
       final h = await pumpD2(tester);
       await openFromPage(
         h,
@@ -136,18 +135,14 @@ void main() {
       );
       await choose(h, 'price-supplier', 'Delta Dairy');
       await choose(h, 'price-item', 'Skimmed Milk', search: true);
+      final offered = [
+        for (final o
+            in tester.widget<DashSelect<String>>(byKey('price-unit')).options)
+          o.value,
+      ];
+      expect(offered, containsAll(['ml', 'l']));
+      expect(offered, isNot(contains('__other__')));
       expect(byKey('price-units-per'), findsNothing);
-      await choose(h, 'price-unit', h.t('inventory.purchasing.otherUnit'));
-      await h.enterText(byKey('price-other-unit'), 'crate');
-      expect(byKey('price-units-per'), findsOneWidget);
-      await h.enterText(byKey('price-price'), '10');
-      expect(tester.widget<DashButton>(dialogSave).onPressed, isNull);
-      await h.enterText(byKey('price-units-per'), '12000');
-      await h.tap(dialogSave);
-      final body = lastBody(h, _priceLines, 'POST');
-      expect(body['purchase_unit'], 'crate');
-      expect(body['units_per_purchase_unit'], 12000);
-      await h.flushTimers();
     });
   });
 

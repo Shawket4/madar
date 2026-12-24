@@ -66,6 +66,7 @@ class _WasteScreenState extends ConsumerState<WasteScreen> {
     final id = _subjectId;
     final qty = _quantity;
     if (id == null || qty == null || qty <= 0) return null;
+    if (_sizes.isNotEmpty && _size == null) return null;
     final note = _note.text.trim();
     return WasteInput(
       subjectKind: _kind,
@@ -94,7 +95,8 @@ class _WasteScreenState extends ConsumerState<WasteScreen> {
     _subjectId = item.id;
     _subjectName = item.name;
     _sizes = item.sizes;
-    _size = item.sizes.isEmpty ? null : item.sizes.first;
+    // Two sizes or more: the person says which, or the wrong one is written off.
+    _size = item.sizes.length == 1 ? item.sizes.first : null;
     _units = const ['pcs'];
     _unit = 'pcs';
     _error = null;

@@ -12,6 +12,15 @@ const int kReceiptChars = 32;
 /// the Done card forever.
 const Duration kPrintTimeout = Duration(seconds: 15);
 
+/// [job], given up after [timeout]. Not over USB: a serial printer at 9600 baud
+/// is still printing a good receipt long after that, and its transport has a
+/// limit of its own.
+Future<T> withinPrintTimeout<T>(
+  PrinterTransport tx,
+  Future<T> job, [
+  Duration timeout = kPrintTimeout,
+]) => tx is UsbPrinterTransport ? job : job.timeout(timeout);
+
 /// Print lifecycle of a receipt — the natives' `PrintState`.
 enum PrintState { idle, printing, printed, failed, noPrinter }
 
@@ -50,7 +59,7 @@ Future<PrintState> printReceiptView(
     if (tx == null) return PrintState.noPrinter;
     final config = bridge.deviceConfig();
     final brand = printerBrandOf(config.printerBrand);
-    return await () async {
+    Future<PrintState> print() async {
       final bytes = await bridge.renderReceipt(
         receipt: receipt,
         storeName: config.branchName ?? '',
@@ -69,7 +78,9 @@ Future<PrintState> printReceiptView(
         }
       }
       return PrintState.printed;
-    }().timeout(timeout);
+    }
+
+    return await withinPrintTimeout(tx, print(), timeout);
     // Every failure, not only `Exception`s: a platform channel can throw an
     // `Error`, and one that escaped left the card printing forever.
     // ignore: avoid_catches_without_on_clauses
@@ -92,7 +103,8 @@ Future<bool> openCashDrawer(
     final tx = printer.activeTransport();
     if (tx == null) return false;
     final brand = printerBrandOf(bridge.deviceConfig().printerBrand);
-    await tx.send(await bridge.cashDrawerKick(brand: brand)).timeout(timeout);
+    final kick = await bridge.cashDrawerKick(brand: brand);
+    await withinPrintTimeout(tx, tx.send(kick), timeout);
     return true;
     // Every failure, as printing: the drawer is a convenience, not the sale.
     // ignore: avoid_catches_without_on_clauses
@@ -157,7 +169,7 @@ Future<PrintState> printCartLineChit(
     if (host == null) {
       final tx = printer.activeTransport();
       if (tx == null) return PrintState.noPrinter;
-      await tx.send(chit.bytes).timeout(timeout);
+      await withinPrintTimeout(tx, tx.send(chit.bytes), timeout);
     } else {
       await bridge
           .sendToPrinter(host: host, port: chit.target.port!, bytes: chit.bytes)
@@ -201,7 +213,7 @@ Future<PrintState> printCartKitchenChit(
   try {
     final tx = printer.activeTransport();
     if (tx == null) return PrintState.noPrinter;
-    await tx.send(chit.bytes).timeout(timeout);
+    await withinPrintTimeout(tx, tx.send(chit.bytes), timeout);
     return PrintState.printed;
     // Every failure, not only `Exception`s: a platform channel can throw an
     // `Error`, and printing must never gate anything by throwing out of here.

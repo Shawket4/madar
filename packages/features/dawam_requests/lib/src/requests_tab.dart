@@ -150,13 +150,6 @@ String takenBackWords(Req r) => r.kind == ReqKind.openShift
     ? tr('staff.claim_withdrawn')
     : tr('staff.cancelled');
 
-/// " · half day", with its half when the server says which (RQ-8).
-String halfSuffix(String? half) => switch (half) {
-  'first' => tr('staff.half_day_first_suffix'),
-  'second' => tr('staff.half_day_second_suffix'),
-  _ => tr('staff.half_day_suffix'),
-};
-
 /// A request's "when", in the words of its kind.
 String reqWhen(Req r) {
   final from = r.from;

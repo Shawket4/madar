@@ -296,6 +296,22 @@ void main() {
       expect(h.server.callsTo(itemT, method: 'PATCH'), isEmpty);
     });
 
+    testWidgets('Discard after a save that stopped half way shows what was '
+        'saved', (tester) async {
+      final s = studioServer();
+      s.server.fail('PUT', stepsT, MockResponse.error(500, 'boom'));
+      final h = await pumpStudio(tester, seeded: s);
+      await h.enterText(fieldWithText('115'), '99');
+      await h.tap(studioText(h.t('menu.studio.steps.addCustom')));
+      await h.enterText(studioLabel(h.t('menu.studio.steps.titleEn')), 'Stir');
+      await tapSave(h);
+      await h.flushTimers();
+      await h.tap(inSaveBar('Discard'));
+      expect(saveBar, findsNothing);
+      expect(fieldWithText('99'), findsOneWidget);
+      expect(fieldWithText('115'), findsNothing);
+    });
+
     testWidgets('MENU-STUDIO-012 a refetch re-seeds only clean sections', (
       tester,
     ) async {
@@ -483,12 +499,32 @@ void main() {
       tester,
     ) async {
       final h = await pumpStudio(tester);
+      String id(String label) =>
+          h.db![MenuTables.sizes].firstWhere(
+                (z) =>
+                    z['menu_item_id'] == item('latte') && z['label'] == label,
+              )!['id']!
+              as String;
+      final (regular, large) = (id('Regular'), id('Large'));
       await h.enterText(fieldWithText('135'), '137.5');
       await tapSave(h);
+      // Each names the row it is, so a new label is a rename.
       expect(lastBody(h, 'PUT', sizesT), {
         'sizes': [
-          {'is_active': true, 'label': 'Regular', 'price': 11500, 'sort': 0},
-          {'is_active': true, 'label': 'Large', 'price': 13750, 'sort': 1},
+          {
+            'id': regular,
+            'is_active': true,
+            'label': 'Regular',
+            'price': 11500,
+            'sort': 0,
+          },
+          {
+            'id': large,
+            'is_active': true,
+            'label': 'Large',
+            'price': 13750,
+            'sort': 1,
+          },
         ],
       });
       // A price change alone writes no recipe.

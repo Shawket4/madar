@@ -202,29 +202,41 @@ class MadarStatCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (glyph != null) ...[
-                MadarGlyphIcon(
-                  glyph!,
-                  size: IconSize.sm,
-                  color: colors.textSecondary,
+          SizedBox(
+            width: double.infinity,
+            // The pill drops under the label rather than cutting it.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: Space.xs,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (glyph != null) ...[
+                      MadarGlyphIcon(
+                        glyph!,
+                        size: IconSize.sm,
+                        color: colors.textSecondary,
+                      ),
+                      const SizedBox(width: Space.sm),
+                    ],
+                    Flexible(
+                      child: MadarClippedText(
+                        label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MadarType.label.copyWith(
+                          color: colors.textSecondary,
+                          letterSpacing: MadarType.tracking,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: Space.sm),
+                if (status != null) MadarStatusPill(status!),
               ],
-              Expanded(
-                child: MadarClippedText(
-                  label.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: MadarType.label.copyWith(
-                    color: colors.textSecondary,
-                    letterSpacing: MadarType.tracking,
-                  ),
-                ),
-              ),
-              if (status != null) MadarStatusPill(status!),
-            ],
+            ),
           ),
           SizedBox(height: compact ? Space.sm : Space.md),
           FittedBox(

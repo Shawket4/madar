@@ -141,7 +141,8 @@ class _SyncGlyphState extends State<SyncGlyph> with TickerProviderStateMixin {
             t: Curves.easeOut.transform(_trans.value),
             spin: _spin.value,
             breathe: Curves.easeInOut.transform(_breathe.value),
-            accent: colors.accent,
+            // It lives on the ink chrome, where the accent is ink too.
+            accent: colors.onChrome,
             warning: colors.warning,
           ),
         ),
@@ -281,8 +282,8 @@ class _SyncGlyphPainter extends CustomPainter {
       old.warning != warning;
 }
 
-/// The checkout celebration: a teal ring draws closed, then on ONE impact
-/// frame the disc floods teal, a white check strikes in, eight sparks
+/// The checkout celebration: an ink ring draws closed, then on ONE impact
+/// frame the disc floods ink, a white check strikes in, eight sparks
 /// scatter, a burst ring exhales, and the whole mark settles with a spring.
 /// An optional [label] chip ("Order settled") rises last. Plays once on
 /// mount (~1.3s), exactly the approved prototype.
@@ -464,7 +465,7 @@ class _SettleMarkPainter extends CustomPainter {
       );
     }
 
-    // Disc floods teal on the impact frame (spring overshoot).
+    // Disc floods ink on the impact frame (spring overshoot).
     final discT = _seg(0.4, 0.746, MotionSpec.springOut);
     if (discT > 0) {
       canvas.drawCircle(c, r * discT, Paint()..color = accent);
@@ -530,7 +531,7 @@ class _SettleMarkPainter extends CustomPainter {
   bool shouldRepaint(_SettleMarkPainter old) => old.p != p;
 }
 
-/// A KDS bump acknowledgment layered over a line row: a translucent teal
+/// A KDS bump acknowledgment layered over a line row: a translucent ink
 /// band sweeps across (honoring text direction), the row dips to "receive"
 /// it, and a check pops at the trailing edge — then the overlay vanishes and
 /// the row's own bumped styling takes over. Fast (~700ms): a line cook does
@@ -1134,13 +1135,13 @@ class _QueuedMarkPainter extends CustomPainter {
       old.enter != enter || old.loop != loop;
 }
 
-/// The animated brand lockup — the Madar symbol RECREATED in vector (ink
-/// orbit ring and planet, Teal deep satellite: the app icon's colouring, as
-/// the PNG marks) so the mark itself is alive: the satellite rides the ring
-/// on a slow revolution while the planet breathes and exhales a faint ring
+/// The animated brand lockup — the Madar symbol RECREATED in vector (one
+/// colour, a small gap round the satellite, as the PNG marks) so the mark
+/// itself is alive: the satellite and its gap ride the ring on a slow
+/// revolution while the planet breathes and exhales a faint ring
 /// and the satellite twinkles (the picked "quiet pulse × living orbit" mix).
 /// The typed wordmark sits beneath. Theme-aware like the PNG marks (ink ↔
-/// paper); the satellite is [MadarBrandColors.satelliteFor] the ink.
+/// paper).
 class AnimatedBrandMark extends StatefulWidget {
   /// Creates the mark.
   const AnimatedBrandMark({
@@ -1258,7 +1259,7 @@ class _BrandMarkPainter extends CustomPainter {
   final double orbit;
   final double pulse;
 
-  /// The ring and the planet (and the planet's exhale).
+  /// The whole mark's one colour.
   final Color ink;
 
   @override
@@ -1268,27 +1269,32 @@ class _BrandMarkPainter extends CustomPainter {
     final c = Offset(size.width / 2, size.height / 2);
     final wave = 0.5 - 0.5 * math.cos(pulse * 2 * math.pi);
 
-    // Orbit ring.
-    canvas.drawCircle(
-      c,
-      44 * u,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 10 * u
-        ..color = ink,
-    );
-
-    // The fused satellite rides the ring (starts at the mark's 1-o'clock)
-    // and twinkles gently as it goes.
+    // The satellite rides the ring (starts at the mark's 1-o'clock) in a
+    // small gap of its own, and twinkles gently as it goes.
     final angle = -math.pi / 4 + orbit * 2 * math.pi;
-    canvas.drawCircle(
-      c + Offset(math.cos(angle), math.sin(angle)) * 44 * u,
-      13 * u,
-      Paint()
-        ..color = MadarBrandColors.satelliteFor(
-          ink,
-        ).withValues(alpha: 1 - 0.45 * wave),
-    );
+    final satellite = c + Offset(math.cos(angle), math.sin(angle)) * 44 * u;
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(Offset.zero & size)
+          ..addOval(Rect.fromCircle(center: satellite, radius: 20 * u)),
+      )
+      ..drawCircle(
+        c,
+        44 * u,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 10 * u
+          ..color = ink,
+      )
+      ..restore()
+      ..drawCircle(
+        satellite,
+        13 * u,
+        Paint()..color = ink.withValues(alpha: 1 - 0.45 * wave),
+      );
 
     // The planet exhales a faint ring (stays inside the orbit)…
     final emitT = Curves.easeOut.transform((pulse / 0.7).clamp(0, 1));

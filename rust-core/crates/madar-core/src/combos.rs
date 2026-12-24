@@ -27,6 +27,7 @@ use madar_catalog::sale_window::LocalNow;
 
 use crate::cart::{self, AddonSelection};
 use crate::catalog_pricing::{self, PricingMirror};
+use crate::dose::DoseSelection;
 use crate::i18n;
 use crate::menu::{self, AddonItemView, ComboDef, MealRef, MenuItemView};
 
@@ -41,6 +42,8 @@ pub struct ComboPickInput {
     /// Units of this item per combo unit (usually 1).
     pub qty: i64,
     pub addons: Vec<AddonSelection>,
+    /// The doses someone dialled on it.
+    pub doses: Vec<DoseSelection>,
     pub optional_field_ids: Vec<String>,
     /// A note for the kitchen about this item.
     pub notes: Option<String>,
@@ -289,6 +292,7 @@ pub(crate) fn rule_inputs(
                 &cv,
                 p.size_label.as_deref(),
                 &p.addons,
+                &p.doses,
                 &p.optional_field_ids,
             );
             Ok(PickIn {
@@ -829,6 +833,7 @@ pub(crate) fn pick_of(
     item_id: &str,
     size_label: Option<String>,
     addons: Vec<AddonSelection>,
+    doses: Vec<DoseSelection>,
     optional_field_ids: Vec<String>,
     notes: Option<String>,
 ) -> ComboPickInput {
@@ -838,6 +843,7 @@ pub(crate) fn pick_of(
         size_label: size_label.filter(|s| !cart::is_one_size(s)),
         qty: 1,
         addons,
+        doses,
         optional_field_ids,
         notes,
     }
@@ -1055,9 +1061,17 @@ impl crate::MadarCore {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
     ) -> Option<MealOffer> {
-        let pick = pick_of(&item_id, size_label, addons, optional_field_ids, None);
+        let pick = pick_of(
+            &item_id,
+            size_label,
+            addons,
+            doses,
+            optional_field_ids,
+            None,
+        );
         self.meal_offer_with(&item_id, Some(pick))
             .or_else(|| self.meal_offer_with(&item_id, None))
     }
@@ -1226,16 +1240,12 @@ impl crate::MadarCore {
                 field: "line".into(),
                 detail: "that line is no longer in the cart".into(),
             })?;
+        let (addons, doses) = cart::resubmit(&line.addons);
         let pick = pick_of(
             &line.item_id,
             line.size_label.clone(),
-            line.addons
-                .iter()
-                .map(|a| AddonSelection {
-                    addon_item_id: a.addon_item_id.clone(),
-                    qty: a.qty,
-                })
-                .collect(),
+            addons,
+            doses,
             line.optionals
                 .iter()
                 .map(|o| o.optional_field_id.clone())
@@ -1253,16 +1263,25 @@ impl crate::MadarCore {
 
     /// "Make it a meal" from the item sheet, before the item is in the cart:
     /// the item as configured there, in its combo.
+    #[allow(clippy::too_many_arguments)]
     pub fn item_meal_draft(
         &self,
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
         notes: Option<String>,
     ) -> Result<ComboDraft, crate::error::CoreError> {
-        let pick = pick_of(&item_id, size_label, addons, optional_field_ids, None);
+        let pick = pick_of(
+            &item_id,
+            size_label,
+            addons,
+            doses,
+            optional_field_ids,
+            None,
+        );
         self.meal_draft_for(&item_id, pick, qty, notes, None)
     }
 
@@ -1332,6 +1351,13 @@ impl crate::MadarCore {
     /// printer (`target.host == None`). A combo's dishes each go their own
     /// way, as the round fires them. The bytes are in the target printer's
     /// brand (a station printer's own, else `till_brand`).
+    ///
+    /// The order's two notes are handed in: sending the round clears the cart
+    /// before its chits are built.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrored 1:1 by the generated host bindings"
+    )]
     pub fn kitchen_round_chits(
         &self,
         line: cart::CartLineView,
@@ -1339,6 +1365,8 @@ impl crate::MadarCore {
         ticket_ref: Option<String>,
         width: u32,
         till_brand: crate::receipt::PrinterBrand,
+        order_note: Option<String>,
+        kitchen_note: Option<String>,
     ) -> Vec<crate::receipt::CartLineChit> {
         let labels = self.kitchen_chit_labels();
         let routing = self.projection_routing();
@@ -1371,10 +1399,12 @@ impl crate::MadarCore {
                     Some(_) if !target.is_till() => crate::receipt::PrinterBrand::Epson,
                     _ => till_brand,
                 };
-                let slip = crate::receipt::slip_for_kitchen_chit(&chit);
+                let mut slip = crate::receipt::slip_for_kitchen_chit(&chit);
+                slip.top_notes =
+                    crate::receipt::top_notes(order_note.clone(), kitchen_note.clone());
                 crate::receipt::CartLineChit {
                     preview: crate::receipt::kitchen_slip_preview(&slip, &labels, width),
-                    bytes: self.raster_kitchen_slip(&slip, brand),
+                    bytes: self.raster_kitchen_slip_with(&slip, &labels, brand, target.is_till()),
                     chit: slip,
                     target,
                 }

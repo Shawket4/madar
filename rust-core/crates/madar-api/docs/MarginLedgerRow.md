@@ -19,7 +19,7 @@ Name | Type | Description | Notes
 **prev_margin** | Option<**i64**> |  | [optional]
 **prev_quantity** | **i64** | Previous equal-length period, for the trend column. | 
 **quantity_sold** | **i64** |  | 
-**revenue** | **i64** |  | 
+**revenue** | **i64** | What the shop kept of the lines: paid swaps in (their cost is in `cost`), the tax inside the price out. | 
 **size_label** | **String** | `\"one_size\"` for items without sizes. | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

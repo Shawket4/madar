@@ -96,14 +96,31 @@ impl MadarCore {
         let _ = self.store.kv_put(&key, &now.to_string());
         let till_id = till_id.to_string();
         handle.spawn(async move {
-            // What the feed holds for the till as the fill starts: a move that
-            // lands while it runs is newer, and asks for one more fill.
-            let at = views::newest_seq(&me.store, &till_id).unwrap_or(0);
-            if let Ok(true) = tokio::time::timeout(FILL_TIMEOUT, me.fill_till(&till_id)).await {
-                me.branch_fills.mark_till_filled(&till_id, at);
-            }
+            me.fill_till_within(&till_id, FILL_TIMEOUT).await;
             me.branch_fills.end_fill(&till_id);
         });
+    }
+
+    async fn fill_till_within(&self, till_id: &str, limit: Duration) {
+        // What the feed holds for the till as the fill starts: a move that
+        // lands while it runs is newer, and asks for one more fill.
+        let at = views::newest_seq(&self.store, till_id).unwrap_or(0);
+        if let Ok(true) = tokio::time::timeout(limit, self.fill_till(till_id)).await {
+            self.branch_fills.mark_till_filled(till_id, at);
+        }
+    }
+
+    /// A past till whose sales never came to this device: fetched now, under
+    /// [`FETCH_TIMEOUT`], as a sale never seen here is. `true` when they are
+    /// still missing (offline, or the server did not give them).
+    async fn past_sales_missing(&self, till_id: &str) -> Result<bool, CoreError> {
+        if !views::till_sales_missing(&self.store, till_id)? {
+            return Ok(false);
+        }
+        if self.online() {
+            self.fill_till_within(till_id, FETCH_TIMEOUT).await;
+        }
+        views::till_sales_missing(&self.store, till_id)
     }
 
     /// The server's report for a till, carrying a one-time manager-PIN unlock
@@ -183,11 +200,20 @@ impl MadarCore {
         views::till_orders(&self.store, &t.id)
     }
 
-    /// A past till's sales (the history expansion).
+    /// A past till's sales (the history expansion). Sales that never came here
+    /// are an error, not a till without sales.
     pub async fn list_orders_for_till(
         &self,
         till_id: String,
     ) -> Result<Vec<orders::OrderSummaryView>, CoreError> {
+        if self.past_sales_missing(&till_id).await? {
+            let detail = "this till's sales are not on this device yet".into();
+            return Err(if self.online() {
+                CoreError::Transient { detail }
+            } else {
+                CoreError::Offline { detail }
+            });
+        }
         self.fill_till_soon(&till_id);
         views::till_orders(&self.store, &till_id)
     }
@@ -262,6 +288,9 @@ impl MadarCore {
                 },
             ));
         }
+        if views::till_sales_missing(&self.store, till_id)? {
+            return Ok(None);
+        }
         views::till_report_rows(&self.store, till_id, &label)
     }
 
@@ -313,6 +342,7 @@ impl MadarCore {
         &self,
         till_id: String,
     ) -> Result<till::TillReportView, CoreError> {
+        self.past_sales_missing(&till_id).await?;
         self.report_now(&till_id)?
             .ok_or_else(|| CoreError::Validation {
                 field: "till".into(),
@@ -465,24 +495,21 @@ impl MadarCore {
             .filter(|n| !n.trim().is_empty())
     }
 
-    /// The open-bills notice from the synced rows only (no network).
+    /// The notice of the bills on this till's own board: the synced rows with
+    /// the work waiting here applied (no network).
     pub(crate) fn local_open_bills_notice(
         &self,
         branch: &str,
     ) -> Option<till::OpenBillsNoticeView> {
-        let bills: Vec<till::LocalBill> =
-            crate::sync_pull::rows_of_type(&self.store, branch, "open_ticket")
-                .into_iter()
-                .filter(|t| t.get("status").and_then(|s| s.as_str()) == Some("open"))
-                .map(|t| till::LocalBill {
-                    opened_at: t
-                        .get("opened_at")
-                        .and_then(|s| s.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    amount_minor: t.get("subtotal").and_then(|s| s.as_i64()).unwrap_or(0),
-                })
-                .collect();
+        let bills: Vec<till::LocalBill> = self
+            .overlay_bills(&crate::feed_reads::open_ticket_rows(&self.store, branch))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|t| till::LocalBill {
+                opened_at: t.opened_at,
+                amount_minor: t.subtotal_minor,
+            })
+            .collect();
         let seated = self
             .floor_layout()
             .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
@@ -502,12 +529,27 @@ impl MadarCore {
     /// reprints then work offline). Online, best-effort, never blocks.
     pub(crate) async fn backfill_till_history(&self, branch: &str) {
         let flag = format!("ledger:history_backfilled:{branch}");
-        if self.store.kv_get(&flag).ok().flatten().is_some() {
+        // Once per snapshot: each one starts the rows over at its own window
+        // (a long sleep, "Rebuild from server").
+        let snapshot = self
+            .store
+            .kv_get(&format!("{}{branch}", crate::sync_pull::K_LAST_FULL))
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        if self.store.kv_get(&flag).ok().flatten().as_deref() == Some(snapshot.as_str()) {
             return;
         }
-        // One attempt per session: a failed backfill waits for the next launch
-        // rather than riding every pull.
-        if !self.branch_fills.first_attempt(&flag) {
+        // One attempt per person and session: a failed backfill waits for the
+        // next launch rather than riding every pull.
+        let who = self
+            .current_session()
+            .map(|s| s.user_id)
+            .unwrap_or_default();
+        if !self
+            .branch_fills
+            .first_attempt(&format!("{flag}:{who}:{snapshot}"))
+        {
             return;
         }
         let Ok(page) = tills_api::list_tills(
@@ -541,9 +583,11 @@ impl MadarCore {
             touched.push(changes::TILLS);
             Ok(())
         });
-        let _ = self
-            .store
-            .kv_put(&flag, &madar_time::OffsetDateTime::now_utc().rfc3339());
+        // A teller is shown their own tills only: the others still come with the
+        // first person who sees every till.
+        if self.can(madar_authz::Cap::TillReadBranch.key().to_string()) {
+            let _ = self.store.kv_put(&flag, &snapshot);
+        }
     }
 
     /// Production money parity (OFFLINE_B_DESIGN §7): when the current till is
@@ -589,11 +633,16 @@ impl MadarCore {
             .flatten()
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(0);
-        if now - last < PARITY_EVERY_MS || !self.online() {
+        // The edition confirms a till that just closed at once; only the open
+        // ones keep to the beat.
+        let due = now - last >= PARITY_EVERY_MS;
+        if !(due || crate::EDITION) || !self.online() {
             return;
         }
-        let _ = self.store.kv_put(K_PARITY_AT, &now.to_string());
-        for till_id in views::tills_to_check(&self.store).unwrap_or_default() {
+        if due {
+            let _ = self.store.kv_put(K_PARITY_AT, &now.to_string());
+        }
+        for till_id in views::tills_to_check(&self.store, !due).unwrap_or_default() {
             // A till whose rows have not moved since its last check has nothing
             // new to compare: an idle till asks the server nothing.
             let newest = views::newest_seq(&self.store, &till_id).unwrap_or(0);
@@ -608,6 +657,13 @@ impl MadarCore {
                 continue;
             }
             self.parity_check_till(&till_id).await;
+            // The edition asks again at the next pull while the server's report
+            // has not come: its till reads "not confirmed yet" until then.
+            if crate::EDITION
+                && !matches!(views::server_authority(&self.store, &till_id), Ok(Some(_)))
+            {
+                continue;
+            }
             let _ = self.store.kv_put(&key, &newest.to_string());
         }
     }
@@ -645,7 +701,7 @@ impl MadarCore {
             &parity::report_keyed(&local),
         );
         self.report_divergence("money", lines.clone());
-        if !lines.is_empty() {
+        if crate::EDITION || !lines.is_empty() {
             self.store.emit_changes([changes::TILLS]);
         }
         lines

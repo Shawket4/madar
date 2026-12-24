@@ -369,11 +369,7 @@ class _NavRow extends StatelessWidget {
             : s.highlighted
             ? c.chromeAlt
             : null;
-        final glyph = DashIcon(
-          icon,
-          size: IconSize.sm,
-          color: active ? MadarColors.dark.brand : c.onChrome,
-        );
+        final glyph = DashIcon(icon, size: IconSize.sm, color: c.onChrome);
         return Container(
           height: SidebarMetrics.row,
           padding: EdgeInsetsDirectional.symmetric(

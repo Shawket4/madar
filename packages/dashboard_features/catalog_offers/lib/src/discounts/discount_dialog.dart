@@ -24,7 +24,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/form_parts.dart';
 import '../shared/offers_cache.dart';
-import '../shared/offers_format.dart' show NumberText, arabicOf;
+import '../shared/offers_format.dart' show arabicOf;
 import 'discounts_data.dart';
 
 /// Where the dialog's toasts go: the page that opened it, so a save that
@@ -302,7 +302,7 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
         invalid: e.value != null,
         direction: TextDirection.ltr,
         keyboard: const TextInputType.numberWithOptions(decimal: true),
-        formatters: const [NumberText()],
+        formatters: dashAmountInput,
         onChanged: (s) => setState(() => _value = s),
       ),
     );

@@ -119,7 +119,7 @@ void main() {
     );
   });
 
-  test('a network that blocks the server is not "offline, not set up"', () {
+  test('a network that blocks the server is not "needs a connection"', () {
     final b = core.bridge;
     expect(
       b.humanMessage(
@@ -132,7 +132,16 @@ void main() {
     );
     expect(
       b.humanMessage(const MadarError.offline(detail: 'connection refused')),
-      b.tr(key: 'err.offline_no_setup'),
+      b.tr(key: 'err.needs_connection'),
+    );
+    // A member card scanned offline is no sign-in to set up.
+    expect(
+      b.humanMessage(
+        const MadarError.offline(
+          detail: 'a points balance can only be looked up online',
+        ),
+      ),
+      b.tr(key: 'err.needs_connection'),
     );
   });
 

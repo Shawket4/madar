@@ -451,6 +451,17 @@ void main() {
           await expectLater(t.send(waste), throwsA(isA<ApiException>()));
           await t.send(waste);
           expect(server.callsTo('/inventory/waste'), hasLength(2));
+          // A customer too.
+          server.on('POST', '/customers', (_) => MockResponse.created({}));
+          const customer = ApiRequest(
+            method: 'POST',
+            path: '/customers',
+            body: {'id': 'c1', 'name': 'Nour'},
+          );
+          server.loseAnswer('POST', '/customers');
+          await expectLater(t.send(customer), throwsA(isA<ApiException>()));
+          await t.send(customer);
+          expect(server.callsTo('/customers'), hasLength(2));
           // An `id` elsewhere is no key.
           const other = ApiRequest(
             method: 'POST',

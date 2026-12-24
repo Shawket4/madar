@@ -165,17 +165,36 @@ void main() {
   });
 
   group('the standing grid', () {
-    ScheduleAssignment a(String id, String emp, int? dow, String from) =>
-        ScheduleAssignment(
-          id: id,
-          orgId: 'o',
-          employeeId: emp,
-          workShiftId: 'w',
-          workShiftName: id,
-          dayOfWeek: dow,
-          effectiveFrom: from,
-          createdAt: DateTime.utc(2026),
-        );
+    ScheduleAssignment a(
+      String id,
+      String emp,
+      int? dow,
+      String from, [
+      String? to,
+    ]) => ScheduleAssignment(
+      id: id,
+      orgId: 'o',
+      employeeId: emp,
+      workShiftId: 'w',
+      workShiftName: id,
+      dayOfWeek: dow,
+      effectiveFrom: from,
+      effectiveTo: to,
+      createdAt: DateTime.utc(2026),
+    );
+
+    test('a shift that was ended is not the usual any more: the day rests', () {
+      // Every day until Sunday was made a day off; the other days go on.
+      final r = rosterOf([
+        for (final d in [1, 2, 3, 4, 5, 6]) a('on-$d', 'e1', d, '2026-09-06'),
+        a('all', 'e1', null, '2026-08-01', '2026-09-05'),
+        a('sun', 'e2', 0, '2026-08-01', '2026-09-05'),
+      ]);
+      expect(r['e1']!.everyDay, isNull);
+      expect(r['e1']!.byWeekday[0], isNull);
+      expect(r['e1']!.byWeekday[1]!.id, 'on-1');
+      expect(r['e2']?.byWeekday[0], isNull);
+    });
 
     test('TEAM-SHF-029 per slot the newest row wins (the list arrives '
         'newest first)', () {

@@ -36,7 +36,9 @@ ExcelColumn<T> xcol<T>(
   ExcelColumnType type = ExcelColumnType.text,
   double width = 16,
   bool total = false,
+  String? key,
 }) => ExcelColumn<T>(
+  key: key,
   header: header,
   accessor: get,
   type: type,
@@ -54,6 +56,7 @@ Future<void> exportRows<T>(
   required List<ExcelColumn<T>> columns,
   String? subtitle,
   bool totals = false,
+  ({String key, List<String> values})? notInTotals,
 }) => inventoryExportExcel(
   context,
   ref,
@@ -68,6 +71,7 @@ Future<void> exportRows<T>(
         rows: rows,
         columns: columns,
         totals: totals,
+        notInTotals: notInTotals,
       ),
     ],
   ),

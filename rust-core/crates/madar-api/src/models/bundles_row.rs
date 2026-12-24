@@ -28,7 +28,7 @@ pub struct BundlesRow {
     /// The same lines at their normal prices.
     #[serde(rename = "list_value")]
     pub list_value: i64,
-    /// `(revenue − cost) / revenue` as a fraction string; `null` when revenue is 0.
+    /// `(revenue − cost) / revenue` as a fraction string; `null` when revenue is 0. The revenue here is what the shop kept: without the tax inside its prices, and with a deal line's paid extras, whose cost is in `cost`.
     #[serde(
         rename = "margin",
         default,
@@ -42,7 +42,7 @@ pub struct BundlesRow {
     pub name_translations: serde_json::Value,
     #[serde(rename = "orders")]
     pub orders: i64,
-    /// A combo: Σ its parts' line_total + their add-ons. A deal: Σ the consumed lines' line_total (after the deal).
+    /// A combo: Σ its parts' line_total + their add-ons and options. A deal: Σ the consumed lines' line_total (after the deal). Both with the lines' paid extras, whose cost is in `cost`.
     #[serde(rename = "revenue")]
     pub revenue: i64,
     /// `list_value − revenue`.

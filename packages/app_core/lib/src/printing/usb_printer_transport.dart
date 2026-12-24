@@ -9,8 +9,8 @@ import 'dart:typed_data';
 import 'package:app_core/src/printing/printer_transport.dart';
 import 'package:app_core/src/printing/usb_backend.dart';
 
-/// A long serial receipt at 9600 baud is slow; this only catches a call that
-/// never returns.
+/// What a send may take on top of its bytes' own time on a serial wire
+/// ([UsbPrinterTransport.send]); this only catches a call that never returns.
 const Duration kUsbSendTimeout = Duration(seconds: 90);
 
 /// Sends to one bound USB printer.
@@ -29,8 +29,10 @@ class UsbPrinterTransport implements PrinterTransport {
 
   @override
   Future<void> send(Uint8List bytes) async {
+    // 10 bits a byte, at the speed the printer has when none is set (9600).
+    final wire = Duration(seconds: bytes.length * 10 ~/ (baud ?? 9600));
     try {
-      await _backend.send(id, bytes, baud: baud).timeout(timeout);
+      await _backend.send(id, bytes, baud: baud).timeout(timeout + wire);
     } on PrinterTransportException {
       rethrow;
     } on TimeoutException {

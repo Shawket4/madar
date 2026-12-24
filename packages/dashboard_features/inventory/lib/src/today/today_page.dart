@@ -27,7 +27,8 @@ class TodayPage extends ConsumerWidget {
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
     final sections = [
       if (data.orders != null) TodayArrivingSection(data: data),
-      if (data.seesWaste) TodayWasteSection(data: data),
+      if (data.seesWaste || (data.canRecordWaste && branchId != null))
+        TodayWasteSection(data: data),
     ];
     return DashPageScope(
       branch: true,

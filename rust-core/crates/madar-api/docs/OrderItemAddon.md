@@ -6,6 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **addon_item_id** | **uuid::Uuid** |  | 
 **addon_name** | **String** |  | 
+**amount** | Option<**f64**> | A dose: how much of it is in ONE unit of the line, as the sale's own `amount` says it. Absent for anything else, and on a sale rung before the amount was kept. | [optional]
 **id** | **uuid::Uuid** |  | 
 **line_cost** | Option<**i64**> | Ingredient cost of this addon line in piastres. `null` ⟺ unknown, or a swap addon (its cost lives in the item's recipe cost). | [optional]
 **line_total** | **i64** |  | 

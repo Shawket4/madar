@@ -140,8 +140,10 @@ class RosterBoard extends StatefulWidget {
   final List<RosterRow> rows;
   final List<RosterDay> days;
   final List<RosterCard> Function(String? emp, DateTime day) cardsAt;
-  final void Function(Shift) onTapCard;
-  final void Function(String? emp, DateTime day) onTapEmpty;
+
+  /// Both null for someone who only sees the roster.
+  final void Function(Shift)? onTapCard;
+  final void Function(String? emp, DateTime day)? onTapEmpty;
 
   /// A card dropped on another day of its row (a move) or on another row
   /// the same day (a reassignment). Null: no dragging.
@@ -259,7 +261,10 @@ class _RosterBoardState extends State<RosterBoard> {
                 cards: widget.cardsAt(row.emp, day.date),
                 cardW: dayW - _pad * 2,
                 onTapCard: widget.onTapCard,
-                onTapEmpty: () => widget.onTapEmpty(row.emp, day.date),
+                onTapEmpty: switch (widget.onTapEmpty) {
+                  final add? => () => add(row.emp, day.date),
+                  null => null,
+                },
                 onDrop: widget.onDrop,
               ),
             );
@@ -584,8 +589,8 @@ class _Cell extends StatelessWidget {
   final RosterDay day;
   final List<RosterCard> cards;
   final double cardW;
-  final void Function(Shift) onTapCard;
-  final VoidCallback onTapEmpty;
+  final void Function(Shift)? onTapCard;
+  final VoidCallback? onTapEmpty;
   final void Function(Shift, String? emp, DateTime day)? onDrop;
 
   /// One change at a time: another day in the same row (a move), or another
@@ -612,7 +617,8 @@ class _Cell extends StatelessWidget {
               children: [
                 for (final card in cards)
                   _draggable(context, card, ShiftCard(card, onTap: onTapCard)),
-                _AddMore(emp: row.emp, day: day.date, onTap: onTapEmpty),
+                if (onTapEmpty case final add?)
+                  _AddMore(emp: row.emp, day: day.date, onTap: add),
               ],
             ),
     );
@@ -712,25 +718,27 @@ class _Empty extends StatelessWidget {
   const _Empty({required this.open, required this.onTap});
 
   final bool open;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.madarColors;
     return Semantics(
-      button: true,
-      label: tr('staff.add_shift'),
+      button: onTap != null,
+      label: tr(onTap == null ? 'staff.off' : 'staff.add_shift'),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(Radii.xs),
         child: Center(
           child: open
-              ? MadarGlyphIcon(
-                  MadarGlyph.plus,
-                  size: IconSize.sm,
-                  color: c.textMuted,
-                )
+              ? onTap == null
+                    ? null
+                    : MadarGlyphIcon(
+                        MadarGlyph.plus,
+                        size: IconSize.sm,
+                        color: c.textMuted,
+                      )
               : Text(
                   tr('staff.off'),
                   style: MadarType.labelSm.copyWith(color: c.textMuted),
@@ -848,8 +856,10 @@ class RosterDayList extends StatelessWidget {
   final List<RosterRow> rows;
   final RosterDay day;
   final List<RosterCard> Function(String? emp, DateTime day) cardsAt;
-  final void Function(Shift) onTapCard;
-  final void Function(String? emp, DateTime day) onTapEmpty;
+
+  /// Both null for someone who only sees the roster.
+  final void Function(Shift)? onTapCard;
+  final void Function(String? emp, DateTime day)? onTapEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -906,6 +916,7 @@ class RosterDayList extends StatelessWidget {
   }
 
   Widget _dayCards(MadarColors c, RosterRow r) {
+    final add = onTapEmpty;
     final cards = cardsAt(r.emp, day.date);
     if (cards.isEmpty) {
       return SizedBox(
@@ -917,7 +928,7 @@ class RosterDayList extends StatelessWidget {
           ),
           child: _Empty(
             open: r.emp == null,
-            onTap: () => onTapEmpty(r.emp, day.date),
+            onTap: add == null ? null : () => add(r.emp, day.date),
           ),
         ),
       );
@@ -927,11 +938,12 @@ class RosterDayList extends StatelessWidget {
       spacing: _gap,
       children: [
         for (final card in cards) ShiftCard(card, onTap: onTapCard),
-        _AddMore(
-          emp: r.emp,
-          day: day.date,
-          onTap: () => onTapEmpty(r.emp, day.date),
-        ),
+        if (add != null)
+          _AddMore(
+            emp: r.emp,
+            day: day.date,
+            onTap: () => add(r.emp, day.date),
+          ),
       ],
     );
   }

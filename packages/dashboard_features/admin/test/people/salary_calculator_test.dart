@@ -73,6 +73,29 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('no day or hour rate while the rules cannot be read, and it says '
+      'so', (tester) async {
+    final b = AdminBackend();
+    b.server.fail(
+      'GET',
+      '/staff/attendance/settings',
+      MockResponse.error(500, 'down'),
+    );
+    final h = await _add(tester, b);
+    await h.enterText(_box(0), '9000');
+    for (final i in [1, 2]) {
+      expect(tester.widget<DashTextInput>(_box(i)).enabled, isFalse);
+      expect(_text(tester, i), '');
+    }
+    expect(find.textContaining('From the rules'), findsNothing);
+    expect(_anyFirstPay, findsNothing);
+    expect(
+      find.textContaining("Couldn't load attendance rules"),
+      findsOneWidget,
+    );
+    await h.flushTimers();
+  });
+
   testWidgets('TEAM-EMP-072/TEAM-ALL-012 the first pay: from today, then from '
       'the hire date', (tester) async {
     final h = await _add(tester, AdminBackend());

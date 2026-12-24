@@ -23,6 +23,12 @@ final orderStatusFilterProvider =
       () => FormCell(() => 'all'),
     );
 
+/// How many of the newest orders are read; back to [ordersWindow] with each
+/// visit.
+final _ordersLimitProvider = NotifierProvider.autoDispose<FormCell<int>, int>(
+  () => FormCell(() => ordersWindow),
+);
+
 class OrdersPage extends ConsumerWidget {
   const OrdersPage({super.key});
 
@@ -81,10 +87,8 @@ class OrdersPage extends ConsumerWidget {
   }) {
     final t = ref.watch(tProvider);
     final status = ref.watch(orderStatusFilterProvider);
-    final rows = ordersForTab(
-      ref.watch(productionOrdersProvider(_key(place))).value ?? const [],
-      status,
-    );
+    final key = _key(ref, place);
+    final rows = ref.watch(productionOrdersProvider(key)).value ?? const [];
     return FactoryView(
       description: t.f(
         'factory.orders.subtitle',
@@ -93,8 +97,8 @@ class OrdersPage extends ConsumerWidget {
       exportButton: DashExportButton(
         key: const ValueKey('orders-export'),
         enabled: rows.isNotEmpty,
-        rowCount: rows.length,
-        onExport: (_) => _export(context, ref, rows),
+        rowCount: rows.length < key.limit ? rows.length : null,
+        onExport: (_) => _export(context, ref, key),
       ),
       primary: canCreate
           ? DashButton(
@@ -139,9 +143,24 @@ class OrdersPage extends ConsumerWidget {
   Future<void> _export(
     BuildContext context,
     WidgetRef ref,
-    List<ProductionOrder> rows,
-  ) {
+    OrdersKey key,
+  ) async {
     final t = ref.read(tProvider);
+    final List<ProductionOrder> rows;
+    try {
+      rows = await fetchAllOrders(
+        ref.read(transportProvider),
+        key,
+        run: ref.read(exportRunProvider.notifier),
+      );
+    } on ExportCancelled catch (e) {
+      if (context.mounted) DashToast.info(context, e.message(t));
+      return;
+    } on Object catch (e) {
+      if (context.mounted) DashToast.error(context, errorMessage(e, t));
+      return;
+    }
+    if (!context.mounted) return;
     ExcelColumn<ProductionOrder> col(
       String key,
       String en,
@@ -183,7 +202,15 @@ class OrdersPage extends ConsumerWidget {
   }
 }
 
-OrdersKey _key(ReadyPlace p) => (branchId: p.branchId, limit: ordersWindow);
+/// The list on screen: the factory, the status picked, the window.
+OrdersKey _key(WidgetRef ref, ReadyPlace p) {
+  final status = ref.watch(orderStatusFilterProvider);
+  return (
+    branchId: p.branchId,
+    status: status == 'all' ? null : status,
+    limit: ref.watch(_ordersLimitProvider),
+  );
+}
 
 class OrdersBody extends ConsumerWidget {
   const OrdersBody({required this.place, required this.today, super.key});
@@ -194,24 +221,49 @@ class OrdersBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final tab = ref.watch(orderStatusFilterProvider);
-    final q = ref.watch(productionOrdersProvider(_key(place)));
-    final rows = ordersForTab(q.value ?? const [], tab);
-    final groups = groupOrders(rows, today);
+    final key = _key(ref, place);
+    final q = ref.watch(productionOrdersProvider(key));
+    // While the window widens, the rows it had stay on screen.
+    final shown =
+        q.value ??
+        (key.limit > ordersWindow
+            ? ref
+                  .watch(
+                    productionOrdersProvider((
+                      branchId: key.branchId,
+                      status: key.status,
+                      limit: ordersWindow,
+                    )),
+                  )
+                  .value
+            : null);
+    final groups = groupOrders(shown ?? const [], today);
 
-    Widget table(List<ProductionOrder> list, {required bool first}) =>
-        OrdersTable(
-          rows: list,
-          loading: q.awaitingFirst,
-          errorText: q.failedFirst ? errorMessage(q.error, t) : null,
-          onRetry: () => ref.invalidate(productionOrdersProvider(_key(place))),
-          retrying: q.isLoading,
-          today: today,
-          place: place,
-          showEmpty: first,
-        );
+    Widget table(
+      List<ProductionOrder> list, {
+      required bool first,
+      bool last = false,
+    }) => OrdersTable(
+      rows: list,
+      loading: shown == null && q.awaitingFirst,
+      errorText: q.failedFirst ? errorMessage(q.error, t) : null,
+      onRetry: () => ref.invalidate(productionOrdersProvider(key)),
+      retrying: q.isLoading,
+      today: today,
+      place: place,
+      showEmpty: first,
+      more: last
+          ? DashRowWindow(
+              hasMore:
+                  (q.value?.length ?? 0) >= key.limit &&
+                  key.limit < ordersWindowMax,
+              onMore: () =>
+                  ref.read(_ordersLimitProvider.notifier).set(ordersWindowMax),
+            )
+          : null,
+    );
 
-    if (q.awaitingFirst || q.failedFirst || groups.isEmpty) {
+    if (shown == null || q.failedFirst || groups.isEmpty) {
       return table(const [], first: true);
     }
     return Column(
@@ -238,7 +290,7 @@ class OrdersBody extends ConsumerWidget {
                 },
                 count: g.orders.length,
               ),
-              table(g.orders, first: i == 0),
+              table(g.orders, first: i == 0, last: i == groups.length - 1),
             ],
           ),
       ],
@@ -256,6 +308,7 @@ class OrdersTable extends ConsumerWidget {
     required this.today,
     required this.place,
     required this.showEmpty,
+    this.more,
     super.key,
   });
 
@@ -267,6 +320,9 @@ class OrdersTable extends ConsumerWidget {
   final String today;
   final ReadyPlace place;
   final bool showEmpty;
+
+  /// Paging past the last group's end widens the window.
+  final DashRowWindow? more;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -281,6 +337,7 @@ class OrdersTable extends ConsumerWidget {
       errorMessage: errorText,
       onRetry: onRetry,
       retrying: retrying,
+      more: more,
       empty: DashEmptyState(
         icon: 'clipboard-list',
         title: t.f('factory.orders.empty', 'No production orders here yet.'),

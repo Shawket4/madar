@@ -9,6 +9,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show MenuItem, StaffPoolSettings;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -60,10 +61,8 @@ final staffPoolMenuInOrderProvider = Provider.autoDispose
 /// Drinks a business day: a whole count from 0 to 1000, as typed. Zero is a
 /// real setting ("every one is over"), not a way of switching off.
 bool allowanceOk(String v) {
-  final s = v.trim();
-  if (!RegExp(r'^\d+$').hasMatch(s)) return false;
-  final n = int.tryParse(s);
-  return n != null && n <= 1000;
+  final n = dashParseNumber(v);
+  return n != null && n == n.roundToDouble() && n >= 0 && n <= 1000;
 }
 
 /// One rule: on or off, how many a day, which items.
@@ -105,7 +104,7 @@ class StaffRule {
         orgId: orgId,
         branchId: branchId,
         enabled: enabled,
-        dailyAllowance: int.parse(allowance.trim()),
+        dailyAllowance: dashParseNumber(allowance)!.toInt(),
         eligibleItemIds: itemIds.toSet().toList(),
         explicitNulls: branchId == null ? const {'branch_id'} : const {},
       );

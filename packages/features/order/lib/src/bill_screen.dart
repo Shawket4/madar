@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
+import 'package:feature_order/src/customer_picks.dart' show cartHeldByCharge;
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
@@ -25,6 +26,7 @@ import 'package:feature_order/src/tables_screen.dart'
     show moveParty, showTablePickerSheet;
 import 'package:feature_order/src/ticket_void_gate.dart';
 import 'package:feature_order/src/waiter_sheets.dart';
+import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:flutter/material.dart';
@@ -65,8 +67,16 @@ class BillScreen extends ConsumerStatefulWidget {
 }
 
 class _BillScreenState extends ConsumerState<BillScreen> {
+  /// The bill on show. One sent offline is listed under this till's id until it
+  /// reaches the server, and under the server's from then on.
+  late String _billId = widget.ticketId;
+
   /// "42m" moves by the clock, not by an event.
   Timer? _clock;
+
+  /// The bill this screen is charging or voiding. Its leaving the open bills
+  /// is then this screen's own doing, and what ends the screen is the act.
+  TicketView? _closing;
 
   OrderNotifier get _notifier => ref.read(orderProvider.notifier);
 
@@ -102,7 +112,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
   }
 
   TicketView? _ticketOf(OrderState s) =>
-      s.openTickets.where((t) => t.id == widget.ticketId).firstOrNull;
+      s.openTickets.where((t) => t.id == _billId).firstOrNull;
 
   String? _tableLabel(OrderState s, TicketView t) =>
       s.floorLayout?.tables.where((x) => x.id == t.tableId).firstOrNull?.label;
@@ -121,12 +131,14 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     }
     // A table-less bill rides the counter cart for as long as the round is
     // being built, and lets it go again on the way back.
-    final cart = _notifier.cartOf(null)..selectTicket(t.id);
+    if (cartHeldByCharge(ref)) return;
+    final notifier = _notifier;
+    if (!await notifier.lendCounterCart(t.id) || !mounted) return;
     await MadarPages.push<void>(
       context,
       (_) => const TakeawaySellScreen(pushed: true),
     );
-    cart.selectTicket(null);
+    await notifier.takeCounterCartBack();
   }
 
   /// Charge = the ONE tender drawer, over this bill. It takes the money,
@@ -135,15 +147,59 @@ class _BillScreenState extends ConsumerState<BillScreen> {
   /// goes away; the room re-reads after the card is answered either way.
   Future<void> _charge(TicketView t, String title) async {
     final tableLabel = _tableLabel(ref.read(orderProvider), t) ?? title;
+    _closing = t;
     final outcome = await showCharge(
       context,
       ChargeTarget.bill(t, tableLabel: tableLabel),
       onDone: (_, _) => unawaited(_notifier.loadFloor()),
       onPrinterSettings: () => unawaited(showPrinterSheet(context)),
     );
-    if (outcome == null || !mounted) return;
-    await _notifier.afterBillCharged(t.id);
-    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (outcome == null) {
+      // Put away unpaid: another till may have closed it meanwhile.
+      _closing = null;
+      if (_ticketOf(ref.read(orderProvider)) == null) {
+        unawaited(_followOrLeave());
+      }
+      return;
+    }
+    await _notifier.afterBillCharged(t.tableId);
+    _leave();
+  }
+
+  /// Charged or voided here: this screen is done with the bill.
+  void _leave() {
+    if (!mounted) return;
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      setState(() => _closing = null);
+    }
+  }
+
+  /// The bill left the list. Sent meanwhile, it is listed under the server's id
+  /// and this screen follows it there; settled or voided on another till, that
+  /// is said and the screen goes, rather than showing a bill that is no more.
+  Future<void> _followOrLeave() async {
+    TicketView? landed;
+    try {
+      landed = await ref.read(bridgeProvider).getTicket(ticketId: _billId);
+    } on Exception catch (_) {}
+    if (!mounted || _closing != null) return;
+    final state = ref.read(orderProvider);
+    if (_ticketOf(state) != null) return;
+    final id = landed?.id;
+    if (id != null && state.openTickets.any((t) => t.id == id)) {
+      setState(() => _billId = id);
+      return;
+    }
+    _notifier.showToast(
+      orderWord(ref.read(bridgeProvider), 'bill.gone'),
+      tone: ChipTone.warning,
+      icon: 'xmark.circle',
+    );
+    if (Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
   /// ⋯ — Move table, Void bill (and, on a phone, History and Unseat). Guest name and covers are not here: nothing
@@ -293,8 +349,9 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       builder: (_) => WaiterVoidSheet(ticket: t),
     );
     if (result == null || !mounted) return;
+    _closing = t;
     await _notifier.voidTicket(t.id, result.reason, approval: gate.approval);
-    if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    _leave();
   }
 
   // ── build ──────────────────────────────────────────────────────────────────
@@ -303,7 +360,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
   /// tap accepted now goes on it.
   @override
   Widget build(BuildContext context) => SaleOnScreenMarker(
-    sale: SaleOnScreen.bill(widget.ticketId),
+    sale: SaleOnScreen.bill(_billId),
     child: _page(context),
   );
 
@@ -316,21 +373,14 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       ..listen(ticketTickProvider, (_, _) {
         unawaited(_notifier.loadOpenTickets());
       })
-      // Settled or voided on another till while this was open: say so and
-      // leave, rather than showing a bill that no longer exists.
       ..listen(orderProvider.select(_ticketOf), (prev, next) {
         if (prev == null || next != null || !mounted) return;
-        _notifier.showToast(
-          orderWord(bridge, 'bill.gone'),
-          tone: ChipTone.warning,
-          icon: 'xmark.circle',
-        );
-        if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+        if (_closing == null) unawaited(_followOrLeave());
       });
 
     final state = ref.watch(orderProvider);
     final layout = MadarLayout.of(context);
-    final ticket = _ticketOf(state);
+    final ticket = _ticketOf(state) ?? _closing;
     final canCharge = widget.canCharge ?? !state.isWaiter;
     final currency = state.currency;
 
@@ -358,7 +408,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     final seatedFor = opened == null
         ? null
         : MadarFormat.elapsed(
-            DateTime.now().toUtc().difference(opened.toUtc()),
+            serverNow(ref.watch(tillConnectionProvider)).difference(opened),
             locale: ref.watch(localeProvider).locale,
           );
     // On a phone the tag and the ⋯ leave the title no room for a ref, so
@@ -479,7 +529,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     final customerRow = OrderCustomerRow(
       customerId: ticket.customerId,
       onChanged: (c) => unawaited(
-        ref.read(orderProvider.notifier).setBillCustomer(ticket.id, c),
+        ref.read(orderProvider.notifier).setBillCustomer(ticket.id, c?.id),
       ),
     );
     // The bill as the SERVER prices it — the figure the drawer collects.

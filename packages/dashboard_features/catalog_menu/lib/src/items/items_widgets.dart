@@ -16,7 +16,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/category_picture.dart';
@@ -326,18 +325,6 @@ class _ItemBranchSwitchState extends ConsumerState<ItemBranchSwitch>
 
 // ── dialog fields ──────────────────────────────────────────────────────────
 
-/// Keeps a money box to what `<input type=number step=0.01 min=0>` lets a
-/// form submit: digits and one point, two decimals at most.
-final List<TextInputFormatter> priceInputFormatters = [
-  dashLatinDigits,
-  FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-  TextInputFormatter.withFunction((old, next) {
-    final v = next.text.replaceAll(',', '.');
-    final ok = RegExp(r'^\d*(\.\d{0,2})?$').hasMatch(v);
-    return ok ? next.copyWith(text: v) : old;
-  }),
-];
-
 /// A price box in pounds: "Price (EGP)" (the currency in the active
 /// language).
 class MenuPriceField extends StatelessWidget {
@@ -365,7 +352,7 @@ class MenuPriceField extends StatelessWidget {
     errorText: errorText,
     description: description,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    inputFormatters: priceInputFormatters,
+    inputFormatters: dashAmountInput,
     textDirection: TextDirection.ltr,
     onChanged: onChanged,
     onSubmitted: onSubmit == null ? null : (_) => onSubmit!(),

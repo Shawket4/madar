@@ -510,7 +510,7 @@ class _BrandOrbitState extends ConsumerState<BrandOrbit>
                           child: CustomPaint(
                             painter: _RingsPainter(
                               ring: c.onChrome.withValues(alpha: 0.1),
-                              dot: c.brand,
+                              dot: c.onChrome,
                             ),
                           ),
                         ),

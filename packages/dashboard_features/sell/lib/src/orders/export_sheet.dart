@@ -81,10 +81,14 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
         ref.read(transportProvider),
         exportRequestHeaders,
       );
+      final type = widget.listKey.type;
       // Walked by pages (progress, cancel, never one huge body), with the
       // list's own type and channel. An order rung up mid-walk shifts the
       // pages by one: the walk keeps each id once.
-      final orders = await fetchAllPages<OrderExport>(
+      // The status is picked out after the walk: asked of the server, a sale
+      // voided meanwhile would leave the list, move the later ones up, and one
+      // of those would never be read.
+      final walked = await fetchAllPages<OrderExport>(
         idOf: (o) => o.id,
         run: ref.read(exportRunProvider.notifier),
         (offset, limit) async {
@@ -94,8 +98,8 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
             tellerName: m.teller,
             waiterName: m.waiter,
             paymentMethod: m.payment,
-            status: m.status,
-            orderType: widget.listKey.type,
+            orderType: type == 'delivery' ? type : null,
+            serviceMode: type == 'dine_in' ? type : null,
             channel: widget.listKey.channel,
             from: m.from == null ? null : DateTime.parse(m.from!),
             to: m.to == null ? null : DateTime.parse(m.to!),
@@ -106,6 +110,9 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
         },
       );
       if (!mounted) return;
+      final orders = m.status == null
+          ? walked
+          : walked.where((o) => o.status == m.status).toList();
       if (orders.isEmpty) {
         DashToast.error(context, t('ordersExport.noOrders'));
         return;

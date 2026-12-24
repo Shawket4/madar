@@ -36,7 +36,7 @@ Future<void> _pickReason(DashHarness h, String label) async {
 void main() {
   testWidgets(
     'SELL-ORD-063/064/065/066 the dialog: title with the ref, reason, '
-    'note, restore on',
+    'note, and no stock switch: the ingredients always come back',
     (tester) async {
       final h = await pumpOrders(tester);
       await _openVoid(h, _offline);
@@ -47,13 +47,7 @@ void main() {
       expect(find.text('Customer request'), findsOneWidget);
       expect(find.text('Note'), findsOneWidget);
       expect(find.text('Add details…'), findsOneWidget);
-      expect(find.text('Restore inventory from this order'), findsOneWidget);
-      expect(
-        tester
-            .widget<DashSwitchField>(find.byKey(const ValueKey('void-restore')))
-            .value,
-        isTrue,
-      );
+      expect(find.byType(DashSwitch), findsNothing);
       await h.tap(find.byKey(const ValueKey('void-reason')));
       for (final r in [
         'Customer request',
@@ -97,7 +91,7 @@ void main() {
   });
 
   testWidgets('SELL-ORD-068 Void: the body, the toast, the list and the order '
-      'refetched, reason and note reset, restore kept', (tester) async {
+      'refetched, reason and note reset', (tester) async {
     final h = await pumpOrders(tester);
     await h.tap(find.byKey(ValueKey('order-actions-$_offline')));
     await h.tap(find.text('Details'));
@@ -112,20 +106,10 @@ void main() {
     await _openVoid(h, _offline);
     await _pickReason(h, 'Quality issue');
     await h.enterText(find.byKey(const ValueKey('void-note')), '  Cold milk  ');
-    await h.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('void-restore')),
-        matching: find.byType(DashSwitch),
-      ),
-    );
     await h.tap(_submit);
     final call = h.server.callsTo(voidRoute).single;
     expect(call.path, '/orders/$_offline/void');
-    expect(call.body, {
-      'reason': 'quality_issue',
-      'note': 'Cold milk',
-      'restore_inventory': false,
-    });
+    expect(call.body, {'reason': 'quality_issue', 'note': 'Cold milk'});
     await h.expectToast('Order voided');
     expect(_submit, findsNothing);
     expect(
@@ -150,17 +134,11 @@ void main() {
         matching: find.bySemanticsLabel('Close'),
       ),
     );
-    // Reason and note reset; the switch keeps its last value.
+    // Reason and note reset.
     final other = OrderSeedIds.showcase('staff');
     await _openVoid(h, other);
     expect(find.text('Customer request'), findsOneWidget);
     expect(find.text('Cold milk'), findsNothing);
-    expect(
-      tester
-          .widget<DashSwitchField>(find.byKey(const ValueKey('void-restore')))
-          .value,
-      isFalse,
-    );
   });
 
   testWidgets('SELL-ORD-088 Cancel keeps the reason and the note, even for '

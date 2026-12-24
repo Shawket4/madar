@@ -273,7 +273,7 @@ impl MadarCore {
                 };
                 CartLineChit {
                     preview: receipt::kitchen_slip_preview(&slip, &labels, width),
-                    bytes: self.raster_kitchen_slip_with(&slip, &labels, brand),
+                    bytes: self.raster_kitchen_slip_with(&slip, &labels, brand, target.is_till()),
                     chit: slip,
                     target,
                 }

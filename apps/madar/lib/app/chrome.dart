@@ -53,7 +53,14 @@ class ChromeNotifier extends Notifier<ChromeState> {
   int? _alertId;
 
   @override
-  ChromeState build() => const ChromeState();
+  ChromeState build() {
+    // The alert's View belongs to the shell of whoever is signed in: signed
+    // out, it opens nothing. The order stays on the Queue's badge.
+    ref.listen(shellProvider.select((s) => s.route), (_, route) {
+      if (route == AppRoute.login) _dismissAlert();
+    });
+    return const ChromeState();
+  }
 
   AppToastNotifier get _toast => ref.read(appToastProvider.notifier);
 
@@ -87,6 +94,10 @@ class ChromeNotifier extends Notifier<ChromeState> {
       seenDelivery: ref.read(deliveryTickProvider),
       seenTicket: ref.read(ticketTickProvider),
     );
+    _dismissAlert();
+  }
+
+  void _dismissAlert() {
     if (_alertId case final id?) _toast.dismiss(id);
     _alertId = null;
   }
@@ -237,7 +248,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     // Push (APP-6): the server decides what to send; here the token goes up,
     // a push with the app open draws the same banner as a realtime alert,
     // and a tapped one lands on the Queue.
-    if (PosPush.supported) {
+    if (!kEdition && PosPush.supported) {
       final push = PosPush(
         bridge: ref.read(bridgeProvider),
         post: ({required title, required body, required tag}) async {
@@ -382,12 +393,13 @@ class _RoleShellState extends ConsumerState<RoleShell> {
 
   /// The tab an incoming-order alert points at — the same choice
   /// [_viewIncoming] makes, so the ring and the toast's View agree.
-  _Tab get _ringTab =>
-      _kind == ShellKind.waiter || !_bodies.containsKey(_Tab.queue)
-      ? _Tab.bills
-      : _Tab.queue;
+  _Tab get _ringTab => _kind == ShellKind.waiter ? _Tab.bills : _Tab.queue;
 
   void _select(_Tab tab) {
+    // Where the alert points has been looked at, whichever way it was opened.
+    if (tab == _Tab.queue || tab == _ringTab) {
+      ref.read(chromeProvider.notifier).markIncomingSeen();
+    }
     final stack = _stacks[tab]!.currentState;
     final reselect = tab == _current;
     // Tapping the tab already in front takes its stack back to its root.
@@ -409,9 +421,12 @@ class _RoleShellState extends ConsumerState<RoleShell> {
   /// The sticky alert's *View*: a teller lands on Queue › Online, a waiter
   /// on Bills (a `ticket.ready` is what rings a waiter's phone).
   void _viewIncoming() {
-    ref.read(chromeProvider.notifier).markIncomingSeen();
     if (_kind == ShellKind.waiter) {
       _select(_Tab.bills);
+      return;
+    }
+    if (kEdition) {
+      _select(_Tab.queue);
       return;
     }
     if (_bodies.containsKey(_Tab.queue)) {
@@ -426,7 +441,9 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     final teller = _kind == ShellKind.teller;
     return switch (tab) {
       _Tab.sell =>
-        _inactive ? const InactiveTillScreen() : const TakeawaySellScreen(),
+        !kEdition && _inactive
+            ? const InactiveTillScreen()
+            : const TakeawaySellScreen(),
       // canCharge is the one place a role reaches a shared screen, and it is
       // decided HERE, by which shell mounted it — never by a flag below.
       _Tab.floor => FloorScreen(canCharge: teller),
@@ -723,7 +740,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     // The plan, from the core: what Free hides, and whether the plan
     // switched THIS till off. Unknown is Paid, so a paying shop loses nothing.
     final plan = ref.watch(entitlementsProvider);
-    final inactive = plan.tillInactive && kind == ShellKind.teller;
+    final inactive = !kEdition && plan.tillInactive && kind == ShellKind.teller;
     if (inactive != _inactive) {
       // The kept bodies belong to the other state: build them again.
       _inactive = inactive;
@@ -763,9 +780,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     final stackCanPop = _stacks[current]!.currentState?.canPop() ?? false;
 
     final billsReady = ref.watch(
-      orderProvider.select(
-        (s) => s.openTickets.where((t) => t.status == 'ready').length,
-      ),
+      orderProvider.select((s) => s.openTickets.where((t) => t.ready).length),
     );
     final queueBadge = ref.watch(incomingProvider.select((s) => s.queueBadge));
     final pill = ref.watch(

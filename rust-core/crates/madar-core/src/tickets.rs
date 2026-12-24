@@ -251,9 +251,11 @@ pub(crate) fn build_fire_request(
 pub(crate) fn build_round_request(
     items: Vec<models::OrderItemInput>,
     round_id: uuid::Uuid,
+    notes: Option<String>,
 ) -> models::AddRoundRequest {
     let mut r = models::AddRoundRequest::new(items);
     r.idempotency_key = Some(Some(round_id));
+    r.notes = notes.map(Some);
     r
 }
 
@@ -416,12 +418,15 @@ pub(crate) fn reprice_with(
     }
 }
 
-/// Bill-line ids with a queued (un-sent) line void — the overlay's input.
+/// Bill-line ids with a queued (un-sent) line void — the overlay's input. One
+/// the server never answered still counts; one it refused does not: the plate
+/// is on the bill.
 pub(crate) fn pending_line_voids(
     store: &crate::store::Store,
 ) -> crate::error::CoreResult<std::collections::HashSet<String>> {
     let mut ids = std::collections::HashSet::new();
-    for item in store.list_active_of_types(&["void_ticket_line"])? {
+    let active = store.pending()?.into_iter().chain(store.dead_unanswered()?);
+    for item in active.filter(|i| i.op_type == "void_ticket_line") {
         if let Ok(cmd) = serde_json::from_str::<VoidTicketLineCommand>(&item.payload) {
             ids.insert(cmd.item_id);
         }
@@ -679,6 +684,7 @@ mod tests {
         let it = models::OpenTicketItemView {
             item_name: None,
             quantity: None,
+            deals_amount: None,
             id: uuid::Uuid::new_v4(),
             line: Some(serde_json::json!({
                 "name": "Burger", "size_label": "Large", "qty": 3,
@@ -815,6 +821,7 @@ mod tests {
                 models::OpenTicketItemView {
                     item_name: None,
                     quantity: None,
+                    deals_amount: None,
                     id: uuid::Uuid::from_u128(0xA),
                     line: Some(serde_json::json!({ "name": "Calamari", "qty": 1 })),
                     line_total: a,
@@ -828,6 +835,7 @@ mod tests {
                 models::OpenTicketItemView {
                     item_name: None,
                     quantity: None,
+                    deals_amount: None,
                     id: uuid::Uuid::from_u128(0xB),
                     line: Some(serde_json::json!({ "name": "Burger", "qty": 1 })),
                     line_total: b,

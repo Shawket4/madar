@@ -91,16 +91,21 @@ void main() {
       expect(e.containsKey('currency'), isFalse);
     });
 
-    test('rates outside 0..100 are refused; blank is 0', () {
-      final f = valid()..taxRate = '100.5';
-      expect(f.errorOf('taxRate', en), 'Enter a rate between 0 and 100');
-      f.taxRate = '';
-      expect(f.errorOf('taxRate', en), isNull);
-      expect(f.summaryRate, 0);
-      f.taxRate = '١٤';
-      expect(f.errorOf('taxRate', en), isNull);
-      expect(f.summaryRate, 14);
-    });
+    test(
+      'rates outside 0..100 are refused, and so is a blank one: never 0',
+      () {
+        final f = valid()..taxRate = '100.5';
+        expect(f.errorOf('taxRate', en), 'Enter a rate between 0 and 100');
+        f.taxRate = ' ';
+        expect(f.errorOf('taxRate', en), 'This field is required');
+        f.taxRate = '0';
+        expect(f.errorOf('taxRate', en), isNull);
+        expect(f.summaryRate, 0);
+        f.taxRate = '١٤';
+        expect(f.errorOf('taxRate', en), isNull);
+        expect(f.summaryRate, 14);
+      },
+    );
 
     test('at least one module', () {
       final f = valid()..modules = [];

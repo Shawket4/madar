@@ -36,7 +36,7 @@ Finder word(String text) => find.byWidgetPredicate(
 
 /// Open a shift's sheet from the board, as a tap on its card does.
 Future<void> openCard(WidgetTester t, Shift s) async {
-  t.widget<RosterBoard>(find.byType(RosterBoard)).onTapCard(s);
+  t.widget<RosterBoard>(find.byType(RosterBoard)).onTapCard!(s);
   await frames(t);
 }
 
@@ -240,7 +240,7 @@ void main() {
       final off = plus(store.today, 6);
       expect(store.isDayOff('e1', off), isTrue);
       expect(store.shiftsOn('e1', off), isEmpty);
-      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty('e1', off);
+      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty!('e1', off);
       await frames(t);
       expect(
         word('${tr('staff.day_off')} · ${tr('staff.changed')}'),
@@ -283,7 +283,7 @@ void main() {
       final ws = weekStart(store.today);
       final board = t.widget<RosterBoard>(find.byType(RosterBoard));
       // Brunch is a Friday block: not on Saturday…
-      board.onTapEmpty('e2', ws);
+      board.onTapEmpty!('e2', ws);
       await frames(t);
       expect(find.text('Brunch'), findsNothing);
       await t.tapAt(const Offset(10, 10)); // close the sheet
@@ -305,7 +305,7 @@ void main() {
       await frames(t);
       final store = c.read(dawamProvider);
       final friday = plus(weekStart(store.today), 6);
-      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty('e2', friday);
+      t.widget<RosterBoard>(find.byType(RosterBoard)).onTapEmpty!('e2', friday);
       await frames(t);
       await tapText(t, 'Brunch');
       await tapText(t, tr('staff.add'));

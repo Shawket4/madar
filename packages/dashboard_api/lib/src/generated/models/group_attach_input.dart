@@ -39,6 +39,7 @@ class GroupAttachInput {
 
   final bool? isRequiredOverride;
 
+  /// `null` with a `min_override` = any number; without one = the choice's own most.
   final int? maxOverride;
 
   final int? minOverride;

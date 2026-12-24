@@ -461,12 +461,12 @@ impl MadarBridge {
     /// Is this sale still inside its 24-hour award window?
     ///
     /// Sync, so a history list can gate every row's button without a round trip.
-    /// Both arguments are RFC3339; pass the device's corrected now. This hides a
+    /// Judged by the core's corrected clock, as the award itself is. This hides a
     /// button the server would refuse — it does not decide anything, because the
     /// server checks the same rule against the order's own timestamp.
     #[frb(sync)]
-    pub fn loyalty_award_window_open(&self, order_created_at: String, now: String) -> bool {
-        madar_core::loyalty::award_window_open(&order_created_at, &now)
+    pub fn loyalty_award_window_open(&self, order_created_at: String) -> bool {
+        self.inner.loyalty_award_window_open(&order_created_at)
     }
 
     /// Add a sale's points to a member's balance — the receipt's button, and the

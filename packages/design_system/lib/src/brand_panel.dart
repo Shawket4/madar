@@ -9,7 +9,8 @@ import 'package:flutter/widgets.dart';
 const double _panelPad = 48;
 
 /// Faded watermark mark: size / offset / alpha (natives: 360.dp, 80.dp, 0.05).
-const double _watermarkSize = 360;
+/// The edition's mark is wide: at full size it runs behind the headline.
+const double _watermarkSize = bool.fromEnvironment('EDITION') ? 240 : 360;
 const double _watermarkOffset = 80;
 const double _watermarkAlpha = 0.05;
 
@@ -27,7 +28,8 @@ const double _taglineMaxWidth = 300;
 const double _footerDot = 6;
 
 /// Footer copyright line — a literal on the natives too (not localized).
-const String _copyright = '© 2026 Madar';
+const String _copyright =
+    '© 2026 ${String.fromEnvironment('APP_NAME', defaultValue: 'Madar')}';
 
 /// The brand half of a wide (tablet / desktop) sign-in split: watermark,
 /// lockup, headline, tagline. One panel for every Madar surface — the POS

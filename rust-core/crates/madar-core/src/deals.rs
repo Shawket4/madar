@@ -143,6 +143,33 @@ pub(crate) fn restore_apps(store: &Store, ctx: Ctx<'_>, v: Option<&Value>) -> Co
     store.kv_put(&cart::key_for(ctx, K_APPS), &serde_json::to_string(&apps)?)
 }
 
+/// A line a deal covers changed its key (`cart::rekey_line`): the deal covers
+/// it under the new one. Two of its lines that became one are named once, with
+/// the units of both. Whether the deal still holds is [`settle`]'s to say.
+pub(crate) fn rekey(store: &Store, ctx: Ctx<'_>, old: &str, new: &str) -> CoreResult<()> {
+    let mut apps = load_apps(store, ctx);
+    if !apps.iter().any(|a| a.lines.iter().any(|l| l.key == old)) {
+        return Ok(());
+    }
+    for a in &mut apps {
+        let mut lines: Vec<StoredAppLine> = Vec::new();
+        for mut l in std::mem::take(&mut a.lines) {
+            if l.key == old {
+                l.key = new.to_string();
+            }
+            match lines.iter_mut().find(|x| x.key == l.key) {
+                Some(x) => {
+                    x.units += l.units;
+                    x.discount += l.discount;
+                }
+                None => lines.push(l),
+            }
+        }
+        a.lines = lines;
+    }
+    save_apps(store, ctx, &apps)
+}
+
 /// Forget every application of a context (the cart was emptied).
 pub(crate) fn clear(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     store.kv_put(&cart::key_for(ctx, K_APPS), "[]")
@@ -507,24 +534,47 @@ impl crate::MadarCore {
         };
         let dropped = settle(&self.store, table_id, &catalog.deals, &catalog.items, &when)
             .unwrap_or_default();
-        if !dropped.is_empty() {
-            let said: Vec<String> = dropped
-                .iter()
-                .map(|d| i18n::tr(&catalog.locale, "deal.dropped").replace("{deal}", d))
-                .collect();
-            let mut kept: Vec<String> = self
-                .store
-                .kv_get(K_NOTICES)
-                .ok()
-                .flatten()
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default();
-            kept.extend(said);
-            let _ = self
-                .store
-                .kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
-        }
+        self.note_deal_drops(&dropped);
         dropped
+    }
+
+    /// Keep why these deals came off, for [`Self::take_deal_notices`].
+    fn note_deal_drops(&self, dropped: &[String]) {
+        if dropped.is_empty() {
+            return;
+        }
+        let locale = self.current_locale();
+        let mut kept: Vec<String> = self
+            .store
+            .kv_get(K_NOTICES)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default();
+        kept.extend(
+            dropped
+                .iter()
+                .map(|d| i18n::tr(&locale, "deal.dropped").replace("{deal}", d)),
+        );
+        let _ = self
+            .store
+            .kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
+    }
+
+    /// The cart is about to become (part of) a BILL, which carries no deal, as
+    /// it carries no staff drink: its lines ring in full, and the teller is
+    /// told.
+    pub(crate) fn drop_deals_for_bill(&self, table_id: Option<&str>) -> CoreResult<()> {
+        let names: Vec<String> = load_apps(&self.store, table_id)
+            .into_iter()
+            .map(|a| a.name)
+            .collect();
+        if names.is_empty() {
+            return Ok(());
+        }
+        save_apps(&self.store, table_id, &[])?;
+        self.note_deal_drops(&names);
+        Ok(())
     }
 
     /// Re-check the applied deals of a context whose cart was just resumed
@@ -554,6 +604,7 @@ impl crate::MadarCore {
     /// sentence in the till's language, for the shell toast. Re-checks the
     /// cart first. Draining: a reason is handed over once.
     pub fn take_deal_notices(&self, table_id: Option<String>) -> Vec<String> {
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         let _ = self.settle_deals(table_id.as_deref());
         let kept: Vec<String> = self
             .store

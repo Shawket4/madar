@@ -11,7 +11,8 @@ import 'package:dashboard_api/dashboard_api.dart'
         PutRecipeRequest,
         PutSizesRequest,
         RecipeLineInput,
-        SizeInput;
+        SizeInput,
+        UpdateMenuItemRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -31,6 +32,9 @@ final factoryMenuCategoriesProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listCategories(orgId: orgId);
     });
 
+/// The menu item an earlier press made, as the server has it.
+typedef SellMade = ({String id, String name, String? categoryId, int price});
+
 /// The dialog's inputs.
 typedef SellForm = ({
   String name,
@@ -38,6 +42,9 @@ typedef SellForm = ({
   String price,
   String perSale,
   bool busy,
+
+  /// Made, and not finished: the next press goes on with it.
+  SellMade? made,
 });
 
 final sellFormProvider = NotifierProvider.autoDispose
@@ -49,6 +56,7 @@ final sellFormProvider = NotifierProvider.autoDispose
           price: '',
           perSale: '1',
           busy: false,
+          made: null,
         ),
       ),
     );
@@ -81,8 +89,10 @@ class SellDialog extends ConsumerWidget {
   ) async {
     final t = ref.read(tProvider);
     final menu = ref.read(apiProvider).menu;
-    final keys = ref.read(factoryAttemptKeysProvider);
-    final act = {'sell': product.id, 'name': s.name, 'cat': s.categoryId};
+    final keys = cell.keys;
+    // One item for the opening, whatever is changed between two presses.
+    final act = {'sell': product.id};
+    final name = s.name.trim();
     cell.update(
       (x) => (
         name: x.name,
@@ -90,21 +100,64 @@ class SellDialog extends ConsumerWidget {
         price: x.price,
         perSale: x.perSale,
         busy: true,
+        made: x.made,
       ),
     );
-    try {
-      final item = await menu.createMenuItem(
-        body: CreateMenuItemRequest(
-          orgId: orgId,
-          name: s.name.trim(),
-          categoryId: s.categoryId!,
-          basePrice: price,
-          clientRef: keys.keyFor(act),
+    void keep(SellMade made) {
+      if (!context.mounted) return;
+      cell.update(
+        (x) => (
+          name: x.name,
+          categoryId: x.categoryId,
+          price: x.price,
+          perSale: x.perSale,
+          busy: x.busy,
+          made: made,
         ),
       );
-      keys.settle(act);
+    }
+
+    try {
+      var made = s.made;
+      if (made == null) {
+        final item = await keys.save(
+          act,
+          () => CreateMenuItemRequest(
+            orgId: orgId,
+            name: name,
+            categoryId: s.categoryId!,
+            basePrice: price,
+            clientRef: keys.keyFor(act),
+          ),
+          (body) => menu.createMenuItem(body: body),
+        );
+        made = (
+          id: item.id,
+          name: item.name,
+          categoryId: item.categoryId,
+          price: item.basePrice,
+        );
+        keep(made);
+      }
+      final wanted = (
+        id: made.id,
+        name: name,
+        categoryId: s.categoryId,
+        price: price,
+      );
+      if (made != wanted) {
+        await menu.updateMenuItem(
+          id: made.id,
+          body: UpdateMenuItemRequest(
+            name: name,
+            categoryId: s.categoryId,
+            basePrice: price,
+          ),
+        );
+        keep(wanted);
+      }
       final studio = await menu.putSizes(
-        id: item.id,
+        id: made.id,
         body: PutSizesRequest(
           sizes: [
             SizeInput(label: 'Regular', price: price, sort: 0, isActive: true),
@@ -131,7 +184,7 @@ class SellDialog extends ConsumerWidget {
         t.f(
           'factory.sell.done',
           '{{name}} is on the menu.',
-          args: {'name': s.name.trim()},
+          args: {'name': name},
         ),
       );
       Navigator.of(context).pop(true);
@@ -143,6 +196,7 @@ class SellDialog extends ConsumerWidget {
           price: x.price,
           perSale: x.perSale,
           busy: false,
+          made: x.made,
         ),
       );
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
@@ -171,6 +225,7 @@ class SellDialog extends ConsumerWidget {
       price: price ?? s.price,
       perSale: per ?? s.perSale,
       busy: s.busy,
+      made: s.made,
     );
     return DashDialog(
       title: t.f('factory.sell.title', 'Sell this product'),

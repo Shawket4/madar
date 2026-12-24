@@ -32,7 +32,8 @@ class LabourDay {
   final String date;
 
   /// From the clock: worked minutes at each person's minute rate, plus the
-  /// overtime premium. The payslip stays the final word.
+  /// overtime and public holiday premiums, and confirmed covers as payroll
+  /// pays them. The payslip stays the final word.
   final int labourPiastres;
 
   /// Labour as a share of sales, basis points (null with no sales).

@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class OpenTicketItemView {
   const OpenTicketItemView({
+    this.dealsAmount,
     required this.id,
     this.itemName,
     required this.line,
@@ -19,6 +20,10 @@ class OpenTicketItemView {
 
   factory OpenTicketItemView.fromJson(Map<String, Object?> json) =>
       OpenTicketItemView(
+        dealsAmount: decIntN(
+          json['deals_amount'],
+          'OpenTicketItemView.deals_amount',
+        ),
         id: decString(json['id'], 'OpenTicketItemView.id'),
         itemName: decStringN(json['item_name'], 'OpenTicketItemView.item_name'),
         line: json['line'],
@@ -38,6 +43,10 @@ class OpenTicketItemView {
         ),
         voided: decBool(json['voided'], 'OpenTicketItemView.voided'),
       );
+
+  /// This line's part of [`TicketBill::deals_amount`]; `line_total` is before
+  /// it. A line with one takes no reward. Additive.
+  final int? dealsAmount;
 
   final String id;
 
@@ -69,6 +78,8 @@ class OpenTicketItemView {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (dealsAmount != null || explicitNulls.contains('deals_amount'))
+      'deals_amount': dealsAmount,
     'id': id,
     if (itemName != null || explicitNulls.contains('item_name'))
       'item_name': itemName,

@@ -140,7 +140,6 @@ class _PersonPermissionsState extends ConsumerState<PersonPermissions> {
       );
     }
     final disabled = !access.canEdit || !row.editable || _busy == meta.key;
-    final inherited = row.fromRoles.isNotEmpty;
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -153,10 +152,7 @@ class _PersonPermissionsState extends ConsumerState<PersonPermissions> {
           value: effectAt(row, _branch),
           enabled: !disabled,
           options: [
-            DashOption(
-              value: 'inherit',
-              label: t(inherited ? 'access.inheritOn' : 'access.inheritOff'),
-            ),
+            DashOption(value: 'inherit', label: t(inheritKey(row, _branch))),
             DashOption(value: 'allow', label: t('access.allow')),
             DashOption(value: 'deny', label: t('access.deny')),
           ],

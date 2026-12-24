@@ -156,7 +156,7 @@ class _RuleDialogState extends ConsumerState<RuleDialog> {
             GridLine(
               ingredientId: l.ingredientId,
               // Before yield loss: sent back unchanged, the server keeps it.
-              quantity: jsNumberText(jsNumber(l.usableQuantity)),
+              quantity: jsNumberText(typedNumber(l.usableQuantity)),
               unit: l.unit,
             ),
         ],
@@ -175,6 +175,10 @@ class _RuleDialogState extends ConsumerState<RuleDialog> {
     setState(() => _submitted = true);
     final name = _name.trim();
     if (name.isEmpty) return;
+    if (hasUnreadable(_blocks)) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     setState(() => _busy = true);
     final item = _item.isEmpty ? null : _item;
     // An item is in one category: a rule for an item asks nothing about it.

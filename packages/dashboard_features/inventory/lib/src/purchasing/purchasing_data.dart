@@ -161,7 +161,8 @@ String stamped(Translator t, String key, {String? name, String? when}) => t(
 ).replaceFirst(RegExp(r'^\s*·\s*'), '').replaceFirst(RegExp(r'\s*·\s*$'), '');
 
 /// What is still to arrive on a line: not yet received of the order, plus
-/// what was sent back for replacement (owed even after an over-delivery).
-double poLineBackorder(PurchaseOrderLine l) =>
-    math.max(l.quantityOrdered - l.quantityReceived, 0).toDouble() +
+/// what was sent back for replacement (owed even after an over-delivery). Of
+/// an order closed short only the replacement is.
+double poLineBackorder(PurchaseOrderLine l, {bool closedShort = false}) =>
+    (closedShort ? 0.0 : math.max(l.quantityOrdered - l.quantityReceived, 0)) +
     math.max(l.quantityToReplace ?? 0, 0);

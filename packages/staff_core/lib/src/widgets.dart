@@ -11,12 +11,23 @@ import 'package:staff_core/src/providers.dart';
 /// (geofence, window, cap, "needs a connection"…) comes back as a toast in
 /// the core's words and `false`, so the sheet that asked stays open with what
 /// was typed; [ok] confirms a success only once the server has accepted it.
+///
+/// The [SaveArea] around [ref] waits with it: a second press there is not a
+/// second bonus. [alone] is false only for an act that cannot be a second
+/// press (another shift dragged while the last drag still saves).
 Future<bool> attempt(
   WidgetRef ref,
   Future<void> Function() call, {
   String? ok,
+  bool alone = true,
 }) async {
   final toast = ref.read(toastProvider.notifier);
+  final area = alone
+      ? ref.context.findAncestorStateOfType<_SaveAreaState>()
+      : null;
+  assert(!alone || area != null, 'attempt() outside a SaveArea');
+  if (area?._saving ?? false) return false;
+  area?._wait(true);
   try {
     await runZoned(call, zoneValues: {DawamStore.awaitAnswerKey: true});
     if (ok != null) toast.show(ok, tone: ChipTone.success);
@@ -24,7 +35,47 @@ Future<bool> attempt(
   } on DawamError catch (e) {
     toast.show(loc(e), tone: ChipTone.danger);
     return false;
+  } finally {
+    area?._wait(false);
   }
+}
+
+/// Where one save runs at a time: a sheet, a card, a tab. While [attempt]
+/// waits for the answer, everything in it is dimmed under a spinner and
+/// takes no press.
+class SaveArea extends StatefulWidget {
+  const SaveArea({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<SaveArea> createState() => _SaveAreaState();
+}
+
+class _SaveAreaState extends State<SaveArea> {
+  bool _saving = false;
+
+  void _wait(bool on) {
+    if (mounted) setState(() => _saving = on);
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      AbsorbPointer(
+        absorbing: _saving,
+        child: Opacity(
+          opacity: _saving ? Opacities.disabled : 1,
+          child: widget.child,
+        ),
+      ),
+      if (_saving)
+        const Positioned.fill(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+    ],
+  );
 }
 
 /// The kit's sheet with a title and a close tile, following the core while
@@ -39,34 +90,37 @@ Future<T?> showDawamSheet<T>(
 }) => showMadarSheet<T>(
   context,
   size: size,
-  builder: (_) => Consumer(
-    builder: (ctx, ref, _) {
-      final store = ref.watch(dawamProvider);
-      final sheet = SingleChildScrollView(
-        physics: refreshable ? MadarRefresh.physics : null,
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(title, style: MadarType.h3)),
-                MadarGlyphTile(
-                  glyph: MadarGlyph.close,
-                  semanticLabel: tr('common.close'),
-                  onTap: () => Navigator.of(ctx).maybePop(),
-                ),
-              ],
+  builder: (ctx) {
+    final sheet = SingleChildScrollView(
+      physics: refreshable ? MadarRefresh.physics : null,
+      padding: const EdgeInsetsDirectional.all(Space.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.lg,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(title, style: MadarType.h3)),
+              MadarGlyphTile(
+                glyph: MadarGlyph.close,
+                semanticLabel: tr('common.close'),
+                onTap: () => Navigator.of(ctx).maybePop(),
+              ),
+            ],
+          ),
+          // The close tile stays outside: a slow save locks nobody in.
+          SaveArea(
+            child: Consumer(
+              builder: (ctx, ref, _) =>
+                  builder(ctx, ref, ref.watch(dawamProvider)),
             ),
-            builder(ctx, ref, store),
-          ],
-        ),
-      );
-      return refreshable ? DawamRefresh(child: sheet) : sheet;
-    },
-  ),
+          ),
+        ],
+      ),
+    );
+    return refreshable ? DawamRefresh(child: sheet) : sheet;
+  },
 );
 
 /// Pull to refresh on Dawam: the kit's [MadarRefresh] over
@@ -405,6 +459,18 @@ String advanceCapLine(DawamStore store, String emp, {bool? within}) {
     null => tr('staff.outstanding_cap', {'amount': owed, 'amount2': '—'}),
   };
 }
+
+/// A line waits for the owner: over my [limit], when I have one.
+String waitsForOwnerWords(int? limit) => limit == null
+    ? tr('staff.waits_for_owner')
+    : tr('staff.over_waits_for_the_owner_before', {'amount': egp(limit)});
+
+/// " · half day", with its half when the server says which (RQ-8).
+String halfSuffix(String? half) => switch (half) {
+  'first' => tr('staff.half_day_first_suffix'),
+  'second' => tr('staff.half_day_second_suffix'),
+  _ => tr('staff.half_day_suffix'),
+};
 
 /// Declining a pay line or an advance says why (AD-9, decision #8): a
 /// sheet asks for the reason and sends it; an empty one is not sent.

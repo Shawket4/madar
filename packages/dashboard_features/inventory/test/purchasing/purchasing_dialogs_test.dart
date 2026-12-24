@@ -471,10 +471,12 @@ void main() {
       final f = h.container.read(formatProvider);
       expect(inPo(textHas(f.fmtMoney(9000 + sugarP))), findsOneWidget);
       // A line with a total but no ingredient still counts in the Total;
-      // a minus sign cannot be typed (see the divergence log).
+      // an amount below 0 stays as typed and counts for nothing.
       await h.tap(byKey('po-add-line'));
       await h.enterText(byKey('po-line-total-2'), '-5');
-      expect(inputText(tester, 'po-line-total-2'), '5');
+      expect(inputText(tester, 'po-line-total-2'), '-5');
+      expect(inPo(textHas(f.fmtMoney(9000 + sugarP))), findsOneWidget);
+      await h.enterText(byKey('po-line-total-2'), '5');
       expect(inPo(textHas(f.fmtMoney(9500 + sugarP))), findsOneWidget);
       expect(
         tester.widget<DashIconButton>(byKey('po-line-remove-0')).semanticLabel,

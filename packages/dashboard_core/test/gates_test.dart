@@ -343,7 +343,7 @@ void main() {
     });
   });
 
-  test('stale refusals: the web\'s whole STALE_CODES, coded ones only', () {
+  test('stale refusals: somebody else moved it first, coded ones only', () {
     ApiException refusal(String? code) =>
         ApiException(status: 409, message: 'x', code: code);
     for (final code in [
@@ -353,10 +353,12 @@ void main() {
       'TRANSFER_STEP_NOT_OPEN',
       'CASH_ALREADY_CORRECTED',
       'PAYOUT_TILL_CLOSED',
+      'PUNCH_DIRECTION_CHANGED',
+      'PRODUCTION_WRONG_STATUS',
     ]) {
       expect(isStaleRefusal(refusal(code)), isTrue, reason: code);
     }
-    expect(staleRefusalCodes, hasLength(19));
+    expect(staleRefusalCodes, hasLength(21));
     expect(isStaleRefusal(refusal('INSUFFICIENT_STOCK')), isFalse);
     expect(isStaleRefusal(refusal(null)), isFalse);
     expect(isStaleRefusal(StateError('ALREADY_DECIDED')), isFalse);

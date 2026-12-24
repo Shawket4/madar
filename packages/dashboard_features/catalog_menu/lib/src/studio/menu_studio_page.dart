@@ -325,6 +325,11 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   void _discard() {
     final s = ref.read(menuStudioProvider(widget.itemId)).value;
     if (s != null) setState(() => _seed(s, force: true));
+    // Not read since a save that stopped half way: ask again, and the page
+    // follows the answer.
+    if (ref.read(menuStudioProvider(widget.itemId)).hasError) {
+      ref.menuInvalidate.studio(widget.itemId);
+    }
   }
 
   /// The attached groups that are doses (they hide Required / Min / Max, so
@@ -367,7 +372,20 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
       DashToast.error(context, t('choices.problem.pick_min_above_max'));
       return;
     }
+    // One already stored like this is asked about only when the choices are
+    // saved.
+    final offersNone = _modifiersDirty
+        ? attached.where(attachOffersNone).firstOrNull
+        : null;
+    if (offersNone != null) {
+      DashToast.error(
+        context,
+        t('menu.studio.validate.offersNone', args: {'name': offersNone.name}),
+      );
+      return;
+    }
     final changedDoses = _changedDoses();
+    final sentDoses = _doses;
     final fmt = amountText(ref.read(formatProvider));
     final badDose = changedDoses.where((d) => !d.holds(t, fmt)).firstOrNull;
     if (badDose != null) {
@@ -438,6 +456,19 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
       );
     }
 
+    // The doses are written by size name: what was typed goes to the name each
+    // size has once the sizes are saved.
+    String? nameNow(String label) {
+      if (!recipeChanged) return label;
+      final old = s.sizes
+          .where((z) => z.isActive && z.label == label)
+          .firstOrNull;
+      return old == null
+          ? label
+          : blocks.where((b) => b.id == old.id).firstOrNull?.label.trim();
+    }
+
+    var saved = false;
     setState(() => _saving = true);
     try {
       // 1 · Item details (+ the staged image upload or removal).
@@ -532,6 +563,9 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
                 _ => b,
               },
           ];
+          _doses = {
+            for (final e in _doses.entries) e.key: e.value.renamed(nameNow),
+          };
         });
 
         // Recipes: each changed column's base, then its own lines, and every column now
@@ -618,7 +652,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
       // 6 · Doses: where each dial starts per size, and the drink's own stops.
       for (final d in changedDoses) {
         try {
-          await d.write(api.menu, id);
+          await d.write(api.menu, id, nameNow);
         } on Object catch (e) {
           fail(d.dose.groupName, e);
           return;
@@ -628,7 +662,13 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         // Every branch's "N drinks keep their own stops" counts this drink.
         invalidate.paths([MenuPaths.itemDoses(id), MenuPaths.branchDoseStops]);
       }
-      update(() => _doses = const {});
+      // A dose changed while this ran is still to be saved.
+      update(
+        () => _doses = {
+          for (final MapEntry(:key, :value) in _doses.entries)
+            if (!identical(value, sentDoses[key])) key: value,
+        },
+      );
 
       // 7 · Item-only options (menu.items.edit).
       if (optionsDirty && canEditOptions) {
@@ -658,12 +698,31 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
       }
 
       // 9 · Refresh + one toast; the refetch re-baselines every section.
+      saved = true;
       update(() => _tried = false);
       invalidate
         ..studio(id)
         ..catalog();
       if (mounted) DashToast.success(context, t('common.savedChanges'));
     } finally {
+      if (!saved) {
+        // What was saved before the part that failed is read again, so that
+        // Discard and the next Save start from what the server holds.
+        invalidate
+          ..studio(id)
+          ..catalog();
+        if (mounted) {
+          try {
+            await Future.wait([
+              ref.read(menuStudioProvider(id).future),
+              ref.read(studioMenuItemProvider(id).future),
+              ref.read(itemDosesProvider(id).future),
+            ]).timeout(const Duration(seconds: 10));
+          } on Object {
+            // Could not be read: Discard asks again.
+          }
+        }
+      }
       update(() => _saving = false);
     }
   }

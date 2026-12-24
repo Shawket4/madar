@@ -398,7 +398,7 @@ class StudioBackend {
   /// A stored line as `RecipeLineOut` (the quantity as a decimal string).
   Map<String, Object?> lineOut(Map<String, Object?> l, String id) {
     final ingId = l['ingredient_id'] as String;
-    final q = jsNumber('${l['quantity']}');
+    final q = typedNumber('${l['quantity']}');
     return {
       'id': id,
       'ingredient_id': ingId,
@@ -765,7 +765,7 @@ class StudioBackend {
             l['size_id'] == sizeId &&
             (l['source'] == null || l['source'] == 'own'),
       ))
-        l['ingredient_id']: jsNumber('${l['quantity']}'),
+        l['ingredient_id']: typedNumber('${l['quantity']}'),
     };
     _lines.removeWhere(
       (l) =>
@@ -1085,7 +1085,7 @@ class StudioBackend {
         for (final s in _data.sizesOf(id))
           if (labels.contains(s['label']))
             for (final l in _data.linesOf(s['id'] as String))
-              '${s['label']}|${l['ingredient_id']}|${jsNumber('${l['quantity']}')}|${l['unit']}',
+              '${s['label']}|${l['ingredient_id']}|${typedNumber('${l['quantity']}')}|${l['unit']}',
       ].join(',');
       final labels = {
         for (final s in _data.sizesOf(itemId)) s['label'] as String,
@@ -1414,7 +1414,10 @@ class StudioBackend {
       for (final l
           in ((o['recipe'] as List?) ?? const [])
               .cast<Map<String, Object?>>()) {
-        extra.add({...l, 'quantity': jsNumber('${l['quantity']}') * e.value});
+        extra.add({
+          ...l,
+          'quantity': typedNumber('${l['quantity']}') * e.value,
+        });
       }
     }
     for (final id
@@ -1466,7 +1469,7 @@ class StudioBackend {
         'ingredient_id': id,
         'name': _data.ingredientName(id ?? ''),
         'category_slug': _slugOf(id),
-        'quantity': jsNumber('${l['quantity']}') * quantity,
+        'quantity': typedNumber('${l['quantity']}') * quantity,
         'unit': l['unit'],
         'source': packaging ? 'packaging' : source,
         'note': skipped ? 'skipped on dine-in' : note,

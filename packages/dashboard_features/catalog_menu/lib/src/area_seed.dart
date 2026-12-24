@@ -751,7 +751,7 @@ class CatalogMenuData {
   /// `usable_quantity`, the server's way (madar-units through the core): a
   /// stored quantity × its ingredient's yield, 3 dp.
   double usableOf(Object? ingredientId, Object? stored) {
-    final q = jsNumber('$stored');
+    final q = typedNumber('$stored');
     return rules.usableQty(
       stored: q.isFinite ? q : 0,
       yieldPct: _ingredientNum(ingredientId, 'yield_pct'),
@@ -814,7 +814,7 @@ class CatalogMenuData {
     final cpu = ingredient(
       line['ingredient_id'] as String? ?? '',
     )?['cost_per_unit'];
-    final q = jsNumber('${line['quantity']}');
+    final q = typedNumber('${line['quantity']}');
     if (cpu is! num || !q.isFinite) return null;
     return jsRound(cpu * q);
   }
@@ -826,7 +826,7 @@ class CatalogMenuData {
     for (final l in lines) {
       final id = l['ingredient_id'] as String?;
       final cpu = id == null ? null : ingredient(id)?['cost_per_unit'];
-      final q = jsNumber('${l['quantity']}');
+      final q = typedNumber('${l['quantity']}');
       if (cpu is! num || !q.isFinite) {
         incomplete = true;
         continue;
@@ -982,7 +982,7 @@ class CatalogMenuData {
       }
       String sig(Iterable<Map<String, Object?>> ls) => [
         for (final l in ls)
-          '${l['source']}|${l['ingredient_id']}|${jsNumber('${l['quantity']}')}|${l['unit']}',
+          '${l['source']}|${l['ingredient_id']}|${typedNumber('${l['quantity']}')}|${l['unit']}',
       ].join(',');
       if (sig(managed) == sig(wants)) continue;
       final drop = {for (final l in managed) l['id']};

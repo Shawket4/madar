@@ -100,7 +100,7 @@ void prefetchSchedule(DashPrefetcher warm, Scope s) {
   if (!authz.can(Cap.hrScheduleRead)) return;
   final week = weekStartOf(_today(warm));
   // The fairness cards are the whole business's: no branch needed.
-  if (authz.can(Cap.hrRosterSettings)) {
+  if (authz.canEverywhere(Cap.hrRosterSettings)) {
     warm(scheduleFairnessProvider(monthOf(week)));
     warm(scheduleFairnessAuditsProvider);
   }

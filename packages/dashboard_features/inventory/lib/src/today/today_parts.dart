@@ -602,7 +602,10 @@ class TodayWasteSection extends ConsumerWidget {
     final branchId = data.branchId;
     final q = data.waste;
     final Widget body;
-    if (branchId == null || q == null) {
+    if (!data.seesWaste) {
+      // Recording is its own right: the button, without the list.
+      body = const SizedBox.shrink();
+    } else if (branchId == null || q == null) {
       body = DashCard(
         child: DashPickBranch(
           compact: true,

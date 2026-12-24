@@ -77,8 +77,8 @@ List<ShopAddress> shopAddresses(String? slug, String? root) {
 
 // The card wears the ORG's colours, not the app theme's: these are Madar's
 // brand defaults from `brand.ts`, data like the org's own hex values.
-const String madarTeal = '#0D6273';
-const String madarTealLight = '#2E94A6';
+const String madarGround = '#14181E';
+const String madarAccent = '#9DB0B6';
 const String madarPaper = '#EFF3F4';
 const String madarInk = '#12222A';
 
@@ -151,7 +151,7 @@ CardBrand resolveCardBrand(Org? org, {required String programName}) {
     return s == null || s.isEmpty ? null : s;
   }
 
-  final background = safe(org?.brandBackground, madarTeal);
+  final background = safe(org?.brandBackground, madarGround);
   final configured = isBrandHex(org?.brandForeground)
       ? org!.brandForeground
       : null;
@@ -171,7 +171,7 @@ CardBrand resolveCardBrand(Org? org, {required String programName}) {
     cardImageUrl: trimmed(org?.brandCardImage),
     background: background,
     foreground: foreground,
-    accent: safe(org?.brandAccent, dark ? madarTealLight : madarTeal),
+    accent: safe(org?.brandAccent, dark ? madarAccent : madarGround),
     isDark: dark,
   );
 }

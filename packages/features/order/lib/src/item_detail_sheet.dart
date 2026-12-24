@@ -249,6 +249,9 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
     return _seed(arg);
   }
 
+  /// The edited line's key in the cart now (null = adding fresh).
+  late String? lineKey = arg.editLine?.key;
+
   int _priceSeq = 0;
 
   /// Whether a sheet is showing this selection's price. Pricing follows the
@@ -256,9 +259,17 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
   /// pure selection tests) never reaches for the core.
   bool _pricing = false;
 
-  /// Begin pricing — the sheet calls this once it is up.
+  /// Begin pricing, and following the edited line in the cart — the sheet
+  /// calls this once it is up.
   Future<void> startPricing() {
     _pricing = true;
+    if (lineKey != null) {
+      ref.listen(cartProvider(arg.tableId).select((c) => c.lines), (was, now) {
+        final line = followCartLine(lineKey!, was ?? const [], now);
+        lineKey = line.key;
+        if (line.qty case final qty?) setQty(qty);
+      });
+    }
     unawaited(refreshDoses());
     return refreshPrice();
   }
@@ -266,10 +277,9 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
   int _doseSeq = 0;
 
   /// Ask the core for the item's doses at the chosen size: the wheels and
-  /// where each starts. Sequenced like the price. A combo pick has none: the
-  /// combo makes its drinks at the size's own amount.
+  /// where each starts. Sequenced like the price.
   Future<void> refreshDoses() async {
-    if (_disposed || !_pricing || arg.pick != null) return;
+    if (_disposed || !_pricing) return;
     final seq = ++_doseSeq;
     final doses = await ref
         .read(orderProvider.notifier)
@@ -437,11 +447,15 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
     single[slot?.id ?? 'type:milk_type'] = milk;
   }
 
+  static Map<String, int> _dialledOf(List<DoseSelection> doses) => {
+    for (final d in doses) d.optionId: d.ticks,
+  };
+
   static ItemConfigState _seed(ItemSheetArgs args) {
     final item = args.item;
     final single = <String, String>{};
     final multi = <String, Map<String, int>>{};
-    final dialled = <String, int>{};
+    final dialled = _dialledOf(args.pick?.doses ?? const []);
     var optionals = const <String>{};
     // Several sizes: none until the teller picks one (owner, 2026-10-08).
     var size = sizeMustBePicked(item) ? null : baseSizeLabel(item);
@@ -460,6 +474,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
         multi: multi,
         optionals: pick.optionalFieldIds.toSet(),
         qty: 1,
+        dialled: dialled,
       );
     }
     if (pick != null) size = pick.sizeLabel ?? baseSizeLabel(item);
@@ -622,6 +637,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       single: single,
       multi: multi,
       optionals: last.optionalFieldIds.toSet(),
+      dialled: _dialledOf(last.doses),
     );
     unawaited(refreshDoses());
     _maybeRefreshRecipe();
@@ -629,7 +645,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
   }
 
   void setQty(int qty) {
-    state = state.copyWith(qty: qty.clamp(1, 99));
+    state = state.copyWith(qty: math.max(1, qty));
     unawaited(refreshPrice());
   }
 
@@ -676,7 +692,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           optionalIds: state.optionals.toList(growable: false),
           qty: state.qty,
           notes: notes,
-          replaceLineKey: arg.editLine?.key,
+          replaceLineKey: lineKey,
         );
     // A refused add or edit keeps the sheet open (the toast says why) with
     // the teller's picks intact, ready to try again.
@@ -816,9 +832,9 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
   /// Whether the recipe preview can show anything for this item: lines on
   /// its sizes, or on an option offered on it (the core's rule). Asked once:
   /// the item does not change under an open sheet.
-  late final bool _hasRecipeLines = ref
-      .read(bridgeProvider)
-      .itemHasRecipeLines(itemId: widget.item.id);
+  late final bool _hasRecipeLines =
+      !kEdition &&
+      ref.read(bridgeProvider).itemHasRecipeLines(itemId: widget.item.id);
 
   @override
   void dispose() {
@@ -1204,6 +1220,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
           sizeLabel: pick.sizeLabel,
           qty: pick.qty,
           addons: config.selectedAddons,
+          doses: config.selectedDoses,
           optionalFieldIds: config.optionals.toList(growable: false),
           notes: notes.isEmpty ? null : notes,
         ),
@@ -1237,6 +1254,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
   /// selection) and the sheet closes with it; the screen opens the combo
   /// sheet on it.
   Future<void> _makeItAMeal(ItemConfigState config) async {
+    if (kEdition) return;
     final bridge = ref.read(bridgeProvider);
     final edit = widget.editLine;
     final notes = _notes.text.trim();
@@ -1245,12 +1263,13 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
       draft = edit != null
           ? await bridge.cartMakeItAMeal(
               tableId: widget.tableId,
-              lineKey: edit.key,
+              lineKey: ref.read(itemConfigProvider(_args).notifier).lineKey!,
             )
           : await bridge.itemMealDraft(
               itemId: _item.id,
               sizeLabel: config.size,
               addons: config.selectedAddons,
+              doses: config.selectedDoses,
               optionalFieldIds: config.optionals.toList(growable: false),
               qty: config.qty,
               notes: notes.isEmpty ? null : notes,
@@ -1431,12 +1450,13 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     // now, what it adds and what it saves — for the picks as they stand;
     // never in pick mode (already in a combo).
     MealOffer? meal;
-    if (!picking) {
+    if (!kEdition && !picking) {
       try {
         meal = bridge.mealOfferFor(
           itemId: _item.id,
           sizeLabel: config.size,
           addons: config.selectedAddons,
+          doses: config.selectedDoses,
           optionalFieldIds: config.optionals.toList(growable: false),
         );
       } on Object {
@@ -1473,7 +1493,9 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
             duration: MotionSpec.gentleDuration,
             curve: MotionSpec.gentleCurve,
             alignment: AlignmentDirectional.topStart,
-            child: config.showRecipe && config.recipeLines.isNotEmpty
+            child: kEdition
+                ? const SizedBox.shrink()
+                : config.showRecipe && config.recipeLines.isNotEmpty
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1611,7 +1633,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
           // How it's made — after the choices, not hidden behind the
           // amounts toggle, and shown for an item with steps but no
           // costed recipe. Animations were cached by the last sync.
-          if (_item.recipeSteps.isNotEmpty) ...[
+          if (!kEdition && _item.recipeSteps.isNotEmpty) ...[
             MadarSectionHeader(text: bridge.tr(key: 'order.steps')),
             const SizedBox(height: Space.sm),
             _StepList(steps: _item.recipeSteps),
@@ -1624,7 +1646,8 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
           // The line as it stands in the cart: its own computed recipe (its
           // picked options included) or its item's steps, by the core's rule.
           if (widget.editLine case final line?
-              when widget.pick == null &&
+              when !kEdition &&
+                  widget.pick == null &&
                   ref.read(bridgeProvider).cartLineHasRecipe(line: line)) ...[
             MadarButton(
               key: const ValueKey('item-send-recipe'),
@@ -1632,10 +1655,25 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
               glyph: MadarGlyph.list,
               variant: MadarButtonVariant.secondary,
               size: MadarButtonSize.compact,
+              loading: ref.watch(
+                kitchenPrintingProvider.select(
+                  (jobs) => jobs.contains(
+                    kitchenPrintJob('recipe', widget.tableId, line.key),
+                  ),
+                ),
+              ),
               onTap: () => unawaited(
                 ref
                     .read(orderProvider.notifier)
-                    .printRecipeChit(line, tableId: widget.tableId),
+                    .printRecipeChit(
+                      ref
+                              .read(cartProvider(widget.tableId))
+                              .lines
+                              .where((l) => l.key == notifier.lineKey)
+                              .firstOrNull ??
+                          line,
+                      tableId: widget.tableId,
+                    ),
               ),
             ),
             const SizedBox(height: Space.lg),
@@ -2016,7 +2054,7 @@ class _OptionalsSectionState extends ConsumerState<_OptionalsSection> {
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: _search,
           builder: (context, search, _) {
-            final q = search.text.trim().toLowerCase();
+            final q = foldForSearch(search.text);
             // Selected chips always stay visible so a filter never hides an
             // active selection.
             final shown = q.isEmpty
@@ -2024,7 +2062,7 @@ class _OptionalsSectionState extends ConsumerState<_OptionalsSection> {
                 : fields
                       .where(
                         (f) =>
-                            f.name.toLowerCase().contains(q) ||
+                            foldForSearch(f.name).contains(q) ||
                             widget.selected.contains(f.id),
                       )
                       .toList(growable: false);
@@ -3295,13 +3333,13 @@ class _ItemSheetGroupCardState extends ConsumerState<ItemSheetGroupCard> {
                     builder: (context, search, _) {
                       // Filter by the live query; selected chips always stay
                       // visible so a filter never hides an active selection.
-                      final q = search.text.trim().toLowerCase();
+                      final q = foldForSearch(search.text);
                       final shown = q.isEmpty
                           ? g.addons
                           : g.addons
                                 .where(
                                   (a) =>
-                                      a.name.toLowerCase().contains(q) ||
+                                      foldForSearch(a.name).contains(q) ||
                                       (g.isMulti
                                           ? widget.selectedMulti.containsKey(
                                               a.addonItemId,
@@ -4032,7 +4070,7 @@ class StepButton extends StatelessWidget {
   }
 }
 
-/// Prominent tinted-teal total block — the figure tellers look at. The
+/// Prominent ink-tinted total block — the figure tellers look at. The
 /// amount cross-fades on change (the natives' Crossfade).
 class GrandTotalBlock extends StatelessWidget {
   const GrandTotalBlock({

@@ -15,11 +15,11 @@ Name | Type | Description | Notes
 **marketing_opt_out** | Option<**bool**> |  | [optional]
 **name** | **String** |  | 
 **notes** | Option<**String**> |  | [optional]
-**orders_count** | **i64** |  | 
+**orders_count** | **i64** | Sales, without the ones voided or refunded in full (as is `last_order_at`). | 
 **phone** | Option<**String**> |  | [optional]
 **points_balance** | Option<**i32**> | Null when not a member. | [optional]
 **source** | Option<**String**> | Where the customer first came from: `pos`, `online`, `loyalty`, `booking`, `table_qr`, `aggregator` or `dashboard`. | [optional]
-**total_spent** | **i64** | Sum of completed sales, minor units. | 
+**total_spent** | **i64** | What those sales came to, less what was given back, minor units. | 
 **updated_at** | **String** |  | 
 **visits_balance** | Option<**i32**> | Null when not a member. | [optional]
 

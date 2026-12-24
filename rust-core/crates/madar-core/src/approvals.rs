@@ -57,7 +57,7 @@ pub struct ApprovalView {
 
 /// The header a read carries a manager's approval in (the server's
 /// `figures_guard::APPROVAL_HEADER`): never the URL, which proxies log.
-pub(crate) const APPROVAL_HEADER: &str = "X-Madar-Approval";
+pub(crate) const APPROVAL_HEADER: &str = crate::net::header::APPROVAL;
 
 /// The wire form a queued op carries (`approval` on the replay envelope).
 pub(crate) fn approval_wire(a: &ApprovalView) -> serde_json::Value {
@@ -419,6 +419,17 @@ impl MadarCore {
             }
             ServerSays::Known(id, name) => (id, name),
             ServerSays::Refused(detail) => return Err(CoreError::Unauthenticated { detail }),
+            ServerSays::MayNot(words) => {
+                // The server's sentence is English; the sheets show it as it is.
+                let action = match self.current_locale().as_str() {
+                    "ar" => crate::i18n::tr("ar", "err.code.approver_cannot"),
+                    _ => words,
+                };
+                return Err(CoreError::Forbidden {
+                    resource: "approval".into(),
+                    action,
+                });
+            }
             ServerSays::NoAnswer => {
                 crate::session::offline_pin_gate(&self.store)?;
                 match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
@@ -434,14 +445,7 @@ impl MadarCore {
             }
         };
         let grants = self
-            .verified_snapshot(&branch)
-            .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
-            .or_else(|| {
-                crate::sync_pull::rows_of_type(&self.store, &branch, "teller")
-                    .into_iter()
-                    .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(approver_id.as_str()))
-                    .and_then(|row| crate::sync_pull::grants_from_teller_row(&row))
-            })
+            .grants_at(&branch, &approver_id)
             .ok_or_else(|| CoreError::Forbidden {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
@@ -466,6 +470,37 @@ impl MadarCore {
 }
 
 impl MadarCore {
+    /// What `user` may do at `branch`, as this till knows it: the signed list
+    /// (a row can be edited on the device, a signature cannot) unless their row
+    /// is newer, by the same rule as the signed-in person's own rights
+    /// (`adopt_feed_permissions`).
+    pub(crate) fn grants_at(
+        &self,
+        branch: &str,
+        user: &str,
+    ) -> Option<crate::session::AuthzGrants> {
+        let row = crate::sync_pull::rows_of_type(&self.store, branch, "teller")
+            .into_iter()
+            .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(user));
+        let row_epoch = row
+            .as_ref()
+            .and_then(|r| r.get("authz_epoch"))
+            .and_then(|x| x.as_i64())
+            .unwrap_or(i64::MIN);
+        let of_row = row
+            .as_ref()
+            .and_then(crate::sync_pull::grants_from_teller_row);
+        let Some(list) = self.verified_snapshot(branch) else {
+            return of_row;
+        };
+        let signed = crate::authz_snapshot::grants_for(&list, user);
+        if list.org_epoch >= row_epoch {
+            signed.or(of_row)
+        } else {
+            of_row.or(signed)
+        }
+    }
+
     /// A manager's PIN for `req` with NOBODY signed in (the reconfigure
     /// sheet on the sign-in screen): whose PIN it is from the device's own
     /// list — with the same wrong-PIN wait as an offline sign-in — and their
@@ -490,14 +525,7 @@ impl MadarCore {
                 }
             };
         let grants = self
-            .verified_snapshot(branch)
-            .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
-            .or_else(|| {
-                crate::sync_pull::rows_of_type(&self.store, branch, "teller")
-                    .into_iter()
-                    .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(approver_id.as_str()))
-                    .and_then(|row| crate::sync_pull::grants_from_teller_row(&row))
-            })
+            .grants_at(branch, &approver_id)
             .ok_or_else(|| CoreError::Forbidden {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
@@ -529,6 +557,9 @@ enum ServerSays {
     Known(String, String),
     /// It answered, and the answer is no. The reason, for the sheet.
     Refused(String),
+    /// The PIN is right and its owner may not approve THIS act; another one
+    /// they may.
+    MayNot(String),
     /// Nothing usable came back: the till's own list decides.
     NoAnswer,
 }
@@ -550,7 +581,9 @@ impl MadarCore {
         };
         match asked {
             ServerSays::Approved { id, name, .. } | ServerSays::Known(id, name) => Ok((id, name)),
-            ServerSays::Refused(detail) => Err(CoreError::Unauthenticated { detail }),
+            ServerSays::Refused(detail) | ServerSays::MayNot(detail) => {
+                Err(CoreError::Unauthenticated { detail })
+            }
             ServerSays::NoAnswer => {
                 crate::session::offline_pin_gate(&self.store)?;
                 match crate::session::bundle_person_by_pin(&self.store, pin) {
@@ -621,23 +654,33 @@ impl MadarCore {
         .flatten();
         let found = match answer {
             Some(Ok(found)) => found,
+            Some(Err(Error::ResponseError(r)))
+                if r.status.as_u16() == 403
+                    && crate::net::extract_error_code(&r.content).as_deref()
+                        == Some("APPROVER_CANNOT") =>
+            {
+                return ServerSays::MayNot(
+                    crate::net::extract_error_message(&r.content).unwrap_or_default(),
+                );
+            }
             // The server's own refusals. Anything else (5xx, a 404 from a
-            // server that predates the route, a broken body) is no answer.
+            // server that predates the route, a broken body, a router's page,
+            // a 401 about the TILL's session and not this PIN) is no answer.
             Some(Err(Error::ResponseError(r))) => {
-                return match r.status.as_u16() {
-                    401 => ServerSays::Refused("PIN not recognized.".into()),
-                    409 => ServerSays::Refused(crate::session::PIN_NOT_UNIQUE_OFFLINE.into()),
-                    403 | 429 => ServerSays::Refused(
-                        serde_json::from_str::<serde_json::Value>(&r.content)
-                            .ok()
-                            .and_then(|v| {
-                                v.get("reason")
-                                    .or_else(|| v.get("error"))
-                                    .and_then(|x| x.as_str())
-                                    .map(str::to_string)
-                            })
-                            .unwrap_or_else(|| "PIN not recognized.".into()),
-                    ),
+                let status = r.status.as_u16();
+                let e = crate::net::status_to_error(status, &r.content);
+                if let Some(secs) = crate::net::pin_throttle_seconds(&e) {
+                    return ServerSays::Refused(
+                        crate::i18n::tr(&self.current_locale(), "login.pin_wait")
+                            .replace("{seconds}", &secs.to_string()),
+                    );
+                }
+                return match (status, crate::net::extract_error_message(&r.content)) {
+                    (401, _) if crate::net::says_wrong_pin(&e) => {
+                        ServerSays::Refused(crate::session::PIN_NOT_RECOGNIZED.into())
+                    }
+                    (409, _) => ServerSays::Refused(crate::session::PIN_NOT_UNIQUE_OFFLINE.into()),
+                    (403 | 429, Some(words)) => ServerSays::Refused(words),
                     _ => ServerSays::NoAnswer,
                 };
             }
@@ -647,7 +690,7 @@ impl MadarCore {
         // The server wrote that person's offline verifier when it answered.
         // Fetch the list again in the background, so they can approve on this
         // till with no connection too. Best-effort.
-        let org = self.current_session().and_then(|s| s.org_id);
+        let org = self.bundle_org(self.current_session().and_then(|s| s.org_id));
         if let Some(org_id) = org {
             let (cfg, store) = (self.api.config(), self.store.clone());
             let credential = self.device_credential();
@@ -1021,6 +1064,46 @@ mod own_sale_tests {
         assert!(core
             .approve_act("1111".into(), "orders.void".into(), None, None, Some(false))
             .is_ok());
+    }
+
+    /// A 401 about the till's own session, or a page that is not the server's,
+    /// says nothing about the PIN: the till's own list decides. The server's
+    /// wait after wrong PINs is a no, in the till's words.
+    #[test]
+    fn a_refusal_that_is_not_about_the_pin_is_no_answer() {
+        let ask = |status, body| {
+            let (url, asked) = fake_server(status, body);
+            let core = core_at(url);
+            the_list_knows_the_manager_as_1111(&core);
+            sign_in(&core, TELLER);
+            go_online(&core, true);
+            let got =
+                core.approve_act("1111".into(), "orders.void".into(), None, None, Some(false));
+            assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+            got
+        };
+        for (status, body) in [
+            (
+                401,
+                r#"{"error":"Unauthorized: Missing Authorization header"}"#,
+            ),
+            (
+                401,
+                r#"{"error":"Your session has ended.","code":"SESSION_REVOKED"}"#,
+            ),
+            (401, "<html>Wi-Fi login</html>"),
+            (403, "<html>Blocked</html>"),
+            (429, "Too Many Requests"),
+        ] {
+            let got = ask(status, body);
+            assert!(got.is_ok(), "{status} {body}: {got:?}");
+        }
+        let e = ask(
+            429,
+            r#"{"error":"Too many wrong PINs. Try again in 15 seconds.","code":"PIN_THROTTLED","retry_after_seconds":15}"#,
+        )
+        .unwrap_err();
+        assert!(format!("{e:?}").contains("Try again in 15s"), "{e:?}");
     }
 
     /// Offline nothing changes: the till's list is all there is, and nobody is called.

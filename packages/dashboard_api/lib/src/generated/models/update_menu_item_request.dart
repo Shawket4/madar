@@ -45,6 +45,7 @@ class UpdateMenuItemRequest {
 
   final String? categoryId;
 
+  /// `null` removes it; left out = kept.
   final String? description;
 
   final Map<String, Object?>? descriptionTranslations;

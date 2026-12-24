@@ -1019,7 +1019,7 @@ void main() {
       ]);
       await askByTyping(h, 'Top 3 products');
       expect(
-        inTranscript(_own('That question could not be answered')),
+        inTranscript(_own("This question couldn't be answered. Try again.")),
         findsOneWidget,
       );
       expect(pageText('Working on it…'), findsNothing);

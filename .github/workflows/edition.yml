@@ -1,0 +1,88 @@
+name: Edition
+
+# Builds the edition's Android app from this same source and fails when it holds
+# something the edition does not have: a word, a screen's bridge call or a
+# translation that a shared change brought in (tool/edition/check.py).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edition-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  edition:
+    name: The edition builds and holds nothing it should not
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      # Since the repo went private (2026-10-18) its runner is smaller, and the
+      # Rust bridge for each Android ABI filled the disk (dash-v0.5.0: "No space
+      # left on device"). Drop the SDKs an Android build never uses.
+      - name: Free runner disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/powershell /usr/local/share/chromium /usr/local/share/boost \
+            /opt/microsoft /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/go
+          docker image prune -af > /dev/null
+          df -h /
+      # madar-shared is private: with MADAR_SHARED_TOKEN set, cargo fetches it
+      # through the git CLI with the token; with the secret empty this is a no-op
+      # (anonymous fetch, as before). GIT_CONFIG_* also reaches Docker actions.
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.2"
+          channel: stable
+          cache: true
+
+      - name: Edition clippy (core and bridge)
+        working-directory: rust-core
+        run: cargo clippy -p madar-core -p madar_frb --features madar_frb/edition --lib --locked -- -D warnings
+
+      - name: Build and check
+        run: |
+          sudo apt-get update && sudo apt-get install -y librsvg2-bin rsync
+          cargo install --locked cargo-expand flutter_rust_bridge_codegen@2.13.0
+          tool/edition/build.sh --api https://edition.invalid --out "$RUNNER_TEMP/edition" android

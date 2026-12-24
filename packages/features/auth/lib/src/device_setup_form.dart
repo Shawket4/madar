@@ -5,6 +5,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_auth/src/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge/rust_bridge.dart' show kEdition;
 
 /// Setup title metrics (natives: 24.sp Black, −0.4 tracking).
 const double _titleSize = 24;
@@ -204,7 +205,7 @@ class _DeviceSetupFormState extends ConsumerState<DeviceSetupForm> {
           ),
         // First run only: a shop with no account is pointed at the free
         // sign-up on the web. No prices here, only the way in.
-        if (!picking && !isBranchConfigured)
+        if (!kEdition && !picking && !isBranchConfigured)
           Column(
             key: const ValueKey('setup-sign-up'),
             spacing: Space.xs,

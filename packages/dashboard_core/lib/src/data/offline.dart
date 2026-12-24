@@ -454,9 +454,11 @@ class OfflineTransport implements ApiTransport {
         (body['client_ref'] != null || body['idempotency_key'] != null)) {
       return null;
     }
-    // Waste carries its key as `id`: the server answers a repeat with the one
-    // it already recorded.
-    if (r.path == '/inventory/waste' && body is Map && body['id'] != null) {
+    // Waste and a customer carry their key as `id`: the server answers a
+    // repeat with the one it already recorded.
+    if ((r.path == '/inventory/waste' || r.path == '/customers') &&
+        body is Map &&
+        body['id'] != null) {
       return null;
     }
     if (r.headers.keys.any((k) => k.toLowerCase() == 'idempotency-key')) {

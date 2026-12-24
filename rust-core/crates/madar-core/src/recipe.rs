@@ -85,11 +85,15 @@ pub(crate) fn compute_recipe(
 
 /// Does any of `option_ids` carry ingredient lines in the add-on catalogue
 /// (the rows [`compute_recipe_dosed`] adds for a picked option)?
-pub(crate) fn any_option_has_lines(option_ids: &[String], addon_catalog: &[AddonItemView]) -> bool {
+pub(crate) fn any_option_has_lines(
+    option_ids: &[String],
+    addon_catalog: &[AddonItemView],
+    pricing: &PricingMirror,
+) -> bool {
     option_ids.iter().any(|id| {
-        addon_catalog
-            .iter()
-            .any(|a| a.id == *id && !a.ingredients.is_empty())
+        addon_catalog.iter().any(|a| {
+            a.id == *id && (!a.ingredients.is_empty() || !pricing.sized_lines(id).is_empty())
+        })
     })
 }
 
@@ -202,28 +206,56 @@ pub(crate) fn compute_recipe_dosed(
 
         // Additive addon: append each ingredient, scaled by the selected qty,
         // keeping the ingredient's OWN category (an extra shot is a
-        // coffee_bean) so the pass below can make it follow the drink.
+        // coffee_bean) so the pass below can make it follow the drink. A size
+        // with its own amount takes that one, as the sale does.
         let slugs = addon_categories.get(&addon.id);
-        for (i, ing) in addon.ingredients.iter().enumerate() {
-            let category = slugs
-                .and_then(|s| s.get(i).cloned().flatten())
-                .unwrap_or_else(|| "general".into());
-            rows.push(Row {
-                name: ing.ingredient_name.clone(),
-                unit: ing.unit.clone(),
-                // A dose is one line sold in an amount: its recipe of one
-                // unit, times the amount.
-                quantity: ing.quantity
-                    * p.dose.map_or(p.quantity as f64, |d| {
-                        madar_catalog::dose::from_ticks(d.decimals, d.ticks)
-                    }),
+        // A dose is one line sold in an amount: its recipe of one unit, times
+        // the amount.
+        let times = p.dose.map_or(p.quantity as f64, |d| {
+            madar_catalog::dose::from_ticks(d.decimals, d.ticks)
+        });
+        let row =
+            |name: &str, unit: &str, quantity: f64, category: String, id: &Option<String>| Row {
+                name: name.to_string(),
+                unit: unit.to_string(),
+                quantity: quantity * times,
                 category,
                 is_base: false,
                 source_label: Some("addon".into()),
-                ingredient_id: ing.org_ingredient_id.clone(),
+                ingredient_id: id.clone(),
                 additive: true,
+            };
+        let generic = addon.ingredients.iter().enumerate().map(|(i, ing)| {
+            let category = slugs
+                .and_then(|s| s.get(i).cloned().flatten())
+                .unwrap_or_else(|| "general".into());
+            row(
+                &ing.ingredient_name,
+                &ing.unit,
+                ing.quantity,
+                category,
+                &ing.org_ingredient_id,
+            )
+        });
+        let sized = pricing
+            .sized_lines(&addon.id)
+            .iter()
+            .filter(|l| Some(l.size_label.as_str()) == size_label)
+            .map(|l| {
+                row(
+                    &l.ingredient_name,
+                    &l.ingredient_unit,
+                    l.quantity_used,
+                    l.category_slug.clone(),
+                    &l.org_ingredient_id,
+                )
             });
-        }
+        rows.extend(madar_catalog::merge_sized_lines(
+            generic.collect(),
+            sized.collect(),
+            |r| r.ingredient_id.clone(),
+            |r| r.name.as_str(),
+        ));
     }
 
     follow_the_drink(&mut rows, &madar_catalog::follow::families(&priced));

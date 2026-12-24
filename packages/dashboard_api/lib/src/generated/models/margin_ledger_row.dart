@@ -108,6 +108,8 @@ class MarginLedgerRow {
 
   final int quantitySold;
 
+  /// What the shop kept of the lines: paid swaps in (their cost is in `cost`),
+  /// the tax inside the price out.
   final int revenue;
 
   /// `"one_size"` for items without sizes.

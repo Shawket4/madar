@@ -279,7 +279,7 @@ class StudioChoicesSection extends ConsumerWidget {
                           (o.recipe ?? const []).isNotEmpty
                               ? [
                                   for (final r in o.recipe!)
-                                    '${r.name} ${ltr(jsNumberText(jsParseFloat(r.quantity)))} ${unitWord(t, r.unit)}',
+                                    '${r.name} ${ltr(jsNumberText(typedNumber(r.quantity)))} ${unitWord(t, r.unit)}',
                                 ].join(' · ')
                               : t('menu.groups.studio.noStock'),
                           style: DashType.small.copyWith(

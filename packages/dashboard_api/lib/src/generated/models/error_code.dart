@@ -87,14 +87,19 @@ final class ErrorCode {
   static const bOOKINGLIMIT = ErrorCode._('BOOKING_LIMIT');
   static const bOOKINGNOTACTIVE = ErrorCode._('BOOKING_NOT_ACTIVE');
   static const bOOKINGNOTCHANGEABLE = ErrorCode._('BOOKING_NOT_CHANGEABLE');
+  static const bOOKINGONLINEOFF = ErrorCode._('BOOKING_ONLINE_OFF');
   static const bOOKINGOTHERBRANCH = ErrorCode._('BOOKING_OTHER_BRANCH');
   static const bOOKINGOVERLAP = ErrorCode._('BOOKING_OVERLAP');
+  static const bOOKINGPARTYSIZE = ErrorCode._('BOOKING_PARTY_SIZE');
   static const bOOKINGSEATED = ErrorCode._('BOOKING_SEATED');
   static const bOOKINGSEATEDELSEWHERE = ErrorCode._('BOOKING_SEATED_ELSEWHERE');
   static const bOOKINGSEATEDTABLETAKEN = ErrorCode._(
     'BOOKING_SEATED_TABLE_TAKEN',
   );
   static const bOOKINGSEATEDTOOSMALL = ErrorCode._('BOOKING_SEATED_TOO_SMALL');
+  static const bOOKINGTIMENOTOFFERED = ErrorCode._('BOOKING_TIME_NOT_OFFERED');
+  static const bOOKINGTOOFAR = ErrorCode._('BOOKING_TOO_FAR');
+  static const bOOKINGTOOSOON = ErrorCode._('BOOKING_TOO_SOON');
   static const bRANCHESREQUIRED = ErrorCode._('BRANCHES_REQUIRED');
   static const bRANCHINUSE = ErrorCode._('BRANCH_IN_USE');
   static const bRANCHNOTFOUND = ErrorCode._('BRANCH_NOT_FOUND');
@@ -110,6 +115,9 @@ final class ErrorCode {
   static const cASHALREADYCORRECTED = ErrorCode._('CASH_ALREADY_CORRECTED');
   static const cATEGORYIMAGEUNKNOWNKEY = ErrorCode._(
     'CATEGORY_IMAGE_UNKNOWN_KEY',
+  );
+  static const cATEGORYSWAPPEDBYCHOICE = ErrorCode._(
+    'CATEGORY_SWAPPED_BY_CHOICE',
   );
   static const cHECKINTOOEARLY = ErrorCode._('CHECKIN_TOO_EARLY');
   static const cHECKOUTBEFORECHECKIN = ErrorCode._('CHECK_OUT_BEFORE_CHECK_IN');
@@ -177,6 +185,7 @@ final class ErrorCode {
     'DEVICE_CREDENTIAL_REQUIRED',
   );
   static const dEVICEHASCREDENTIAL = ErrorCode._('DEVICE_HAS_CREDENTIAL');
+  static const dEVICEHOLDSWORK = ErrorCode._('DEVICE_HOLDS_WORK');
   static const dEVICEOTHERBRANCH = ErrorCode._('DEVICE_OTHER_BRANCH');
   static const dEVICERETIRED = ErrorCode._('DEVICE_RETIRED');
   static const dEVICEREVOKED = ErrorCode._('DEVICE_REVOKED');
@@ -334,6 +343,7 @@ final class ErrorCode {
   static const oRGCURRENCYLOCKED = ErrorCode._('ORG_CURRENCY_LOCKED');
   static const oRGFIELDMADARONLY = ErrorCode._('ORG_FIELD_MADAR_ONLY');
   static const oRGSUSPENDED = ErrorCode._('ORG_SUSPENDED');
+  static const oTPCOOLDOWN = ErrorCode._('OTP_COOLDOWN');
   static const oTPLIMIT = ErrorCode._('OTP_LIMIT');
   static const oTPLOCKED = ErrorCode._('OTP_LOCKED');
   static const oTPNONEACTIVE = ErrorCode._('OTP_NONE_ACTIVE');
@@ -638,12 +648,17 @@ final class ErrorCode {
     bOOKINGLIMIT,
     bOOKINGNOTACTIVE,
     bOOKINGNOTCHANGEABLE,
+    bOOKINGONLINEOFF,
     bOOKINGOTHERBRANCH,
     bOOKINGOVERLAP,
+    bOOKINGPARTYSIZE,
     bOOKINGSEATED,
     bOOKINGSEATEDELSEWHERE,
     bOOKINGSEATEDTABLETAKEN,
     bOOKINGSEATEDTOOSMALL,
+    bOOKINGTIMENOTOFFERED,
+    bOOKINGTOOFAR,
+    bOOKINGTOOSOON,
     bRANCHESREQUIRED,
     bRANCHINUSE,
     bRANCHNOTFOUND,
@@ -656,6 +671,7 @@ final class ErrorCode {
     cANCELREASONREQUIRED,
     cASHALREADYCORRECTED,
     cATEGORYIMAGEUNKNOWNKEY,
+    cATEGORYSWAPPEDBYCHOICE,
     cHECKINTOOEARLY,
     cHECKOUTBEFORECHECKIN,
     cHECKOUTBEFORESHIFT,
@@ -708,6 +724,7 @@ final class ErrorCode {
     dEVICECODETAKEN,
     dEVICECREDENTIALREQUIRED,
     dEVICEHASCREDENTIAL,
+    dEVICEHOLDSWORK,
     dEVICEOTHERBRANCH,
     dEVICERETIRED,
     dEVICEREVOKED,
@@ -839,6 +856,7 @@ final class ErrorCode {
     oRGCURRENCYLOCKED,
     oRGFIELDMADARONLY,
     oRGSUSPENDED,
+    oTPCOOLDOWN,
     oTPLIMIT,
     oTPLOCKED,
     oTPNONEACTIVE,

@@ -374,6 +374,16 @@ void registerTeamBoardMocks(MockServer server, MockDb db) {
           r['check_in_at'] != null &&
           r['check_out_at'] == null,
     )..sort((a, b) => compareJson(b['check_in_at'], a['check_in_at']));
+    final would = open.isEmpty ? 'in' : 'out';
+    if ((body['direction'] ?? would) != would) {
+      _coded(
+        req,
+        409,
+        'PUNCH_DIRECTION_CHANGED',
+        'They are already clocked ${open.isEmpty ? 'out' : 'in'}: nothing '
+            'was punched.',
+      );
+    }
     if (open.isNotEmpty) {
       final r = open.first;
       final inAt = DateTime.parse(r['check_in_at']! as String);

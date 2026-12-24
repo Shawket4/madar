@@ -101,6 +101,12 @@ class UpdateSettingsSection extends StatelessWidget {
                           : colors.warning,
                     ),
                   ),
+                if (controller.applyError != null &&
+                    result != 'update.result_failed')
+                  Text(
+                    t('update.result_failed'),
+                    style: MadarType.bodySm.copyWith(color: colors.danger),
+                  ),
                 Wrap(
                   spacing: Space.sm,
                   runSpacing: Space.sm,
@@ -189,7 +195,7 @@ class _Notes extends StatelessWidget {
 /// Wraps the app: the update prompt in a corner, the one-time result of the
 /// last attempt, and the blocking screen for a mandatory update once no
 /// order is in progress.
-class UpdateOverlay extends StatefulWidget {
+class UpdateOverlay extends StatelessWidget {
   /// The overlay over [child].
   const UpdateOverlay({
     required this.controller,
@@ -208,68 +214,28 @@ class UpdateOverlay extends StatefulWidget {
   }
 
   @override
-  State<UpdateOverlay> createState() => _UpdateOverlayState();
-}
-
-class _UpdateOverlayState extends State<UpdateOverlay> {
-  /// While a mandatory build waits for the order in hand to finish, look
-  /// again now and then (a local read of the carts, never the network).
-  Timer? _watch;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_onChange);
-    _onChange();
-  }
-
-  @override
-  void didUpdateWidget(UpdateOverlay old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.controller, widget.controller)) {
-      old.controller.removeListener(_onChange);
-      widget.controller.addListener(_onChange);
-      _onChange();
-    }
-  }
-
-  void _onChange() {
-    final s = widget.controller.status;
-    final waiting = s.isReady && s.mandatory;
-    if (waiting && _watch == null) {
-      _watch = Timer.periodic(const Duration(seconds: 2), (_) {
-        if (mounted) setState(() {});
-      });
-    } else if (!waiting) {
-      _watch?.cancel();
-      _watch = null;
-    }
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _watch?.cancel();
-    widget.controller.removeListener(_onChange);
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
-    final block = c.shouldBlock;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ExcludeFocus(excluding: block, child: widget.child),
-        if (!block)
-          PositionedDirectional(
-            end: Space.lg,
-            bottom: Space.lg,
-            child: SafeArea(child: UpdatePrompt(controller: c)),
-          ),
-        if (block) Positioned.fill(child: MandatoryUpdateScreen(controller: c)),
-      ],
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final block = controller.shouldBlock;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ExcludeFocus(excluding: block, child: child),
+            if (!block)
+              PositionedDirectional(
+                end: Space.lg,
+                bottom: Space.lg,
+                child: SafeArea(child: UpdatePrompt(controller: controller)),
+              ),
+            if (block)
+              Positioned.fill(
+                child: MandatoryUpdateScreen(controller: controller),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -420,13 +386,6 @@ class MandatoryUpdateScreen extends StatelessWidget {
                         ),
                         if (s.notes.isNotEmpty)
                           _Notes(title: t('update.whats_new'), notes: s.notes),
-                        if (c.applyError != null)
-                          Text(
-                            t('update.result_failed'),
-                            style: MadarType.bodySm.copyWith(
-                              color: colors.danger,
-                            ),
-                          ),
                         MadarButton(
                           label: t('update.install_now'),
                           onTap: () => unawaited(c.restartNow()),

@@ -307,6 +307,28 @@ void main() {
       expect(_field(tester).controller!.text, '12.50', reason: 'shown as kept');
     });
 
+    testWidgets('an amount may start with its point', (tester) async {
+      _size(tester, _ipad9);
+      var minor = 0;
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) => MadarAmountField(
+              amountMinor: minor,
+              currencyCode: 'EGP',
+              onAmountMinor: (v) => setState(() => minor = v),
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '.');
+      await tester.pump();
+      expect(_field(tester).controller!.text, '.', reason: 'the point stays');
+      await tester.enterText(find.byType(TextField), '.50');
+      await tester.pump();
+      expect(minor, 50);
+    });
+
     test('a comma in an amount: decimal alone, grouping beside a point', () {
       const f = MadarDigitsFormatter(decimal: true);
       String typed(String s) => f

@@ -617,9 +617,12 @@ void main() {
       final failure = MockResponse.error(500, 'Library offline');
       s.server.fail('GET', presetsT, failure, times: null);
       final h = await pumpStudio(tester, seeded: s);
+      // Beside the steps too: none reads "no longer in the library".
+      expect(find.text(h.refusalWords(failure)), findsOneWidget);
+      expect(find.text(h.t('menu.studio.steps.retired')), findsNothing);
       await h.tap(studioText(h.t('menu.studio.steps.addFromLibrary')));
       expect(find.text(h.t('menu.studio.steps.noPresets')), findsNothing);
-      expect(find.text(h.refusalWords(failure)), findsOneWidget);
+      expect(find.text(h.refusalWords(failure)), findsNWidgets(2));
       await h.shot('studio/step-picker-failed');
       s.server.clearFailures();
       await h.tap(find.text(h.t('common.retry')).last);

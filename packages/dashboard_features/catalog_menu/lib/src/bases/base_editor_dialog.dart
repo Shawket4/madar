@@ -126,6 +126,10 @@ class _BaseEditorDialogState extends ConsumerState<BaseEditorDialog> {
     setState(() => _submitted = true);
     final name = _name.trim();
     if (name.isEmpty) return;
+    if (hasUnreadable(_blocks)) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     setState(() => _busy = true);
     final wire = fromLabelBlocks(_blocks);
     final lines = [

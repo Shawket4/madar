@@ -254,6 +254,7 @@ class _PunchDialogState extends ConsumerState<PunchDialog> {
             body: PunchFor(
               employeeId: widget.person.employeeId,
               reason: _reason.trim(),
+              direction: out ? 'out' : 'in',
             ),
           );
       revisions.invalidateStaff();
@@ -264,12 +265,16 @@ class _PunchDialogState extends ConsumerState<PunchDialog> {
       );
       Navigator.of(context).pop();
     } on Object catch (e) {
-      if (mounted) {
-        DashToast.error(
-          context,
-          dawamErrorMessage(e, t, f, reasonFor: ReasonFor.punchFor),
-        );
-      }
+      // They are already where this press meant to put them: the board reads
+      // again.
+      final stale = isStaleRefusal(e);
+      if (stale) revisions.invalidateStaff();
+      if (!mounted) return;
+      DashToast.error(
+        context,
+        dawamErrorMessage(e, t, f, reasonFor: ReasonFor.punchFor),
+      );
+      if (stale) Navigator.of(context).pop();
     } finally {
       if (mounted) setState(() => _busy = false);
     }

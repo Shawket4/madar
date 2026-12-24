@@ -147,10 +147,14 @@ pub enum ErrorCode {
     BookingNotActive,
     #[serde(rename = "BOOKING_NOT_CHANGEABLE")]
     BookingNotChangeable,
+    #[serde(rename = "BOOKING_ONLINE_OFF")]
+    BookingOnlineOff,
     #[serde(rename = "BOOKING_OTHER_BRANCH")]
     BookingOtherBranch,
     #[serde(rename = "BOOKING_OVERLAP")]
     BookingOverlap,
+    #[serde(rename = "BOOKING_PARTY_SIZE")]
+    BookingPartySize,
     #[serde(rename = "BOOKING_SEATED")]
     BookingSeated,
     #[serde(rename = "BOOKING_SEATED_ELSEWHERE")]
@@ -159,6 +163,12 @@ pub enum ErrorCode {
     BookingSeatedTableTaken,
     #[serde(rename = "BOOKING_SEATED_TOO_SMALL")]
     BookingSeatedTooSmall,
+    #[serde(rename = "BOOKING_TIME_NOT_OFFERED")]
+    BookingTimeNotOffered,
+    #[serde(rename = "BOOKING_TOO_FAR")]
+    BookingTooFar,
+    #[serde(rename = "BOOKING_TOO_SOON")]
+    BookingTooSoon,
     #[serde(rename = "BRANCHES_REQUIRED")]
     BranchesRequired,
     #[serde(rename = "BRANCH_IN_USE")]
@@ -183,6 +193,8 @@ pub enum ErrorCode {
     CashAlreadyCorrected,
     #[serde(rename = "CATEGORY_IMAGE_UNKNOWN_KEY")]
     CategoryImageUnknownKey,
+    #[serde(rename = "CATEGORY_SWAPPED_BY_CHOICE")]
+    CategorySwappedByChoice,
     #[serde(rename = "CHECKIN_TOO_EARLY")]
     CheckinTooEarly,
     #[serde(rename = "CHECK_OUT_BEFORE_CHECK_IN")]
@@ -287,6 +299,8 @@ pub enum ErrorCode {
     DeviceCredentialRequired,
     #[serde(rename = "DEVICE_HAS_CREDENTIAL")]
     DeviceHasCredential,
+    #[serde(rename = "DEVICE_HOLDS_WORK")]
+    DeviceHoldsWork,
     #[serde(rename = "DEVICE_OTHER_BRANCH")]
     DeviceOtherBranch,
     #[serde(rename = "DEVICE_RETIRED")]
@@ -549,6 +563,8 @@ pub enum ErrorCode {
     OrgFieldMadarOnly,
     #[serde(rename = "ORG_SUSPENDED")]
     OrgSuspended,
+    #[serde(rename = "OTP_COOLDOWN")]
+    OtpCooldown,
     #[serde(rename = "OTP_LIMIT")]
     OtpLimit,
     #[serde(rename = "OTP_LOCKED")]
@@ -1048,12 +1064,17 @@ impl std::fmt::Display for ErrorCode {
             Self::BookingLimit => write!(f, "BOOKING_LIMIT"),
             Self::BookingNotActive => write!(f, "BOOKING_NOT_ACTIVE"),
             Self::BookingNotChangeable => write!(f, "BOOKING_NOT_CHANGEABLE"),
+            Self::BookingOnlineOff => write!(f, "BOOKING_ONLINE_OFF"),
             Self::BookingOtherBranch => write!(f, "BOOKING_OTHER_BRANCH"),
             Self::BookingOverlap => write!(f, "BOOKING_OVERLAP"),
+            Self::BookingPartySize => write!(f, "BOOKING_PARTY_SIZE"),
             Self::BookingSeated => write!(f, "BOOKING_SEATED"),
             Self::BookingSeatedElsewhere => write!(f, "BOOKING_SEATED_ELSEWHERE"),
             Self::BookingSeatedTableTaken => write!(f, "BOOKING_SEATED_TABLE_TAKEN"),
             Self::BookingSeatedTooSmall => write!(f, "BOOKING_SEATED_TOO_SMALL"),
+            Self::BookingTimeNotOffered => write!(f, "BOOKING_TIME_NOT_OFFERED"),
+            Self::BookingTooFar => write!(f, "BOOKING_TOO_FAR"),
+            Self::BookingTooSoon => write!(f, "BOOKING_TOO_SOON"),
             Self::BranchesRequired => write!(f, "BRANCHES_REQUIRED"),
             Self::BranchInUse => write!(f, "BRANCH_IN_USE"),
             Self::BranchNotFound => write!(f, "BRANCH_NOT_FOUND"),
@@ -1066,6 +1087,7 @@ impl std::fmt::Display for ErrorCode {
             Self::CancelReasonRequired => write!(f, "CANCEL_REASON_REQUIRED"),
             Self::CashAlreadyCorrected => write!(f, "CASH_ALREADY_CORRECTED"),
             Self::CategoryImageUnknownKey => write!(f, "CATEGORY_IMAGE_UNKNOWN_KEY"),
+            Self::CategorySwappedByChoice => write!(f, "CATEGORY_SWAPPED_BY_CHOICE"),
             Self::CheckinTooEarly => write!(f, "CHECKIN_TOO_EARLY"),
             Self::CheckOutBeforeCheckIn => write!(f, "CHECK_OUT_BEFORE_CHECK_IN"),
             Self::CheckOutBeforeShift => write!(f, "CHECK_OUT_BEFORE_SHIFT"),
@@ -1120,6 +1142,7 @@ impl std::fmt::Display for ErrorCode {
             Self::DeviceCodeTaken => write!(f, "DEVICE_CODE_TAKEN"),
             Self::DeviceCredentialRequired => write!(f, "DEVICE_CREDENTIAL_REQUIRED"),
             Self::DeviceHasCredential => write!(f, "DEVICE_HAS_CREDENTIAL"),
+            Self::DeviceHoldsWork => write!(f, "DEVICE_HOLDS_WORK"),
             Self::DeviceOtherBranch => write!(f, "DEVICE_OTHER_BRANCH"),
             Self::DeviceRetired => write!(f, "DEVICE_RETIRED"),
             Self::DeviceRevoked => write!(f, "DEVICE_REVOKED"),
@@ -1251,6 +1274,7 @@ impl std::fmt::Display for ErrorCode {
             Self::OrgCurrencyLocked => write!(f, "ORG_CURRENCY_LOCKED"),
             Self::OrgFieldMadarOnly => write!(f, "ORG_FIELD_MADAR_ONLY"),
             Self::OrgSuspended => write!(f, "ORG_SUSPENDED"),
+            Self::OtpCooldown => write!(f, "OTP_COOLDOWN"),
             Self::OtpLimit => write!(f, "OTP_LIMIT"),
             Self::OtpLocked => write!(f, "OTP_LOCKED"),
             Self::OtpNoneActive => write!(f, "OTP_NONE_ACTIVE"),

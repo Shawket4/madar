@@ -1,4 +1,5 @@
 // `/branches`: the list, New, the export, and the old addresses it answers.
+import 'package:dashboard_core/dashboard_core.dart' show Cap;
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -66,6 +67,49 @@ void main() {
   testWidgets('someone who only looks: no New', (tester) async {
     await pumpAdmin(tester, '/branches?new=branch', persona: Persona.manager);
     expect(find.text('New branch'), findsNothing);
+  });
+
+  testWidgets('App versions is the branch editor\'s: a manager is not offered '
+      'it', (tester) async {
+    await pumpAdmin(
+      tester,
+      '/branches?versions=true',
+      persona: Persona.manager,
+    );
+    expect(find.text('Zamalek'), findsWidgets);
+    expect(labelled('More actions'), findsNothing);
+    expect(find.textContaining('which ones need an update'), findsNothing);
+  });
+
+  testWidgets('New branch and Delete each follow their own right', (
+    tester,
+  ) async {
+    final b = AdminBackend();
+    const missing = {Cap.branchesCreate, Cap.branchesDelete};
+    b.server.on(
+      'GET',
+      '/authz/me',
+      (req) => MockResponse.ok({
+        'user_id': Persona.owner.userId,
+        'capabilities': [
+          for (final c in Persona.owner.capabilities)
+            if (!missing.contains(c)) c,
+        ],
+        'ask_manager': <String>[],
+        'limits': <String, Object>{},
+        'owner': false,
+        'platform': false,
+        'role_kinds': ['org_admin'],
+        'epoch': 1,
+        'spec_version': 2,
+      }),
+    );
+    final h = await pumpAdmin(tester, '/branches', backend: b);
+    expect(find.text('New branch'), findsNothing);
+    await h.tap(find.text('Maadi').first);
+    await h.tap(labelled('More actions'));
+    expect(find.text('App versions'), findsOne);
+    expect(find.text('Delete'), findsNothing);
   });
 
   testWidgets('an old address with no branch picked: the list, whose branches '

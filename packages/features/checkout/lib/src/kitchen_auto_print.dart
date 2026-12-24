@@ -39,6 +39,7 @@ Future<AutoChitCapture?> captureAutoChitCart(
   required bool dineIn,
   String? tableLabel,
 }) async {
+  if (kEdition) return null;
   try {
     if (bridge.kitchenChitOverride() == 'never') return null;
     final lines = await bridge.cartLines(tableId: tableId);
@@ -74,6 +75,7 @@ Future<List<CartLineChit>> buildAutoKitchenChits(
   String? soldBy,
   bool reprint = false,
 }) async {
+  if (kEdition) return const [];
   try {
     return await bridge.autoKitchenChits(
       lines: reprint ? capture.lines : capture.unsentLines,

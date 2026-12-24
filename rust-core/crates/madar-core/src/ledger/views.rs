@@ -96,7 +96,7 @@ fn order_summary(
         total_minor: i(v, "total_amount"),
         payment_label: s(v, "payment_method").unwrap_or("").to_string(),
         status: match (unsent, status) {
-            (_, "voided") => "voided".into(),
+            (_, "voided" | "refunded") => status.into(),
             (Some(word), _) => word.into(),
             (None, other) => other.to_string(),
         },
@@ -139,17 +139,22 @@ fn sort_newest_first(rows: &mut [OrderSummaryView]) {
 /// A till's sales, newest first — queued, failed and synced alike.
 pub(crate) fn till_orders(store: &Store, till_id: &str) -> CoreResult<Vec<OrderSummaryView>> {
     store.with_conn(|c| {
-        let rows: Vec<(String, Option<String>, String)> = {
-            let mut st =
-                c.prepare("SELECT okey, server_id, raw FROM ledger_orders WHERE till_id=?1")?;
+        let rows: Vec<(String, Option<String>, String, String)> = {
+            let mut st = c.prepare(&format!(
+                "SELECT o.okey, o.server_id, {}, o.raw FROM ledger_orders o WHERE o.till_id=?1",
+                super::ORDER_STATUS,
+            ))?;
             let v = st
-                .query_map([till_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .query_map([till_id], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
             v
         };
         let mut out = Vec::with_capacity(rows.len());
-        for (okey, sid, raw) in rows {
-            let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        for (okey, sid, status, raw) in rows {
+            let mut v: Value = serde_json::from_str(&raw).unwrap_or_else(|_| json!({}));
+            v["status"] = json!(status);
             out.push(order_summary(c, &okey, sid, &v)?);
         }
         sort_newest_first(&mut out);
@@ -235,6 +240,22 @@ pub(crate) fn till_complete(store: &Store, till_id: &str) -> bool {
         .flatten()
         .map(|x| x != 0)
         .unwrap_or(false)
+}
+
+/// Are a past till's sales still missing here? The history list brings a closed
+/// till's row without them, so "no rows" is "no sales" only once the server's
+/// report says that nothing was sold.
+pub(crate) fn till_sales_missing(store: &Store, till_id: &str) -> CoreResult<bool> {
+    let empty = store.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM ledger_tills
+                             WHERE id=?1 AND complete=0 AND status<>'open')
+                AND NOT EXISTS (SELECT 1 FROM ledger_orders WHERE till_id=?1)",
+            [till_id],
+            |r| r.get::<_, bool>(0),
+        )?)
+    })?;
+    Ok(empty && stored_till_report(store, till_id).is_none_or(|r| r.total_payments != 0))
 }
 
 pub(crate) fn figures(store: &Store, till_id: &str) -> CoreResult<Option<TillFigures>> {
@@ -326,6 +347,7 @@ pub(crate) fn till_report_rows(
         refunds_issued_cash_minor: f.refunds_issued_cash,
         refunds_issued_count: f.refunds_issued_count,
         cash_in_refunded_sales_minor: f.cash_in_refunded_sales,
+        cash_tips_minor: f.cash_tips,
         total_tax_minor: f.total_tax,
         total_service_charge_minor: f.total_service_charge,
         service_charge_waived_count: f.service_charge_waived_count,
@@ -544,17 +566,21 @@ pub(crate) fn till_refunds(store: &Store, till_id: &str) -> CoreResult<TillRefun
 }
 
 /// Everything given back against one sale, and what is still refundable —
-/// `None` when this device does not hold the sale.
+/// `None` when this device does not hold the sale, or holds it only from a list
+/// read of its till: that brings the sale without its refunds.
 pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<OrderRefundsView>> {
     store.with_conn(|c| {
         let row: Option<(String, Option<String>, String)> = c
             .query_row(
-                "SELECT okey, server_id, raw FROM ledger_orders WHERE server_id=?1 OR okey=?1 LIMIT 1",
+                "SELECT okey, server_id, raw FROM ledger_orders WHERE (server_id=?1 OR okey=?1)
+                    AND NOT (origin='server' AND srv_seq=0 AND acked=0) LIMIT 1",
                 [order_id],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
-        let Some((okey, sid, raw)) = row else { return Ok(None) };
+        let Some((okey, sid, raw)) = row else {
+            return Ok(None);
+        };
         let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
         let server = sid.clone().unwrap_or_else(|| okey.clone());
         let mut refunds = refunds_where(c, "order_id=?1", &server)?;
@@ -570,7 +596,11 @@ pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<
             order_status: s(&v, "status").unwrap_or("completed").to_string(),
             total_minor: total,
             refunded_minor: refunded,
-            refunded_cash_minor: refunds.iter().filter(|r| r.is_cash).map(|r| r.amount_minor).sum(),
+            refunded_cash_minor: refunds
+                .iter()
+                .filter(|r| r.is_cash)
+                .map(|r| r.amount_minor)
+                .sum(),
             refundable_remaining_minor: (total - refunded).max(0),
             refunds,
         }))
@@ -602,7 +632,18 @@ pub(crate) fn order_full(
             Ok((detail, row))
         })?;
     if let Some(raw) = detail {
-        if let Some(full) = decode_order_full(&serde_json::from_str(&raw).unwrap_or(Value::Null)) {
+        let mut v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        // Voided here since the server answered it: the ledger row knows.
+        let row: Value = row
+            .as_ref()
+            .and_then(|(_, r)| serde_json::from_str(r).ok())
+            .unwrap_or(Value::Null);
+        if row["status"] == "voided" {
+            for k in ["status", "voided_at", "void_reason", "void_note"] {
+                v[k] = row[k].clone();
+            }
+        }
+        if let Some(full) = decode_order_full(&v) {
             return Ok(Some(full));
         }
     }
@@ -693,18 +734,20 @@ pub(crate) fn store_fetched_orders(store: &Store, rows: &[Value]) -> CoreResult<
 
 /// The tills the parity guard compares: every open till held here, and every
 /// closed till of the last two days whose reconciliation is not clean (awaiting
-/// review or disagreed) — newest first, at most 20.
-pub(crate) fn tills_to_check(store: &Store) -> CoreResult<Vec<String>> {
+/// review or disagreed) — newest first, at most 20. The edition checks the clean
+/// ones too: without it their report reads "not confirmed yet" for good.
+/// `closed_only` leaves the open tills out.
+pub(crate) fn tills_to_check(store: &Store, closed_only: bool) -> CoreResult<Vec<String>> {
     let since = (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::hours(48)).rfc3339();
     store.with_conn(|c| {
         let mut st = c.prepare(
             "SELECT id FROM ledger_tills
-              WHERE complete=1 AND (status='open'
+              WHERE complete=1 AND ((status='open' AND NOT ?3)
                  OR (datetime(COALESCE(closed_at, opened_at)) >= datetime(?1)
-                     AND COALESCE(json_extract(raw, '$.reconciliation_status'), 'unreviewed') <> 'clean'))
+                     AND (?2 OR COALESCE(json_extract(raw, '$.reconciliation_status'), 'unreviewed') <> 'clean')))
               ORDER BY COALESCE(closed_at, opened_at) DESC LIMIT 20",
         )?;
-        let v = st.query_map([since], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+        let v = st.query_map(params![since, crate::EDITION, closed_only], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
         Ok(v)
     })
 }

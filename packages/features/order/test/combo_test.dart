@@ -182,6 +182,7 @@ ComboPickInput _pick(String slot, String item, {String? size}) =>
       sizeLabel: size,
       qty: 1,
       addons: const [],
+      doses: const [],
       optionalFieldIds: const [],
     );
 

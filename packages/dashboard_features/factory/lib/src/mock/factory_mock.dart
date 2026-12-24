@@ -257,6 +257,7 @@ class _Store {
         'name': it.name,
         'unit': it.unit,
         'quantity': q,
+        'usable_quantity': q,
         'position': i,
         'is_producible': it.producible,
         'unit_cost': it.cost,
@@ -714,6 +715,7 @@ void registerFactoryRoutes(MockServer server, MockDb db) {
       for (final o
           in s.orders
               .where((o) => status == null || o.status == status)
+              .skip(req.qInt('offset') ?? 0)
               .take(limit))
         s.orderJson(o, inputs: false),
     ]);

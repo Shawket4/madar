@@ -3,7 +3,8 @@
 /// piastres.
 library;
 
-import 'package:dashboard_kit/dashboard_kit.dart' show dashCanonicalPhone;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show dashCanonicalPhone, dashParseNumber;
 
 import 'geo.dart' show jsNumber;
 
@@ -113,11 +114,9 @@ ParsedPeople parsePeople(
       errors.add(RowError(row, 'importNoBranch', branchName));
       continue;
     }
-    final rawSalary = get('salary').replaceAll(',', '');
-    final salary = rawSalary.isEmpty ? null : _jsNumberOf(rawSalary);
+    final salary = dashParseNumber(get('salary'));
     // A salary is more than zero, or left out (the Add dialog's rule).
-    if (rawSalary.isNotEmpty &&
-        (salary == null || !salary.isFinite || salary <= 0)) {
+    if (get('salary').isNotEmpty && (salary == null || salary <= 0)) {
       errors.add(RowError(row, 'importBadSalary', get('salary')));
       continue;
     }
@@ -133,14 +132,6 @@ ParsedPeople parsePeople(
     );
   }
   return (people: people, errors: errors);
-}
-
-/// `Number(text)`: blanks around it are fine, anything else not a number is
-/// NaN (null here).
-double? _jsNumberOf(String text) {
-  final s = text.trim();
-  if (s.isEmpty) return 0;
-  return double.tryParse(s);
 }
 
 /// A `.csv` file's text → rows (`readCsv`): quoted fields keep their commas

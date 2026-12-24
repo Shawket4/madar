@@ -17,7 +17,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
@@ -132,6 +131,28 @@ class IngredientValues {
   };
 }
 
+/// [levels] typed in [from], in [to]: the server converts the stored ones when
+/// the unit is saved, so the page does the same with what it shows.
+Map<String, LevelText> levelsIn(
+  Map<String, LevelText> levels,
+  String from,
+  String to,
+) {
+  if (from == to) return levels;
+  String inTo(String v) {
+    final n = parseNumberInput(v);
+    final out = n == null
+        ? null
+        : rules.unitConvert(qty: n, fromUnit: from, toUnit: to);
+    return out == null ? v : numberFieldText(out);
+  }
+
+  return {
+    for (final MapEntry(key: id, value: l) in levels.entries)
+      id: (min: inTo(l.min), max: inTo(l.max)),
+  };
+}
+
 bool _sameLevel(LevelText a, LevelText b) =>
     a.min.trim() == b.min.trim() && a.max.trim() == b.max.trim();
 
@@ -210,6 +231,14 @@ class IngredientSaver {
     String? orNull(String s) => s.trim().isEmpty ? null : s.trim();
     final supplier = orNull(v.supplierId);
     final packUnit = orNull(v.packUnit);
+    if ([
+      v.packSize,
+      v.yieldPct,
+      v.density,
+      for (final l in v.changedLevels(stored).values) ...[l.min, l.max],
+    ].any(dashAmountRefused)) {
+      throw IngredientRefusal(t('inputs.unreadable'));
+    }
     final packSize = parseNumberInput(v.packSize);
     final yieldPct = parseNumberInput(v.yieldPct);
     final density = parseNumberInput(v.density);
@@ -387,11 +416,6 @@ class IngredientRefusal implements Exception {
   }
 }
 
-/// What an `<input type="number">` takes: digits (Latin or Arabic-Indic), a
-/// decimal sign and a minus (the server refuses a negative level).
-final TextInputFormatter ingredientNumberChars =
-    FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩.٫−-]'));
-
 /// A number typed as text: mono, left to right, on the line's start side.
 class IngredientNumberInput extends StatelessWidget {
   const IngredientNumberInput({
@@ -400,6 +424,7 @@ class IngredientNumberInput extends StatelessWidget {
     required this.semanticLabel,
     this.placeholder = '—',
     this.enabled = true,
+    this.perUnit = false,
     super.key,
   });
 
@@ -409,20 +434,27 @@ class IngredientNumberInput extends StatelessWidget {
   final String placeholder;
   final bool enabled;
 
+  /// The cost per unit, where `1,250` may be 1.25 ([dashNumberText]).
+  final bool perUnit;
+
   @override
-  Widget build(BuildContext context) => DashTextInput(
-    value: value,
-    onChanged: onChanged,
-    placeholder: placeholder,
-    semanticLabel: semanticLabel,
-    enabled: enabled,
-    mono: true,
-    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    textDirection: TextDirection.ltr,
-    textAlign: Directionality.of(context) == TextDirection.rtl
-        ? TextAlign.right
-        : TextAlign.left,
-    inputFormatters: [ingredientNumberChars],
+  Widget build(BuildContext context) => DashFormField<String>(
+    errorText: dashNumberProblem(context, value, perUnit: perUnit),
+    builder: (context, invalid) => DashTextInput(
+      value: value,
+      invalid: invalid,
+      onChanged: onChanged,
+      placeholder: placeholder,
+      semanticLabel: semanticLabel,
+      enabled: enabled,
+      mono: true,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textDirection: TextDirection.ltr,
+      textAlign: Directionality.of(context) == TextDirection.rtl
+          ? TextAlign.right
+          : TextAlign.left,
+      inputFormatters: dashAmountInput,
+    ),
   );
 }
 
@@ -433,6 +465,7 @@ Widget _number(
   ValueChanged<String> onChanged, {
   required bool enabled,
   String placeholder = '—',
+  bool perUnit = false,
 }) => DashFormField<String>(
   label: label,
   value: value,
@@ -443,6 +476,7 @@ Widget _number(
     semanticLabel: label,
     placeholder: placeholder,
     enabled: enabled,
+    perUnit: perUnit,
   ),
 );
 
@@ -550,7 +584,13 @@ class IngredientBasics extends ConsumerWidget {
               for (final u in units)
                 DashOption(value: u, label: unitOptionLabel(t, u)),
             ],
-            onChanged: (x) => onChange(v.copyWith(unit: x)),
+            onChanged: (x) => onChange(
+              v.copyWith(
+                unit: x,
+                // A new ingredient's levels are typed for the unit it will have.
+                levels: item == null ? null : levelsIn(v.levels, v.unit, x),
+              ),
+            ),
           ),
         ),
         if (item != null && v.unit != item!.unit)
@@ -574,6 +614,7 @@ class IngredientBasics extends ConsumerWidget {
           v.cost,
           (x) => onChange(v.copyWith(cost: x)),
           enabled: enabled,
+          perUnit: true,
         ),
         Text(
           t(

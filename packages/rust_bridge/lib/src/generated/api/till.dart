@@ -979,6 +979,9 @@ class TillReportView {
   final PlatformInt64 refundsIssuedCount;
   final PlatformInt64 cashInRefundedSalesMinor;
 
+  /// Cash tips: in expected cash, never in the payment lines.
+  final PlatformInt64 cashTipsMinor;
+
   /// Tax / service charge on this till's sales, net of their refunds.
   final PlatformInt64 totalTaxMinor;
   final PlatformInt64 totalServiceChargeMinor;
@@ -1027,6 +1030,7 @@ class TillReportView {
     required this.refundsIssuedCashMinor,
     required this.refundsIssuedCount,
     required this.cashInRefundedSalesMinor,
+    required this.cashTipsMinor,
     required this.totalTaxMinor,
     required this.totalServiceChargeMinor,
     required this.serviceChargeWaivedCount,
@@ -1071,6 +1075,7 @@ class TillReportView {
       refundsIssuedCashMinor.hashCode ^
       refundsIssuedCount.hashCode ^
       cashInRefundedSalesMinor.hashCode ^
+      cashTipsMinor.hashCode ^
       totalTaxMinor.hashCode ^
       totalServiceChargeMinor.hashCode ^
       serviceChargeWaivedCount.hashCode ^
@@ -1117,6 +1122,7 @@ class TillReportView {
           refundsIssuedCashMinor == other.refundsIssuedCashMinor &&
           refundsIssuedCount == other.refundsIssuedCount &&
           cashInRefundedSalesMinor == other.cashInRefundedSalesMinor &&
+          cashTipsMinor == other.cashTipsMinor &&
           totalTaxMinor == other.totalTaxMinor &&
           totalServiceChargeMinor == other.totalServiceChargeMinor &&
           serviceChargeWaivedCount == other.serviceChargeWaivedCount &&

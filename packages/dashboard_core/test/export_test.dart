@@ -1143,6 +1143,46 @@ void main() {
       expect(exportRequestHeaders, {'X-Madar-Export': '1'});
     });
 
+    test('rows of notInTotals are listed but not added up, in the workbook '
+        'and in the PDF', () {
+      final config = ExcelConfig(
+        filename: 'x',
+        sheets: [
+          ExcelSheet<(String, int)>(
+            name: 'Orders',
+            title: 'Orders',
+            totals: true,
+            notInTotals: (key: 'status', values: ['Voided', 'Refunded']),
+            rows: const [('Completed', 1), ('Voided', 5), ('Completed', 2)],
+            columns: [
+              ExcelColumn(
+                key: 'status',
+                header: 'Status',
+                accessor: (r) => r.$1,
+              ),
+              ExcelColumn(
+                header: 'N',
+                accessor: (r) => r.$2,
+                type: ExcelColumnType.integer,
+                total: true,
+              ),
+            ],
+          ),
+        ],
+      );
+      final sheet = exporter().workbookSpec(config).sheets.single;
+      expect(sheet.rows, hasLength(3));
+      expect(
+        (sheet.totalsRow![1]! as ExcelFormula).formula,
+        'SUMIFS(B8:B10,A8:A10,"<>Voided",A8:A10,"<>Refunded")',
+      );
+      final table =
+          exporter().printDoc(config).sheets.single.blocks.single
+              as PrintBlockTable;
+      expect(table.rows, hasLength(3));
+      expect(table.totals, ['TOTALS', '3']);
+    });
+
     test('a table longer than one Excel sheet continues on further sheets, '
         'losing no row', () {
       final book = exporter().workbookSpec(

@@ -17,6 +17,7 @@ import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_screen.dart';
+import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:feature_order/src/words.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,8 +117,9 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     );
     controller.dispose();
     if (name == null || !mounted) return;
-    await _notifier.startNewBill(name, customer: customer);
-    if (!mounted) return;
+    if (!await _notifier.startNewBill(name, customer: customer) || !mounted) {
+      return;
+    }
     await MadarPages.push<void>(
       context,
       (_) => const TakeawaySellScreen(pushed: true),
@@ -145,7 +147,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
         .where((t) => isMyBill(t, myId: myId, myName: me))
         .toList(growable: false);
     final others = live.where((t) => !mine.contains(t)).toList(growable: false);
-    final now = DateTime.now().toUtc();
+    final now = serverNow(ref.watch(tillConnectionProvider)).toUtc();
 
     Widget group(String? title, List<TicketView> list) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

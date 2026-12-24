@@ -119,23 +119,26 @@ class IncomingState {
   // one toast (`appToastProvider`), drawn over the Bill and sheets the Queue
   // pushes as well as the Queue itself.
 
-  /// Bills a teller can charge: open/ready, kitchen-ready first, then the
-  /// oldest first (the ones a party has waited longest on).
+  /// The bills that owe money, one still on its way to the server (`queued`)
+  /// too: kitchen-ready first, then the oldest first (the ones a party has
+  /// waited longest on).
   List<TicketView> get settleableTickets {
     return openTickets
-        .where((t) => t.status == 'open' || t.status == 'ready')
+        .where(
+          (t) =>
+              t.status == 'open' || t.status == 'ready' || t.status == 'queued',
+        )
         .toList()
       ..sort((a, b) {
-        final ra = a.status == 'ready' ? 0 : 1;
-        final rb = b.status == 'ready' ? 0 : 1;
+        final ra = a.ready ? 0 : 1;
+        final rb = b.ready ? 0 : 1;
         if (ra != rb) return ra - rb;
         return a.openedAt.compareTo(b.openedAt);
       });
   }
 
   /// Bills whose kitchen work is done.
-  int get billsReadyCount =>
-      openTickets.where((t) => t.status == 'ready').length;
+  int get billsReadyCount => openTickets.where((t) => t.ready).length;
 
   /// The online orders the Queue lists: one a rider has lives on the riders'
   /// strip until they are back.
@@ -271,6 +274,7 @@ class IncomingNotifier extends Notifier<IncomingState> {
   /// mark it stale; the segment says so instead of going blank. The accepting
   /// settings ride along quietly.
   Future<void> loadDeliveryOrders() async {
+    if (kEdition) return;
     // Online ordering is off on Free: no delivery load at boot, none ever.
     if (!ref.read(entitlementsProvider).has(PlanFeature.online)) {
       if (state.deliveryOrders.isNotEmpty || state.isLoadingDelivery) {
@@ -637,7 +641,12 @@ class IncomingNotifier extends Notifier<IncomingState> {
       // Could not re-read the one card — refresh the board instead.
       await loadDeliveryOrders();
     }
-    _notice(o.id, UiText.error(e));
+    // Finished on another till: no card is left to say it on.
+    if (state.deliveryOrders.any((x) => x.id == o.id)) {
+      _notice(o.id, UiText.error(e));
+    } else {
+      showToast(UiText.error(e).of(_bridge), tone: ChipTone.warning);
+    }
     return true;
   }
 

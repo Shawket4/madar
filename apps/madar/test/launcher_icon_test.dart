@@ -194,29 +194,34 @@ void main() {
     final orbit = find.byType(SplashOrbit);
     expect(tester.getSize(orbit), const Size.square(120));
     expect(find.bySemanticsLabel('Madar'), findsOneWidget);
-    // Ink ring, Ink centre dot, Teal deep satellite: Asset 1's numbers with
-    // its orbit box (0.46 of the 179.2 tile) at 120 px, centred.
-    const k = 120 / (0.46 * 179.2);
-    const satDx = 109.5 - 89.7;
-    const satDy = 69.8 - 89.7;
+    // One ink: the ring with a gap round the satellite, the centre dot and
+    // the satellite: the kit's 100-unit box at 120 px, centred.
+    const k = 120 / 100;
+    const satellite = Offset(60 + 24.04 * k, 60 - 24.04 * k);
     expect(
       find.descendant(of: orbit, matching: find.byType(CustomPaint)),
       paints
+        ..clipPath(
+          pathMatcher: isPathThat(
+            includes: const [Offset(60 - 34 * k, 60)],
+            excludes: [satellite, satellite.translate(0, 13 * k)],
+          ),
+        )
         ..circle(
           x: 60,
           y: 60,
-          radius: 28.1 * k,
+          radius: 34 * k,
           color: SplashOrbitPainter.ink,
           style: PaintingStyle.stroke,
           // A Paint keeps its stroke width in single precision.
-          strokeWidth: Float32List.fromList([5.4 * k]).first,
+          strokeWidth: Float32List.fromList([6.5 * k]).first,
         )
-        ..circle(x: 60, y: 60, radius: 9.9 * k, color: SplashOrbitPainter.ink)
+        ..circle(x: 60, y: 60, radius: 12 * k, color: SplashOrbitPainter.ink)
         ..circle(
-          x: 60 + satDx * k,
-          y: 60 + satDy * k,
-          radius: 6.6 * k,
-          color: SplashOrbitPainter.tealDeep,
+          x: satellite.dx,
+          y: satellite.dy,
+          radius: 8.6 * k,
+          color: SplashOrbitPainter.ink,
         ),
     );
   });

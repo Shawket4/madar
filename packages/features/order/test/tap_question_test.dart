@@ -114,11 +114,25 @@ const _bill = TicketView(
   lines: [],
 );
 
+/// [_bill], for [customerId].
+TicketView _billFor(String? customerId) => TicketView(
+  id: _bill.id,
+  tableId: _bill.tableId,
+  status: _bill.status,
+  ready: _bill.ready,
+  customerId: customerId,
+  subtotalMinor: _bill.subtotalMinor,
+  openedAt: _bill.openedAt,
+  queuedOffline: _bill.queuedOffline,
+  lines: const [],
+);
+
 const _usual = ProfileLineView(
   itemId: 'latte',
   name: 'Iced Latte',
   sizeLabel: 'Large',
   addons: [AddonSelection(addonItemId: 'oat', qty: 1)],
+  doses: [],
   optionalFieldIds: [],
   qty: 1,
   words: 'Large · Oat milk',
@@ -296,7 +310,10 @@ class _Fake implements MadarBridge {
       return Future.value(const <CartLineView>[]);
     }
     if (name == #setTicketCustomer) {
-      billCustomers.add((a[#ticketId] as String, a[#customerId] as String?));
+      if (setCustomerError case final e?) throw e;
+      final id = a[#customerId] as String?;
+      billCustomers.add((a[#ticketId] as String, id));
+      if (tickets.isNotEmpty) tickets[0] = _billFor(id);
       return null;
     }
     if (name == #listOpenTickets) return Future.value(List.of(tickets));
@@ -613,6 +630,72 @@ void main() {
     await _settle(tester);
     expect(bridge.meta.customerId, 'c-mona');
     expect(bridge.meta.name, 'Mona Adel');
+  });
+
+  group("the queue bar on a table's next round", () {
+    Future<(_Fake, ProviderContainer)> open(WidgetTester tester) async {
+      final bridge = _Fake()
+        ..tickets.add(_billFor('c-omar'))
+        ..lines.add(_line);
+      final c = await _mount(
+        tester,
+        bridge,
+        screen: const Scaffold(body: TapQueueBar(tableId: 't1')),
+      );
+      c.read(tapQueueProvider.notifier)
+        ..add(_omar)
+        ..add(_mona);
+      await c.read(cartProvider('t1').notifier).load();
+      await c.read(orderProvider.notifier).loadOpenTickets();
+      await _settle(tester);
+      expect(find.text('Omar Said'), findsOneWidget, reason: "the bill's");
+      return (bridge, c);
+    }
+
+    testWidgets('Next puts the customer on the bill, and Undo puts the first '
+        'one back', (tester) async {
+      final (bridge, c) = await open(tester);
+      await tester.tap(find.byKey(const ValueKey('tap-queue-next')));
+      await _settle(tester);
+      expect(bridge.tickets.single.customerId, 'c-mona');
+      expect(bridge.cartCustomers, isEmpty, reason: 'a round names nobody');
+      expect(find.text('Mona Adel'), findsOneWidget);
+      expect(c.read(appToastProvider)?.text, contains('Now serving Mona Adel'));
+
+      c.read(appToastProvider.notifier).runAction();
+      await _settle(tester);
+      expect(bridge.tickets.single.customerId, 'c-omar');
+    });
+
+    testWidgets('a refused Next is never said to be serving', (tester) async {
+      final (bridge, c) = await open(tester);
+      bridge.setCustomerError = const MadarError.validation(
+        field: 'customer',
+        detail: 'refused',
+      );
+      await tester.tap(find.byKey(const ValueKey('tap-queue-next')));
+      await _settle(tester);
+      expect(bridge.tickets.single.customerId, 'c-omar');
+      expect(
+        c.read(appToastProvider)?.text ?? '',
+        isNot(contains('Now serving')),
+      );
+    });
+
+    testWidgets('× takes the customer off the bill and the queue, with Undo', (
+      tester,
+    ) async {
+      final (bridge, c) = await open(tester);
+      await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+      await _settle(tester);
+      expect(bridge.tickets.single.customerId, isNull);
+      expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona']);
+
+      c.read(appToastProvider.notifier).runAction();
+      await _settle(tester);
+      expect(bridge.tickets.single.customerId, 'c-omar');
+      expect(c.read(tapQueueProvider).map((x) => x.id), ['c-omar', 'c-mona']);
+    });
   });
 
   testWidgets('switching with an empty cart says who, with nothing to undo', (

@@ -264,8 +264,8 @@ String pricePlaceholder(int piastres) {
   return egp.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
-/// The pounds typed, or NaN when not a number (`parseFloat`).
-double typedEgp(String price) => jsParseFloat(price.trim());
+/// The pounds typed, or NaN when not a number.
+double typedEgp(String price) => typedNumber(price);
 
 /// A typed price Save refuses: not a number, or below zero.
 bool invalidPrice(String price) {

@@ -105,7 +105,8 @@ class TillScreen extends ConsumerWidget {
       // Waste needs no drawer (it is stock, not money): offered here too,
       // under the same capability check as with a till open.
       final wasteRow =
-          bridge.canRecordWaste() &&
+          !kEdition &&
+              bridge.canRecordWaste() &&
               ref.watch(entitlementsProvider).has(PlanFeature.inventory)
           ? MadarCard.column(
               flush: true,
@@ -192,13 +193,16 @@ class _DrawerHome extends ConsumerWidget {
     // Waste takes stock off: inventory, so not on Free (the plan ceiling
     // already removes the capability; this is the same answer, twice).
     final canWaste =
+        !kEdition &&
         bridge.canRecordWaste() &&
         ref.watch(entitlementsProvider).has(PlanFeature.inventory);
 
     final links = _Links(
       onOpenOrders: onOpenOrders,
       onCashInOut: cashInOut,
-      onWaste: canWaste ? () => _push(context, ref, WasteScreen.new) : null,
+      onWaste: !kEdition && canWaste
+          ? () => _push(context, ref, WasteScreen.new)
+          : null,
       onPastTills: pastTills,
     );
     final ledger = CashLedger(
@@ -343,10 +347,16 @@ class _StatCards extends ConsumerWidget {
       arithmetic = [
         '${t('till.opening_float')} ${money(report.openingCashMinor)}',
         '${t('till.cash_sales')} ${money(cashSales)}',
+        if (report.cashTipsMinor > 0)
+          '${t('till.cash_tips')} ${money(report.cashTipsMinor)}',
+        if (report.cashInRefundedSalesMinor > 0)
+          '${t('till.cash_in_refunded')} ${money(report.cashInRefundedSalesMinor)}',
         if (report.cashInMinor > 0)
           '${t('till.paid_in')} ${money(report.cashInMinor)}',
         if (report.cashOutMinor > 0)
           '${t('till.paid_out')} ${money(-report.cashOutMinor)}',
+        if (report.refundsIssuedCashMinor > 0)
+          '${t('till.refunds_cash')} ${money(-report.refundsIssuedCashMinor)}',
       ].map(_term).join(sep);
     }
     final phone = context.madarLayout.isPhone;
@@ -488,7 +498,7 @@ class _Links extends ConsumerWidget {
               valueText: MadarFormat.ltr('$movementCount'),
               onTap: onCashInOut,
             ),
-            if (onWaste != null) ...[
+            if (!kEdition && onWaste != null) ...[
               const MadarHairline.row(),
               MadarListRow.nav(
                 title: t('waste.title'),
@@ -496,7 +506,7 @@ class _Links extends ConsumerWidget {
                 onTap: onWaste,
               ),
             ],
-            if (tillDawamOn(bridge)) ...[
+            if (!kEdition && tillDawamOn(bridge)) ...[
               const MadarHairline.row(),
               MadarListRow.nav(
                 title: t('staff.till_punch'),

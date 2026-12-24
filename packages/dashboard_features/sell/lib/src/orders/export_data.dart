@@ -203,14 +203,18 @@ class PaymentRow {
     required this.method,
     required this.amount,
     required this.reference,
+    required this.status,
   });
 
   final String ref;
   final DateTime createdAt;
-  final int orderTotal;
+
+  /// On the sale's first payment only, so the column adds up to the sales.
+  final int? orderTotal;
   final String method;
   final int amount;
   final String? reference;
+  final String status;
 }
 
 class DeductionRow {
@@ -261,6 +265,7 @@ List<ExcelSheet<Object?>> buildExportSheets({
   final sheets = <ExcelSheet<Object?>>[];
   String name(OrderItemFull it) =>
       translatedName(it.itemName, it.nameTranslations, lang);
+  String status(String s) => _or(t, 'orderStatus.$s', s);
   ExcelSheet<T> sheet<T>(String key, List<ExcelColumn<T>> cols, List<T> rows) =>
       ExcelSheet<T>(
         name: t('ordersExport.sheets.$key'),
@@ -268,6 +273,10 @@ List<ExcelSheet<Object?>> buildExportSheets({
         columns: cols,
         rows: rows,
         totals: true,
+        // No sale is counted in a total once voided or refunded in full.
+        notInTotals: cols.any((c) => c.key == 'status')
+            ? (key: 'status', values: [status('voided'), status('refunded')])
+            : null,
       );
   final dash = '—';
 
@@ -349,6 +358,13 @@ List<ExcelSheet<Object?>> buildExportSheets({
           width: 15,
           total: true,
         ),
+        // A tax the prices already include is not added to the total again.
+        ExcelColumn(
+          header: t('orders.exportTaxInclusive'),
+          accessor: (o) => o.taxInclusive ?? false,
+          type: ExcelColumnType.bool,
+          width: 15,
+        ),
         ExcelColumn(
           header: t('orders.tip'),
           accessor: (o) => o.tipAmount ?? 0,
@@ -374,7 +390,7 @@ List<ExcelSheet<Object?>> buildExportSheets({
           header: t('orders.type'),
           accessor: (o) => o.orderType == 'delivery'
               ? t('orders.delivery')
-              : t('orders.dineIn'),
+              : t('orders.serviceMode.${serviceModeOf(o.serviceMode)}'),
           type: ExcelColumnType.text,
           width: 14,
         ),
@@ -387,8 +403,9 @@ List<ExcelSheet<Object?>> buildExportSheets({
           width: 34,
         ),
         ExcelColumn(
+          key: 'status',
           header: t('common.status'),
-          accessor: (o) => _or(t, 'orderStatus.${o.status}', o.status),
+          accessor: (o) => status(o.status),
           type: ExcelColumnType.text,
           width: 15,
         ),
@@ -487,6 +504,13 @@ List<ExcelSheet<Object?>> buildExportSheets({
           total: true,
         ),
         ExcelColumn(
+          header: t('orders.exportLineCharged'),
+          accessor: (r) => lineCharged(r.line),
+          type: ExcelColumnType.money,
+          width: 18,
+          total: true,
+        ),
+        ExcelColumn(
           header: t('orders.exportStaffComp'),
           accessor: (r) => (r.line.staffCompMinor ?? 0) < 0
               ? 0
@@ -527,6 +551,13 @@ List<ExcelSheet<Object?>> buildExportSheets({
           type: ExcelColumnType.text,
           width: 20,
         ),
+        ExcelColumn(
+          key: 'status',
+          header: t('common.status'),
+          accessor: (r) => status(r.order.status),
+          type: ExcelColumnType.text,
+          width: 15,
+        ),
       ], rows),
     );
   }
@@ -534,14 +565,15 @@ List<ExcelSheet<Object?>> buildExportSheets({
   if (grains.contains(ExportGrain.payment)) {
     final rows = [
       for (final o in orders)
-        for (final p in o.payments)
+        for (final (i, p) in o.payments.indexed)
           PaymentRow(
             ref: _ref(o),
             createdAt: o.createdAt,
-            orderTotal: o.totalAmount,
+            orderTotal: i == 0 ? o.totalAmount : null,
             method: p.method,
             amount: p.amount,
             reference: p.reference,
+            status: o.status,
           ),
     ];
     sheets.add(
@@ -584,21 +616,30 @@ List<ExcelSheet<Object?>> buildExportSheets({
           type: ExcelColumnType.text,
           width: 18,
         ),
+        ExcelColumn(
+          key: 'status',
+          header: t('common.status'),
+          accessor: (r) => status(r.status),
+          type: ExcelColumnType.text,
+          width: 15,
+        ),
       ], rows),
     );
   }
 
   if (grains.contains(ExportGrain.deduction)) {
+    // A void puts its ingredients back, so it used none.
     final raw = [
       for (final o in orders)
-        for (final it in o.items)
-          for (final d in deductionsOf(it))
-            DeductionRow(
-              ref: _ref(o),
-              createdAt: o.createdAt,
-              itemName: name(it),
-              d: d,
-            ),
+        if (o.status != 'voided')
+          for (final it in o.items)
+            for (final d in deductionsOf(it))
+              DeductionRow(
+                ref: _ref(o),
+                createdAt: o.createdAt,
+                itemName: name(it),
+                d: d,
+              ),
     ];
     String unit(String u) => _or(t, 'inventoryUnits.$u', u);
     sheets.add(

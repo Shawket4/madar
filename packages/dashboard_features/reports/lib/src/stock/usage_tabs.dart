@@ -57,14 +57,29 @@ List<DashLedgerItem> _totals(
   Translator t,
   String label,
   Iterable<(String id, int? value)> rows,
-) => [
-  moneyFigure('total', label, rows.fold<int>(0, (s, r) => s + (r.$2 ?? 0))),
-  countFigure(
-    'items',
-    t('reports.stock.items'),
-    {for (final r in rows) r.$1}.length,
-  ),
-];
+) {
+  final known = [for (final r in rows) ?r.$2];
+  final unknown = {
+    for (final r in rows)
+      if (r.$2 == null) r.$1,
+  }.length;
+  return [
+    DashLedgerItem(
+      key: 'total',
+      label: label,
+      value: known.fold<int>(0, (s, v) => s + v),
+      // Nothing has a cost: that is not a value of zero.
+      valueText: known.isEmpty && unknown > 0 ? '—' : null,
+      format: DashStatFormat.money,
+      hint: unknown > 0 ? t('inventory.reports.noCost', count: unknown) : null,
+    ),
+    countFigure(
+      'items',
+      t('reports.stock.items'),
+      {for (final r in rows) r.$1}.length,
+    ),
+  ];
+}
 
 /// What was used.
 class ConsumptionTab extends ConsumerWidget {

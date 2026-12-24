@@ -288,7 +288,7 @@ class _DealPageState extends ConsumerState<DealPage> {
         keyboardType: number
             ? const TextInputType.numberWithOptions(decimal: true)
             : null,
-        inputFormatters: number && !money ? const [NumberText()] : null,
+        inputFormatters: number && !money ? dashAmountInput : null,
         textDirection: rtl
             ? TextDirection.rtl
             : (number ? TextDirection.ltr : null),

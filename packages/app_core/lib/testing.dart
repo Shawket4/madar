@@ -502,6 +502,7 @@ CartMeta fakeCartWithCustomer(CartMeta m, String? id, String? name) {
       covers: m.covers,
       customerId: pick,
       customerName: named ? n : null,
+      dineIn: m.dineIn,
     );
   }
   final theirs = m.customerName?.trim();
@@ -519,6 +520,7 @@ CartMeta fakeCartWithCustomer(CartMeta m, String? id, String? name) {
     guestName: m.guestName,
     startedAt: m.startedAt,
     covers: m.covers,
+    dineIn: m.dineIn,
   );
 }
 
@@ -624,6 +626,7 @@ ProfileLineView _lineFromJson(Map<String, dynamic> j) => ProfileLineView(
         qty: a['qty'] as int,
       ),
   ],
+  doses: [],
   optionalFieldIds: [
     for (final o in j['optional_field_ids'] as List<dynamic>) o as String,
   ],

@@ -365,6 +365,33 @@ double? dashParseNumber(String raw) {
   return s == null ? null : double.tryParse(s);
 }
 
+/// The formatters of every box an amount, price or quantity is typed in: it
+/// keeps what [dashParseNumber] needs to read it. A box that dropped the comma
+/// turned `12,5` into 125 before anything could read it.
+final List<TextInputFormatter> dashAmountInput = [
+  dashLatinDigits,
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\-]')),
+];
+
+/// What an amount box says of [text] nothing may be saved from
+/// ([dashAmountRefused]); null too while it is still being typed (`12,`). [perUnit]: a cost per unit, where `1,250` may be 1.25.
+String? dashNumberProblem(
+  BuildContext context,
+  String text, {
+  bool perUnit = false,
+}) {
+  final s = text.trim();
+  if (s.isEmpty || s == '-' || s.endsWith(',')) return null;
+  final read = dashNumberText(s, refuseAmbiguousComma: perUnit);
+  if (read == null) return context.dashStrings.notANumber(s);
+  return read.startsWith('-') ? context.dashStrings.atLeast('0', '') : null;
+}
+
+/// There is text, but no number of 0 or more in it: nothing may be saved from
+/// it. A blank box is not refused.
+bool dashAmountRefused(String text) =>
+    text.trim().isNotEmpty && !((dashParseNumber(text) ?? -1) >= 0);
+
 /// A negative figure isolated: "-5" in Arabic text reads "5-" otherwise.
 String _signed(String figure, num n) => n < 0 ? dashFigure(figure) : figure;
 
@@ -1879,7 +1906,7 @@ class DashColorField extends StatelessWidget {
             mono: true,
             semanticLabel: label,
             textDirection: TextDirection.ltr,
-            placeholder: '#0F7A8A',
+            placeholder: '#14181E',
             maxLength: 7,
             onChanged: (v) {
               final s = v.trim();

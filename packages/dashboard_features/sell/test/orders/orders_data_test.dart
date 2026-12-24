@@ -103,8 +103,8 @@ void main() {
     expect(orderStaffComp([it, _line('p', staffComp: -5)]), 26000);
   });
 
-  test('SELL-ORD-046 combos: parts under their header, its total; an orphan '
-      'part stays a plain line', () {
+  test('SELL-ORD-046 combos: parts under their header, its total with '
+      'add-ons and options; an orphan part stays a plain line', () {
     final rows = orderRows([
       _line('h', kind: 'combo', total: 0),
       _line(
@@ -115,11 +115,26 @@ void main() {
         addons: [_addon(2500)],
       ),
       _line('plain'),
-      _line('p2', kind: 'combo_part', combo: 'h', total: 9000),
+      _line(
+        'p2',
+        qty: 2,
+        kind: 'combo_part',
+        combo: 'h',
+        total: 9000,
+        optionals: [
+          OrderItemOptional(
+            id: 'o1',
+            orderItemId: 'p2',
+            fieldName: 'Whipped cream',
+            nameTranslations: const {},
+            price: 500,
+          ),
+        ],
+      ),
       _line('orphan', kind: 'combo_part', combo: 'gone', total: 4000),
     ]);
     expect(rows.map((r) => r.line.id), ['h', 'p1', 'p2', 'plain', 'orphan']);
-    expect((rows.first as ComboRow).total, 11000 + 2500 + 9000);
+    expect((rows.first as ComboRow).total, 11000 + 2500 + 9000 + 500 * 2);
     expect((rows[1] as LineRow).part, isTrue);
     expect((rows.last as LineRow).part, isFalse);
   });
@@ -185,6 +200,34 @@ void main() {
     final delivered = cogs(total: 14400, tax: 1400, fee: 3000);
     expect(delivered.profit, 6000);
     expect(delivered.profitShare, closeTo(0.6, 1e-9));
+    // Half of a delivered sale given back: half its tax and fee went with it.
+    final half = orderCogs(
+      OrderFull.fromJson({
+        ..._order(total: 14400),
+        'tax_amount': 1400,
+        'delivery_fee': 3000,
+        'items': [_line('a', lineCost: 4000).toJson()],
+      }),
+      refunds: [
+        RefundFull.fromJson({
+          'id': 'r1',
+          'order_id': 'o',
+          'amount': 7200,
+          'branch_id': 'b',
+          'created_at': '2026-10-08T09:00:00Z',
+          'issued_at': '2026-10-08T09:00:00Z',
+          'issued_by': 'u',
+          'issued_by_name': 'Nour',
+          'is_cash': true,
+          'method': 'cash',
+          'reason': 'quality_issue',
+          'shift_id': 't',
+          'till_id': 't',
+          'lines': const <Object?>[],
+        }),
+      ],
+    );
+    expect(half.profit, 1000);
     // Nothing left after tax and fee: no share.
     expect(cogs(total: 1400, tax: 1400).profitShare, isNull);
   });

@@ -115,7 +115,13 @@ abstract final class MadarSheet {
     if (surface case final s?) {
       s.dismissWith(result);
     } else {
-      Navigator.of(context).maybePop(result);
+      // The caller's own route, not whatever was opened over it meanwhile.
+      final route = ModalRoute.of(context);
+      if (route == null || route.isCurrent) {
+        Navigator.of(context).maybePop(result);
+      } else if (route.isActive) {
+        route.navigator?.removeRoute(route, result);
+      }
     }
   }
 }

@@ -61,6 +61,7 @@ void main() {
       'payment_method',
       'teller_name',
       'order_type',
+      'service_mode',
       'channel',
       'exclude_items',
       'till_id',
@@ -172,7 +173,9 @@ void main() {
     // Anything but Delivery resets the channel.
     await _pickFilter(h, 'orders-type', 'Dine-in');
     final after = h.server.callsTo(listRoute).last;
-    expect(after.query['order_type'], ['dine_in']);
+    // As the Service column reads it, so a counter sale to eat in stays.
+    expect(after.query['service_mode'], ['dine_in']);
+    expect(after.query.containsKey('order_type'), isFalse);
     expect(after.query.containsKey('channel'), isFalse);
     expect(find.byKey(const ValueKey('orders-channel')), findsNothing);
   });

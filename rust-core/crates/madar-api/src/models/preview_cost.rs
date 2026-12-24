@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PreviewCost {
-    /// At least one deducted line has no cost: `total` is partial.
+    /// The cost is not known in full, so `total` is partial: a deducted line has no cost, nothing is deducted (no recipe), or a paid option has no recipe.
     #[serde(rename = "cost_missing")]
     pub cost_missing: bool,
     /// `(price − cost) / price` (fraction, like `/costing`); null when the cost is partial or the price is 0.

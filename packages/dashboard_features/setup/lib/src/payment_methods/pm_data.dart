@@ -216,15 +216,19 @@ AllowList allowListFor(PaymentMethodAvailability? a, PmOwner owner, String id) {
 }
 
 /// The people the Tellers section lists: active tellers and branch managers
-/// of [branchId] or of no branch, in the server's order.
-List<UserPublic> availabilityTellers(List<UserPublic> users, String branchId) =>
-    [
-      for (final u in users)
-        if (u.isActive &&
-            (u.role == UserRole.teller || u.role == UserRole.branchManager) &&
-            (u.branchId == null || u.branchId == branchId))
-          u,
-    ];
+/// who work at [branchId], in the server's order. Where somebody works is in
+/// their roles; an answer without them goes by `branchId`.
+List<UserPublic> availabilityTellers(
+  List<UserPublic> users,
+  String branchId,
+) => [
+  for (final u in users)
+    if (u.isActive &&
+        (u.role == UserRole.teller || u.role == UserRole.branchManager) &&
+        (u.roles?.any((r) => r.allBranches || r.branchIds.contains(branchId)) ??
+            (u.branchId == null || u.branchId == branchId)))
+      u,
+];
 
 /// Restricted to nothing: the server refuses it (`EMPTY_ALLOW_LIST`).
 bool isEmptyList(AllowList v) => v.restricted && v.paymentMethodIds.isEmpty;

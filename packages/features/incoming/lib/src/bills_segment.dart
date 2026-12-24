@@ -156,8 +156,8 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
         );
       }
       return MadarStatus(
-        t('ticket.status.${b.status}'),
-        tone: ticketTone(b.status),
+        t('ticket.status.${ticketStatusOf(b)}'),
+        tone: ticketTone(ticketStatusOf(b)),
       );
     }
 
@@ -265,7 +265,8 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           phone: MadarPhoneRole.hidden,
         ),
       ],
-      rail: (b) => b.queuedOffline ? MadarTone.warning : ticketTone(b.status),
+      rail: (b) =>
+          b.queuedOffline ? MadarTone.warning : ticketTone(ticketStatusOf(b)),
       selected: split ? (b) => b.id == selected?.id : null,
       onTap: (b) => split
           ? setState(() => _selectedId = b.id)

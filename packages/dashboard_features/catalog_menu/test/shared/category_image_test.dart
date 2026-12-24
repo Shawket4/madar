@@ -6,6 +6,7 @@ import 'package:dashboard_api/dashboard_api.dart'
 import 'package:dashboard_catalog_menu/src/shared/asset_jobs.dart';
 import 'package:dashboard_catalog_menu/src/shared/category_image_field.dart';
 import 'package:dashboard_catalog_menu/src/shared/category_picture.dart';
+import 'package:design_system/design_system.dart' show foldForSearch;
 import 'package:flutter_test/flutter_test.dart';
 
 CategoryImage _image(

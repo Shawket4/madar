@@ -59,6 +59,7 @@ class VoidDialog extends ConsumerWidget {
       Navigator.of(context).pop(out);
     } on Object catch (e) {
       cell.update((s) => (note: s.note, busy: false));
+      if (isStaleRefusal(e)) bus.invalidate(factoryPathFamilies);
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
     }
   }

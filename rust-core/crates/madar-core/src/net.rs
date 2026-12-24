@@ -102,7 +102,11 @@ impl ApiClient {
         device_id: Option<String>,
         app_version: Option<&str>,
     ) -> CoreResult<Self> {
-        let user_agent = format!("madar-core/{}", env!("CARGO_PKG_VERSION"));
+        let user_agent = if crate::EDITION {
+            client_header(app_version)
+        } else {
+            format!("madar-core/{}", env!("CARGO_PKG_VERSION"))
+        };
         let (http, stream_http) =
             build_clients(&user_agent, device_id.as_deref(), app_version, None)?;
         Ok(Self {
@@ -145,7 +149,7 @@ impl ApiClient {
     fn observe_clock(&self, resp: &reqwest::Response) {
         if resp
             .headers()
-            .get("x-madar-upgrade")
+            .get(header::UPGRADE)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.eq_ignore_ascii_case("required"))
         {
@@ -596,7 +600,7 @@ impl ApiClient {
         let status = resp.status();
         let seq = resp
             .headers()
-            .get("x-madar-sync-seq")
+            .get(header::SYNC_SEQ)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.trim().parse::<i64>().ok())
             .filter(|s| *s > 0);
@@ -709,10 +713,35 @@ impl ApiClient {
     }
 }
 
+/// The names of the headers this build sends and reads. The separate edition's
+/// server knows them without the product's name.
+pub(crate) mod header {
+    macro_rules! names {
+        ($($name:ident = $rest:literal),+ $(,)?) => {$(
+            pub(crate) const $name: &str = if crate::EDITION {
+                concat!("X-App-", $rest)
+            } else {
+                concat!("X-Madar-", $rest)
+            };
+        )+};
+    }
+    names! {
+        DEVICE = "Device",
+        DEVICE_ID = "Device-Id",
+        DEVICE_TOKEN = "Device-Token",
+        CLIENT = "Client",
+        CLOSING_SHIFTS = "Closing-Shifts",
+        APPROVAL = "Approval",
+        CAPABILITIES = "Capabilities",
+        SYNC_SEQ = "Sync-Seq",
+        UPGRADE = "Upgrade",
+    }
+}
+
 /// The capability an OTA build declares: it maps a 426 / `X-Madar-Upgrade:
 /// required` to its mandatory-update screen (MadarRust `version_gate.rs`
 /// refuses only a build that sends it).
-pub(crate) const CAPABILITIES_HEADER: &str = "X-Madar-Capabilities";
+pub(crate) const CAPABILITIES_HEADER: &str = header::CAPABILITIES;
 pub(crate) const UPGRADE_CAPABILITY: &str = "upgrade-required";
 /// Declared only by the dashboard build: it can show a person whose only role
 /// is Production a page that sends them to Production by Madar. A till,
@@ -783,13 +812,15 @@ fn build_clients_with(
         headers.insert(CAPABILITIES_HEADER, v);
     }
     if let Some(Ok(v)) = device_id.map(reqwest::header::HeaderValue::from_str) {
-        headers.insert("X-Madar-Device", v);
+        headers.insert(header::DEVICE, v);
     }
-    if let Some(Ok(v)) = staff_device.map(reqwest::header::HeaderValue::from_str) {
+    if crate::EDITION {
+        // No staff app.
+    } else if let Some(Ok(v)) = staff_device.map(reqwest::header::HeaderValue::from_str) {
         headers.insert("X-Staff-Device", v);
     }
     if let Ok(v) = reqwest::header::HeaderValue::from_str(&client_header(app_version)) {
-        headers.insert("X-Madar-Client", v);
+        headers.insert(header::CLIENT, v);
     }
     let http = reqwest::Client::builder()
         .default_headers(headers.clone())
@@ -969,6 +1000,12 @@ pub(crate) fn payment_method_unavailable() -> CoreError {
         field: "payment_method".into(),
         detail: PAYMENT_METHOD_UNAVAILABLE_DETAIL.into(),
     }
+}
+/// The server's own no to a PIN (MadarRust `auth/handlers.rs`: "Invalid
+/// credentials", with the kind in front). Any other 401 refuses the till's
+/// session and says nothing about the PIN.
+pub(crate) fn says_wrong_pin(e: &CoreError) -> bool {
+    matches!(e, CoreError::Unauthenticated { detail } if detail.ends_with("Invalid credentials"))
 }
 /// The backend's code for a PIN attempt refused by the growing delay.
 pub(crate) const PIN_THROTTLED: &str = "PIN_THROTTLED";

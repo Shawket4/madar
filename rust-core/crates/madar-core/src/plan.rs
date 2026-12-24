@@ -34,6 +34,17 @@ pub(crate) const K_PLAN: &str = "plan:current";
 /// (`loyalty`). Empty when the organisation has none or the server said nothing.
 pub(crate) const K_ADDONS: &str = "plan:addons";
 
+/// What the edition's till hears: no plan to ask, everything it offers is on.
+const EDITION_TOPICS: [&str; 7] = [
+    "tickets",
+    "orders",
+    "floor",
+    "bookings",
+    "tills",
+    "sync",
+    "payment_methods",
+];
+
 /// What the plan switches on, for a host to show or hide screens from.
 /// `features` are the keys of `madar_plan::Feature` the plan HAS
 /// (`inventory`, `loyalty`, `online`, `bookings`, `floor`, `kitchen`,
@@ -84,6 +95,9 @@ pub(crate) fn refusal_resource(r: &Refusal) -> String {
 
 /// The refusal a `Forbidden` resource names, if it is a plan one.
 pub(crate) fn refusal_of_resource(resource: &str) -> Option<Refusal> {
+    if crate::EDITION {
+        return None;
+    }
     let (code, feature) = match resource.split_once(':') {
         Some((c, f)) => (c, Some(f)),
         None => (resource, None),
@@ -99,6 +113,9 @@ pub(crate) fn refusal_of_resource(resource: &str) -> Option<Refusal> {
 /// A server answer's refusal: the body's `code` (and `feature`) when it is one
 /// of the plan's. `None` for anything else.
 pub(crate) fn refusal_of_body(body: &str) -> Option<Refusal> {
+    if crate::EDITION {
+        return None;
+    }
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let code = Code::parse(v.get("code")?.as_str()?)?;
     // An unknown feature (a newer server) still refuses; it just says it
@@ -114,6 +131,9 @@ impl MadarCore {
     /// The organisation's plan: the feed's, else sign-in's, else Paid.
     /// Local; no network.
     pub fn current_plan(&self) -> Plan {
+        if crate::EDITION {
+            return Plan::Paid;
+        }
         if let Some(branch) = self.plan_branch() {
             if let Some(p) = sync_pull::branch_setting(&self.store, &branch, "plan")
                 .and_then(|v| v.as_str().map(Plan::parse))
@@ -176,6 +196,9 @@ impl MadarCore {
 
     /// The device row's `plan_inactive`, whatever the plan says.
     fn till_plan_inactive_flag(&self) -> bool {
+        if crate::EDITION {
+            return false;
+        }
         let Some(branch) = self.plan_branch() else {
             return false;
         };
@@ -191,6 +214,9 @@ impl MadarCore {
     /// Does the plan have `feature`? A key this build does not know is
     /// allowed (a newer server's feature never hides an old build's screen).
     pub fn has_plan_feature(&self, feature: &str) -> bool {
+        if crate::EDITION {
+            return true;
+        }
         match Feature::parse(feature) {
             Some(f) => madar_plan::entitlements_with(self.current_plan(), self.current_addons())
                 .features
@@ -203,6 +229,9 @@ impl MadarCore {
     /// its role, plus tap to identify where the branch has it switched on.
     /// Local; no network.
     pub(crate) fn realtime_topics_now(&self) -> Vec<String> {
+        if crate::EDITION {
+            return EDITION_TOPICS.map(str::to_string).to_vec();
+        }
         crate::realtime::topics_for(
             self.current_plan(),
             self.current_addons(),
@@ -217,6 +246,9 @@ impl MadarCore {
     /// feed is an answer; a row without the field (an older server) is not. A
     /// key this build does not know is skipped. Local; no network.
     pub fn current_addons(&self) -> FeatureSet {
+        if crate::EDITION {
+            return FeatureSet::EMPTY;
+        }
         if let Some(branch) = self.plan_branch() {
             if let Some(keys) = sync_pull::branch_setting(&self.store, &branch, "addons")
                 .and_then(|v| v.as_array().cloned())
@@ -247,6 +279,9 @@ impl MadarCore {
     /// (`None` add-ons: an older server, or none bought). Announces a change so
     /// screens re-read.
     pub(crate) fn remember_plan_and_addons(&self, plan: Option<&str>, addons: Option<&[String]>) {
+        if crate::EDITION {
+            return;
+        }
         let new = plan.map(Plan::parse).unwrap_or_default();
         let mut keys: Vec<&str> = addons
             .unwrap_or_default()
@@ -321,11 +356,38 @@ impl MadarCore {
         self.ensure_fallback_poll();
     }
 
+    /// Signed in again while the host still holds its stream: one the server
+    /// ended with a 401/403 is opened anew with the listeners the host
+    /// installed. Without it a till whose sign-in lapsed heard no new order
+    /// after the PIN sheet. A running stream, and a host that holds none, are
+    /// left alone.
+    pub(crate) fn reopen_ended_stream(&self) {
+        let ended = self
+            .realtime
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|h| h.is_finished());
+        let topics = self.realtime_topics_now();
+        if !ended || topics.is_empty() {
+            return;
+        }
+        let listener = self
+            .unified_listener
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let (Some(listener), Ok(branch)) = (listener, self.session_branch_id()) {
+            self.open_stream(branch, topics, listener);
+        }
+    }
+
     /// After a pull: if the plan CHANGED since the stream was decided, follow
     /// it. Free → Paid opens the stream the till never had; Paid → Free stops
     /// the one it held (the server would refuse its next reconnect anyway).
     /// Acts only on a change, never on a stream that stopped for another
-    /// reason (a 401/403 stays parked until the host re-subscribes).
+    /// reason (a 401/403 stays parked until the next sign-in,
+    /// [`Self::reopen_ended_stream`], or until the host re-subscribes).
     pub(crate) fn reconcile_realtime(&self) {
         let plan = self.current_plan();
         let topics = self.realtime_topics_now();
@@ -346,7 +408,7 @@ impl MadarCore {
             }
         }
         *self.realtime_plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan);
-        if !topics.iter().any(|t| t == "loyalty") {
+        if !crate::EDITION && !topics.iter().any(|t| t == "loyalty") {
             // No tap can arrive any more: one left waiting must not hold the till.
             self.taps.clear();
             self.store.emit_changes([changes::TAPS]);

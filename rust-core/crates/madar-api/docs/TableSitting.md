@@ -16,7 +16,7 @@ Name | Type | Description | Notes
 **seated_at** | **String** | When the party sat down: the seat hold's stamp when they were seated before ordering, else the bill's opening. | 
 **status** | **String** |  | 
 **ticket_ref** | Option<**String**> |  | [optional]
-**total_amount** | Option<**i64**> | What the sale came to, in minor units. `None` for an unsettled or voided bill — a table's takings only count money that was taken. | [optional]
+**total_amount** | Option<**i64**> | What the sale came to after refunds, in minor units. `None` for an unsettled, voided or fully refunded bill — a table's takings only count money that was taken and kept. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

@@ -286,7 +286,7 @@ class _SoldOnDialogState extends ConsumerState<SoldOnDialog> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  inputFormatters: const [NumberText()],
+                  inputFormatters: dashAmountInput,
                   textDirection: TextDirection.ltr,
                   mono: true,
                   invalid: marginError,

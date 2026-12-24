@@ -125,6 +125,11 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
   /// The sale is done (or the sheet is gone): its person goes with it.
   void clear() => state = const WhoServingState();
 
+  /// Another Charge was up over this one and is gone: the answer given here
+  /// before it is this one's again.
+  // ignore: use_setters_to_change_properties
+  void putBack(WhoServingState given) => state = given;
+
   /// The tender's tip changed: the tip row follows it.
   void setTip(int tipMinor) {
     if (tipMinor == state.tipMinor) return;
@@ -143,9 +148,10 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
       BillChargeTarget(:final ticket) => bridge.serveLinesTicket(
         ticketId: ticket.id,
       ),
-      OnlineChargeTarget(:final order) => bridge.serveLinesDelivery(
-        id: order.id,
-      ),
+      OnlineChargeTarget(:final order) =>
+        kEdition
+            ? const <ServeLine>[]
+            : bridge.serveLinesDelivery(id: order.id),
     };
     state = state._copy(
       split: true,

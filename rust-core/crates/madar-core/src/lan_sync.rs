@@ -98,6 +98,7 @@ pub(crate) const PEER_TOMB_REFUSED: &[&str] =
 pub(crate) const PEER_STRIPPED_FIELDS: &[(&str, &str)] = &[
     ("customer", "points_balance"),
     ("customer", "visits_balance"),
+    ("customer", "track_balances"),
 ];
 
 /// How far ahead of a just-caught-up cursor a peer row may claim to be before
@@ -1917,7 +1918,8 @@ mod sweep_kitchen_tests {
             ty: "customer".into(),
             id: "c-9".into(),
             seq: 5,
-            data: serde_json::json!({ "id": "c-9", "name": "Omar", "points_balance": 99999, "visits_balance": 500 })
+            data: serde_json::json!({ "id": "c-9", "name": "Omar", "points_balance": 99999, "visits_balance": 500,
+                "track_balances": [{ "balance": 40 }] })
                 .to_string(),
         };
         s.with_conn(|c| {
@@ -1928,7 +1930,9 @@ mod sweep_kitchen_tests {
         let held = crate::sync_pull::rows_of_type(&s, "B", "customer");
         assert_eq!(held[0]["name"], "Omar");
         assert!(
-            held[0]["points_balance"].is_null() && held[0]["visits_balance"].is_null(),
+            held[0]["points_balance"].is_null()
+                && held[0]["visits_balance"].is_null()
+                && held[0]["track_balances"].is_null(),
             "{held:?}"
         );
     }
@@ -2530,15 +2534,16 @@ mod sweep_kitchen_tests {
     fn a_peer_update_of_a_customer_keeps_the_balances_this_device_holds() {
         let s = Store::open("").unwrap();
         s.with_conn(|c| {
-            cloud_row(c, "customer", "c1", 10, serde_json::json!({ "id": "c1", "name": "Omar", "points_balance": 120, "visits_balance": 3 }));
+            cloud_row(c, "customer", "c1", 10, serde_json::json!({ "id": "c1", "name": "Omar", "points_balance": 120, "visits_balance": 3, "track_balances": [1] }));
             let row = peer_row(
                 "customer",
                 "c1",
                 20,
-                serde_json::json!({ "id": "c1", "name": "Omar Ali", "points_balance": 99999, "visits_balance": 500 }),
+                serde_json::json!({ "id": "c1", "name": "Omar Ali", "points_balance": 99999, "visits_balance": 500, "track_balances": [40] }),
             );
             assert_eq!(apply_peer_row(c, "B", &row)?, Ok(()));
             let v = held(c, "customer", "c1").unwrap().1;
+            assert_eq!(v["track_balances"], serde_json::json!([1]));
             assert_eq!((v["name"].as_str(), v["points_balance"].as_i64(), v["visits_balance"].as_i64()), (Some("Omar Ali"), Some(120), Some(3)));
             Ok(())
         })

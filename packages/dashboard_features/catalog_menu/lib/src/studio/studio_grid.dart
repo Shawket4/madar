@@ -409,47 +409,58 @@ class _StudioRecipeGridState extends ConsumerState<StudioRecipeGrid> {
         );
       }
       _inputs.add('${r.key}|${b.key}');
-      return DashTextInput(
-        value: value ?? '',
-        placeholder: '—',
-        mono: true,
-        textAlign: TextAlign.end,
-        selectAllOnFocus: true,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        semanticLabel: t(
-          'modeling.grid.cellAria',
-          args: {
-            'ingredient': catalogById[r.ingredientId]?.name ?? '',
-            'size': b.label,
-          },
-        ),
-        focusNode: _node(r.key, b.key),
-        onKeyEvent: (_, e) => _onKey(rowIndex, b.key, e),
-        trailing: Padding(
-          padding: const EdgeInsetsDirectional.only(end: Space.sm),
-          child: Text(unit, style: DashType.small.copyWith(color: c.textMuted)),
-        ),
-        onChanged: (v) => _set(
-          setCell(blocks, b.key, r.ingredientId, cleanDecimal(v), r.unit),
+      return DashFormField<String>(
+        errorText: dashNumberProblem(context, value ?? ''),
+        builder: (context, invalid) => DashTextInput(
+          value: value ?? '',
+          invalid: invalid,
+          inputFormatters: dashAmountInput,
+          placeholder: '—',
+          mono: true,
+          textAlign: TextAlign.end,
+          selectAllOnFocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          semanticLabel: t(
+            'modeling.grid.cellAria',
+            args: {
+              'ingredient': catalogById[r.ingredientId]?.name ?? '',
+              'size': b.label,
+            },
+          ),
+          focusNode: _node(r.key, b.key),
+          onKeyEvent: (_, e) => _onKey(rowIndex, b.key, e),
+          trailing: Padding(
+            padding: const EdgeInsetsDirectional.only(end: Space.sm),
+            child: Text(
+              unit,
+              style: DashType.small.copyWith(color: c.textMuted),
+            ),
+          ),
+          onChanged: (v) =>
+              _set(setCell(blocks, b.key, r.ingredientId, v, r.unit)),
         ),
       );
     }
 
     Widget priceCell(SizeBlock b) {
       _inputs.add('$_priceRow|${b.key}');
-      return DashTextInput(
-        value: b.price,
-        enabled: !locked,
-        mono: true,
-        textAlign: TextAlign.end,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        semanticLabel: t('modeling.grid.priceAria', args: {'size': b.label}),
-        focusNode: _node(_priceRow, b.key),
-        onKeyEvent: (_, e) => _onKey(-1, b.key, e),
-        onChanged: (v) => _set([
-          for (final x in blocks)
-            x.key == b.key ? x.copyWith(price: cleanDecimal(v)) : x,
-        ]),
+      return DashFormField<String>(
+        errorText: dashNumberProblem(context, b.price),
+        builder: (context, invalid) => DashTextInput(
+          value: b.price,
+          invalid: invalid,
+          inputFormatters: dashAmountInput,
+          enabled: !locked,
+          mono: true,
+          textAlign: TextAlign.end,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          semanticLabel: t('modeling.grid.priceAria', args: {'size': b.label}),
+          focusNode: _node(_priceRow, b.key),
+          onKeyEvent: (_, e) => _onKey(-1, b.key, e),
+          onChanged: (v) => _set([
+            for (final x in blocks) x.key == b.key ? x.copyWith(price: v) : x,
+          ]),
+        ),
       );
     }
 
@@ -841,7 +852,7 @@ class _ScaleDialogState extends ConsumerState<_ScaleDialog> {
   String? _error;
 
   void _apply() {
-    final f = jsNumber(_factor);
+    final f = typedNumber(_factor);
     if (!f.isFinite || f <= 0) {
       setState(
         () => _error = ref.read(tProvider)('modeling.grid.factorInvalid'),
@@ -882,6 +893,7 @@ class _ScaleDialogState extends ConsumerState<_ScaleDialog> {
           builder: (context, invalid) => DashTextInput(
             value: _factor,
             invalid: invalid,
+            inputFormatters: dashAmountInput,
             semanticLabel: t('modeling.grid.factor'),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (v) => setState(() {
@@ -1013,20 +1025,29 @@ class _FixCostButtonState extends ConsumerState<FixCostButton> {
               spacing: Space.sm,
               children: [
                 Expanded(
-                  child: DashTextInput(
-                    value: _value,
-                    autofocus: true,
-                    mono: true,
-                    placeholder: '0.00',
-                    semanticLabel: t(
-                      'menu.studio.recipe.costPerUnit',
-                      args: {'unit': unit},
+                  child: DashFormField<String>(
+                    errorText: dashNumberProblem(
+                      context,
+                      _value,
+                      perUnit: true,
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    builder: (context, invalid) => DashTextInput(
+                      value: _value,
+                      invalid: invalid,
+                      inputFormatters: dashAmountInput,
+                      autofocus: true,
+                      mono: true,
+                      placeholder: '0.00',
+                      semanticLabel: t(
+                        'menu.studio.recipe.costPerUnit',
+                        args: {'unit': unit},
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      onChanged: (v) => setState(() => _value = v),
+                      onSubmitted: (_) => _submit(),
                     ),
-                    onChanged: (v) => setState(() => _value = v),
-                    onSubmitted: (_) => _submit(),
                   ),
                 ),
                 DashButton(

@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Forms keep what you typed when a page refreshes behind them. A payment, a delivery or a transfer pressed twice, or sent again after a lost answer, is booked once. A list that could not be loaded says so instead of looking empty. Amounts typed with a comma or in Arabic digits are read correctly. Supplier bills, stock counts, returns, factory recipes and transfers with losses show and book the right figures. The roster, leave, overtime and payroll follow the same rules as the server. Each person sees and changes only what their role allows at their own branch.",
+    "ar": "الشاشات بتحتفظ باللي كتبته حتى لو الصفحة اتحدثت من وراها. الدفعة أو الاستلام أو التحويل لو اتضغط مرتين، أو اتبعت تاني بعد ما الرد ضاع، بيتسجل مرة واحدة. أي قايمة ما اتحملتش بتقول كده بدل ما تبان فاضية. المبالغ المكتوبة بالفاصلة أو بأرقام عربي بتتقري صح. فواتير الموردين والجرد والمرتجعات ووصفات المصنع والتحويلات اللي فيها فاقد بتطلع وتتسجل بالأرقام الصح. جدول الورديات والإجازات والإضافي والمرتبات ماشيين بنفس قواعد السيرفر. وكل واحد بيشوف ويغيّر اللي دوره يسمح بيه في فرعه بس."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

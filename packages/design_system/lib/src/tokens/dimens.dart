@@ -100,7 +100,7 @@ abstract final class Metrics {
   static const double amountFieldHeight = 72;
 
   /// A list row. Also the money bar's height, on purpose: the total at the
-  /// foot of a list is a row that happens to be teal.
+  /// foot of a list is a row that happens to be ink.
   static const double rowHeight = 64;
 
   /// A chip.

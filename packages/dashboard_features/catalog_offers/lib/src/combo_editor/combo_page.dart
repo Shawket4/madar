@@ -255,6 +255,10 @@ class _ComboPageState extends ConsumerState<ComboPage> {
     final canEdit = ref.watch(
       authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
     );
+    // A combo is deleted as a menu item.
+    final canDelete =
+        canEdit &&
+        ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsDelete)));
     final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
     final menu = ref.watch(menuOptionsProvider);
 
@@ -555,7 +559,7 @@ class _ComboPageState extends ConsumerState<ComboPage> {
         title: title,
         status: pills,
         more: [
-          if (!_isNew && canEdit)
+          if (!_isNew && canDelete)
             DashAct(
               label: t('common.delete'),
               icon: 'trash-2',

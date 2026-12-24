@@ -220,6 +220,11 @@ class BranchRealtime {
         lastEventId: _lastId,
       );
       if (run != _run) return;
+      // Reopened with no id to replay from: what happened meanwhile is only in
+      // a fresh read.
+      if (_attempt > 0 && _lastId == null) {
+        bus.dispatch(const RealtimeFrame(event: 'resync'));
+      }
       _attempt = 0;
       final done = Completer<void>();
       _sub = stream.listen(

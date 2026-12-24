@@ -181,6 +181,7 @@ class _Bridge implements MadarBridge {
     refundsIssuedCashMinor: 0,
     refundsIssuedCount: 0,
     cashInRefundedSalesMinor: 0,
+    cashTipsMinor: 0,
     cashMovementsNetMinor: -5000,
     cashInMinor: 0,
     cashOutMinor: 5000,

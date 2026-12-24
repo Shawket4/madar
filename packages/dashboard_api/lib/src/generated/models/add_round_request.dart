@@ -7,6 +7,7 @@ class AddRoundRequest {
   const AddRoundRequest({
     this.idempotencyKey,
     required this.items,
+    this.notes,
     this.explicitNulls = const {},
   });
 
@@ -22,11 +23,15 @@ class AddRoundRequest {
           (e) =>
               decObject(e, 'AddRoundRequest.items[]', OrderItemInput.fromJson),
         ),
+        notes: decStringN(json['notes'], 'AddRoundRequest.notes'),
       );
 
   final String? idempotencyKey;
 
   final List<OrderItemInput> items;
+
+  /// The order's note typed with this round: added to the bill's own.
+  final String? notes;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -36,6 +41,7 @@ class AddRoundRequest {
     if (idempotencyKey != null || explicitNulls.contains('idempotency_key'))
       'idempotency_key': idempotencyKey,
     'items': items.map((e) => e.toJson()).toList(),
+    if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
   };
 
   @override

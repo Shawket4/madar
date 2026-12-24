@@ -541,3 +541,50 @@ fn staging_the_dump_does_not_hold_the_store() {
     assert_eq!(v, "kept in the dump");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Send to kitchen is one write too: cut short before the cart was emptied, it
+/// left the order queued with its items still in hand, and the next press made
+/// a second order (or put the round on the bill twice).
+#[tokio::test]
+async fn a_send_to_the_kitchen_cut_short_and_pressed_again_is_one_order() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let latte = |price| {
+        core.cart_add(
+            None,
+            uuid::Uuid::new_v4().to_string(),
+            "Latte".into(),
+            price,
+        )
+        .unwrap()
+    };
+    let cut = |on: bool| {
+        let sql = if on {
+            format!(
+                "CREATE TRIGGER cut BEFORE UPDATE ON kv WHEN NEW.k = '{}' AND NEW.v = '[]' \
+                 BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+                cart::K_CART
+            )
+        } else {
+            "DROP TRIGGER cut;".into()
+        };
+        core.store
+            .with_conn(|c| Ok(c.execute_batch(&sql)?))
+            .unwrap();
+    };
+    let fire = || core.fire_ticket(None, Some("Table 3".into()), None, None, None, None);
+    latte(5_000);
+    cut(true);
+    assert!(fire().await.is_err());
+    assert_eq!(core.store.pending_count().unwrap(), 0, "nothing was sent");
+    cut(false);
+    let bill = fire().await.unwrap().ticket_id;
+
+    latte(7_000);
+    cut(true);
+    assert!(core.add_ticket_round(None, bill.clone()).await.is_err());
+    cut(false);
+    core.add_ticket_round(None, bill).await.unwrap();
+    let bills = core.list_open_tickets().await.unwrap();
+    assert_eq!(bills.len(), 1);
+    assert_eq!(bills[0].subtotal_minor, 12_000, "50.00, then 70.00 once");
+}

@@ -123,7 +123,7 @@ class _HomeTabState extends ConsumerState<HomeTab> with WidgetsBindingObserver {
             title: tr('staff.no_shift_today_enjoy_your_day'),
           ),
         ),
-      for (final s in mine) ShiftCard(s),
+      for (final s in mine) SaveArea(key: ValueKey(s.id), child: ShiftCard(s)),
       if (active != null) _Tracking(active),
     ];
 
@@ -236,7 +236,10 @@ class ShiftCard extends ConsumerWidget {
             tone: MadarTone.success,
           )
         : s.leave != null
-        ? MadarStatus(tr('staff.on_leave'))
+        ? MadarStatus(
+            '${tr('staff.on_leave')}'
+            '${s.halfLeave ? halfSuffix(s.leaveHalf) : ''}',
+          )
         : now.isAfter(s.endAt)
         ? MadarStatus(tr('staff.missed'), tone: MadarTone.danger)
         : now.isBefore(opens)
@@ -247,7 +250,7 @@ class ShiftCard extends ConsumerWidget {
         : now.isAfter(s.startAt.add(Duration(minutes: tp.grace)))
         ? MadarStatus(tr('staff.late_clock_in_now'), tone: MadarTone.danger)
         : MadarStatus(tr('staff.open_for_check_in'), tone: MadarTone.accent);
-    final canIn = s.inAt == null && s.leave == null && now.isBefore(s.endAt);
+    final canIn = s.inAt == null && !s.wholeLeave && now.isBefore(s.endAt);
     final canOut = s.inAt != null && s.outAt == null;
     final elapsed = s.inAt != null
         ? (s.outAt ?? now).difference(s.inAt!)

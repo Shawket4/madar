@@ -270,5 +270,51 @@ void main() {
       expect((post.body! as Map)['delivery_note_ref'], 'DN-77');
       await h.flushTimers();
     });
+
+    testWidgets('goods sent back for a replacement are still to come', (
+      tester,
+    ) async {
+      final s = _payablesServer();
+      final beans = PurIds.line('po-1042', 0); // 5 ordered
+      s.db[InvTables.poLines].update(beans, {
+        'quantity_received': 5,
+        'quantity_returned': 2,
+        'quantity_to_replace': 2,
+      });
+      s.db[InvTables.purchaseOrders].update(_po1042, {
+        'status': 'partially_received',
+      });
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+      await h.tap(inPage(byKey('po-next-$_po1042')));
+      expect(inputText(tester, 'receive-qty-$beans'), '2');
+      await h.tap(dialogSave);
+      final post = h.server.callsTo(PurT.receive, method: 'POST').single;
+      final lines = ((post.body! as Map)['lines']! as List).cast<Map>();
+      expect(
+        lines.singleWhere((l) => l['line_id'] == beans)['quantity_received'],
+        2,
+      );
+      await h.flushTimers();
+    });
+
+    testWidgets('of an order closed short only the replacement is to come', (
+      tester,
+    ) async {
+      final s = _payablesServer();
+      final beans = PurIds.line('po-1042', 0); // 5 ordered
+      s.db[InvTables.poLines].update(beans, {
+        'quantity_received': 3,
+        'quantity_returned': 1,
+        'quantity_to_replace': 1,
+      });
+      s.db[InvTables.purchaseOrders].update(_po1042, {
+        'status': 'partially_received',
+        'closed_short': true,
+      });
+      final h = await pumpPurchasing(tester, server: s.server, db: s.db);
+      await h.tap(inPage(byKey('po-next-$_po1042')));
+      expect(inputText(tester, 'receive-qty-$beans'), '1');
+      await h.flushTimers();
+    });
   });
 }

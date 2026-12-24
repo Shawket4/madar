@@ -209,12 +209,7 @@ class _TeamTabState extends ConsumerState<TeamTab> {
         if (flagDeductionWaits(store.lastFiled)) {
           ref
               .read(toastProvider.notifier)
-              .show(
-                tr('staff.over_waits_for_the_owner_before', {
-                  'amount': egp(limit),
-                }),
-                tone: ChipTone.warning,
-              );
+              .show(waitsForOwnerWords(limit), tone: ChipTone.warning);
         }
         if (ctx.mounted) Navigator.of(ctx).maybePop();
       }
@@ -345,7 +340,7 @@ class _TeamTabState extends ConsumerState<TeamTab> {
                       s.covered ||
                           s.coverOf != null ||
                           s.outAt != null ||
-                          s.leave != null
+                          s.wholeLeave
                       ? null
                       : s.inAt == null
                       ? tr('staff.punch_in')

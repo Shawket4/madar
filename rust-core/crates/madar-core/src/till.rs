@@ -414,6 +414,9 @@ pub struct TillReportView {
     /// was undone — but the notes DID go into the drawer, so expected cash
     /// counts them. Without this line the report does not add up.
     pub cash_in_refunded_sales_minor: i64,
+    /// Cash tips on this till's sales: in the drawer and in expected cash,
+    /// never in the payment lines.
+    pub cash_tips_minor: i64,
     /// Tax and service charge on this till's sales, net of what their refunds
     /// took back — a partial refund takes back its share (Z report).
     pub total_tax_minor: i64,
@@ -525,6 +528,7 @@ pub(crate) fn report_view(
         refunds_issued_cash_minor: report.refunds_issued_cash.unwrap_or(0),
         refunds_issued_count: report.refunds_issued_count.unwrap_or(0),
         cash_in_refunded_sales_minor: report.cash_in_refunded_sales.unwrap_or(0),
+        cash_tips_minor: report.cash_tips,
         total_tax_minor: report.total_tax.unwrap_or(0),
         total_service_charge_minor: report.total_service_charge.unwrap_or(0),
         service_charge_waived_count: report.service_charge_waived_count.unwrap_or(0),
@@ -2361,7 +2365,8 @@ mod tests {
 
 /// Turn `counted` inputs (a blind count) into `checked` when the amount equals
 /// the system total, else `disagreed` with that amount and `note` when none
-/// was given. Other inputs pass through.
+/// was given. A count with no amount is no answer: it is left out, so the
+/// method is booked as not reviewed. Other inputs pass through.
 pub(crate) fn resolve_blind_counts(
     inputs: Vec<ReconciliationInput>,
     methods: &[CloseTillMethodView],
@@ -2369,6 +2374,7 @@ pub(crate) fn resolve_blind_counts(
 ) -> Vec<ReconciliationInput> {
     inputs
         .into_iter()
+        .filter(|i| i.status != "counted" || i.declared_amount_minor.is_some())
         .map(|mut i| {
             if i.status != "counted" {
                 return i;
@@ -2381,9 +2387,6 @@ pub(crate) fn resolve_blind_counts(
                 (Some(d), Some(s)) if d == s => {
                     i.status = "checked".into();
                     i.declared_amount_minor = None;
-                }
-                (None, _) => {
-                    i.status = "checked".into();
                 }
                 _ => {
                     i.status = "disagreed".into();
@@ -2421,5 +2424,12 @@ mod blind_count_tests {
         assert_eq!(out[1].status, "disagreed");
         assert_eq!(out[1].declared_amount_minor, Some(4000));
         assert_eq!(out[1].note.as_deref(), Some("blind count"));
+
+        let mut cleared = input(5000);
+        cleared.declared_amount_minor = None;
+        assert!(
+            resolve_blind_counts(vec![cleared], &methods, "blind count").is_empty(),
+            "typed and cleared again: nobody checked it"
+        );
     }
 }

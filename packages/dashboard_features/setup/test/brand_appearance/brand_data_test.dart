@@ -81,17 +81,17 @@ void main() {
     test('contrast: black on white is 21, white on white 1', () {
       expect(contrast('#000000', '#FFFFFF'), closeTo(21, 1e-9));
       expect(contrast('#FFFFFF', '#ffffff'), closeTo(1, 1e-9));
-      // Paper on Madar teal: L 0.8899 and 0.1006, (0.9399)/(0.1506) ≈ 6.24.
-      expect(contrast(madarPaper, madarTeal), closeTo(6.24, 0.01));
+      // Paper on Madar's ink: L 0.8898 and 0.0090, (0.9398)/(0.0590) ≈ 15.94.
+      expect(contrast(madarPaper, madarGround), closeTo(15.94, 0.01));
     });
 
-    test('nothing set: teal, paper text, teal-light accent, dark', () {
+    test('nothing set: ink, paper text, steel accent, dark', () {
       final b = resolveCardBrand(null, programName: 'Loyalty');
       expect(b.orgName, 'Madar');
       expect(b.programName, 'Loyalty');
-      expect(b.background, madarTeal);
+      expect(b.background, madarGround);
       expect(b.foreground, madarPaper);
-      expect(b.accent, madarTealLight);
+      expect(b.accent, madarAccent);
       expect(b.isDark, isTrue);
       expect(b.muted.a, closeTo(0.72, 0.01));
     });
@@ -117,7 +117,7 @@ void main() {
         programName: 'x',
       );
       expect(light.foreground, madarInk);
-      expect(light.accent, madarTeal, reason: 'a light card: teal accent');
+      expect(light.accent, madarGround, reason: 'a light card: ink accent');
       final dark = resolveCardBrand(
         _org(bg: '#101010', fg: '#202020'),
         programName: 'x',
@@ -130,8 +130,8 @@ void main() {
         _org(bg: 'teal', fg: '#12', accent: 'red', name: '  '),
         programName: ' ',
       );
-      expect(b.background, madarTeal);
-      expect(b.accent, madarTealLight);
+      expect(b.background, madarGround);
+      expect(b.accent, madarAccent);
       expect(b.orgName, 'Madar');
       expect(b.programName, 'Rewards');
     });

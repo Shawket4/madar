@@ -266,6 +266,6 @@ void main() {
     expect(wholeNumber('3.0'), 3);
     expect(wholeNumber('3.5'), isNull);
     expect(wholeNumber(''), isNull);
-    expect(wholeNumber('1e1'), 10);
+    expect(wholeNumber('1e1'), isNull);
   });
 }

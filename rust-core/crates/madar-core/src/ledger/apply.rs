@@ -235,22 +235,29 @@ pub(crate) fn sweep_absent(
             (None, _) => true,
             _ => false,
         };
-        // A row of a till that is open is inside the window whatever its age:
-        // the snapshot carries an open till's whole history.
-        let of_open_till = ty != T_TILL
-            && raw
-                .as_deref()
+        // An open till and its rows are inside the window whatever their age: the
+        // snapshot carries every open till with its whole history.
+        let till = if ty == T_TILL {
+            Some(key.clone())
+        } else {
+            raw.as_deref()
                 .and_then(|r| serde_json::from_str::<Value>(r).ok())
                 .and_then(|v| super::s(&v, "till_id").map(str::to_string))
-                .map(|t| {
-                    conn.query_row("SELECT status FROM ledger_tills WHERE id=?1", [t], |r| {
-                        r.get::<_, String>(0)
-                    })
-                    .map(|s| s == "open")
-                    .unwrap_or(false)
+        };
+        let of_open_till = till
+            .map(|t| {
+                conn.query_row("SELECT status FROM ledger_tills WHERE id=?1", [t], |r| {
+                    r.get::<_, String>(0)
                 })
-                .unwrap_or(false);
+                .map(|s| s == "open")
+                .unwrap_or(false)
+            })
+            .unwrap_or(false);
         if !(inside || of_open_till) {
+            continue;
+        }
+        // Closed elsewhere, but sales of it wait here: its report stays with them.
+        if ty == T_TILL && super::retention::till_is_held(conn, &key, ctx.now_ms)? {
             continue;
         }
         if deletable(conn, ty, &key, ctx.now_ms, ctx.horizon)? {

@@ -119,7 +119,7 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
         scheduleSuggestionsProvider((branchId: branch, weekStart: week)),
       );
     }
-    if (authz.can(Cap.hrRosterSettings)) {
+    if (authz.canEverywhere(Cap.hrRosterSettings)) {
       ref.warm(scheduleFairnessProvider(monthOf(week)));
     }
   }
@@ -259,7 +259,7 @@ class _WeekTabState extends ConsumerState<WeekTab> with StaffRefetchOnFocus {
     final canRead = authz.can(Cap.hrScheduleRead);
     final canEdit = authz.can(Cap.hrScheduleEdit);
     final canPublish = authz.can(Cap.hrSchedulePublish);
-    final canSettings = authz.can(Cap.hrRosterSettings);
+    final canSettings = authz.canEverywhere(Cap.hrRosterSettings);
     final canStaffEdit = authz.can(Cap.hrStaffEdit);
     // Public holidays are the owner's (D3).
     final canDecideHoliday = authz.may(

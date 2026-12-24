@@ -7,6 +7,7 @@ class OrderItemAddon {
   const OrderItemAddon({
     required this.addonItemId,
     required this.addonName,
+    this.amount,
     required this.id,
     this.lineCost,
     required this.lineTotal,
@@ -24,6 +25,7 @@ class OrderItemAddon {
       'OrderItemAddon.addon_item_id',
     ),
     addonName: decString(json['addon_name'], 'OrderItemAddon.addon_name'),
+    amount: decDoubleN(json['amount'], 'OrderItemAddon.amount'),
     id: decString(json['id'], 'OrderItemAddon.id'),
     lineCost: decIntN(json['line_cost'], 'OrderItemAddon.line_cost'),
     lineTotal: decInt(json['line_total'], 'OrderItemAddon.line_total'),
@@ -46,6 +48,11 @@ class OrderItemAddon {
   final String addonItemId;
 
   final String addonName;
+
+  /// A dose: how much of it is in ONE unit of the line, as the sale's own
+  /// `amount` says it. Absent for anything else, and on a sale rung before
+  /// the amount was kept.
+  final double? amount;
 
   final String id;
 
@@ -74,6 +81,7 @@ class OrderItemAddon {
   Map<String, Object?> toJson() => <String, Object?>{
     'addon_item_id': addonItemId,
     'addon_name': addonName,
+    if (amount != null || explicitNulls.contains('amount')) 'amount': amount,
     'id': id,
     if (lineCost != null || explicitNulls.contains('line_cost'))
       'line_cost': lineCost,

@@ -162,6 +162,28 @@ void main() {
       unawaited(bus.dispose());
       await tester.pump();
     });
+
+    testWidgets('reopened with no id to replay from: everything is read again, '
+        'not on the first open', (tester) async {
+      final gw = MockRealtimeGateway();
+      final bus = RealtimeBus();
+      final stale = <List<String>>[];
+      final sub = bus.invalidations.listen(stale.add);
+      final rt = BranchRealtime(gateway: gw, branchId: 'b1', bus: bus)..start();
+      await tester.pump();
+      expect(stale, isEmpty);
+      gw.current!.drop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(gw.connections, hasLength(2));
+      expect(stale, [
+        ['/'],
+      ]);
+      rt.stop();
+      unawaited(sub.cancel());
+      unawaited(bus.dispose());
+      await tester.pump();
+    });
   });
 
   group('providers', () {

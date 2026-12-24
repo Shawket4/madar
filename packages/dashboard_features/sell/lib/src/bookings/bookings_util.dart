@@ -102,8 +102,18 @@ DayWindow dayWindow(BookingSettings? settings, String date) {
   String tz,
 ) {
   final (y, m, d) = _parts(date);
-  final dayStart = wallClock(tz, y, m - 1, d).millisecondsSinceEpoch;
-  double toMin(DateTime i) => (i.millisecondsSinceEpoch - dayStart) / 60000;
+  // By the clock, like the hour lines: elapsed time is an hour off on the days
+  // the clocks change.
+  double toMin(DateTime i) {
+    final at = inZone(i, tz);
+    final days = DateTime.utc(
+      at.year,
+      at.month,
+      at.day,
+    ).difference(DateTime.utc(y, m, d)).inDays;
+    return days * 1440.0 + at.hour * 60 + at.minute;
+  }
+
   final span = (window.close - window.open).toDouble();
   final start = math.max(toMin(startsAt), window.open.toDouble());
   final end = math.min(toMin(endsAt), window.close.toDouble());

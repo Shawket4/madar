@@ -11,7 +11,7 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// UpdateSupplierDoc : `PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them.
+/// UpdateSupplierDoc : `PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them. A field left out is unchanged; `branch_id`, `supplier_number` and `applies_to_doc_id` sent as `null` are cleared.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UpdateSupplierDoc {
     #[serde(
@@ -109,7 +109,7 @@ pub struct UpdateSupplierDoc {
 }
 
 impl UpdateSupplierDoc {
-    /// `PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them.
+    /// `PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them. A field left out is unchanged; `branch_id`, `supplier_number` and `applies_to_doc_id` sent as `null` are cleared.
     pub fn new() -> UpdateSupplierDoc {
         UpdateSupplierDoc {
             applies_to_doc_id: None,

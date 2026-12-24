@@ -380,7 +380,8 @@ class _Master extends ConsumerWidget {
               chip(OrdersFilter.all, t('history.type.all')),
               chip(OrdersFilter.dineIn, t('history.type.dine_in')),
               chip(OrdersFilter.takeaway, t('history.type.takeaway')),
-              chip(OrdersFilter.online, t('history.type.online')),
+              if (!kEdition)
+                chip(OrdersFilter.online, t('history.type.online')),
               chip(OrdersFilter.voided, t('history.voided')),
             ],
           ),

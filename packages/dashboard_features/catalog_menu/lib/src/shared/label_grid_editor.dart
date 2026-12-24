@@ -217,41 +217,43 @@ class _LabelGridEditorState extends ConsumerState<LabelGridEditor> {
                   padding: const EdgeInsetsDirectional.all(Space.xs),
                   child: SizedBox(
                     width: _columnWidth - 2 * Space.xs,
-                    child: DashTextInput(
-                      value: r.cells[b.key] ?? '',
-                      enabled: widget.enabled,
-                      placeholder: '—',
-                      mono: true,
-                      textAlign: TextAlign.end,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                    child: DashFormField<String>(
+                      errorText: dashNumberProblem(
+                        context,
+                        r.cells[b.key] ?? '',
                       ),
-                      semanticLabel: t(
-                        'modeling.grid.cellAria',
-                        args: {
-                          'ingredient':
-                              widget.catalogById[r.ingredientId]?.name ?? '',
-                          'size': b.label,
-                        },
-                      ),
-                      focusNode: _node(r.key, b.key),
-                      onKeyEvent: (_, e) => _onKey(i, b.key, rows, e),
-                      trailing: Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          end: Space.sm,
+                      builder: (context, invalid) => DashTextInput(
+                        value: r.cells[b.key] ?? '',
+                        invalid: invalid,
+                        inputFormatters: dashAmountInput,
+                        enabled: widget.enabled,
+                        placeholder: '—',
+                        mono: true,
+                        textAlign: TextAlign.end,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
                         ),
-                        child: Text(
-                          unitWord(t, r.unit),
-                          style: DashType.small.copyWith(color: c.textMuted),
+                        semanticLabel: t(
+                          'modeling.grid.cellAria',
+                          args: {
+                            'ingredient':
+                                widget.catalogById[r.ingredientId]?.name ?? '',
+                            'size': b.label,
+                          },
                         ),
-                      ),
-                      onChanged: (v) => widget.onChanged(
-                        setCell(
-                          blocks,
-                          b.key,
-                          r.ingredientId,
-                          cleanDecimal(v),
-                          r.unit,
+                        focusNode: _node(r.key, b.key),
+                        onKeyEvent: (_, e) => _onKey(i, b.key, rows, e),
+                        trailing: Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            end: Space.sm,
+                          ),
+                          child: Text(
+                            unitWord(t, r.unit),
+                            style: DashType.small.copyWith(color: c.textMuted),
+                          ),
+                        ),
+                        onChanged: (v) => widget.onChanged(
+                          setCell(blocks, b.key, r.ingredientId, v, r.unit),
                         ),
                       ),
                     ),

@@ -1,9 +1,7 @@
-// The Madar orbit in the app icon's colouring (owner, 2026-09-25: "Yes,
-// everywhere"): on light grounds an Ink ring and centre dot with a Madar
-// Teal deep satellite, on dark grounds a Paper ring and centre dot with the
-// same teal satellite. The PNG marks (MadarSymbol, MadarLockup) come from the
-// Madar Design System kit; AnimatedBrandMark (the till's rail) draws the
-// same colouring in vector.
+// The Madar orbit in one colour (owner, 2026-12-24): Ink on light grounds,
+// Paper on dark ones, with a small gap round the satellite. The PNG marks
+// (MadarSymbol, MadarLockup) come from the Madar Design System kit;
+// AnimatedBrandMark (the till's rail) draws the same in vector.
 //
 //   flutter test test/brand_test.dart --dart-define=MADAR_RENDER=true
 //
@@ -11,6 +9,7 @@
 // panel and the rail mark, to be LOOKED at.
 
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:design_system/design_system.dart';
@@ -23,7 +22,6 @@ const _render = bool.fromEnvironment('MADAR_RENDER');
 
 const _ink = Color(0xFF14181E);
 const _paper = Color(0xFFEFF3F4);
-const _teal = Color(0xFF0D6273);
 
 /// RGBA of one pixel of a brand PNG in this package.
 Future<Color> _pixel(WidgetTester tester, String name, int x, int y) async {
@@ -170,20 +168,17 @@ void main() {
     ('lockup_arabic', (576, 416), (806, 186), (252, 416), false),
     ('lockup_arabic_reversed', (576, 416), (806, 186), (252, 416), true),
   ]) {
-    testWidgets(
-      '$name: ring and dot ${dark ? 'Paper' : 'Ink'}, teal satellite',
-      (tester) async {
-        final fg = dark ? _paper : _ink;
-        expect(await _pixel(tester, name, centre.$1, centre.$2), fg);
-        expect(await _pixel(tester, name, ring.$1, ring.$2), fg);
-        expect(await _pixel(tester, name, satellite.$1, satellite.$2), _teal);
-      },
-    );
+    testWidgets('$name: ring, dot and satellite in ${dark ? 'Paper' : 'Ink'}', (
+      tester,
+    ) async {
+      final fg = dark ? _paper : _ink;
+      expect(await _pixel(tester, name, centre.$1, centre.$2), fg);
+      expect(await _pixel(tester, name, ring.$1, ring.$2), fg);
+      expect(await _pixel(tester, name, satellite.$1, satellite.$2), fg);
+    });
   }
 
-  testWidgets('the rail mark draws the same colouring in vector', (
-    tester,
-  ) async {
+  testWidgets('the rail mark draws the same mark in vector', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: MadarTheme.light(),
@@ -193,16 +188,23 @@ void main() {
       ),
     );
     final ink = MadarColors.light.textPrimary;
-    // Ring and planet in the ambient ink (the planet's exhale too, faded);
-    // the satellite in Teal deep. First frame: no twinkle, no breath.
+    // All in the ambient ink (the planet's exhale faded), the ring open
+    // round the satellite. First frame: no twinkle, no breath.
+    final satellite = const Offset(60, 60) + Offset.fromDirection(-pi / 4, 44);
     expect(
       find.descendant(
         of: find.byType(AnimatedBrandMark),
         matching: find.byType(CustomPaint),
       ),
       paints
+        ..clipPath(
+          pathMatcher: isPathThat(
+            includes: const [Offset(16, 60)],
+            excludes: [satellite, satellite.translate(0, 19)],
+          ),
+        )
         ..circle(radius: 44, color: ink, style: PaintingStyle.stroke)
-        ..circle(radius: 13, color: MadarBrandColors.satellite)
+        ..circle(radius: 13, color: ink)
         ..circle(
           radius: 16,
           color: ink.withValues(alpha: 0.5),
@@ -242,9 +244,7 @@ void main() {
     expect(await moves(), isTrue);
   });
 
-  testWidgets('on the ink chrome the satellite turns the lighter teal', (
-    tester,
-  ) async {
+  testWidgets('on the ink chrome the whole mark is paper', (tester) async {
     const paper = Color(0xFFEEF2F3);
     await tester.pumpWidget(
       MaterialApp(
@@ -265,7 +265,32 @@ void main() {
       ),
       paints
         ..circle(radius: 44, color: paper, style: PaintingStyle.stroke)
-        ..circle(radius: 13, color: MadarColors.dark.brand),
+        ..circle(radius: 13, color: paper),
     );
+  });
+
+  // It is drawn on the ink chrome only, where an ink glyph cannot be seen.
+  testWidgets('the connection glyph is light in both themes', (tester) async {
+    for (final colors in [MadarColors.light, MadarColors.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(extensions: [colors]),
+          home: const MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: Center(child: SyncGlyph(state: SyncGlyphState.online)),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(SyncGlyph),
+          matching: find.byType(CustomPaint),
+        ),
+        paints
+          ..circle()
+          ..circle(color: colors.onChrome)
+          ..path(color: colors.onChrome),
+      );
+    }
   });
 }

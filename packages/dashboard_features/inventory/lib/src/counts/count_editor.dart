@@ -14,7 +14,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -81,8 +80,6 @@ class _CountEditorState extends ConsumerState<CountEditor>
   /// sent (FDASH-W2-8). As of the last build.
   bool _canCount = false;
 
-  /// The person changed a figure or a reason: polls stop re-seeding.
-  bool _edited = false;
   bool _dirty = false;
   Future<bool>? _inFlight;
   Timer? _debounce;
@@ -118,7 +115,9 @@ class _CountEditorState extends ConsumerState<CountEditor>
       if (d == null) return;
       if (!_hydrated) {
         setState(() => _hydrate(d));
-      } else if (!_edited) {
+      } else if (!next.isLoading && _inFlight == null) {
+        // Not while a save is on its way: a read answered before it lands
+        // still has the old figure of the row being saved.
         setState(() => _seed(d));
       }
     });
@@ -138,21 +137,34 @@ class _CountEditorState extends ConsumerState<CountEditor>
     _hydrated = true;
   }
 
-  /// Copies the server's figures and reasons. After the first load only
-  /// while nothing was edited here: a poll never overwrites what is typed
-  /// (INV-CNT-026), and never saves.
+  /// Copies the server's figures and reasons into the rows not changed here,
+  /// so what someone else counted meanwhile shows, and is in the finalize
+  /// question. A poll never overwrites what is typed (INV-CNT-026), and never
+  /// saves.
   void _seed(StocktakeFull d) {
-    _counts = {
+    _held = {
       for (final it in d.items)
-        if (it.countedQty != null)
-          it.orgIngredientId: countInputText(it.countedQty!),
+        if (it.countedQty != null) it.orgIngredientId,
     };
-    _held = _counts.keys.toSet();
-    _reasons = {
-      for (final it in d.items)
-        if ((it.varianceReason ?? '').isNotEmpty)
-          it.orgIngredientId: it.varianceReason!,
-    };
+    final counts = {..._counts};
+    final reasons = {..._reasons};
+    for (final it in d.items) {
+      final id = it.orgIngredientId;
+      if (_changedIds.contains(id)) continue;
+      final typed = counts[id] ?? '';
+      final mine = parseCount(typed);
+      // The same number stays as it was typed; text that is no count was
+      // never sent, and stays to be put right.
+      if (mine != it.countedQty &&
+          !(typed.trim().isNotEmpty && (mine == null || mine < 0))) {
+        counts[id] = it.countedQty == null
+            ? ''
+            : countInputText(it.countedQty!);
+      }
+      if (it.countedQty != null) reasons[id] = it.varianceReason ?? '';
+    }
+    _counts = counts;
+    _reasons = reasons;
   }
 
   /// A figure or a reason changed: save 1.2 s after the last change.
@@ -215,19 +227,21 @@ class _CountEditorState extends ConsumerState<CountEditor>
     _inFlight = save;
     final ok = await save;
     _inFlight = null;
-    if (mounted) setState(() => _saving = false);
+    if (mounted) {
+      // A read that left before this save has the old figures: ask again.
+      ref.invalidate(stocktakeProvider(widget.stocktakeId));
+      setState(() => _saving = false);
+    }
     return ok;
   }
 
   void _setCount(String id, String v) {
-    _edited = true;
     _changedIds.add(id);
     setState(() => _counts = {..._counts, id: v});
     _changed();
   }
 
   void _setReason(String id, String v) {
-    _edited = true;
     _changedIds.add(id);
     setState(() => _reasons = {..._reasons, id: v});
     _changed();
@@ -240,6 +254,10 @@ class _CountEditorState extends ConsumerState<CountEditor>
     final t = ref.read(tProvider);
     if (missing.isNotEmpty) {
       DashToast.error(context, t('inventory.stocktakes.finalizeBlocked'));
+      return;
+    }
+    if (_counts.values.any(dashAmountRefused)) {
+      DashToast.error(context, t('inputs.unreadable'));
       return;
     }
     // The button says "Review", and book stock can't be put back afterwards.
@@ -792,23 +810,24 @@ class _CountEditorState extends ConsumerState<CountEditor>
         ],
       ),
       CountBookCell(book: r.bookQty, opening: r.openingQty, unit: r.unit),
-      DashTextInput(
-        key: ValueKey('count-input-$id'),
-        value: _counts[id] ?? '',
-        enabled: _canCount,
-        onChanged: (v) => _setCount(id, v),
-        semanticLabel:
-            '${t('inventory.stocktakes.counted')} ${r.ingredientName}',
-        keyboardType: const TextInputType.numberWithOptions(
-          decimal: true,
-          signed: true,
+      DashFormField<String>(
+        errorText: dashNumberProblem(context, _counts[id] ?? ''),
+        builder: (context, invalid) => DashTextInput(
+          invalid: invalid,
+          key: ValueKey('count-input-$id'),
+          value: _counts[id] ?? '',
+          enabled: _canCount,
+          onChanged: (v) => _setCount(id, v),
+          semanticLabel:
+              '${t('inventory.stocktakes.counted')} ${r.ingredientName}',
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+          inputFormatters: dashAmountInput,
+          textDirection: TextDirection.ltr,
+          mono: true,
         ),
-        inputFormatters: [
-          dashLatinDigits,
-          FilteringTextInputFormatter.allow(_numberChars),
-        ],
-        textDirection: TextDirection.ltr,
-        mono: true,
       ),
       diff == null
           ? Text(t('inventory.stocktakes.notCounted'), style: muted)
@@ -841,10 +860,6 @@ class _CountEditorState extends ConsumerState<CountEditor>
     ]);
   }
 }
-
-/// What a number input lets through (`type="number"`: digits, a point, a
-/// minus).
-final RegExp _numberChars = RegExp(r'[0-9.\-]');
 
 /// Six skeleton rows in the table's frame (INV-CNT-032).
 class _EditorSkeleton extends StatelessWidget {

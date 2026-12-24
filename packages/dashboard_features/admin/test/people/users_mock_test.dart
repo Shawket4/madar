@@ -377,6 +377,27 @@ void main() {
       },
     );
 
+    test(
+      'at one branch, a setting for all branches is what "inherit" says',
+      () {
+        CapabilityAccess row(List<Map<String, Object?>> overrides) =>
+            CapabilityAccess.fromJson({
+              'capability': 'orders.void',
+              'effective': false,
+              'source': 'deny',
+              'editable': true,
+              'from_roles': ['Cashier'],
+              'overrides': overrides,
+            });
+        final denied = row([
+          {'effect': 'deny', 'branch_id': null},
+        ]);
+        expect(inheritKey(row([]), SeedIds.zamalek), 'access.inheritOn');
+        expect(inheritKey(denied, SeedIds.zamalek), 'access.inheritDenied');
+        expect(inheritKey(denied, null), 'access.inheritOn');
+      },
+    );
+
     test('locked reasons by who is looking', () async {
       expect(
         (await _api().api.authz.userAccess(id: SeedIds.owner)).lockedReason,

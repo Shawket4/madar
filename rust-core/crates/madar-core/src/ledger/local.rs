@@ -202,11 +202,18 @@ pub(crate) fn queued_receipt(
     Ok(Some(receipt))
 }
 
-/// Queue a sale: the outbox op and its local row, one transaction.
+/// Queue a sale: the outbox op and its local row, one transaction. A bill
+/// charged again after the server refused its payment is the new payment, here
+/// as in the queue ([`enqueue_on`]); a row the server has is left to it.
 pub(crate) fn commit_order(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
+    let again: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE id=?1 AND status='dead')",
+        [&op.id],
+        |r| r.get(0),
+    )?;
     let seq = enqueue_on(tx, op)?;
     let key = op.entity_id.as_deref().expect("create_order names its row");
-    if stored(tx, T_ORDER, key)?.is_none() {
+    if stored(tx, T_ORDER, key)?.is_none_or(|s| again && s.origin == "local" && !s.acked) {
         write_row(tx, T_ORDER, key, row, Origin::Local, None)?;
     }
     Ok(seq)

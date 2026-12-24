@@ -209,6 +209,7 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
     final t = _t;
     final api = ref.read(apiProvider).menu;
     final invalidate = ref.menuInvalidate;
+    final made = <Object>[];
     final r = await runBulk(rows, (row) async {
       final categoryId = pasteCategoryId(row, categories);
       final price = pastePricePiastres(row);
@@ -216,6 +217,13 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
       if (price == null) throw StateError(row['base_price'] ?? '');
       final name = row['name'] ?? '';
       final desc = row['description'] ?? '';
+      final act = {
+        'org': widget.orgId,
+        'name': name,
+        'price': price,
+        'category': categoryId,
+        'description': desc,
+      };
       await api.createMenuItem(
         body: CreateMenuItemRequest(
           orgId: widget.orgId,
@@ -223,17 +231,15 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
           basePrice: price,
           categoryId: categoryId,
           description: desc.isEmpty ? null : desc,
-          clientRef: _pasteKeys.keyFor({
-            'org': widget.orgId,
-            'name': name,
-            'price': price,
-            'category': categoryId,
-            'description': desc,
-          }),
+          clientRef: _pasteKeys.keyFor(act),
           explicitNulls: const {'description'},
         ),
       );
+      made.add(act);
     });
+    // Only once the whole paste is done: the same row twice in it stays one
+    // item.
+    made.forEach(_pasteKeys.settle);
     invalidate.catalog();
     if (!mounted) return;
     if (r.failed.isEmpty) {
@@ -347,7 +353,7 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
     Map<String, String> categoryNames, {
     required bool canEdit,
     required String? branchId,
-    required Map<String, BranchMenuOverride> overrides,
+    required Map<String, BranchMenuOverride>? overrides,
   }) {
     String category(MenuItemWithCosts m) =>
         categoryNames[m.categoryId ?? ''] ?? '—';
@@ -438,14 +444,17 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
           label: t('menu.atBranch'),
           text: (m) => t('menu.atBranch'),
           card: DashCardRole.control,
-          cell: (context, m) => ItemBranchSwitch(
-            key: ValueKey('branch-switch-${m.id}'),
-            branchId: branchId,
-            itemId: m.id,
-            itemName: _name(m),
-            row: overrides[m.id],
-            enabled: canEdit,
-          ),
+          // Not read is not "no setting of its own", which shows as on sale.
+          cell: (context, m) => overrides == null
+              ? const Text('—')
+              : ItemBranchSwitch(
+                  key: ValueKey('branch-switch-${m.id}'),
+                  branchId: branchId,
+                  itemId: m.id,
+                  itemName: _name(m),
+                  row: overrides[m.id],
+                  enabled: canEdit,
+                ),
         ),
     ];
   }
@@ -482,9 +491,10 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
     final q = ref.watch(menuCatalogProvider(query));
     final catalog = q.value ?? (q.hasError ? null : _last);
     if (q.hasValue) _last = q.value;
-    final overrides = branchId == null
+    final overridesQ = branchId == null
         ? null
-        : ref.watch(branchMenuOverridesProvider(branchId)).value;
+        : ref.watch(branchMenuOverridesProvider(branchId));
+    final overrides = overridesQ?.value;
     // What the shop has, whatever the list is filtered to: an empty menu adds,
     // any other replaces.
     final whole = canCreate
@@ -608,6 +618,15 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
             }),
           ),
       ],
+      // The switches for this branch could not be read; the list itself was.
+      figures: overridesQ != null && overridesQ.failedFirst
+          ? DashErrorState(
+              message: errorMessage(overridesQ.error, t),
+              onRetry: () =>
+                  ref.invalidate(branchMenuOverridesProvider(branchId!)),
+              retrying: overridesQ.isLoading,
+            )
+          : null,
       child: DashDataTable<MenuItemWithCosts>(
         columns: _columns(
           t,
@@ -615,10 +634,9 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
           names,
           canEdit: canEdit,
           branchId: branchId,
-          overrides: {
-            for (final o in overrides ?? const <BranchMenuOverride>[])
-              o.menuItemId: o,
-          },
+          overrides: overrides == null
+              ? null
+              : {for (final o in overrides) o.menuItemId: o},
         ),
         cards: DashCards(
           picture: (context, m) => DashCardPicture(

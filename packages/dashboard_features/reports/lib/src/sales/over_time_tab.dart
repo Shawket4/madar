@@ -83,7 +83,14 @@ class SalesOverTimeTab extends ConsumerWidget {
       if (pd != null) ref.invalidate(peakDaysProvider(scope.opsRange));
     }
 
-    final points = ts?.value ?? const <TimeseriesPoint>[];
+    final points = withEmptyPeriods(
+      f,
+      ts?.value ?? const <TimeseriesPoint>[],
+      from: scope.from,
+      to: scope.to,
+      now: ref.watch(clockProvider)(),
+      granularity: gran,
+    );
     final peaks = <FinPeak>[
       for (final p in ph?.value ?? const <PeakHourPoint>[])
         (
@@ -164,6 +171,9 @@ class SalesOverTimeTab extends ConsumerWidget {
             dot: opsPaymentColor(context.madarColors, m, k),
             gap: k == 0,
           ),
+        // The methods are what was taken; the sales are after refunds.
+        if ((p.refunded ?? 0) > 0)
+          finTip(t('orders.givenBack'), f.fmtMoney(-p.refunded!)),
         finTip(t.nOrders, f.fmtNumber(p.orders), gap: true),
         finTip(t.nItemsSold, f.fmtNumber(p.lineItems)),
         finTip(t('analytics.addonsSold'), f.fmtNumber(p.addons)),

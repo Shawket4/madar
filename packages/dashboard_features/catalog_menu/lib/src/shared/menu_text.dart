@@ -6,6 +6,7 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 /// The label of the single size that carries a simple item's price (the web's
@@ -57,32 +58,9 @@ String unitWord(Translator t, String unit) =>
 String sizeLabelText(String label, String oneSizeText) =>
     label == oneSize ? oneSizeText : label;
 
-/// Keeps what a quantity or price cell accepts while typing: digits and dots,
-/// a comma read as a dot (the web's `cleanQty`, then one decimal point kept).
-String cleanDecimal(String v) {
-  final s = v.replaceAll(',', '.').replaceAll(RegExp(r'[^\d.]'), '');
-  final dot = s.indexOf('.');
-  if (dot == -1) return s;
-  return s.substring(0, dot + 1) + s.substring(dot + 1).replaceAll('.', '');
-}
-
-/// JavaScript's `Number(text)`: blank -> 0, surrounding spaces ignored,
-/// anything else that is not a number -> NaN.
-double jsNumber(String text) {
-  final s = text.trim();
-  if (s.isEmpty) return 0;
-  return double.tryParse(s) ?? double.nan;
-}
-
-/// JavaScript's `parseFloat(text)`: the longest leading number ("45 EGP" ->
-/// 45), else NaN.
-double jsParseFloat(String text) {
-  final m = RegExp(
-    r'^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?',
-  ).firstMatch(text.trimLeft());
-  if (m == null) return double.nan;
-  return double.parse(m[0]!);
-}
+/// The number in [text], read as the rest of the dashboard reads a typed one
+/// ([dashParseNumber]); NaN when blank or not a number.
+double typedNumber(String text) => dashParseNumber(text) ?? double.nan;
 
 /// JavaScript's `Math.round` (halves round up, towards +infinity).
 int jsRound(num v) => (v + 0.5).floor();

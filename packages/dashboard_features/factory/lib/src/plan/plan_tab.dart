@@ -61,13 +61,13 @@ Future<void> _create(
 ) async {
   final t = ref.read(tProvider);
   final api = ref.read(apiProvider).production;
-  final keys = ref.read(factoryAttemptKeysProvider);
   final bus = ref.read(realtimeBusProvider);
   final today = ref.read(formatProvider).businessDate();
   final sel = ref.read(planSelectionProvider(place.branchId));
   final rows =
       ref.read(productionPlanProvider(place.branchId)).value ?? const [];
   final ticks = ref.read(planSelectionProvider(place.branchId).notifier);
+  final keys = ticks.keys;
   final busy = ref.read(_planBusyProvider.notifier)..set(true);
   var made = 0;
   try {

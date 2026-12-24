@@ -9,6 +9,7 @@ class ActivateDeviceRequest {
     required this.code,
     this.deviceCode,
     required this.deviceId,
+    this.holdsWorkOf,
     this.platform,
     this.explicitNulls = const {},
   });
@@ -26,6 +27,10 @@ class ActivateDeviceRequest {
       'ActivateDeviceRequest.device_code',
     ),
     deviceId: decString(json['device_id'], 'ActivateDeviceRequest.device_id'),
+    holdsWorkOf: decStringN(
+      json['holds_work_of'],
+      'ActivateDeviceRequest.holds_work_of',
+    ),
     platform: decStringN(json['platform'], 'ActivateDeviceRequest.platform'),
   );
 
@@ -41,6 +46,10 @@ class ActivateDeviceRequest {
   /// The install's own id (the core's `lan_device_id`).
   final String deviceId;
 
+  /// The branch whose unsent work the device still holds. A code of any other
+  /// branch is refused then, and stays free.
+  final String? holdsWorkOf;
+
   final String? platform;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -54,6 +63,8 @@ class ActivateDeviceRequest {
     if (deviceCode != null || explicitNulls.contains('device_code'))
       'device_code': deviceCode,
     'device_id': deviceId,
+    if (holdsWorkOf != null || explicitNulls.contains('holds_work_of'))
+      'holds_work_of': holdsWorkOf,
     if (platform != null || explicitNulls.contains('platform'))
       'platform': platform,
   };

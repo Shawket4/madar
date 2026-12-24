@@ -148,7 +148,7 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                   picked: payoutType,
                   onPick: notifier.setPayoutType,
                 ),
-              if (asksType && payoutType == 'stock_purchase')
+              if (!kEdition && asksType && payoutType == 'stock_purchase')
                 PayoutItemPicker(
                   name: payoutItemName,
                   onPick: notifier.setPayoutItem,
@@ -165,7 +165,8 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                   style: MadarType.labelSm.copyWith(color: colors.textMuted),
                 ),
               ),
-              if (!isIn && tillDawamOn(ref.bridge)) const _AdvanceToPicker(),
+              if (!kEdition && !isIn && tillDawamOn(ref.bridge))
+                const _AdvanceToPicker(),
               if (error != null)
                 NoticeBanner(
                   text: error.of(bridge),
@@ -369,7 +370,9 @@ class _AdvanceToPicker extends ConsumerWidget {
         children: [
           MadarRow(
             title: bridge.tr(key: 'cash.expense_advance_none'),
-            onTap: () => Navigator.of(context).pop(),
+            onTap: () => Navigator.of(
+              context,
+            ).pop(const BranchPersonView(employeeId: '', name: '')),
             chevron: false,
           ),
           for (final p in people)
@@ -382,7 +385,12 @@ class _AdvanceToPicker extends ConsumerWidget {
         ],
       ),
     );
-    notifier.setAdvanceTo(picked?.employeeId, picked?.name);
+    // Dismissed: keep who was there. "None" pops an empty id.
+    if (picked == null) return;
+    notifier.setAdvanceTo(
+      picked.employeeId.isEmpty ? null : picked.employeeId,
+      picked.employeeId.isEmpty ? null : picked.name,
+    );
   }
 
   @override

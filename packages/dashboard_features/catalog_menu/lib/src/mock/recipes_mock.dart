@@ -151,7 +151,7 @@ void registerRecipesMocks(MockServer server, MockDb db) {
         'org_ingredient_id': ingredientId,
         'ingredient_name': data.ingredientName(ingredientId),
         'unit': l['unit'],
-        'quantity_used': q is num ? q.toDouble() : jsParseFloat('$q'),
+        'quantity_used': q is num ? q.toDouble() : typedNumber('$q'),
         'usable_quantity': data.usableOf(ingredientId, q),
       });
     }

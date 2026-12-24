@@ -37,7 +37,6 @@ class StudioStepsSection extends ConsumerWidget {
     final q = ref.watch(stepPresetsProvider);
     final presets = q.value ?? const <RecipeStepPreset>[];
     final bySlug = {for (final p in presets) p.slug: p};
-    final settled = q.hasValue || q.failedFirst;
     final wide = MediaQuery.sizeOf(context).width >= StudioMetrics.sm;
 
     void set(int i, StepDraft s) =>
@@ -60,7 +59,7 @@ class StudioStepsSection extends ConsumerWidget {
 
     Widget row(int i, StepDraft step) {
       final preset = step.isPreset ? bySlug[step.presetSlug] : null;
-      final missing = step.isPreset && preset == null && settled;
+      final missing = step.isPreset && preset == null && q.hasValue;
       final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.sm,
@@ -230,6 +229,12 @@ class StudioStepsSection extends ConsumerWidget {
               textAlign: TextAlign.center,
               style: DashType.body.copyWith(color: c.textSecondary),
             ),
+          ),
+        if (q.failedFirst && steps.any((s) => s.isPreset))
+          DashErrorState(
+            message: errorMessage(q.error, t),
+            retrying: q.isLoading,
+            onRetry: () => ref.invalidate(stepPresetsProvider),
           ),
         for (final (i, s) in steps.indexed) row(i, s),
         if (!readOnly)

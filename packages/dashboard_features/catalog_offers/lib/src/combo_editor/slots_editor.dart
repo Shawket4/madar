@@ -193,7 +193,7 @@ class _SlotCard extends ConsumerWidget {
             ? TextDirection.rtl
             : (number ? TextDirection.ltr : null),
         keyboardType: number ? TextInputType.number : null,
-        inputFormatters: number ? const [NumberText()] : null,
+        inputFormatters: number ? dashAmountInput : null,
         mono: number,
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => onSubmit(),
@@ -228,7 +228,7 @@ class _SlotCard extends ConsumerWidget {
               enabled: enabled,
               textDirection: TextDirection.ltr,
               keyboardType: TextInputType.number,
-              inputFormatters: const [NumberText()],
+              inputFormatters: dashAmountInput,
               mono: true,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => onSubmit(),

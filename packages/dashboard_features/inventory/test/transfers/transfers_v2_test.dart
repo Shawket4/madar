@@ -202,6 +202,26 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('request_accept: Send now again after the sending failed sends '
+      'it; the accepted lines are not touched', (tester) async {
+    final s = _v2(rule: 'request_accept');
+    final h = await pumpTransfers(tester, server: s.server, db: s.db);
+    await openRow(h, 'TR-6');
+    await h.tap(inDrawer(byKey('transfer-step-adjust')));
+    final boom = MockResponse.error(500, 'Dispatch failed');
+    s.server.fail('POST', stepRoute('dispatch'), boom);
+    await h.tap(dialogSave);
+    await h.expectToast(h.refusalWords(boom));
+    await h.tap(dialogSave);
+    expect(h.server.callsTo(stepRoute('accept')), hasLength(1));
+    final patch = h.server
+        .callsTo(itemRoute)
+        .singleWhere((c) => c.method == 'PATCH');
+    expect(patch.body! as Map, isNot(contains('lines')));
+    expect(h.server.callsTo(stepRoute('dispatch')), hasLength(2));
+    await h.expectToast('Transfer sent');
+  });
+
   testWidgets('the drawer of an accepted draft: Send now opens the dispatch '
       'dialog with the accepted quantities', (tester) async {
     final s = _v2(rule: 'request_accept');

@@ -102,7 +102,9 @@ class AllowListEditor extends ConsumerWidget {
                       restricted
                           ? t(
                               'paymentMethods.availability.selectedCount',
-                              count: ids.length,
+                              count: methods
+                                  .where((m) => ids.contains(m.id))
+                                  .length,
                             )
                           : t('paymentMethods.availability.inherits'),
                       style: DashType.small.copyWith(color: c.textSecondary),

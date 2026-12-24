@@ -458,8 +458,7 @@ class _LinesTable extends ConsumerWidget {
             qty(l.quantityOrdered, l.purchaseUnit),
             if (arrived) ...[
               f.fmtNumber(l.quantityReceived),
-              // Closed without the rest: nothing more is awaited.
-              f.fmtNumber(closed ? 0 : poLineBackorder(l)),
+              f.fmtNumber(poLineBackorder(l, closedShort: closed)),
             ],
             f.fmtMoney(l.lineCost),
           ], key: ValueKey('po-page-line-${l.id}')),

@@ -19,7 +19,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../offers/offers_page.dart' show OffersFrame;
 import '../shared/form_parts.dart';
 import '../shared/menu_options.dart' show sellingBranchesProvider;
-import '../shared/offers_format.dart' show NumberText;
 import 'eligible_items_control.dart';
 import 'staff_rules.dart';
 
@@ -293,7 +292,7 @@ class _RuleFields extends ConsumerWidget {
                 onChanged: (s) => onChanged(value.copyWith(allowance: s)),
                 semanticLabel: t('staffPool.allowance'),
                 keyboardType: TextInputType.number,
-                inputFormatters: const [NumberText()],
+                inputFormatters: dashAmountInput,
                 textDirection: TextDirection.ltr,
                 mono: true,
                 invalid: errors.allowance != null,

@@ -45,6 +45,14 @@ pub struct CreateAssignmentRequest {
     pub effective_to: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
+    /// The person's assignment this one takes the place of. It is removed in the same step, so a refusal leaves them on it.
+    #[serde(
+        rename = "replaces",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub replaces: Option<Option<uuid::Uuid>>,
     #[serde(rename = "work_shift_id")]
     pub work_shift_id: uuid::Uuid,
 }
@@ -57,6 +65,7 @@ impl CreateAssignmentRequest {
             effective_from: None,
             effective_to: None,
             employee_id,
+            replaces: None,
             work_shift_id,
         }
     }

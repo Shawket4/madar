@@ -144,6 +144,7 @@ void main() {
         ),
       );
       expect(total.style!.decoration, TextDecoration.lineThrough);
+      expect(find.byKey(const ValueKey('order-sheet-cogs')), findsNothing);
     },
   );
 
@@ -170,6 +171,24 @@ void main() {
       ),
     );
   });
+
+  testWidgets(
+    'tax already in the prices is a note under Total, not a line that '
+    'adds up twice',
+    (tester) async {
+      final s = ordersServer();
+      final id = OrderSeedIds.showcase('voided');
+      s.db['orders'].find(id)!
+        ..['tax_amount'] = 1400
+        ..['tax_inclusive'] = true;
+      final h = await _open(tester, id, server: s.server, db: s.db);
+      Finder line() => find.byWidgetPredicate(
+        (w) => w is DashSummaryLine && w.label == h.t('orders.tax'),
+      );
+      expect(line(), findsNothing);
+      expect(inSheet(find.textContaining('Includes ')), findsOneWidget);
+    },
+  );
 
   testWidgets('no service charge line on a sale without one', (tester) async {
     final s = ordersServer();
@@ -1118,7 +1137,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(inSum(find.text('Tax')), findsOneWidget);
+    // The seed's prices include the tax.
+    expect(inSum(find.text('Tax')), findsNothing);
+    expect(inSum(find.textContaining('Includes ')), findsOneWidget);
     expect(inSum(find.text('Delivery fee')), findsNothing);
   });
 

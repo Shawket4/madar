@@ -9,7 +9,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -88,11 +87,13 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
 
   /// REP-FIN-030 Fix: record `acted` without waiting, then go fix it.
   void _fix(MarginLedgerRow r, Signal s, Scope scope) {
-    final bus = ref.read(realtimeBusProvider);
-    _post(
-      _decision(r, s, 'acted', scope.branchId),
-      scope.orgId!,
-    ).then((_) => invalidateInsights(bus), onError: (Object _) {});
+    if (ref.read(authzProvider).can(Cap.menuItemsEdit)) {
+      final bus = ref.read(realtimeBusProvider);
+      _post(
+        _decision(r, s, 'acted', scope.branchId),
+        scope.orgId!,
+      ).then((_) => invalidateInsights(bus), onError: (Object _) {});
+    }
     final to = _fixPath(r, s);
     // The item's Back returns here, filters and all (`DashListMemory`).
     if (to.startsWith('/menu/items/')) ref.dashOpenedFrom(context, to);
@@ -111,8 +112,8 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
     try {
       await _post(_decision(r, s, action, scope.branchId), scope.orgId!);
       invalidateInsights(bus);
-    } on Object {
-      if (mounted) DashToast.error(context, t('common.somethingWrong'));
+    } on Object catch (e) {
+      if (mounted) DashToast.error(context, errorMessage(e, t));
     }
   }
 
@@ -292,9 +293,11 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
             onRetry: retry,
             toolbar: _toolbar(context),
             empty: DashEmptyState(
-              title: _flagged
-                  ? t('insights.profitability.noFlags')
-                  : t('insights.profitability.noRows'),
+              title: all.isEmpty
+                  ? t('insights.profitability.noRows')
+                  : _class != null
+                  ? t('common.noResults')
+                  : t('insights.profitability.noFlags'),
             ),
             columns: tableColumns(f, cols),
           )
@@ -486,6 +489,9 @@ class _ProfitabilityTabState extends ConsumerState<ProfitabilityTab> {
                         'flag-${r.menuItemId}-${r.sizeLabel}-${s.kind}',
                       ),
                       signal: s,
+                      canAct: ref.watch(
+                        authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+                      ),
                       busy: _pending > 0,
                       onFix: () => _fix(r, s, scope),
                       fixTo: _fixPath(r, s),
@@ -611,6 +617,7 @@ class FinSoldCell extends ConsumerWidget {
 class FinFlagChip extends ConsumerWidget {
   const FinFlagChip({
     required this.signal,
+    required this.canAct,
     required this.busy,
     required this.onFix,
     required this.onDecide,
@@ -619,6 +626,9 @@ class FinFlagChip extends ConsumerWidget {
   });
 
   final Signal signal;
+
+  /// May edit the menu; someone who may not reads the reason alone.
+  final bool canAct;
   final bool busy;
   final VoidCallback onFix;
   final Future<void> Function(String action) onDecide;
@@ -645,6 +655,7 @@ class FinFlagChip extends ConsumerWidget {
       ),
       content: (context, pc) => _FlagCard(
         signal: signal,
+        canAct: canAct,
         busy: busy,
         onFix: onFix,
         fixTo: fixTo,
@@ -660,6 +671,7 @@ class FinFlagChip extends ConsumerWidget {
 class _FlagCard extends ConsumerWidget {
   const _FlagCard({
     required this.signal,
+    required this.canAct,
     required this.busy,
     required this.onFix,
     required this.fixTo,
@@ -667,6 +679,7 @@ class _FlagCard extends ConsumerWidget {
   });
 
   final Signal signal;
+  final bool canAct;
   final bool busy;
   final VoidCallback onFix;
   final String? fixTo;
@@ -688,40 +701,42 @@ class _FlagCard extends ConsumerWidget {
             finSignalReason(t, f, signal),
             style: DashType.body.copyWith(color: c.textPrimary, height: 1.6),
           ),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              DashButton(
-                label: t('insights.actions.fix'),
-                icon: 'wrench',
-                size: DashButtonSize.compact,
-                onPressed: busy ? null : onFix,
-                to: fixTo,
-              ),
-              DashButton(
-                label: t('insights.actions.dismiss'),
-                icon: 'x',
-                size: DashButtonSize.compact,
-                variant: DashButtonVariant.outline,
-                onPressed: busy ? null : () => onDecide('dismissed'),
-              ),
-              DashButton(
-                label: t('insights.actions.snooze'),
-                icon: 'bell-off',
-                size: DashButtonSize.compact,
-                variant: DashButtonVariant.outline,
-                onPressed: busy ? null : () => onDecide('snoozed'),
-              ),
-            ],
-          ),
+          if (canAct)
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                DashButton(
+                  label: t('insights.actions.fix'),
+                  icon: 'wrench',
+                  size: DashButtonSize.compact,
+                  onPressed: busy ? null : onFix,
+                  to: fixTo,
+                ),
+                DashButton(
+                  label: t('insights.actions.dismiss'),
+                  icon: 'x',
+                  size: DashButtonSize.compact,
+                  variant: DashButtonVariant.outline,
+                  onPressed: busy ? null : () => onDecide('dismissed'),
+                ),
+                DashButton(
+                  label: t('insights.actions.snooze'),
+                  icon: 'bell-off',
+                  size: DashButtonSize.compact,
+                  variant: DashButtonVariant.outline,
+                  onPressed: busy ? null : () => onDecide('snoozed'),
+                ),
+              ],
+            ),
         ],
       ),
     );
   }
 }
 
-/// REP-FIN-036…041 the target readout and its editor.
+/// REP-FIN-036…041 the target readout and its editor; the readout alone for
+/// someone who may not move the target.
 class FinTargetEditor extends ConsumerWidget {
   const FinTargetEditor({
     required this.orgId,
@@ -742,7 +757,29 @@ class FinTargetEditor extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
-    final text = finTargetText(t, f, targetPct, targetSource);
+    // The shop's own target needs the right at every branch.
+    final (canOrg, canBranch) = ref.watch(
+      authzProvider.select(
+        (a) => (
+          a.canEverywhere(Cap.menuItemsEdit),
+          branchId != null && a.can(Cap.menuItemsEdit),
+        ),
+      ),
+    );
+    final editable = canOrg || canBranch;
+    final text = finTargetText(
+      t,
+      f,
+      targetPct,
+      targetSource,
+      editable: editable,
+    );
+    if (!editable) {
+      return Text(
+        text,
+        style: DashType.body.copyWith(color: context.madarColors.textSecondary),
+      );
+    }
     return DashPopover(
       width: finPopoverWidth,
       anchor: (context, pc) => DashPressable(
@@ -778,8 +815,12 @@ class FinTargetEditor extends ConsumerWidget {
           );
         },
       ),
-      content: (context, pc) =>
-          FinTargetForm(orgId: orgId, branchId: branchId, onSaved: pc.close),
+      content: (context, pc) => FinTargetForm(
+        orgId: orgId,
+        branchId: branchId,
+        canOrg: canOrg,
+        onSaved: pc.close,
+      ),
     );
   }
 }
@@ -789,12 +830,16 @@ class FinTargetForm extends ConsumerStatefulWidget {
   const FinTargetForm({
     required this.orgId,
     required this.branchId,
+    required this.canOrg,
     required this.onSaved,
     super.key,
   });
 
   final String orgId;
   final String? branchId;
+
+  /// May move the shop's own target, not only the branch's.
+  final bool canOrg;
   final VoidCallback onSaved;
 
   @override
@@ -839,7 +884,7 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
       if (orgDirty) {
         await api.putMarginTarget(
           orgId: widget.orgId,
-          body: PutTargetRequest(targetPct: double.parse(_org.trim())),
+          body: PutTargetRequest(targetPct: dashParseNumber(_org)!),
         );
         saved = true;
       }
@@ -848,7 +893,7 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
           orgId: widget.orgId,
           body: PutTargetRequest(
             branchId: widget.branchId,
-            targetPct: double.parse(_branch.trim()),
+            targetPct: dashParseNumber(_branch)!,
           ),
         );
         saved = true;
@@ -858,11 +903,11 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
         DashToast.success(context, t('common.savedChanges'));
         widget.onSaved();
       }
-    } on Object {
+    } on Object catch (e) {
       // A saved org default is shown even when the branch PUT then failed
       // (divergence REP-FIN-040).
       if (saved) invalidateInsights(bus);
-      if (mounted) DashToast.error(context, t('common.somethingWrong'));
+      if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -911,10 +956,7 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
           mono: true,
           textDirection: TextDirection.ltr,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            dashLatinDigits,
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-eE+]')),
-          ],
+          inputFormatters: dashAmountInput,
         ),
       ],
     );
@@ -956,16 +998,17 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
               mainAxisSize: MainAxisSize.min,
               spacing: Space.md,
               children: [
-                field(
-                  t('insights.target.orgDefault'),
-                  _org,
-                  builtin,
-                  (v) => setState(() {
-                    _org = v;
-                    _orgEdited = true;
-                  }),
-                  const ValueKey('fin-target-org'),
-                ),
+                if (widget.canOrg)
+                  field(
+                    t('insights.target.orgDefault'),
+                    _org,
+                    builtin,
+                    (v) => setState(() {
+                      _org = v;
+                      _orgEdited = true;
+                    }),
+                    const ValueKey('fin-target-org'),
+                  ),
                 if (widget.branchId != null)
                   field(
                     t('insights.target.branchOverride'),

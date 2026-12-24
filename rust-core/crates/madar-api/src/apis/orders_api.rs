@@ -33,6 +33,8 @@ pub struct ExportOrdersParams {
     pub to: Option<String>,
     /// Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list). The dashboards always sent the list's filter here; until 2026-12-04 it was ignored and a list filtered to delivery exported every order.
     pub order_type: Option<String>,
+    /// Filter by how the customer takes it: \"dine_in\" or \"takeaway\", as each order's own `service_mode` says (a delivery is \"takeaway\"). Additive.
+    pub service_mode: Option<String>,
     /// Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list).
     pub channel: Option<String>,
     /// One customer's orders (as the list). Additive.
@@ -67,6 +69,8 @@ pub struct ListOrdersParams {
     pub to: Option<String>,
     /// Filter by order origin: \"dine_in\" or \"delivery\".
     pub order_type: Option<String>,
+    /// Filter by how the customer takes it: \"dine_in\" or \"takeaway\", as each order's own `service_mode` says (a delivery is \"takeaway\"). Additive.
+    pub service_mode: Option<String>,
     /// Filter delivery orders by channel: \"in_mall\" or \"outside\".
     pub channel: Option<String>,
     /// One customer's orders. Additive.
@@ -249,6 +253,9 @@ pub async fn export_orders(
     if let Some(ref param_value) = params.order_type {
         req_builder = req_builder.query(&[("order_type", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.service_mode {
+        req_builder = req_builder.query(&[("service_mode", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.channel {
         req_builder = req_builder.query(&[("channel", &param_value.to_string())]);
     }
@@ -386,6 +393,9 @@ pub async fn list_orders(
     }
     if let Some(ref param_value) = params.order_type {
         req_builder = req_builder.query(&[("order_type", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.service_mode {
+        req_builder = req_builder.query(&[("service_mode", &param_value.to_string())]);
     }
     if let Some(ref param_value) = params.channel {
         req_builder = req_builder.query(&[("channel", &param_value.to_string())]);

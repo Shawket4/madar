@@ -94,6 +94,7 @@ pub struct MarginLedgerRow {
     pub prev_quantity: i64,
     #[serde(rename = "quantity_sold")]
     pub quantity_sold: i64,
+    /// What the shop kept of the lines: paid swaps in (their cost is in `cost`), the tax inside the price out.
     #[serde(rename = "revenue")]
     pub revenue: i64,
     /// `\"one_size\"` for items without sizes.

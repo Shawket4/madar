@@ -13,6 +13,7 @@
 /// caller says how many and in what words.
 library;
 
+import 'package:design_system/src/brand.dart' show MadarSymbol;
 import 'package:design_system/src/clipped_text.dart';
 import 'package:design_system/src/glyphs.dart';
 import 'package:design_system/src/playful.dart';
@@ -84,6 +85,7 @@ class MadarPerson {
 /// The symbol inside the rail's accent square, inset so the square reads as
 /// a plate rather than a crop.
 const double _railMarkArtwork = 26;
+const double _railOwnMark = 72;
 
 /// The rail tab, exposed on its own for a screen that composes its own
 /// chrome. 72 × 68, 14px corners; active fills with the raised ink, turns
@@ -443,18 +445,22 @@ class _Mark extends StatelessWidget {
     // letter; restoring the artwork alone put the logo back and left the
     // animation on the floor. It was never deleted — it has been sitting
     // in playful.dart unused the whole time.
+    // A build with a brand of its own has a still picture, not the orbit.
+    const ownBrand = bool.hasEnvironment('APP_NAME');
     final mark = Container(
-      width: Metrics.railMark,
-      height: Metrics.railMark,
+      width: ownBrand ? _railOwnMark : Metrics.railMark,
+      height: ownBrand ? _railOwnMark : Metrics.railMark,
       alignment: Alignment.center,
       // No plate: the mark sits straight on the rail, in the rail's own ink,
       // so it reads on the chrome in every theme — the ambient ink would
       // follow the page's brightness, and the rail is not the page.
-      child: AnimatedBrandMark(
-        symbolSize: _railMarkArtwork,
-        wordmark: false,
-        ink: colors.onChrome,
-      ),
+      child: ownBrand
+          ? const MadarSymbol(size: _railOwnMark, reversed: true)
+          : AnimatedBrandMark(
+              symbolSize: _railMarkArtwork,
+              wordmark: false,
+              ink: colors.onChrome,
+            ),
     );
     if (onTap == null) return ExcludeSemantics(child: mark);
     return TactileScale(onTap: onTap, child: mark);
@@ -674,7 +680,7 @@ class MadarOutboxPill extends StatelessWidget {
       OutboxState.queued => (
         colors.chromeRaised,
         Colors.white,
-        colors.brand,
+        colors.onChrome,
         MadarGlyph.half,
       ),
       OutboxState.offline => (

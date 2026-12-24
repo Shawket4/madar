@@ -292,7 +292,11 @@ class RequestRow extends ConsumerWidget {
           label: t.exists(statusKey) ? t(statusKey) : r.status,
           tone: requestStatusTone[r.status] ?? DashTone.neutral,
         ),
-        if (live)
+        // Reading requests is not deciding them: someone else's needs the
+        // right.
+        if (live &&
+            (mine ||
+                ref.watch(authzProvider.select((a) => a.can(Cap.hrLeaveEdit)))))
           DashRowMenu(
             name: r.employeeName ?? '—',
             acts: [

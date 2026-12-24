@@ -165,7 +165,9 @@ class JournalPage extends ConsumerWidget {
       ),
       primary:
           ref.watch(
-            authzProvider.select((a) => a.can(Cap.accountingEntriesCreate)),
+            authzProvider.select(
+              (a) => a.canEverywhere(Cap.accountingEntriesCreate),
+            ),
           )
           ? DashButton(
               key: const ValueKey('journal-new-entry'),

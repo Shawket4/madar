@@ -79,6 +79,7 @@ pub(crate) fn report_keyed(r: &crate::till::TillReportView) -> BTreeMap<String, 
         "cash_in_refunded_sales",
         r.cash_in_refunded_sales_minor.to_string(),
     );
+    put("cash_tips", r.cash_tips_minor.to_string());
     put("cash_movements_net", r.cash_movements_net_minor.to_string());
     put("cash_in", r.cash_in_minor.to_string());
     put("cash_out", r.cash_out_minor.to_string());

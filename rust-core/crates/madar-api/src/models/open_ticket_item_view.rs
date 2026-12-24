@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpenTicketItemView {
+    /// This line's part of [`TicketBill::deals_amount`]; `line_total` is before it. A line with one takes no reward. Additive.
+    #[serde(rename = "deals_amount", skip_serializing_if = "Option::is_none")]
+    pub deals_amount: Option<i64>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// The line's name and quantity from its relational columns (DB Phase 5.1). Additive: older tills keep reading them out of `line`.
@@ -61,6 +64,7 @@ impl OpenTicketItemView {
         voided: bool,
     ) -> OpenTicketItemView {
         OpenTicketItemView {
+            deals_amount: None,
             id,
             item_name: None,
             line,

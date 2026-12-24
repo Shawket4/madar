@@ -16,9 +16,7 @@ import 'payroll_logic.dart';
 /// Whether this person may read payroll (`canAny(read, run)`).
 final payrollCanReadProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(
-    authzProvider.select(
-      (a) => a.canAny(const [Cap.hrPayrollRead, Cap.hrPayrollRun]),
-    ),
+    authzProvider.select((a) => a.canEverywhere(Cap.hrPayrollRead)),
   ),
 );
 
@@ -93,14 +91,16 @@ enum PayrollTab { payslips, lines, advances, expenses, history }
 /// may add.
 List<PayrollTab> payrollTabsOf(Authz a) {
   final run = a.canAny(const [Cap.hrPayrollRead, Cap.hrPayrollRun]);
+  // The run is the whole business's: held at one branch, the server refuses it.
+  final wholeRun = a.canEverywhere(Cap.hrPayrollRead);
   return [
-    if (run) PayrollTab.payslips,
+    if (wholeRun) PayrollTab.payslips,
     if (run ||
         a.canAny(const [Cap.hrAdjustmentsCreate, Cap.hrDeductionsCreate]))
       PayrollTab.lines,
     if (run || a.can(Cap.hrAdvancesDecide)) PayrollTab.advances,
     if (run || a.can(Cap.hrExpenseAdvancesLog)) PayrollTab.expenses,
-    if (run) PayrollTab.history,
+    if (wholeRun) PayrollTab.history,
   ];
 }
 

@@ -119,7 +119,7 @@ void main() {
         ),
       );
       await h.enterText(cell, '3o,5');
-      expect(blocks.last.lines.single.quantity, '3.5');
+      expect(blocks.last.lines.single.quantity, '3,5');
       await h.enterText(
         find.bySemanticsLabel(h.t('modeling.grid.sizeLabelPh')),
         'Cup',

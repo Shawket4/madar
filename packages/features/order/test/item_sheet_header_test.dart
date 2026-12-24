@@ -267,6 +267,7 @@ void main() {
             ..last = LastItemConfig(
               sizeLabel: 'Large',
               addons: const [_oat],
+              doses: const [],
               optionalFieldIds: const [],
               words: 'Large · Oat milk',
               text: text,
@@ -484,6 +485,7 @@ void main() {
       ..last = const LastItemConfig(
         sizeLabel: 'Large',
         addons: [_oat],
+        doses: [],
         optionalFieldIds: [],
         words: 'Large · Oat milk',
         text: 'Last: Large · Oat milk',

@@ -164,7 +164,7 @@ impl MadarCore {
     /// Does this till's plan hold no realtime stream (Free)? Its poll is then
     /// its only beat, on the slower [`after_free_poll`] schedule.
     pub(crate) fn stream_less_plan(&self) -> bool {
-        !madar_plan::entitlements(self.current_plan()).realtime
+        !crate::EDITION && !madar_plan::entitlements(self.current_plan()).realtime
     }
 
     /// Has a connected stream been silent past [`REALTIME_SILENCE_GRACE`]?

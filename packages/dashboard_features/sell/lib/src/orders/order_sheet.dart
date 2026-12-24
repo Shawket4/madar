@@ -173,7 +173,7 @@ class OrderSheet extends ConsumerWidget {
                   Text(
                     order == null
                         ? t('common.loading')
-                        : fmt.fmtDateTimeFull(order.createdAt),
+                        : fmt.fmtDateTimeFull(order.createdAt, order.timezone),
                     style: DashType.body.copyWith(color: c.textSecondary),
                   ),
               ],
@@ -391,7 +391,7 @@ class _OrderBody extends ConsumerWidget {
         ),
       _Row.text(
         label: t('common.date'),
-        value: fmt.fmtDateTimeFull(o.createdAt),
+        value: fmt.fmtDateTimeFull(o.createdAt, o.timezone),
       ),
       _Row.text(
         key: const ValueKey('order-sheet-service'),
@@ -475,7 +475,11 @@ class _OrderBody extends ConsumerWidget {
             ),
           ),
         if (deliveryOrder != null)
-          _DeliveryTimeline(order: deliveryOrder!, doorAt: o.delivery?.doorAt),
+          _DeliveryTimeline(
+            order: deliveryOrder!,
+            doorAt: o.delivery?.doorAt,
+            tz: o.timezone,
+          ),
         // The order flow's steps (paid, preparing, ready, handed over);
         // nothing when the sale was never tracked.
         OrderFlowSteps(orderId: o.id),
@@ -710,9 +714,12 @@ class _DeliveryInfo extends ConsumerWidget {
             value: switch (d.handedInTo) {
               final to? when to.isNotEmpty => t(
                 'orders.ridersCountBy',
-                args: {'time': fmt.fmtDateTimeFull(at), 'name': to},
+                args: {
+                  'time': fmt.fmtDateTimeFull(at, order.timezone),
+                  'name': to,
+                },
               ),
-              _ => fmt.fmtDateTimeFull(at),
+              _ => fmt.fmtDateTimeFull(at, order.timezone),
             },
           ),
         if (maps != null)
@@ -831,7 +838,13 @@ const List<(String, String)> _steps = [
 ];
 
 class _DeliveryTimeline extends ConsumerWidget {
-  const _DeliveryTimeline({required this.order, required this.doorAt});
+  const _DeliveryTimeline({
+    required this.order,
+    required this.doorAt,
+    required this.tz,
+  });
+
+  final String? tz;
 
   final DeliveryOrder order;
 
@@ -909,7 +922,7 @@ class _DeliveryTimeline extends ConsumerWidget {
                 label: t(label),
                 stamp: _stamp(key) == null
                     ? null
-                    : fmt.fmtDateTimeFull(_stamp(key)),
+                    : fmt.fmtDateTimeFull(_stamp(key), tz),
                 reached: current >= 0 && i <= current,
                 lineFilled: i < current,
                 last: i == _steps.length - 1,
@@ -1584,12 +1597,14 @@ class _Summary extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (staffComp > 0 || dealsTotal > 0) ...[
-          // The subtotal is stored net of the comp and every deal: put them
+        if (staffComp > 0 || dealsTotal > 0 || rewards.totalCovered > 0) ...[
+          // The subtotal is stored net of the comp, the rewards and every deal: put them
           // back for one line and take each off under it.
           DashSummaryLine(
             label: t('orders.beforeStaffDrinks'),
-            value: fmt.fmtMoney(o.subtotal + staffComp + dealsTotal),
+            value: fmt.fmtMoney(
+              o.subtotal + staffComp + dealsTotal + rewards.totalCovered,
+            ),
           ),
           if (staffComp > 0)
             DashSummaryLine(
@@ -1602,10 +1617,6 @@ class _Summary extends ConsumerWidget {
               value: fmt.fmtMoney(-d.discount),
             ),
         ],
-        DashSummaryLine(
-          label: t('common.subtotal'),
-          value: fmt.fmtMoney(o.subtotal),
-        ),
         if (rewards.totalCovered > 0 || rewards.memberId != null)
           DashSummaryLine(
             label: rewards.memberName != null
@@ -1618,6 +1629,10 @@ class _Summary extends ConsumerWidget {
                 ? fmt.fmtMoney(-rewards.totalCovered)
                 : '—',
           ),
+        DashSummaryLine(
+          label: t('common.subtotal'),
+          value: fmt.fmtMoney(o.subtotal),
+        ),
         if (o.discountAmount > 0) ...[
           DashSummaryLine(
             label: t('orders.discount'),
@@ -1635,7 +1650,7 @@ class _Summary extends ConsumerWidget {
             label: t('orders.serviceCharge'),
             value: fmt.fmtMoney(o.serviceChargeAmount),
           ),
-        if (o.taxAmount > 0)
+        if (o.taxAmount > 0 && o.taxInclusive != true)
           DashSummaryLine(
             label: t('orders.tax'),
             value: fmt.fmtMoney(o.taxAmount),
@@ -1656,6 +1671,15 @@ class _Summary extends ConsumerWidget {
             struck: o.status == 'voided',
           ),
         ),
+        // Already in the prices above: a line of its own would add it twice.
+        if (o.taxAmount > 0 && o.taxInclusive == true)
+          Text(
+            t(
+              'orders.taxIncluded',
+              args: {'amount': fmt.fmtMoney(o.taxAmount)},
+            ),
+            style: small,
+          ),
         // The tip is on top of the total, never inside it (madar-money), so it
         // reads after it (sweep W2WEB-F3).
         if ((o.tipAmount ?? 0) != 0) ...[
@@ -1690,7 +1714,9 @@ class _Summary extends ConsumerWidget {
                 orTranslated(t, 'orders.voidReasons.${r.reason}', r.reason),
                 if ((r.note ?? '').isNotEmpty) r.note!,
                 r.issuedByName,
-                MadarFormat.isolate(fmt.fmtDateTimeFull(r.issuedAt)),
+                MadarFormat.isolate(
+                  fmt.fmtDateTimeFull(r.issuedAt, o.timezone),
+                ),
               ].join(' · '),
               style: small,
             ),
@@ -1708,7 +1734,8 @@ class _Summary extends ConsumerWidget {
             key: const ValueKey('order-refunds-error'),
             style: small,
           ),
-        if (o.items.isNotEmpty)
+        // A void took the sale back and its stock with it: no cost, no profit.
+        if (o.items.isNotEmpty && o.status != 'voided')
           Container(
             key: const ValueKey('order-sheet-cogs'),
             margin: const EdgeInsets.only(top: Space.sm),

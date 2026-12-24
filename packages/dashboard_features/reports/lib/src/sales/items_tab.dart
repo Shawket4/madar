@@ -3,6 +3,7 @@
 /// average extra; sortable, searchable, filtered by category.
 library;
 
+import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show
         AddonSalesRow,
@@ -40,6 +41,7 @@ class OpsItemRow {
     required this.id,
     required this.rank,
     required this.name,
+    required this.names,
     required this.category,
     required this.imageUrl,
     required this.quantity,
@@ -55,6 +57,9 @@ class OpsItemRow {
   /// 1-based, by units sold (the read's order).
   final int rank;
   final String name;
+
+  /// Every name it was sold under in the period, for search.
+  final List<String> names;
 
   /// The category's shown name; null when the sales report has none.
   final String? category;
@@ -141,16 +146,27 @@ List<OpsItemRow> opsItemRows({
     }
   }
   final byId = {for (final m in menu ?? const <MenuItemFull>[]) m.id: m};
-  final total = items.fold<int>(
+  // The items read, by item, for the same reason; the first name is the one
+  // that sold most.
+  final byItem = groupBy(items, (r) => r.itemId);
+  final units = byItem.map(
+    (id, rows) => MapEntry(id, rows.map((r) => r.totalQty).sum),
+  );
+  final merged = [for (final rows in byItem.values) rows.first];
+  mergeSort(
+    merged,
+    compare: (a, b) => units[b.itemId]!.compareTo(units[a.itemId]!),
+  );
+  final total = byItem.keys.fold<int>(
     0,
-    (s, r) => s + (sold[r.itemId]?.revenue ?? 0),
+    (s, id) => s + (sold[id]?.revenue ?? 0),
   );
   return [
-    for (final (i, r) in items.indexed)
+    for (final (i, r) in merged.indexed)
       () {
         final s = sold[r.itemId];
         final revenue = s?.revenue ?? 0;
-        final units = s?.units ?? 0;
+        final soldAlone = s?.units ?? 0;
         final extras = s?.extras;
         final m = byId[r.itemId];
         final price = m == null ? null : opsMenuPriceRange(m);
@@ -158,15 +174,19 @@ List<OpsItemRow> opsItemRows({
           id: r.itemId,
           rank: i + 1,
           name: translatedName(r.itemName, r.itemNameTranslations, lang),
+          names: [
+            for (final x in byItem[r.itemId]!)
+              translatedName(x.itemName, x.itemNameTranslations, lang),
+          ],
           category: s?.category,
           imageUrl: opsMenuImageUrl(m),
-          quantity: r.totalQty,
+          quantity: units[r.itemId]!,
           revenue: revenue,
           share: total > 0 ? revenue / total : 0,
           priceMin: price?.$1,
           priceMax: price?.$2,
-          avgExtra: extras != null && units > 0
-              ? opsRoundedDiv(extras, units)
+          avgExtra: extras != null && soldAlone > 0
+              ? opsRoundedDiv(extras, soldAlone)
               : null,
         );
       }(),
@@ -241,7 +261,7 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
     final rows = [
       for (final r in all)
         if ((category == _allCategories || r.category == category) &&
-            (q.isEmpty || r.name.toLowerCase().contains(q)))
+            (q.isEmpty || r.names.any((n) => n.toLowerCase().contains(q))))
           r,
     ];
     final topShare = all.fold<double>(0, (m, r) => r.share > m ? r.share : m);

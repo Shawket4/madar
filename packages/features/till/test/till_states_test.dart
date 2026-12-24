@@ -36,6 +36,7 @@ TillReportView _report(int expected) => TillReportView(
   refundsIssuedCashMinor: 0,
   refundsIssuedCount: 0,
   cashInRefundedSalesMinor: 0,
+  cashTipsMinor: 0,
   cashMovementsNetMinor: 0,
   cashInMinor: 0,
   cashOutMinor: 0,
@@ -66,6 +67,12 @@ class _Bridge implements MadarBridge {
   bool failOrders = false;
   bool failMovements = false;
   final List<int> closes = [];
+
+  /// The close preview, when the till took more than cash.
+  CloseTillPreviewView? preview;
+
+  /// What each close said about the other payment methods.
+  final List<List<(String, String, int?)>> checks = [];
 
   /// How many times the open-till action reached the core.
   int opens = 0;
@@ -207,8 +214,15 @@ class _Bridge implements MadarBridge {
         ),
       );
     }
+    if (name == #closeTillPreview && preview != null) {
+      return Future<CloseTillPreviewView>.value(preview);
+    }
     if (name == #closeTill) {
       closes.add(args[#closingCashMinor] as int);
+      checks.add([
+        for (final r in args[#reconciliation] as List<ReconciliationInput>)
+          (r.method, r.status, r.declaredAmountMinor),
+      ]);
       return Future<CloseTillOutcomeView>.value(
         const CloseTillOutcomeView(queued: false, reconciliation: []),
       );
@@ -292,6 +306,41 @@ void main() {
         expect(bridge.closes, [90000]);
       },
     );
+
+    for (final (typed, sent) in [
+      ([5000], [('card', 'counted', 5000)]),
+      ([0], [('card', 'counted', 0)]),
+      ([5000, null], <(String, String, int?)>[]),
+    ]) {
+      test('blind: a card typed as $typed is sent as $sent', () async {
+        bridge
+          ..blind = true
+          ..preview = const CloseTillPreviewView(
+            till: _till,
+            expectedCashMinor: 0,
+            methods: [
+              CloseTillMethodView(
+                method: 'card',
+                label: 'Card',
+                isCash: false,
+                systemTotalMinor: 0,
+                orderCount: 0,
+              ),
+            ],
+            fromServer: true,
+            figuresHidden: true,
+          );
+        container.listen(closeTillProvider, (_, _) {});
+        await _settle();
+        final notifier = container.read(closeTillProvider.notifier)
+          ..setCounted(90000);
+        for (final minor in typed) {
+          notifier.countMethod('card', minor);
+        }
+        expect(await notifier.close(note: ''), isTrue);
+        expect(bridge.checks.single, sent);
+      });
+    }
 
     test('an off count asks for the CLOSING reason, then closes', () async {
       container.listen(closeTillProvider, (_, _) {});

@@ -27,6 +27,7 @@ import 'package:feature_incoming/src/queue_strings.dart';
 import 'package:feature_kds/feature_kds.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge/rust_bridge.dart';
 
 /// Each segment's width on a tablet or a computer: its glyph, its word and
 /// its count, whole. The bar was one 420 for every segment, so with four
@@ -75,7 +76,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     ref,
     () => Future.wait([
       ref.read(incomingProvider.notifier).reload(),
-      if (kitchen) ref.read(kdsProvider(null).notifier).load(),
+      if (!kEdition && kitchen) ref.read(kdsProvider(null).notifier).load(),
     ]),
   );
 
@@ -106,8 +107,9 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     // no kitchen board, and a paid plan shows exactly what it always did.
     final plan = ref.watch(entitlementsProvider);
     final showBills = plan.has(PlanFeature.floor);
-    final showOnline = plan.has(PlanFeature.online);
+    final showOnline = !kEdition && plan.has(PlanFeature.online);
     final showKitchen =
+        !kEdition &&
         plan.has(PlanFeature.kitchen) &&
         tillShowsKitchen(ref.watch(kitchenRoutingModeProvider));
     // The mode (or the plan) can change under a teller who is standing on the
@@ -132,7 +134,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     }
     // Only counted when the segment exists: watching the board's family
     // member mounts it, and an unrouted till has no business holding a feed.
-    final kitchenCount = showKitchen
+    final kitchenCount = !kEdition && showKitchen
         ? ref.watch(
             kdsProvider(null).select(
               (s) => s.tickets.where((t) => t.status == 'firing').length,
@@ -150,21 +152,21 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             count: billsCount,
             glyph: MadarGlyph.receipt,
           ),
-        if (showOnline)
+        if (!kEdition && showOnline)
           MadarSegmentItem(
             QueueSegment.online,
             bridge.trOr(QueueKeys.online),
             count: onlineCount,
             glyph: MadarGlyph.bike,
           ),
-        if (showOrders)
+        if (!kEdition && showOrders)
           MadarSegmentItem(
             QueueSegment.orders,
             bridge.trOr(QueueKeys.orders),
             count: ordersCount,
             glyph: MadarGlyph.bag,
           ),
-        if (showKitchen)
+        if (!kEdition && showKitchen)
           MadarSegmentItem(
             QueueSegment.kitchen,
             bridge.trOr(QueueKeys.kitchen),
@@ -197,7 +199,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                   // The accepting chips get ALL the leftover width, wrapping
                   // at its end — a Spacer beside a Flexible split it in two,
                   // and on an 8" tablet the widest chip no longer fit its half.
-                  if (online)
+                  if (!kEdition && online)
                     const Expanded(
                       child: Align(
                         alignment: AlignmentDirectional.centerEnd,
@@ -216,7 +218,8 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     return MadarPageScaffold(
       safeTop: false,
       title: bridge.trOr(QueueKeys.title),
-      below: below,
+      // One list: nothing to choose between.
+      below: kEdition ? null : below,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -232,6 +235,9 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                 onRefresh: () => _pull(kitchen: showKitchen),
                 child: MadarPullable(
                   child: switch (segment) {
+                    _ when kEdition => BillsSegment(
+                      onOpenBill: widget.onOpenBill,
+                    ),
                     QueueSegment.bills => BillsSegment(
                       onOpenBill: widget.onOpenBill,
                     ),

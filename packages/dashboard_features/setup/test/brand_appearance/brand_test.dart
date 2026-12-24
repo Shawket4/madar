@@ -314,7 +314,7 @@ void main() {
       final face = tester.widget<BrandCardFace>(_card());
       expect(face.brand.foreground, madarPaper);
       expect(face.brand.isDark, isTrue);
-      expect(face.brand.accent, madarTealLight);
+      expect(face.brand.accent, madarAccent);
     });
 
     testWidgets('SET-BRD-020 the footnote under the preview', (tester) async {

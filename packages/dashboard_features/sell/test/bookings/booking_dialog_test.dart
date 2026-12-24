@@ -470,7 +470,8 @@ void main() {
   });
 
   testWidgets(
-    'SELL-BKG-078 failed availability or a blank party: "no booking hours"',
+    'SELL-BKG-078 failed availability is an error with Retry, a blank party "no '
+    'booking hours"',
     (tester) async {
       final s = bookingsServer();
       s.server.fail(
@@ -482,8 +483,14 @@ void main() {
       final h = await _openNew(tester, s: s);
       const none =
           'No booking hours on this day — set a custom time below to force one.';
-      expect(inDialog(find.text(none)), findsOneWidget);
+      final failed = inDialog(find.byType(DashErrorState));
+      expect(failed, findsOneWidget);
+      expect(inDialog(find.text(none)), findsNothing);
       s.server.clearFailures();
+      await h.tap(
+        find.descendant(of: failed, matching: find.byType(DashButton)),
+      );
+      expect(failed, findsNothing);
       final asked = h.server.callsTo(availabilityTemplate).length;
       await h.enterText(_k('booking-party'), '');
       expect(h.server.callsTo(availabilityTemplate).length, asked);

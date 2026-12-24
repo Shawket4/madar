@@ -25,7 +25,8 @@ library;
 import 'dart:async';
 
 import 'package:app_core/app_core.dart';
-import 'package:design_system/design_system.dart' show ChipTone, Money;
+import 'package:design_system/design_system.dart'
+    show ChipTone, MadarDigitsFormatter, Money, foldForSearch;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -292,6 +293,7 @@ class HistoryNotifier extends Notifier<HistoryState> {
   /// offline till still answers; a failure leaves the button hidden rather
   /// than offering a scan that cannot land.
   Future<void> _loadProgramme() async {
+    if (kEdition) return;
     bool offered;
     try {
       offered = (await _bridge.loyaltySettings()).enabled;
@@ -409,7 +411,16 @@ class HistoryNotifier extends Notifier<HistoryState> {
       _page += 1;
       state = _derive(
         state.copyWith(
-          rows: reset ? pg.orders : [...state.rows, ...pg.orders],
+          // A sale rung since the first page pushed the rest down by one: the
+          // next page starts with a sale already listed.
+          rows: reset
+              ? pg.orders
+              : [
+                  ...state.rows,
+                  ...pg.orders.where(
+                    (o) => !state.rows.any((r) => r.id == o.id),
+                  ),
+                ],
           serverTotal: pg.total,
           hasMore: pg.hasMore,
           loading: false,
@@ -634,7 +645,11 @@ class HistoryNotifier extends Notifier<HistoryState> {
   /// ONLY by the mutations that change its inputs.
   HistoryState _derive(HistoryState s) {
     final query = s.search.trim();
-    final ql = query.toLowerCase();
+    // Digits typed on an Arabic keyboard are the ones the rows carry; a name
+    // is compared as typed, because it can hold Arabic digits itself.
+    final ql = MadarDigitsFormatter.foldDigits(query).toLowerCase();
+    final named = foldForSearch(query);
+    final amount = ql.replaceAll(',', '');
     // "#1042" and "1042" are the same question.
     final qNumber = ql.startsWith('#') ? ql.substring(1) : ql;
     bool matchesSearch(OrderSummaryView o) {
@@ -644,14 +659,17 @@ class HistoryNotifier extends Notifier<HistoryState> {
               o.displayNumber.toLowerCase().contains(qNumber))) {
         return true;
       }
-      return (o.customerName?.toLowerCase().contains(ql) ?? false) ||
-          (o.tellerName?.toLowerCase().contains(ql) ?? false) ||
+      return foldForSearch(o.customerName ?? '').contains(named) ||
+          foldForSearch(o.tellerName ?? '').contains(named) ||
           // The person picked as serving ("Who's serving?"), as well.
-          (o.soldByName?.toLowerCase().contains(ql) ?? false) ||
+          foldForSearch(o.soldByName ?? '').contains(named) ||
           (o.orderRef?.toLowerCase().contains(ql) ?? false) ||
           o.paymentLabel.toLowerCase().contains(ql) ||
-          // An amount typed the way it reads on the row: "196" or "196.00".
-          Money.format(o.totalMinor).startsWith(ql);
+          // An amount, with or without its commas: "196", "1420", "1,420.00".
+          (amount.isNotEmpty &&
+              Money.format(
+                o.totalMinor,
+              ).replaceAll(',', '').startsWith(amount));
     }
 
     // The till mirror and the server both hand rows back newest first;

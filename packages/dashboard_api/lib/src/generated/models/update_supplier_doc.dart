@@ -3,6 +3,8 @@
 part of '../models.dart';
 
 /// `PATCH /purchasing/docs/{id}` (a draft). `lines`, when given, replaces them.
+/// A field left out is unchanged; `branch_id`, `supplier_number` and
+/// `applies_to_doc_id` sent as `null` are cleared.
 @immutable
 class UpdateSupplierDoc {
   const UpdateSupplierDoc({

@@ -366,7 +366,7 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
     Widget body;
     if (transitTab) {
       body = InTransitView(
-        report: transit?.value,
+        report: inTransitOf(transit?.value, scope.branchId),
         loading: transit?.awaitingFirst ?? false,
         errorText: transit != null && transit.failedFirst
             ? errorMessage(transit.error, t)

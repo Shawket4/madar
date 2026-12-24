@@ -317,7 +317,7 @@ class _LargeFace extends StatelessWidget {
         borderRadius: radius,
         border: Border.all(
           color: hot
-              ? MadarColors.dark.brand.withValues(alpha: 0.6)
+              ? c.onChrome.withValues(alpha: 0.6)
               : c.onChrome.withValues(alpha: 0.08),
         ),
       ),
@@ -336,7 +336,7 @@ class _LargeFace extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: DashType.smallMedium.copyWith(
-                      color: MadarColors.dark.brand,
+                      color: c.onChromeMuted,
                     ),
                   ),
                 MadarClippedText(

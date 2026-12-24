@@ -249,6 +249,10 @@ class CartMeta {
   /// The name the order took from that customer when they were put on it.
   final String? customerName;
 
+  /// The order's own Dine in (true) / Pickup (false); null goes the cart's
+  /// default way.
+  final bool? dineIn;
+
   /// Which order this cart holds (bumped when it is spent or a held order is
   /// put in it); an Undo checks it. Read only.
   final PlatformInt64? orderEpoch;
@@ -263,6 +267,7 @@ class CartMeta {
     this.covers,
     this.customerId,
     this.customerName,
+    this.dineIn,
     this.orderEpoch,
   });
 
@@ -277,6 +282,7 @@ class CartMeta {
       covers.hashCode ^
       customerId.hashCode ^
       customerName.hashCode ^
+      dineIn.hashCode ^
       orderEpoch.hashCode;
 
   @override
@@ -293,6 +299,7 @@ class CartMeta {
           covers == other.covers &&
           customerId == other.customerId &&
           customerName == other.customerName &&
+          dineIn == other.dineIn &&
           orderEpoch == other.orderEpoch;
 }
 

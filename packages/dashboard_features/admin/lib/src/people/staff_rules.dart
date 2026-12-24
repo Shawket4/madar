@@ -5,13 +5,9 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show Employee;
-import 'package:dashboard_kit/dashboard_kit.dart' show dashCanonicalPhone;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show dashCanonicalPhone, dashParseNumber;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
-
-String _asciiDigits(String s) => s.replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) {
-  final c = m.group(0)!.codeUnitAt(0);
-  return String.fromCharCode(0x30 + (c >= 0x06f0 ? c - 0x06f0 : c - 0x0660));
-});
 
 /// The table's WhatsApp cell: `+digits` (the stored number without a doubled
 /// plus).
@@ -28,17 +24,11 @@ SalaryState salaryStateOf(Employee e) {
   return e.baseSalaryPiastres == null ? SalaryState.hidden : SalaryState.set;
 }
 
-/// Arabic-Indic digits and separators → a plain number string.
-String _normalizeAmount(String text) => _asciiDigits(
-  text,
-).replaceAll('٫', '.').replaceAll(RegExp('[,٬]'), '').trim();
-
 /// Pounds as typed → piastres; null unless a finite amount above zero
 /// (`readPounds`): "٩٬٠٠٠٫٥٠" is 9,000.50.
 int? readPounds(String text) {
-  final s = _normalizeAmount(text);
-  final n = s.isEmpty ? 0.0 : double.tryParse(s);
-  if (n == null || !n.isFinite || n <= 0) return null;
+  final n = dashParseNumber(text);
+  if (n == null || n <= 0) return null;
   return (n * 100).round();
 }
 
@@ -213,11 +203,9 @@ ParsedPeople parsePeople(
       errors.add(RowError(row, 'importNoBranch', branchName));
       continue;
     }
-    final rawSalary = get('salary').replaceAll(',', '');
-    final salary = rawSalary.isEmpty ? null : _jsNumberOf(rawSalary);
+    final salary = dashParseNumber(get('salary'));
     // A salary is more than zero, or left out (the Add dialog's rule).
-    if (rawSalary.isNotEmpty &&
-        (salary == null || !salary.isFinite || salary <= 0)) {
+    if (get('salary').isNotEmpty && (salary == null || salary <= 0)) {
       errors.add(RowError(row, 'importBadSalary', get('salary')));
       continue;
     }
@@ -233,14 +221,6 @@ ParsedPeople parsePeople(
     );
   }
   return (people: people, errors: errors);
-}
-
-/// `Number(text)`: blanks around it are fine, anything else not a number is
-/// NaN (null here).
-double? _jsNumberOf(String text) {
-  final s = text.trim();
-  if (s.isEmpty) return 0;
-  return double.tryParse(s);
 }
 
 /// A `.csv` file's text → rows (`readCsv`): quoted fields keep their commas

@@ -12,6 +12,7 @@ class ComboPickInput {
     required this.menuItemId,
     this.notes,
     this.optionalFieldIds,
+    this.optionalPrices,
     this.quantity,
     this.share,
     this.sizeLabel,
@@ -33,6 +34,15 @@ class ComboPickInput {
       'ComboPickInput.optional_field_ids',
       (e) => decString(e, 'ComboPickInput.optional_field_ids[]'),
     ),
+    optionalPrices: decListN<ChargedOptional>(
+      json['optional_prices'],
+      'ComboPickInput.optional_prices',
+      (e) => decObject(
+        e,
+        'ComboPickInput.optional_prices[]',
+        ChargedOptional.fromJson,
+      ),
+    ),
     quantity: decIntN(json['quantity'], 'ComboPickInput.quantity'),
     share: decIntN(json['share'], 'ComboPickInput.share'),
     sizeLabel: decStringN(json['size_label'], 'ComboPickInput.size_label'),
@@ -47,6 +57,10 @@ class ComboPickInput {
   final String? notes;
 
   final List<String>? optionalFieldIds;
+
+  /// Replay only: what each optional field was charged, as on a plain line
+  /// (`OrderItemInput::optional_prices`). Absent: today's catalogue price.
+  final List<ChargedOptional>? optionalPrices;
 
   /// Units per combo unit; the part line's quantity is this × the line's.
   final int? quantity;
@@ -73,6 +87,8 @@ class ComboPickInput {
     if (optionalFieldIds != null ||
         explicitNulls.contains('optional_field_ids'))
       'optional_field_ids': optionalFieldIds,
+    if (optionalPrices != null || explicitNulls.contains('optional_prices'))
+      'optional_prices': optionalPrices?.map((e) => e.toJson()).toList(),
     if (quantity != null || explicitNulls.contains('quantity'))
       'quantity': quantity,
     if (share != null || explicitNulls.contains('share')) 'share': share,

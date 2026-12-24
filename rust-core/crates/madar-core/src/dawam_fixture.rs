@@ -107,7 +107,7 @@ impl World {
             "role": role, "org_name": "Nile Café",
             // This phone accepted the location notice (AT-5).
             "privacy_accepted_at": "2026-03-02T09:00:00Z",
-            "caps": if role == "owner" { vec!["hr.advances.decide", "hr.attendance.read", "hr.leave.edit", "hr.payroll.run", "hr.schedule.publish", "hr.schedule.read", "hr.staff.read"] } else if role == "manager" { vec!["hr.advances.decide", "hr.attendance.read", "hr.leave.edit", "hr.schedule.publish", "hr.schedule.read", "hr.staff.read"] } else { vec![] },
+            "caps": if role == "owner" { vec!["hr.advances.decide", "hr.attendance.read", "hr.leave.edit", "hr.payroll.run", "hr.schedule.edit", "hr.schedule.publish", "hr.schedule.read", "hr.staff.read"] } else if role == "manager" { vec!["hr.advances.decide", "hr.attendance.read", "hr.leave.edit", "hr.schedule.edit", "hr.schedule.publish", "hr.schedule.read", "hr.staff.read"] } else { vec![] },
             "adjustment_limit_piastres": if role == "manager" { Some(100_000) } else { None },
             "branches": [
                 { "id": B1, "name": "Zamalek", "geo_radius_meters": 200, "latitude": 30.0609, "longitude": 31.2197, "timezone": "Africa/Cairo" },

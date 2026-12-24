@@ -935,6 +935,7 @@ Class | Method | HTTP request | Description
  - [AddonInput](docs/AddonInput.md)
  - [AddonItem](docs/AddonItem.md)
  - [AddonItemIngredient](docs/AddonItemIngredient.md)
+ - [AddonItemSizedIngredient](docs/AddonItemSizedIngredient.md)
  - [AddonRequest](docs/AddonRequest.md)
  - [AddonSalesRow](docs/AddonSalesRow.md)
  - [AddonSlot](docs/AddonSlot.md)

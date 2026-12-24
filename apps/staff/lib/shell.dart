@@ -178,7 +178,9 @@ class StaffShell extends ConsumerWidget {
               ],
             ),
             // Every tab pulls to refresh, whichever list the pull starts on.
-            body: DawamRefresh(child: tabs[i].$2),
+            body: DawamRefresh(
+              child: SaveArea(key: ValueKey((manage, i)), child: tabs[i].$2),
+            ),
           ),
         ),
       ),

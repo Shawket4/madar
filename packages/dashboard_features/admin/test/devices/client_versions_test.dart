@@ -103,13 +103,16 @@ void main() {
     expect(clientRows(), findsNWidgets(12));
   });
 
-  testWidgets('someone who may not read it sees why', (tester) async {
-    await pumpAdmin(
+  testWidgets('who may not edit branches gets no panel, also by its address', (
+    tester,
+  ) async {
+    final h = await pumpAdmin(
       tester,
       '/branches/${SeedIds.zamalek}?versions=true',
       persona: Persona.manager,
     );
-    expect(_in(find.byType(DashErrorState)), findsOne);
+    expect(find.byKey(const ValueKey('clients-table')), findsNothing);
+    expect(h.server.callsTo(DevicesRoutes.clients), isEmpty);
   });
 
   for (final (size, lang) in [

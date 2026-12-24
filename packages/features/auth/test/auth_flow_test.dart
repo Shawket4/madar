@@ -16,6 +16,7 @@ class _Bridge implements MadarBridge {
   String? lastName = 'unset';
   int pinWait = 0;
   bool badCode = false;
+  String boundTo = 'br-1';
 
   /// The sign-in (and the mid-till re-auth) goes through.
   bool accepts = false;
@@ -39,15 +40,18 @@ class _Bridge implements MadarBridge {
           ),
         );
       }
+      boundTo = invocation.namedArguments[#code] == '20000002'
+          ? 'br-2'
+          : 'br-1';
       return Future<BranchView>.value(
-        const BranchView(id: 'br-1', name: 'Maadi', isActive: true),
+        BranchView(id: boundTo, name: 'Maadi', isActive: true),
       );
     }
     if (name == #deviceConfig) {
-      return const DeviceConfigView(
+      return DeviceConfigView(
         reconfiguring: true,
         configured: true,
-        branchId: 'br-1',
+        branchId: boundTo,
       );
     }
     if (name == #setDeviceBranch) {
@@ -119,6 +123,22 @@ void main() {
     expect(s.error, isNull);
     expect(s.configVersion, greaterThan(version), reason: 'screens re-read');
   });
+
+  test(
+    'set up at another branch, the app starts over; at its own, not',
+    () async {
+      for (final (code, resets) in [('10000001', 0), ('20000002', 1)]) {
+        final c = ProviderContainer(
+          overrides: [bridgeProvider.overrideWithValue(_Bridge())],
+        );
+        addTearDown(c.dispose);
+        var started = 0;
+        c.read(deviceResetProvider.notifier).register(() => started++);
+        await c.read(authProvider.notifier).activateDevice(code);
+        expect(started, resets, reason: code);
+      }
+    },
+  );
 
   test('too many wrong PINs disable the pad and count down', () async {
     '1234'.split('').forEach(auth().pushDigit);

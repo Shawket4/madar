@@ -31,6 +31,7 @@ const FlowSettings _flowOff = FlowSettings(
 /// The branch's order-flow settings, re-read when the changefeed moves (they
 /// ride the branch settings row). Off when the core cannot answer.
 final orderFlowSettingsProvider = Provider<FlowSettings>((ref) {
+  if (kEdition) return _flowOff;
   ref
     ..watch(catalogTickProvider)
     ..watch(syncTickProvider);
@@ -55,6 +56,7 @@ final StreamProvider<int> _orderFlowBeatProvider =
     );
 
 List<FlowUnitView> _flowUnits(Ref ref, {required bool includeRecent}) {
+  if (kEdition) return const [];
   if (!ref.watch(orderFlowSettingsProvider.select((s) => s.enabled))) {
     return const [];
   }
@@ -91,7 +93,7 @@ final Provider<List<FlowUnitView>> orderFlowRecentUnitsProvider =
 /// core says. Queued by the core and shown at once; it never waits on the
 /// network.
 Future<void> handOverFlowUnit(WidgetRef ref, FlowUnitView unit) async {
-  if (!unit.canHandOver) return;
+  if (kEdition || !unit.canHandOver) return;
   final bridge = ref.read(bridgeProvider);
   final toast = ref.read(appToastProvider.notifier);
   final seconds = ref.read(orderFlowSettingsProvider).undoToastSeconds;
@@ -108,6 +110,6 @@ Future<void> handOverFlowUnit(WidgetRef ref, FlowUnitView unit) async {
 
 /// Undo a hand over (the Orders list's own Undo, after the toast has gone).
 Future<void> reopenFlowUnit(WidgetRef ref, FlowUnitView unit) async {
-  if (!unit.canReopen) return;
+  if (kEdition || !unit.canReopen) return;
   await ref.read(bridgeProvider).orderFlowReopen(unitId: unit.id);
 }

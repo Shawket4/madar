@@ -23,7 +23,7 @@ export function DeviceFrame({ title, subtitle, width = 720, trailing, children }
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={{ backgroundColor: c.chrome, paddingTop: insets.top }}>
         <View style={{ height: 72, flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xl }}>
-          <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: c.kitchen, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: c.chromeRaised, alignItems: "center", justifyContent: "center" }}>
             <ChefHat size={24} color="#FFFFFF" />
           </View>
           <Txt size={22} weight="bold" color={c.chromeForeground} style={{ flex: 1 }}>{t("app.name")}</Txt>

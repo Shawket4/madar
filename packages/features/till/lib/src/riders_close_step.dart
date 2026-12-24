@@ -11,6 +11,7 @@ Future<bool> confirmRidersOutBeforeClose(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  if (kEdition) return true;
   final out = [
     for (final r in ref.read(ridersProvider))
       if (r.ordersOut > 0) r,

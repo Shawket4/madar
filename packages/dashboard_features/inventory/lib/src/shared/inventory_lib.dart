@@ -12,7 +12,8 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show ItemCountInput, LastPrice, OrgIngredient, PriceQuote;
 import 'package:dashboard_core/dashboard_core.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show DashTone;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show DashTone, dashAmountRefused, dashParseNumber;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 // ── Enums (mirror the backend) ─────────────────────────────────────────────
@@ -162,23 +163,15 @@ bool isVarianceFlagged(num book, num? counted, num thresholdPct) =>
       pct: thresholdPct.toDouble(),
     );
 
-/// Parses a count input; blank or non-numeric means "not counted"
-/// (`parseFloat`: a leading number is read, `"12abc"` → 12).
-double? parseCount(String? raw) {
-  if (raw == null || raw.trim().isEmpty) return null;
-  final m = RegExp(
-    r'^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?',
-  ).firstMatch(raw);
-  if (m == null) return null;
-  final n = double.tryParse(m.group(0)!.trim());
-  return n != null && n.isFinite ? n : null;
-}
+/// Parses a count input; blank or not a number means "not counted".
+double? parseCount(String? raw) => dashParseNumber(raw ?? '');
 
 /// The `PUT /stocktakes/{id}/items` payload: one entry per row with a count,
 /// carrying its reason (or an explicit null). A row cleared on screen that
 /// the server still holds a figure for ([held]) is sent as
 /// `counted_qty: null`, which un-counts it, so finalize agrees with the
-/// screen (B2).
+/// screen (B2). One whose text can't be read keeps what the server holds: it
+/// is not cleared, and the count can't be finished until it reads.
 List<ItemCountInput> buildCountPayload(
   List<String> rowIds,
   Map<String, String> counts,
@@ -186,7 +179,7 @@ List<ItemCountInput> buildCountPayload(
   Set<String> held = const {},
 ]) => [
   for (final id in rowIds)
-    if (parseCount(counts[id]) case final qty?)
+    if (parseCount(counts[id]) case final qty? when qty >= 0)
       ItemCountInput(
         orgIngredientId: id,
         countedQty: qty,
@@ -195,7 +188,7 @@ List<ItemCountInput> buildCountPayload(
             ? const {'variance_reason'}
             : const {},
       )
-    else if (held.contains(id))
+    else if (held.contains(id) && !dashAmountRefused(counts[id] ?? ''))
       ItemCountInput(orgIngredientId: id, countedQty: null),
 ];
 

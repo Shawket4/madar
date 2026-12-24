@@ -8,7 +8,8 @@ part of '../models.dart';
 ///
 /// Read from `delivery_orders` — the quote — not from `orders`: a delivery that
 /// never settled into a sale still tells the shop something about its
-/// channels. Refunds are against the sale and are not netted here.
+/// channels. Once it did settle, a sale voided or refunded in full is left out,
+/// and a part refund comes off the revenue.
 @immutable
 class DeliveryChannelSales {
   const DeliveryChannelSales({

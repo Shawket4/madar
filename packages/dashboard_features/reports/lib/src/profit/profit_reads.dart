@@ -264,7 +264,13 @@ String finActionLabel(Translator t, String action) => switch (action) {
 };
 
 /// REP-FIN-036 the margin-target trigger's words.
-String finTargetText(Translator t, DashFormat f, double? pct, String? source) {
+String finTargetText(
+  Translator t,
+  DashFormat f,
+  double? pct,
+  String? source, {
+  bool editable = true,
+}) {
   final label = f.fmtNumber(
     pct ?? 0,
     const NumberOptions(maximumFractionDigits: 1),
@@ -272,15 +278,20 @@ String finTargetText(Translator t, DashFormat f, double? pct, String? source) {
   return switch (source) {
     'branch' => t('insights.target.branchSource', args: {'pct': label}),
     'org' => t('insights.target.orgSource', args: {'pct': label}),
-    _ => t('insights.target.defaultSource', args: {'pct': label}),
+    _ => t(
+      editable
+          ? 'insights.target.defaultSource'
+          : 'insights.target.defaultPlain',
+      args: {'pct': label},
+    ),
   };
 }
 
 /// REP-FIN-038 a target field: empty (= unchanged) or a finite 0 < v < 100.
 bool finPctValid(String s) {
   if (s.trim().isEmpty) return true;
-  final v = double.tryParse(s.trim());
-  return v != null && v.isFinite && v > 0 && v < 100;
+  final v = dashParseNumber(s);
+  return v != null && v > 0 && v < 100;
 }
 
 /// JavaScript's `String(n)` for a stored target (60 → "60", 55.5 → "55.5").

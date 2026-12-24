@@ -83,8 +83,9 @@ class BranchPage extends ConsumerWidget {
         : closedBranchTab(asked, modules, plan);
     final tab =
         tabs.firstWhereOrNull((x) => x.name == asked) ?? BranchTab.details;
-    final seesDevices = tabs.contains(BranchTab.devices);
     final canEdit = authz.can(Cap.branchesEdit);
+    // The versions read asks for the branch editor's right.
+    final seesVersions = canEdit && tabs.contains(BranchTab.devices);
     final gone = list.hasValue && branch == null;
 
     return DashPageScope(
@@ -93,7 +94,7 @@ class BranchPage extends ConsumerWidget {
       child: QueryOverlay(
         param: 'versions',
         clears: const ['days', 'old'],
-        enabled: seesDevices,
+        enabled: seesVersions,
         open: (context, _) => showAppVersions(
           context,
           branchId: branchId,
@@ -114,13 +115,13 @@ class BranchPage extends ConsumerWidget {
               ? NewCodeButton(branchId: branchId)
               : null,
           more: [
-            if (seesDevices)
+            if (seesVersions)
               DashAct(
                 label: t('devices.clients.title'),
                 icon: 'history',
                 run: () => context.setQueryParams({'versions': 'true'}),
               ),
-            if (canEdit && branch != null)
+            if (branch != null && authz.can(Cap.branchesDelete))
               DashAct(
                 label: t('common.delete'),
                 icon: 'trash-2',

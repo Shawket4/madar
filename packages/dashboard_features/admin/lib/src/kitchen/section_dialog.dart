@@ -182,6 +182,9 @@ class _SectionDialogState extends ConsumerState<SectionDialog> {
     // just turned off.
     final fixed =
         _isDefault && ((_current?.isDefault ?? false) || others.isEmpty);
+    // And it stays on while another section is on.
+    final activeFixed =
+        _isActive && _isDefault && others.any((s) => s.isActive);
     return Form(
       key: _form,
       child: DashDialog(
@@ -238,8 +241,13 @@ class _SectionDialogState extends ConsumerState<SectionDialog> {
             DashSwitchField(
               key: const ValueKey('section-active'),
               label: t('common.active'),
-              description: t('kitchen.sectionActiveHint'),
+              description: t(
+                activeFixed
+                    ? 'kitchen.sectionActiveFixed'
+                    : 'kitchen.sectionActiveHint',
+              ),
               value: _isActive,
+              enabled: !activeFixed,
               onChanged: (v) => setState(() => _isActive = v),
             ),
           DashTextField(

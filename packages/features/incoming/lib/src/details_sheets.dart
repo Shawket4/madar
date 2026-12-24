@@ -3,7 +3,8 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart' show LinkedCustomerRow;
 import 'package:feature_incoming/src/online_segment.dart'
     show onlinePaysLabel, wasWithLabel;
-import 'package:feature_incoming/src/widgets.dart' show ticketTone;
+import 'package:feature_incoming/src/widgets.dart'
+    show ticketStatusOf, ticketTone;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -81,8 +82,8 @@ class TicketDetailsSheet extends ConsumerWidget {
           chips: [
             MadarStatusPill(
               MadarStatus(
-                tr('ticket.status.${ticket.status}'),
-                tone: ticketTone(ticket.status),
+                tr('ticket.status.${ticketStatusOf(ticket)}'),
+                tone: ticketTone(ticketStatusOf(ticket)),
               ),
             ),
             if (ticket.queuedOffline)
@@ -189,7 +190,7 @@ class DeliveryDetailsSheet extends ConsumerWidget {
           ],
         ),
         // Customer hero — leading tile + name/phone, the total as the hero
-        // in a tinted teal block on the trailing edge (matches the card).
+        // in a tinted ink block on the trailing edge (matches the card).
         _CustomerHero(
           name: o.customerName,
           phone: o.customerPhone,
@@ -336,7 +337,7 @@ class _SheetHeader extends StatelessWidget {
 }
 
 /// The delivery customer hero — leading person tile, name + phone, and the
-/// order total as the hero figure in a tinted teal block on the trailing
+/// order total as the hero figure in a tinted ink block on the trailing
 /// edge. Mirrors the delivery card so the sheet feels like its expansion.
 class _CustomerHero extends StatelessWidget {
   const _CustomerHero({
@@ -563,7 +564,7 @@ class _OrderLineRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.sm,
       children: [
-        // Qty badge — teal pill so the count reads at a glance.
+        // Qty badge — ink pill so the count reads at a glance.
         Container(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: Space.sm,
@@ -630,7 +631,7 @@ class _OrderLineRow extends StatelessWidget {
   }
 }
 
-/// Totals block — light muted breakdown rows above a tinted-teal grand
+/// Totals block — light muted breakdown rows above a ink-tinted grand
 /// total (the hero figure), matching the CheckoutDrawer's summary card.
 class TotalsBlock extends StatelessWidget {
   const TotalsBlock({

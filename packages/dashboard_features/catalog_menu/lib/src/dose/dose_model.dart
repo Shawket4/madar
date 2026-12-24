@@ -14,6 +14,7 @@ import 'package:dashboard_api/dashboard_api.dart'
 
 import 'package:dashboard_core/dashboard_core.dart'
     show DashFormat, NumberOptions, ltr;
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 import 'package:flutter/foundation.dart' show Key, UniqueKey, immutable;
 
 import '../shared/menu_text.dart';
@@ -91,10 +92,7 @@ DoseDraft doseDraftOf(GroupAmount? rule) {
 
 /// What was typed, as a number; null when blank or not a number.
 double? _number(String text) {
-  final s = text.trim();
-  if (s.isEmpty) return null;
-  final n = double.tryParse(s);
-  return n != null && n.isFinite ? n : null;
+  return dashParseNumber(text);
 }
 
 /// [n] has no more than [places] decimal places (float noise forgiven).

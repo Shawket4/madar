@@ -28,7 +28,14 @@ class HomeRevenueTrendCard extends ConsumerWidget {
       scope.orgId != null,
       () => homeTimeseriesProvider(scope.series),
     );
-    final points = q.value ?? const <TimeseriesPoint>[];
+    final points = withEmptyPeriods(
+      fmt,
+      q.value ?? const <TimeseriesPoint>[],
+      from: scope.from,
+      to: scope.to,
+      now: ref.watch(clockProvider)(),
+      granularity: scope.granularity,
+    );
     final Widget body;
     if (q.awaitingFirst) {
       body = const HomeSkeleton(height: HomeMetrics.chart);

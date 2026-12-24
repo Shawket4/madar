@@ -551,6 +551,7 @@ impl Updater {
             match staged {
                 Some(r)
                     if is_newer(&r, &host.version, host.build)
+                        && !self.unwanted_beta(&host, &r)
                         && p.staged().join(&p.exe_name).is_file()
                         && !p.bad_marker(&r.version, r.build).exists() =>
                 {
@@ -574,6 +575,29 @@ impl Updater {
         if let Some(h) = self.st().host.as_mut() {
             h.beta = beta;
         }
+        self.drop_unwanted_beta();
+    }
+
+    /// A beta on a till that does not ask for betas. There is no downgrade, so
+    /// it must not be installed; except where only a newer build can write the
+    /// store ([`Self::set_newer_store`]).
+    fn unwanted_beta(&self, host: &Host, r: &Release) -> bool {
+        r.prerelease && !host.beta && !self.newer_store.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Let go of a beta found or downloaded before the switch went off. One
+    /// still downloading is let go when it is done ([`Self::download`]).
+    fn drop_unwanted_beta(&self) {
+        let mut st = self.st();
+        let (Some(host), Some(paths), Some(r)) = (&st.host, &st.paths, &st.release) else {
+            return;
+        };
+        if st.phase == "downloading" || !self.unwanted_beta(host, r) {
+            return;
+        }
+        clear_staged(paths);
+        st.phase = "idle";
+        st.release = None;
     }
 
     pub fn paths(&self) -> Option<Paths> {
@@ -719,13 +743,15 @@ impl Updater {
             }
         }
         self.set(|st| st.last_checked = Some(now));
+        self.drop_unwanted_beta();
         self.status(false)
     }
 
     /// After a check: keep a staged build staged, else take `phase`.
     fn settle(&self, was: &'static str, phase: &'static str, detail: Option<&str>) {
         self.set(|st| {
-            st.phase = if was == "ready" { "ready" } else { phase };
+            let staged = was == "ready" && st.release.is_some();
+            st.phase = if staged { "ready" } else { phase };
             st.detail = detail.map(str::to_string);
             if st.phase != "ready" {
                 st.release = None;
@@ -834,6 +860,7 @@ impl Updater {
                     st.phase = "ready";
                     st.downloaded = r.size;
                 });
+                self.drop_unwanted_beta();
             }
             Err(code) => {
                 self.log(&format!("stage refused: {code}"));
@@ -1124,6 +1151,7 @@ impl crate::MadarCore {
             .flatten()
             .is_some_and(|v| v == "true");
         let on = paths.is_some();
+        self.updates.set_newer_store(self.store.future_schema());
         self.updates.configure(
             Host {
                 app,
@@ -1134,7 +1162,6 @@ impl crate::MadarCore {
             },
             paths,
         );
-        self.updates.set_newer_store(self.store.future_schema());
         if on {
             let _ = self.api.set_upgrade_capable(true);
         }

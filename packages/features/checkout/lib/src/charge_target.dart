@@ -34,6 +34,17 @@ sealed class ChargeTarget {
   /// else: no tendered, no tip, no discount, no split, no member.
   const factory ChargeTarget.online(DeliveryOrderView order) =
       OnlineChargeTarget;
+
+  /// Whether [other] is this same sale. A bill read again is still that bill.
+  bool sameSale(ChargeTarget other) => switch ((this, other)) {
+    (final CartChargeTarget a, final CartChargeTarget b) =>
+      a.tableId == b.tableId,
+    (final BillChargeTarget a, final BillChargeTarget b) =>
+      a.ticket.id == b.ticket.id,
+    (final OnlineChargeTarget a, final OnlineChargeTarget b) =>
+      a.order.id == b.order.id,
+    _ => false,
+  };
 }
 
 class CartChargeTarget extends ChargeTarget {
@@ -117,7 +128,8 @@ class ChargeOutcome {
   final String? orderId;
 
   /// The client-minted key of a cart sale, which the server may not have
-  /// yet. What `loyaltyAward` takes for a just-rung sale.
+  /// yet, or the bill's id while its settle is queued. What `loyaltyAward`
+  /// takes for a just-rung sale.
   final String? orderKey;
   final int? orderNumber;
   final int changeMinor;

@@ -1,6 +1,8 @@
 // The blocks the Sell screen's "All" grid is cut into: the runs of the
-// core's list, each under the category the till shows for it.
+// core's list, each under the category the till shows for it. And what a
+// search finds in it.
 import 'package:feature_order/src/menu_sections.dart';
+import 'package:feature_order/src/sell_screen.dart' show menuItemsMatching;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -38,6 +40,18 @@ List<String> _cut(List<MenuItemView> items, List<CategoryView> categories) => [
 ];
 
 void main() {
+  test('a search finds an Arabic name however it is typed', () {
+    final menu = [_item('آيس لاتيه', null), _item('قهوة تركي', null)];
+    List<String> found(String typed) => [
+      for (final i in menuItemsMatching(menu, query: typed)) i.id,
+    ];
+    expect(found('آيس'), ['آيس لاتيه']);
+    expect(found('ايس'), ['آيس لاتيه']);
+    expect(found('قهوه تركى'), ['قهوة تركي']);
+    expect(found('شاي'), isEmpty);
+    expect(found(' '), hasLength(2));
+  });
+
   test('a block per category, in the order the items come', () {
     expect(
       _cut(

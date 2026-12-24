@@ -27,6 +27,7 @@ pub struct UpdateMenuItemRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub category_id: Option<Option<uuid::Uuid>>,
+    /// `null` removes it; left out = kept.
     #[serde(
         rename = "description",
         default,

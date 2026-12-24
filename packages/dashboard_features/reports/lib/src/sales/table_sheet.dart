@@ -254,9 +254,11 @@ class _SittingRow extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: DashType.body.copyWith(
-                      color: st.highlighted ? c.brand : c.textPrimary,
+                      color: c.textPrimary,
                       decoration: TextDecoration.underline,
-                      decorationColor: c.textSecondary,
+                      decorationColor: st.highlighted
+                          ? c.textPrimary
+                          : c.textSecondary,
                     ),
                   ),
                 ),

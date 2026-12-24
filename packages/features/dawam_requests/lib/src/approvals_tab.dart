@@ -45,9 +45,9 @@ class _ApprovalsTabState extends ConsumerState<ApprovalsTab> {
     final cards = <Widget>[
       for (final r in reqs)
         if (_filter == _Filter.all || _filterOf(r.kind) == _filter)
-          _ReqCard(r, key: ValueKey(r.id)),
+          SaveArea(key: ValueKey(r.id), child: _ReqCard(r)),
       if (_filter == _Filter.all || _filter == _Filter.money)
-        for (final a in adjs) _AdjCard(a, key: ValueKey(a.id)),
+        for (final a in adjs) SaveArea(key: ValueKey(a.id), child: _AdjCard(a)),
     ];
     return DawamPage(
       width: MadarContentWidth.full,
@@ -251,7 +251,7 @@ class _Decide extends ConsumerWidget {
 }
 
 class _AdjCard extends ConsumerWidget {
-  const _AdjCard(this.a, {super.key});
+  const _AdjCard(this.a);
 
   final Adj a;
 
@@ -293,7 +293,7 @@ class _AdjCard extends ConsumerWidget {
 }
 
 class _ReqCard extends ConsumerStatefulWidget {
-  const _ReqCard(this.r, {super.key});
+  const _ReqCard(this.r);
 
   final Req r;
 

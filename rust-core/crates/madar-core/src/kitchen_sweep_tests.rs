@@ -311,6 +311,12 @@ fn a_resent_lan_ticket_keeps_its_finished_lines() {
         v[0].items.iter().map(|l| l.bumped).collect::<Vec<_>>(),
         vec![true, false, false]
     );
+    // The finished dish comes off the cart: the next one takes its place, and
+    // nobody has made it.
+    let mut cola = line("a", false);
+    cola.name = "Cola".into();
+    crate::lan_kds_merge_ticket(&s, lan_ticket("kt", now, vec![cola]), now);
+    assert!(!crate::lan_kds_read(&s)[0].items[0].bumped);
 }
 
 // ── CORE-W2-6: a fire the server refused ────────────────────────────────────
@@ -837,15 +843,54 @@ async fn a_fired_rounds_chits_go_to_each_dishs_station_printer() {
                 None,
                 42,
                 crate::receipt::PrinterBrand::Epson,
+                Some("Allergy: nuts".into()),
+                Some(" ".into()),
             )
         })
-        .map(|c| c.target.host)
+        .map(|c| {
+            assert_eq!(
+                c.chit.top_notes,
+                ["Allergy: nuts"],
+                "each carries the order's note"
+            );
+            c.target.host
+        })
         .collect();
     assert_eq!(
         targets,
         vec![Some("10.0.0.50".to_string()), None],
         "burger to the grill printer, cola to the till"
     );
+}
+
+/// A section's printer is a network one: 576 dots and a cutter, also when the
+/// till itself prints on a 58 mm Bluetooth portable.
+#[tokio::test]
+async fn a_station_slip_is_drawn_for_the_stations_printer() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_kitchen(&core, "kds");
+    core.set_device_printer_transport("bluetooth".into())
+        .unwrap();
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    let drawn: Vec<(bool, bool, u32)> = core
+        .cart_lines(None)
+        .unwrap()
+        .into_iter()
+        .flat_map(|l| {
+            let epson = crate::receipt::PrinterBrand::Epson;
+            core.kitchen_round_chits(l, None, None, 42, epson, None, None)
+        })
+        .map(|c| {
+            let b = &c.bytes;
+            let across = (u32::from(b[6]) + (u32::from(b[7]) << 8)) * 8;
+            let cut = b.ends_with(&[0x1D, b'V', 0x41, 0x05]);
+            (c.target.is_till(), cut, across)
+        })
+        .collect();
+    assert_eq!(drawn, [(false, true, 576), (true, false, 384)]);
 }
 
 // ── Review round 1 (2026-12-12) ─────────────────────────────────────────────
@@ -1215,7 +1260,7 @@ async fn a_round_the_server_already_holds_is_acked() {
 /// while the internet was down. B knows the bill only from A's LAN copy, so
 /// the round names A's key, and it went out before the bill had landed: a
 /// 404 for ever, and the sale lost. The round now waits for B's backup of
-/// A's bill, and goes out under A's key (which the server resolves).
+/// A's bill, and goes out under the id that backup was answered with.
 #[tokio::test]
 async fn a_round_on_a_peers_lan_only_bill_waits_for_that_bill() {
     let a = testkit::offline_core("http://127.0.0.1:1", "").await;
@@ -1243,10 +1288,7 @@ async fn a_round_on_a_peers_lan_only_bill_waits_for_that_bill() {
             if status == 503 {
                 StubResponse::text(503, "busy")
             } else {
-                StubResponse::json(
-                    201,
-                    serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
-                )
+                StubResponse::json(201, serde_json::json!({ "id": uid("the server's id") }))
             }
         })
     })
@@ -1282,8 +1324,8 @@ async fn a_round_on_a_peers_lan_only_bill_waits_for_that_bill() {
         "the round went only after the bill: {log:?}"
     );
     assert!(
-        log[round].0.contains(&bill.ticket_id),
-        "under the bill's key: {}",
+        log[round].0.contains(&uid("the server's id")),
+        "under the id the bill landed with: {}",
         log[round].0
     );
 }
@@ -1857,4 +1899,203 @@ async fn a_parked_sent_cart_keeps_its_kitchen_ticket() {
     assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
     let receipt = core.checkout(None, checkout_input()).await.unwrap();
     assert_eq!(receipt.local_order_id, key);
+}
+
+// ── The latest tap on a dish, whichever screen made it ──────────────────────
+
+/// A tap made on the pass screen at `at`, as a peer offers it.
+fn pass_tap(line: &str, bumped: bool, at: i64) -> serde_json::Value {
+    offer(vec![lan_sync::LogEntry {
+        key: format!("{}{line}", lan_sync::LINE_KEY),
+        topic: "kitchen".into(),
+        event_type: if bumped {
+            "kitchen.item_bumped"
+        } else {
+            "kitchen.item_unbumped"
+        }
+        .into(),
+        data: serde_json::json!({ "item_id": line }).to_string(),
+        replay_op: None,
+        origin: "pass".into(),
+        sent_at_ms: at,
+    }])
+}
+
+/// Whether this device's kitchen screen shows the dish finished.
+async fn finished_here(core: &MadarCore, line: &str) -> bool {
+    core.kds_board(None)
+        .await
+        .unwrap()
+        .into_iter()
+        .flat_map(|t| t.ticket.items)
+        .find(|l| l.id == line)
+        .expect("the dish is on the board")
+        .bumped
+}
+
+/// A dish finished (or taken back) on another screen showed so only on a
+/// round heard over the LAN: over a ticket the feed had brought, the tap was
+/// dropped, and this device's own older tap hid it. The latest tap shows,
+/// until the server's row of the ticket is newer.
+#[tokio::test]
+async fn the_latest_tap_shows_whichever_screen_made_it() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_rows(
+        &core,
+        &[("kitchen_ticket", synced_ticket("open", None, None))],
+    );
+    let l = uid("open-line");
+    let b = bridge(&core, Arc::new(Heard::default()));
+    let hear = |bumped: bool, at: i64| {
+        lan::LanInbound::lan_sync(&b, &pass_tap(&l, bumped, at));
+    };
+    hear(true, now_ms() - 5_000);
+    assert!(finished_here(&core, &l).await, "finished on the pass");
+
+    core.kds_unbump(l.clone()).await.unwrap();
+    assert!(!finished_here(&core, &l).await, "taken back here, later");
+    core.kds_bump(l.clone()).await.unwrap();
+    assert!(finished_here(&core, &l).await, "and finished again here");
+    hear(false, now_ms() + 1_000);
+    assert!(
+        !finished_here(&core, &l).await,
+        "taken back on the pass after that"
+    );
+
+    // A newer row knows better than a tap heard before it.
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE sync_rows SET seq=9, data=replace(data, '\"bumped\":false', '\"bumped\":true') WHERE type='kitchen_ticket'",
+                [],
+            )?)
+        })
+        .unwrap();
+    assert!(finished_here(&core, &l).await);
+}
+
+/// The server keeps the last tap it is SENT. One that waited here for the
+/// internet no longer undoes a newer one made on another screen.
+#[tokio::test]
+async fn a_tap_that_waited_goes_as_the_dish_stands_now() {
+    let stub = Stub::start(|r| {
+        r.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::text(204, ""))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    seed_rows(
+        &core,
+        &[("kitchen_ticket", synced_ticket("open", None, None))],
+    );
+    let l = uid("open-line");
+    let b = bridge(&core, Arc::new(Heard::default()));
+    lan::LanInbound::lan_sync(&b, &pass_tap(&l, true, now_ms()));
+    core.store
+        .enqueue(&store::NewOutboxOp {
+            id: "waited".into(),
+            op_type: "unbump_kitchen".into(),
+            idempotency_key: "waited".into(),
+            payload: serde_json::json!({ "item_id": l }).to_string(),
+            event_at: rfc(now_ms() - 60_000),
+            user_id: Some(testkit::TELLER.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    drain_all(&core).await;
+    let sent = stub.requests("/sync/replay");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].json()["op"], "bump_kitchen_item");
+}
+
+/// A shop that watches the kitchen at the counter: with the internet down, a
+/// round fired on this till is on this till's own board, not only its peers'.
+#[tokio::test]
+async fn a_round_fired_here_offline_is_on_this_tills_own_board() {
+    let core = kitchen_branch_core("till", false).await;
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let board = core.kds_list(None).await.unwrap();
+    let dishes: Vec<&str> = board
+        .iter()
+        .flat_map(|t| t.items.iter())
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(dishes, ["Burger"]);
+}
+
+// ── A combo's chits after its receipt ───────────────────────────────────────
+
+/// A combo sold at the counter printed one chit, where its FIRST dish goes:
+/// the other kitchen got nothing, and a combo opening with a drink nobody
+/// makes printed none. Each dish goes to its own printer, as on a round.
+#[tokio::test]
+async fn a_combos_dishes_each_print_at_their_own_station() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let mut bar = station(&uid("bar"), "Bar", false, Some("10.0.0.60"));
+    bar["sort_order"] = 1.into();
+    seed_rows(
+        &core,
+        &[(
+            "branch_settings",
+            serde_json::json!({ "id": testkit::BRANCH, "kitchen_routing_effective": "till",
+                "kitchen_chit_print": "auto_after_receipt",
+                "kitchen_stations": [station(&uid("grill"), "Grill", false, Some("10.0.0.50")), bar],
+                "kitchen_routes": { "categories": [], "items": [
+                    { "menu_item_id": uid("burger"), "station_id": uid("grill") },
+                    { "menu_item_id": uid("fries"), "station_id": uid("grill") },
+                    { "menu_item_id": uid("shake"), "station_id": uid("bar") } ] } }),
+        )],
+    );
+    core.cart_add(None, uid("meal"), "Meal".into(), 15_000)
+        .unwrap();
+    let mut meal = core.cart_lines(None).unwrap().remove(0);
+    meal.kind = crate::menu::KIND_COMBO.into();
+    // The cola is nobody's to make.
+    meal.parts = ["cola", "burger", "shake", "fries"]
+        .into_iter()
+        .map(|id| crate::cart::CartPartView {
+            item_id: uid(id),
+            item_name: id.into(),
+            qty: 1,
+            ..Default::default()
+        })
+        .collect();
+    let chits = core
+        .auto_kitchen_chits(
+            vec![meal],
+            None,
+            None,
+            false,
+            None,
+            None,
+            42,
+            crate::receipt::PrinterBrand::Epson,
+            None,
+            false,
+        )
+        .unwrap();
+    let papers: Vec<(Option<String>, Vec<String>)> = chits
+        .into_iter()
+        .map(|c| {
+            (
+                c.target.host,
+                c.chit.items.into_iter().map(|i| i.item).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        papers,
+        vec![
+            (
+                Some("10.0.0.50".into()),
+                vec!["burger".into(), "fries".into()]
+            ),
+            (Some("10.0.0.60".into()), vec!["shake".into()]),
+        ]
+    );
 }
