@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails when the edition's built app holds what the edition does not have.
 
-    check.py OUT_DIR     the folder build.sh wrote (macos/, android/, ios/)
+    check.py OUT_DIR     the folder build.sh wrote (macos/, android/, ios/, windows/, linux/)
 
 Reads every file of every app, archives opened, for the names in stage.py's NAMES (the shared code's
 own words, which the build renames) and for the bridge functions the app calls but its library lacks.
@@ -16,25 +16,26 @@ from stage import NAMES, SAME_BYTES
 
 # Not ours: a word list inside a compression library, and the like. (text around the hit, why)
 # Google's engine, downloaded ready built: nothing of ours is compiled into it, and it lists the names of
-# certificate fields and accessibility roles (proofOfDelivery, comboBoxGrouping).
-ENGINE = ('FlutterMacOS', 'Flutter', 'libflutter.so')
+# certificate fields and accessibility roles (proofOfDelivery, comboBoxGrouping). An App Bundle also carries, for the
+# store alone, the engine's list of symbols and the names of Google's Java classes.
+ENGINE = ('FlutterMacOS', 'Flutter', 'libflutter.so', 'flutter_windows.dll', 'libflutter_linux_gtk.so', 'icudtl.dat',
+          'libflutter.so.sym', 'proguard.map')
 KNOWN = [
     (rb'(?s)timedownlifeleftback.{122764}', 'the dictionary every brotli library carries: common words of the web'),
 ]
-# Two of SAME_BYTES as an Intel program holds them: the compiler loads them in pieces of eight.
-KNOWN += [(rb'(?s)fline-pi.{1,12}madar/of.{1,16}n/v2', 'madar/offline-pin/v2, in pieces'),
-          (rb'(?s)thz-snap.{1,12}madar-au', 'madar-authz-snapshot-v1, in pieces')]
-KNOWN += [(re.escape(s.encode()), 'bytes both the till and the server compute from') for s in SAME_BYTES]
+# An Intel program loads them in pieces: sixteen bytes, or eight with machine code right behind (its first byte may be a letter).
+KNOWN += [(re.escape(s[:16].encode()) + b'|' + re.escape(s[:8].encode()) + rb'(?=[h-o]?[^\x20-\x7e])',
+           'bytes both the till and the server compute from') for s in SAME_BYTES]
 
 
 def files(out):
-    for path in sorted(p for t in ('macos', 'android', 'ios') for p in (out / t).rglob('*') if p.is_file() and not p.is_symlink()):
+    for path in sorted(p for t in ('macos', 'android', 'ios', 'windows', 'linux') for p in (out / t).rglob('*') if p.is_file() and not p.is_symlink()):
         if path.suffix in ('.apk', '.aab'):
             with zipfile.ZipFile(path) as z:
                 for n in z.namelist():
                     yield f'{path.name}!{n}', z.read(n)
         else:
-            yield str(path.relative_to(out)), path.read_bytes()
+            yield path.relative_to(out).as_posix(), path.read_bytes()
 
 
 def words(data):
@@ -42,7 +43,8 @@ def words(data):
     low = data.lower()
     spans = [m.span() for text, _ in KNOWN for m in re.finditer(text, low)]
     found = {}
-    for name in NAMES:
+    # Last: Madar's own addresses, as the build tree spells them.
+    for name in [*NAMES, 'tapp-pos.']:
         for kind in {name, name.replace('_', '-'), name.replace('_', ' '), name.replace('_', '')} if '_' in name else {name}:
             for enc in ('utf-8', 'utf-16-le'):
                 for m in re.finditer(re.escape(kind.encode(enc)), low):
@@ -109,7 +111,7 @@ def main():
             bad += 1
             print(f'{name}: the picture {picture}')
         # The app's own compiled code: its texts are whole runs of plain characters.
-        if name.endswith(('App.framework/Versions/A/App', 'App.framework/App', 'libapp.so')):
+        if name.endswith(('App.framework/Versions/A/App', 'App.framework/App', 'libapp.so', 'data/app.so')):
             for key in sorted(lost & set(re.findall(rb'[a-z0-9_]+(?:\.[a-z0-9_]+)+', data))):
                 bad += 1
                 print(f'{name}: asks for the words of {key.decode()}, which the edition does not have')

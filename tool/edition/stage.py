@@ -13,6 +13,7 @@ does NOT contain is decided in the source itself: `kEdition` in Dart, the
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+RSVG = os.environ.get('RSVG_CONVERT', 'rsvg-convert')
 # What the build writes; it survives a new staging, so a second build is quick.
 KEEP = ['build/', '.dart_tool/', 'target/', 'Pods/', 'ephemeral/', '.gradle/', 'Podfile.lock', 'pubspec.lock',
         'Generated.xcconfig', 'flutter_export_environment.sh', 'local.properties', 'GeneratedPluginRegistrant.*',
@@ -82,6 +84,25 @@ def sub(path, *pairs):
         if not n:
             sys.exit(f'{path}: nothing matches {old!r}; the source moved, stage.py has to follow')
     path.write_text(text)
+
+
+def desktop(tree, b):
+    """The Windows and Linux programs: the client's name, id and file details, and nothing of the updater."""
+    app, name, ident = tree / 'apps/madar', b['APP_NAME'], b['APP_ID']
+    exe = re.sub(r'\W', '', name)
+    sub(app / 'windows/CMakeLists.txt', (r'BINARY_NAME "madar"', f'BINARY_NAME "{exe}"'),
+        (r'# Beside the exe: opens the diagnostic screen.*?COMPONENT Runtime\)\n\n', ''))
+    (app / 'windows/Send diagnostics.cmd').unlink()
+    sub(app / 'windows/runner/Runner.rc', (r'"com\.madar"', f'"{name}"'), (r'com\.madar\. All', f'{name}. All'),
+        (r'"madar\.exe"', f'"{exe}.exe"'), (r'"madar"', f'"{name}"'))
+    sub(app / 'windows/runner/main.cpp', (r'L"madar"', f'L"{name}"'), (r'MadarCashier\.SingleInstance', f'{ident}.SingleInstance'),
+        (r'// Started by the update helper.*?core only, no window, no instance lock\.', '// No start of this app is without a window.'),
+        (r'  for \(const auto& arg : args\) \{\n    if \(arg == "--madar.*?\n  \}\n', ''))
+    sub(app / 'linux/CMakeLists.txt', (r'BINARY_NAME "madar"', f'BINARY_NAME "{exe.lower()}"'),
+        (r'com\.madar\.cashier', ident), (r'"Madar Cashier"', f'"{name}"'))
+    sub(tree / 'tool/linux/build-appimage.sh', (r'bin=madar id=com\.madar\.cashier file=Madar-POS', f'bin={exe.lower()} id={ident} file={exe}'),
+        (r'name="Madar Cashier" name_ar="[^"]*"', f'name="{name}" name_ar="{b["APP_NAME_AR"]}"'),
+        (r'actions="diagnostics"', 'actions=""'))
 
 
 def native(tree, b):
@@ -161,14 +182,14 @@ def pictures(tree, folder):
     app = tree / 'apps/madar'
     kit = tree / 'packages/design_system/assets/brand'
 
-    def centred(svg, png, share):
+    def centred(svg, png, share, more=''):
         box = re.search(r'viewBox="([\d.\s-]+)"', (folder / svg).read_text()).group(1).split()
         x, y, w, h = map(float, box)
         side = max(w, h) / share
-        body = re.sub(r'<svg\b[^>]*>', f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x - (side - w) / 2} {y - (side - h) / 2} {side} {side}">',
+        body = re.sub(r'<svg\b[^>]*>', f'<svg xmlns="http://www.w3.org/2000/svg" {more}viewBox="{x - (side - w) / 2} {y - (side - h) / 2} {side} {side}">',
                       (folder / svg).read_text(), count=1)
         width = png_width(png)
-        subprocess.run(['rsvg-convert', '-w', str(width), '-h', str(width), '-o', png], input=body.encode(), check=True)
+        subprocess.run([RSVG, '-w', str(width), '-h', str(width), '-o', png], input=body.encode(), check=True)
 
     for png in kit.glob('*.png'):
         keep = {'symbol_primary.png': 'mark.svg', 'lockup_latin.png': 'mark.svg', 'lockup_arabic.png': 'mark.svg'}
@@ -189,6 +210,18 @@ def pictures(tree, folder):
             centred('mark.svg', png, 0.5)
         else:
             centred('mark-reversed.svg' if dark(png) or n.startswith('ic_stat') else 'mark.svg', png, 0.6)
+    # Windows keeps every size in one file: a table, then the pictures, each with an alpha channel
+    # (the drawing program leaves it out of a picture that is wholly opaque).
+    sizes, one = (16, 24, 32, 48, 64, 256), app / 'windows/runner/resources/one.png'
+    table, body = b'\0\0\1\0' + len(sizes).to_bytes(2, 'little'), b''
+    for n in sizes:
+        write_blank(one, n)
+        centred('icon.svg', one, 1.0, 'opacity="0.996" ')
+        data = one.read_bytes()
+        table += bytes([n % 256, n % 256, 0, 0, 1, 0, 32, 0]) + len(data).to_bytes(4, 'little') + (6 + 16 * len(sizes) + len(body)).to_bytes(4, 'little')
+        body += data
+    one.unlink()
+    (app / 'windows/runner/resources/app_icon.ico').write_bytes(table + body)
     # The launcher's drawn marks give way to the pictures.
     for xml in (app / 'android/app/src/main/res/mipmap-anydpi-v26').glob('*.xml'):
         xml.unlink()
@@ -203,7 +236,7 @@ def png_width(png):
 
 
 def write_blank(png, size):
-    subprocess.run(['rsvg-convert', '-w', str(size), '-h', str(size), '-o', png],
+    subprocess.run([RSVG, '-w', str(size), '-h', str(size), '-o', png],
                    input=b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', check=True)
 
 
@@ -213,7 +246,7 @@ def shared(tree):
                                      capture_output=True, check=True).stdout)
     till = next(p for p in meta['packages'] if p['name'] == 'madar-till')
     crates = Path(till['manifest_path']).parents[1]
-    subprocess.run(['rsync', '-a', '--exclude=.git', '--exclude=node', '--exclude=target', f'{crates.parent}/', tree / 'rust-core/shared/'], check=True)
+    shutil.copytree(crates.parent, tree / 'rust-core/shared', ignore=shutil.ignore_patterns('.git', 'node', 'target'))
     for toml in (tree / 'rust-core/crates').glob('*/Cargo.toml'):
         toml.write_text(re.sub(r'(?m)^([\w-]+) = \{ git = "[^"]*/madar-shared", tag = "[^"]*"', r'\1 = { path = "../../shared/crates/\1"', toml.read_text()))
     sub(tree / 'rust-core/Cargo.lock', (r'\nsource = "git\+[^"\n]*/madar-shared[^"\n]*"', ''))
@@ -226,12 +259,12 @@ def shared(tree):
 def rename(tree):
     for path in [p for p in tree.rglob('*') if p.is_file()]:
         try:
-            old = path.read_text(newline='')
+            old = path.read_bytes().decode()
         except UnicodeDecodeError:
             continue
         text = word(old)
         if text != old:
-            path.write_text(text, newline='')
+            path.write_bytes(text.encode())
     for path in sorted(tree.rglob('*'), key=lambda p: -len(p.parts)):
         if word(path.name) != path.name:
             path.rename(path.with_name(word(path.name)))
@@ -247,20 +280,29 @@ def main():
         files = subprocess.run(['git', 'ls-files', '-coz', '--exclude-standard', 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml',
                                 'apps/madar', 'packages/app_core', 'packages/app_update', 'packages/design_system', 'packages/rust_bridge',
                                 'packages/features', 'rust-core',
+                                'tool/linux/build-appimage.sh',
                                 # Read by the core's own tests.
                                 'docs/design/format_fixtures.json', 'tool/old_client_api_check'], cwd=ROOT, capture_output=True, check=True).stdout
-        wanted = b'\0'.join(f for f in files.split(b'\0') if f and b'/features/dawam_' not in f and not re.match(
-            rb'(apps|packages)/.*?/(test|qa_test|release_notes|windows|linux)/|.*\.md$', f) and (ROOT / os.fsdecode(f)).exists())
-        subprocess.run(['rsync', '-a', '--files-from=-', '--from0', f'{ROOT}/', f'{tree}/'], input=wanted, check=True)
+        wanted = (os.fsdecode(f) for f in files.split(b'\0') if f and b'/features/dawam_' not in f and not re.match(
+            rb'(apps|packages)/.*?/(test|qa_test|release_notes)/|.*\.md$', f) and (ROOT / os.fsdecode(f)).exists())
+        for f in wanted:
+            (tree / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / f, tree / f)
         native(tree, b)
+        desktop(tree, b)
         trim(tree)
         added(tree)
         pictures(tree, folder)
         shared(tree)
         rename(tree)
-        subprocess.run(['rsync', '-rlpc', '--delete', *(f'--exclude={k}' for k in KEEP), f'{tree}/', f'{stage}/'], check=True)
+        if os.name == 'nt':
+            # No rsync there: a build starts from nothing.
+            shutil.rmtree(stage)
+            shutil.copytree(tree, stage)
+        else:
+            subprocess.run(['rsync', '-rlpc', '--delete', *(f'--exclude={k}' for k in KEEP), f'{tree}/', f'{stage}/'], check=True)
         # The versions are this checkout's, every time.
-        subprocess.run(['cp', tree / 'pubspec.lock', stage / 'pubspec.lock'], check=True)
+        shutil.copy(tree / 'pubspec.lock', stage / 'pubspec.lock')
 
 
 if __name__ == '__main__':
