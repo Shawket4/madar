@@ -78,6 +78,37 @@ pub struct DeliveryOrderView {
     /// "Ordered by X for Y": the snapshot contact is not the customer's own.
     #[serde(default)]
     pub contact_override: bool,
+    /// The number on the bag (`D42`): one number on the slip, the kitchen
+    /// ticket, the till and the rider's page.
+    #[serde(default)]
+    pub number: Option<String>,
+    /// The delivery zone, in the till's language, while the branch has it.
+    #[serde(default)]
+    pub zone_name: Option<String>,
+    /// Taken on the phone at a till, not placed by the customer online.
+    #[serde(default)]
+    pub by_phone: Option<bool>,
+    /// The method it was already paid with, by name; `None`: collect the total.
+    #[serde(default)]
+    pub prepaid_method: Option<String>,
+    /// [`Self::prepaid_method`] in the till's language.
+    #[serde(default)]
+    pub prepaid_label: Option<String>,
+    /// Who had it LAST; who has it now is [`Self::with_rider`]. It stays when
+    /// the order comes back ("Was with Ahmed").
+    #[serde(default)]
+    pub rider_id: Option<String>,
+    #[serde(default)]
+    pub rider_name: Option<String>,
+    /// That rider has it now.
+    #[serde(default)]
+    pub with_rider: Option<bool>,
+    /// When it left the shop.
+    #[serde(default)]
+    pub out_at: Option<String>,
+    /// A rider may take it (one another rider has is not offered).
+    #[serde(default)]
+    pub can_send: Option<bool>,
 }
 
 /// The branch's delivery configuration + the POS-owned accepting overrides.
@@ -113,17 +144,33 @@ pub(crate) fn order_view(
     // `CartSnapshot`), NOT `cart.items` — reading the wrong key left every delivery
     // order showing "0 items" with no line detail.
     let lines = cart_lines(&o.cart);
+    let carry = madar_delivery::carry::Order {
+        status: &o.status,
+        channel: &o.channel,
+        rider: o.rider_id.flatten(),
+    };
+    let order_ref = o.delivery_ref.clone().flatten().filter(|s| !s.is_empty());
     DeliveryOrderView {
         id: o.id.to_string(),
-        order_ref: o.delivery_ref.clone().flatten().filter(|s| !s.is_empty()),
+        number: order_ref.as_deref().map(madar_delivery::carry::bag_number),
+        order_ref,
         channel: o.channel.clone(),
         status: o.status.clone(),
         customer_name: o.customer_name.clone(),
-        customer_phone: o.customer_phone.clone(),
-        address: compose_address(o, locale),
+        customer_phone: crate::customers::dialled(&o.customer_phone),
+        address: address_line(
+            locale,
+            [
+                &o.place_name,
+                &o.address_line,
+                &o.unit_number,
+                &o.floor,
+                &o.landmark,
+            ],
+        ),
         delivery_notes: o.delivery_notes.clone().flatten().filter(|s| !s.is_empty()),
         // The RAW code the customer picked; the caller words it in the till's
-        // language through the payment-method catalog (`localize_payment_hint`).
+        // language through the payment-method catalog (`localize_delivery`).
         payment_hint: o
             .payment_method_hint
             .clone()
@@ -156,6 +203,17 @@ pub(crate) fn order_view(
         is_terminal: matches!(o.status.as_str(), "delivered" | "cancelled" | "rejected"),
         customer_id: o.customer_id.flatten().map(|u| u.to_string()),
         contact_override: o.contact_override.unwrap_or(false),
+        // The zone's id and the method's name; the caller words both
+        // (`localize_delivery`).
+        zone_name: o.delivery_zone_id.flatten().map(|z| z.to_string()),
+        prepaid_label: o.prepaid_method.clone().flatten(),
+        by_phone: Some(o.taken_by.flatten().is_some()),
+        prepaid_method: o.prepaid_method.clone().flatten(),
+        rider_id: carry.rider.map(|r| r.to_string()),
+        rider_name: o.rider_name.clone().flatten(),
+        with_rider: Some(carry.carrier().is_some()),
+        out_at: stamp(&o.out_for_delivery_at),
+        can_send: Some(carry.may_send(None).is_ok()),
     }
 }
 
@@ -268,44 +326,35 @@ pub(crate) fn project_line(l: &serde_json::Value) -> crate::tickets::TicketLineV
     }
 }
 
-/// Compose a one-line address from a delivery order's parts (Flutter's order:
-/// place, line, unit, floor, landmark), comma-joined, skipping blanks.
-fn compose_address(o: &models::DeliveryOrder, locale: &str) -> Option<String> {
-    let mut parts: Vec<String> = Vec::new();
-    let push = |parts: &mut Vec<String>, v: &Option<Option<String>>| {
-        if let Some(s) = v.clone().flatten() {
-            if !s.trim().is_empty() {
-                parts.push(s);
-            }
-        }
+type Part = Option<Option<String>>;
+
+/// A delivery address on one line: place, street, flat, floor, landmark, the
+/// blank ones left out. Each part keeps its own direction ([`display::typed`]).
+///
+/// [`display::typed`]: crate::display::typed
+pub(crate) fn address_line(
+    locale: &str,
+    [place, street, unit, floor, landmark]: [&Part; 5],
+) -> Option<String> {
+    let rtl = crate::i18n::is_arabic(locale);
+    let said = |part: &Part| {
+        let words = part.as_ref()?.as_deref()?.trim();
+        (!words.is_empty()).then(|| crate::display::typed(words, rtl))
     };
-    push(&mut parts, &o.place_name);
-    push(&mut parts, &o.address_line);
-    if let Some(u) = o
-        .unit_number
-        .clone()
-        .flatten()
-        .filter(|s| !s.trim().is_empty())
-    {
-        parts.push(format!(
-            "{} {}",
-            crate::i18n::tr(locale, "delivery.unit"),
-            u
-        ));
-    }
-    if let Some(f) = o.floor.clone().flatten().filter(|s| !s.trim().is_empty()) {
-        parts.push(format!(
-            "{} {}",
-            crate::i18n::tr(locale, "delivery.floor"),
-            f
-        ));
-    }
-    push(&mut parts, &o.landmark);
-    if parts.is_empty() {
-        None
-    } else {
-        Some(parts.join(", "))
-    }
+    let named = |key: &str, part: &Part| {
+        said(part).map(|s| format!("{} {s}", crate::i18n::tr(locale, key)))
+    };
+    let parts: Vec<String> = [
+        said(place),
+        said(street),
+        named("delivery.unit", unit),
+        named("delivery.floor", floor),
+        said(landmark),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 /// Project the branch delivery settings.
@@ -474,6 +523,56 @@ mod tests {
         );
     }
 
+    /// The riders' fields: who has it now is not who had it last, and a
+    /// view cached before they existed still reads.
+    #[test]
+    fn order_view_says_who_has_it_and_whether_it_may_go() {
+        let mut o = order("out_for_delivery", "outside", cart_with_lines(1));
+        o.delivery_ref = Some(Some("D-NIT-261223-0042".into()));
+        o.taken_by = Some(Some(uid(3)));
+        o.prepaid_method = Some(Some("instapay".into()));
+        o.rider_id = Some(Some(uid(5)));
+        o.rider_name = Some(Some("Ahmed".into()));
+        o.out_for_delivery_at = Some(Some("2026-12-23T18:00:00Z".into()));
+        let v = order_view(&o, "en", 0);
+        assert_eq!(v.number.as_deref(), Some("D42"));
+        assert_eq!((v.by_phone, v.with_rider), (Some(true), Some(true)));
+        assert_eq!(v.prepaid_method.as_deref(), Some("instapay"));
+        assert_eq!(v.rider_id, Some(uid(5).to_string()));
+        assert_eq!(v.out_at.as_deref(), Some("2026-12-23T18:00:00+00:00"));
+        assert_eq!(v.can_send, Some(false), "another rider's bag");
+
+        // Back at the shop: theirs once, not now, and it may go again.
+        o.status = "ready".into();
+        let v = order_view(&o, "en", 0);
+        assert_eq!((v.with_rider, v.can_send), (Some(false), Some(true)));
+        assert_eq!(v.rider_name.as_deref(), Some("Ahmed"));
+
+        // An older server's order: nobody has it, and nobody took it by phone.
+        let old = order_view(&order("received", "outside", cart_with_lines(1)), "en", 0);
+        assert_eq!((old.by_phone, old.with_rider), (Some(false), Some(false)));
+        assert_eq!((old.rider_id, old.number), (None, None));
+
+        let mut cached = serde_json::to_value(&v).unwrap();
+        cached.as_object_mut().unwrap().retain(|k, _| {
+            ![
+                "number",
+                "zone_name",
+                "by_phone",
+                "prepaid_method",
+                "prepaid_label",
+                "rider_id",
+                "rider_name",
+                "with_rider",
+                "out_at",
+                "can_send",
+            ]
+            .contains(&k.as_str())
+        });
+        let cached = serde_json::from_value::<DeliveryOrderView>(cached).unwrap();
+        assert_eq!((cached.with_rider, cached.can_send), (None, None));
+    }
+
     #[test]
     fn order_view_maps_core_fields() {
         let o = order("received", "outside", cart_with_lines(3));
@@ -483,6 +582,9 @@ mod tests {
         assert_eq!(v.status, "received");
         assert_eq!(v.customer_name, "Carol");
         assert_eq!(v.customer_phone, "01000000000");
+        let mut stored = o.clone();
+        stored.customer_phone = "201001234567".into();
+        assert_eq!(order_view(&stored, "en", 0).customer_phone, "01001234567");
         assert_eq!(v.subtotal_minor, 10000);
         assert_eq!(v.delivery_fee_minor, 1500);
         assert_eq!(v.total_minor, 11500);
@@ -644,7 +746,7 @@ mod tests {
         o.unit_number = Some(Some("4B".into()));
         o.floor = Some(Some("3".into()));
         let v = order_view(&o, "ar", 0);
-        assert_eq!(v.address.as_deref(), Some("وحدة 4B, طابق 3"));
+        assert_eq!(v.address.as_deref(), Some("وحدة \u{2068}4B\u{2069}, طابق 3"));
     }
 
     #[test]

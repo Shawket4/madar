@@ -168,7 +168,10 @@ final class ErrorCode {
   static const dEALUNITSOVERLAP = ErrorCode._('DEAL_UNITS_OVERLAP');
   static const dEDUCTIONISANAMOUNT = ErrorCode._('DEDUCTION_IS_AN_AMOUNT');
   static const dELIVERYFEECHANGED = ErrorCode._('DELIVERY_FEE_CHANGED');
+  static const dELIVERYITEMOFF = ErrorCode._('DELIVERY_ITEM_OFF');
   static const dELIVERYPASTPREPARING = ErrorCode._('DELIVERY_PAST_PREPARING');
+  static const dELIVERYTOTALCHANGED = ErrorCode._('DELIVERY_TOTAL_CHANGED');
+  static const dELIVERYZONENOTFOUND = ErrorCode._('DELIVERY_ZONE_NOT_FOUND');
   static const dEVICECODETAKEN = ErrorCode._('DEVICE_CODE_TAKEN');
   static const dEVICECREDENTIALREQUIRED = ErrorCode._(
     'DEVICE_CREDENTIAL_REQUIRED',
@@ -227,6 +230,9 @@ final class ErrorCode {
   static const hALFDAYONEDATE = ErrorCode._('HALF_DAY_ONE_DATE');
   static const hALFDAYWHICHHALF = ErrorCode._('HALF_DAY_WHICH_HALF');
   static const hALFONLYFORHALFDAY = ErrorCode._('HALF_ONLY_FOR_HALF_DAY');
+  static const hANDINCHANGED = ErrorCode._('HAND_IN_CHANGED');
+  static const hANDINOVER = ErrorCode._('HAND_IN_OVER');
+  static const hANDINSHORT = ErrorCode._('HAND_IN_SHORT');
   static const iDEMPOTENCYKEYREUSED = ErrorCode._('IDEMPOTENCY_KEY_REUSED');
   static const iDENTITYCHOICEREQUIRED = ErrorCode._('IDENTITY_CHOICE_REQUIRED');
   static const iDENTITYLOCKEDAFTERMERGE = ErrorCode._(
@@ -381,6 +387,7 @@ final class ErrorCode {
   static const pERIODSTATUSMOVE = ErrorCode._('PERIOD_STATUS_MOVE');
   static const pHONEBELONGSTOANOTHER = ErrorCode._('PHONE_BELONGS_TO_ANOTHER');
   static const pHONENOTREGISTERED = ErrorCode._('PHONE_NOT_REGISTERED');
+  static const pHONEORDERSOFF = ErrorCode._('PHONE_ORDERS_OFF');
   static const pHONETAKEN = ErrorCode._('PHONE_TAKEN');
   static const pICKACOLLEAGUE = ErrorCode._('PICK_A_COLLEAGUE');
   static const pICKSOMEONEELSE = ErrorCode._('PICK_SOMEONE_ELSE');
@@ -396,6 +403,7 @@ final class ErrorCode {
   static const pONOTSENDABLE = ErrorCode._('PO_NOT_SENDABLE');
   static const pONOTTOAPPROVE = ErrorCode._('PO_NOT_TO_APPROVE');
   static const pREFERENCESINVALID = ErrorCode._('PREFERENCES_INVALID');
+  static const pREPAIDNOTCASH = ErrorCode._('PREPAID_NOT_CASH');
   static const pRICELINEINVALID = ErrorCode._('PRICE_LINE_INVALID');
   static const pRIVACYNOTACCEPTED = ErrorCode._('PRIVACY_NOT_ACCEPTED');
   static const pRODUCTIONAPPONLY = ErrorCode._('PRODUCTION_APP_ONLY');
@@ -447,6 +455,11 @@ final class ErrorCode {
   static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
   static const rETURNOVERRECEIVED = ErrorCode._('RETURN_OVER_RECEIVED');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
+  static const rIDEREXISTS = ErrorCode._('RIDER_EXISTS');
+  static const rIDERLINKENDED = ErrorCode._('RIDER_LINK_ENDED');
+  static const rIDERNOTHERE = ErrorCode._('RIDER_NOT_HERE');
+  static const rIDERORDERMOVED = ErrorCode._('RIDER_ORDER_MOVED');
+  static const rIDERPAGEOFF = ErrorCode._('RIDER_PAGE_OFF');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
   static const rULELINENOTDELETED = ErrorCode._('RULE_LINE_NOT_DELETED');
   static const rULELINEORPHANED = ErrorCode._('RULE_LINE_ORPHANED');
@@ -683,7 +696,10 @@ final class ErrorCode {
     dEALUNITSOVERLAP,
     dEDUCTIONISANAMOUNT,
     dELIVERYFEECHANGED,
+    dELIVERYITEMOFF,
     dELIVERYPASTPREPARING,
+    dELIVERYTOTALCHANGED,
+    dELIVERYZONENOTFOUND,
     dEVICECODETAKEN,
     dEVICECREDENTIALREQUIRED,
     dEVICEHASCREDENTIAL,
@@ -734,6 +750,9 @@ final class ErrorCode {
     hALFDAYONEDATE,
     hALFDAYWHICHHALF,
     hALFONLYFORHALFDAY,
+    hANDINCHANGED,
+    hANDINOVER,
+    hANDINSHORT,
     iDEMPOTENCYKEYREUSED,
     iDENTITYCHOICEREQUIRED,
     iDENTITYLOCKEDAFTERMERGE,
@@ -864,6 +883,7 @@ final class ErrorCode {
     pERIODSTATUSMOVE,
     pHONEBELONGSTOANOTHER,
     pHONENOTREGISTERED,
+    pHONEORDERSOFF,
     pHONETAKEN,
     pICKACOLLEAGUE,
     pICKSOMEONEELSE,
@@ -879,6 +899,7 @@ final class ErrorCode {
     pONOTSENDABLE,
     pONOTTOAPPROVE,
     pREFERENCESINVALID,
+    pREPAIDNOTCASH,
     pRICELINEINVALID,
     pRIVACYNOTACCEPTED,
     pRODUCTIONAPPONLY,
@@ -924,6 +945,11 @@ final class ErrorCode {
     rETURNORDERNOTHERE,
     rETURNOVERRECEIVED,
     rEWARDINCOMBO,
+    rIDEREXISTS,
+    rIDERLINKENDED,
+    rIDERNOTHERE,
+    rIDERORDERMOVED,
+    rIDERPAGEOFF,
     rULESNOTSET,
     rULELINENOTDELETED,
     rULELINEORPHANED,

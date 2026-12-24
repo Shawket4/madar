@@ -378,6 +378,8 @@ pub struct LabourVsSalesParams {
 /// struct for passing parameters to the method [`list_adjustments`]
 #[derive(Clone, Debug)]
 pub struct ListAdjustmentsParams {
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub status: Option<String>,
 }
@@ -385,6 +387,8 @@ pub struct ListAdjustmentsParams {
 /// struct for passing parameters to the method [`list_advances`]
 #[derive(Clone, Debug)]
 pub struct ListAdvancesParams {
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
@@ -431,6 +435,8 @@ pub struct ListAuditParams {
 /// struct for passing parameters to the method [`list_bonuses`]
 #[derive(Clone, Debug)]
 pub struct ListBonusesParams {
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
@@ -439,6 +445,8 @@ pub struct ListBonusesParams {
 /// struct for passing parameters to the method [`list_deductions`]
 #[derive(Clone, Debug)]
 pub struct ListDeductionsParams {
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub from: Option<String>,
     pub to: Option<String>,
@@ -478,6 +486,8 @@ pub struct ListExpenseAdvancesParams {
 pub struct ListOpenShiftsParams {
     pub from: String,
     pub to: String,
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_payslips`]
@@ -490,6 +500,8 @@ pub struct ListPayslipsParams {
 /// struct for passing parameters to the method [`list_requests`]
 #[derive(Clone, Debug)]
 pub struct ListRequestsParams {
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
     pub employee_id: Option<String>,
     pub kind: Option<String>,
     pub status: Option<String>,
@@ -500,6 +512,8 @@ pub struct ListRequestsParams {
 /// struct for passing parameters to the method [`list_swaps`]
 #[derive(Clone, Debug)]
 pub struct ListSwapsParams {
+    /// One branch's people only (403 for a branch the caller does not run). Left out: every branch they do.
+    pub branch_id: Option<String>,
     pub status: Option<String>,
 }
 
@@ -4990,6 +5004,9 @@ pub async fn list_adjustments(
     let uri_str = format!("{}/staff/adjustments", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.employee_id {
         req_builder = req_builder.query(&[("employee_id", &param_value.to_string())]);
     }
@@ -5039,6 +5056,9 @@ pub async fn list_advances(
     let uri_str = format!("{}/staff/payroll/advances", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.employee_id {
         req_builder = req_builder.query(&[("employee_id", &param_value.to_string())]);
     }
@@ -5299,6 +5319,9 @@ pub async fn list_bonuses(
     let uri_str = format!("{}/staff/payroll/bonuses", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.employee_id {
         req_builder = req_builder.query(&[("employee_id", &param_value.to_string())]);
     }
@@ -5396,6 +5419,9 @@ pub async fn list_deductions(
     let uri_str = format!("{}/staff/payroll/deductions", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.employee_id {
         req_builder = req_builder.query(&[("employee_id", &param_value.to_string())]);
     }
@@ -5644,6 +5670,9 @@ pub async fn list_open_shifts(
     let uri_str = format!("{}/staff/open-shifts", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     req_builder = req_builder.query(&[("from", &params.from.to_string())]);
     req_builder = req_builder.query(&[("to", &params.to.to_string())]);
     if let Some(ref user_agent) = configuration.user_agent {
@@ -5778,6 +5807,9 @@ pub async fn list_requests(
     let uri_str = format!("{}/staff/requests", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.employee_id {
         req_builder = req_builder.query(&[("employee_id", &param_value.to_string())]);
     }
@@ -5836,6 +5868,9 @@ pub async fn list_swaps(
     let uri_str = format!("{}/staff/swaps", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.status {
         req_builder = req_builder.query(&[("status", &param_value.to_string())]);
     }

@@ -55,6 +55,9 @@ pub struct UpdateCatalogItemRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub name: Option<Option<String>>,
+    /// `true`: an explicit `null` below empties that field. Without it a `null` changes nothing, because older dashboards send one for every blank box. A field left out never changes.
+    #[serde(rename = "null_clears", skip_serializing_if = "Option::is_none")]
+    pub null_clears: Option<bool>,
     #[serde(
         rename = "pack_size",
         default,
@@ -84,6 +87,7 @@ pub struct UpdateCatalogItemRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub unit: Option<Option<String>>,
+    /// Emptied = 100%: recipes are rebased as for any other change.
     #[serde(
         rename = "yield_pct",
         default,
@@ -102,6 +106,7 @@ impl UpdateCatalogItemRequest {
             description: None,
             is_active: None,
             name: None,
+            null_clears: None,
             pack_size: None,
             pack_unit: None,
             supplier_id: None,

@@ -45,6 +45,18 @@ const _networkCapable = <Symbol>{
   #tableHistory,
   #deliveryOrderDetail,
   #deliverySetAccepting,
+  // The shop's riders and a caller's order: a PERSON sends, counts the cash,
+  // changes the list, shows a code, prices or places an order. Who has what
+  // (riders, riderCount) and the draft are local reads.
+  #sendWithRider,
+  #riderTakeCash,
+  #addRider,
+  #updateRider,
+  #stopRider,
+  #riderLink,
+  #deliverySetPrepaid,
+  #phoneOrderQuote,
+  #placePhoneOrder,
   #setKitchenRoutingMode,
   #forceCloseTill,
   // A pay-out's Fix: asked who may when a PERSON opens the list or pays out,
@@ -76,6 +88,17 @@ const _till = TillView(
   isOpen: true,
   verification: 'server',
   openedWhileAnotherOpen: false,
+);
+
+const _rider = RiderView(
+  id: 'r-1',
+  name: 'Ahmed',
+  onList: true,
+  ordersOut: 2,
+  cashMinor: 64000,
+  todayOrders: 5,
+  todayFeesMinor: 12500,
+  unsaved: false,
 );
 
 class _CountingBridge implements MadarBridge {
@@ -160,6 +183,12 @@ class _CountingBridge implements MadarBridge {
         holdsDrawer: true,
       );
     }
+    // The shop's riders and its phone orders: the core's local rows.
+    if (name == #riders) return const [_rider];
+    if (name == #phoneOrdersOn) return true;
+    if (name == #deliveryZones) {
+      return const [DeliveryZoneView(id: 'z-1', name: 'Maadi', feeMinor: 2500)];
+    }
     if (name == #kitchenRoutingMode) return Future<String?>.value('till');
     if (name == #clockSkewMinutes) return 0;
     // Local reads the connection state makes on every re-read. None
@@ -221,7 +250,11 @@ void main() {
       // The till's one connection state: every surface reads it.
       ..listen(tillConnectionProvider, (_, _) {}, onError: onError)
       // The tap question, with a tap waiting: its re-reads are local too.
-      ..listen(tapQuestionDueProvider, (_, _) {}, onError: onError);
+      ..listen(tapQuestionDueProvider, (_, _) {}, onError: onError)
+      // Who is out with what, and whether a caller's order may be taken.
+      ..listen(ridersProvider, (_, _) {}, onError: onError)
+      ..listen(phoneOrdersOnProvider, (_, _) {}, onError: onError)
+      ..listen(deliveryZonesProvider, (_, _) {}, onError: onError);
     await _settle();
     final atRest = bridge.networkCalls();
 
@@ -261,5 +294,7 @@ void main() {
     // The screens did re-read (the ticks are live), from the rows.
     expect(bridge.calls[#listTillOrders] ?? 0, greaterThan(50));
     expect(bridge.calls[#pendingTaps] ?? 0, greaterThan(50));
+    expect(bridge.calls[#riders] ?? 0, greaterThan(50));
+    expect(container.read(ridersProvider).single.ordersOut, greaterThan(0));
   });
 }

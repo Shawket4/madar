@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **note** | Option<**String**> |  | [optional]
 **payment_term_id** | Option<**uuid::Uuid**> |  | [optional]
 **return_id** | Option<**uuid::Uuid**> |  | [optional]
+**single_payment** | Option<**bool**> | `true`: one payment, dropping the term. `false`: back to the order's or the supplier's terms. A `payment_term_id` alone switches it off. Left out: unchanged. | [optional]
 **supplier_id** | Option<**uuid::Uuid**> |  | [optional]
 **supplier_number** | Option<**String**> |  | [optional]
 **total** | Option<**i64**> |  | [optional]

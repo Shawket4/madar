@@ -34,6 +34,7 @@ Name | Type | Description | Notes
 **distance_source** | Option<**String**> | How `road_distance_meters` was measured: `osrm` (routed) or `haversine` (straight line — the routing fallback, and always the in-mall walking distance). `None` exactly when no distance was recorded. | [optional]
 **extra_prep_minutes** | **i32** | Extra prep minutes the teller added on top of the branch base (multiples of 5). | 
 **floor** | Option<**String**> |  | [optional]
+**hand_in_id** | Option<**uuid::Uuid**> | The rider's count this sale came in with. | [optional]
 **id** | **uuid::Uuid** |  | 
 **landmark** | Option<**String**> |  | [optional]
 **order_id** | Option<**uuid::Uuid**> |  | [optional]
@@ -43,15 +44,19 @@ Name | Type | Description | Notes
 **payment_method** | Option<**String**> | What was actually taken at the door. Set at finalize and only then; `Some` exactly when the order is `delivered`. | [optional]
 **payment_method_hint** | Option<**String**> | What the customer SAID they would pay with, at checkout. Display only. | [optional]
 **place_name** | Option<**String**> |  | [optional]
+**prepaid_method** | Option<**String**> | Paid before it left, by this method: nothing to collect. | [optional]
 **preparing_at** | Option<**String**> |  | [optional]
 **ready_at** | Option<**String**> |  | [optional]
 **receipt_printed_at** | Option<**String**> |  | [optional]
 **rejected_at** | Option<**String**> |  | [optional]
+**rider_id** | Option<**uuid::Uuid**> | The rider who had it LAST, and their name. They have it now only while `status` is `out_for_delivery`. | [optional]
+**rider_name** | Option<**String**> |  | [optional]
 **road_distance_meters** | Option<**i32**> |  | [optional]
 **service_charge_amount** | Option<**i64**> | Always 0: the service charge is dine-in only. Present so the till can render the same breakdown for every kind of sale. | [optional]
 **service_charge_rate_applied** | Option<**f64**> |  | [optional]
 **status** | **String** |  | 
 **subtotal** | **i64** |  | 
+**taken_by** | Option<**uuid::Uuid**> | Set on an order taken by phone: who took it down. `null`: the customer placed it. Additive, like every field below: a till that knows none of them reads the order as it always did. | [optional]
 **tax_amount** | Option<**i64**> | The tax as priced at intake, under the policy frozen beside it. Inside `total` when `tax_inclusive`, added to it otherwise. Finalize does not re-price: a rate the shop changes between the quote and the door does not move a bill the customer already agreed. | [optional]
 **tax_inclusive** | Option<**bool**> | Copy of the ONE inclusivity flag (org, branch override) as it stood at intake — not a setting of its own. | [optional]
 **tax_rate_applied** | Option<**f64**> | Fraction, not a percentage: `0.14` is 14%. | [optional]

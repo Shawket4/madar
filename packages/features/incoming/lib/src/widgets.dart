@@ -79,6 +79,29 @@ String? onlineStepTarget(DeliveryOrderView o) =>
 bool onlineChargesNext(DeliveryOrderView o) =>
     !o.isTerminal && onlineStepTarget(o) == null;
 
+/// The one act an online order's row and pane offer now.
+enum OnlineAct { accept, step, send, charge }
+
+/// [riders]: the shop sends orders with riders (`shopUsesRidersProvider`). A
+/// street order still in the shop then has one act, Send; every other order,
+/// and every order of a shop without riders, walks the steps it always did.
+OnlineAct onlineAct(DeliveryOrderView o, {required bool riders}) {
+  if (o.status == 'received') return OnlineAct.accept;
+  if (riders && isStreetOrder(o) && inTheShop(o) && (o.canSend ?? false)) {
+    return OnlineAct.send;
+  }
+  return onlineChargesNext(o) ? OnlineAct.charge : OnlineAct.step;
+}
+
+/// Goes to an address outside: what riders are for.
+bool isStreetOrder(DeliveryOrderView o) => o.channel == 'outside';
+
+/// Accepted and not yet out.
+bool inTheShop(DeliveryOrderView o) => switch (o.status) {
+  'confirmed' || 'preparing' || 'ready' => true,
+  _ => false,
+};
+
 /// A figure — an order ref, a phone number, a time — set LTR in Plex Mono
 /// whichever script surrounds it. Figures never mirror.
 class FigureText extends StatelessWidget {

@@ -20,6 +20,7 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_till/src/cash_spot_screen.dart';
 import 'package:feature_till/src/held_orders_close_step.dart';
+import 'package:feature_till/src/riders_close_step.dart';
 import 'package:feature_till/src/till_closed_sheet.dart';
 import 'package:feature_till/src/till_providers.dart';
 import 'package:feature_till/src/till_report_sheet.dart';
@@ -75,6 +76,8 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
     final bridge = ref.bridge;
     // Held orders still parked on this device: say which, before anything else.
     if (!await confirmHeldOrdersBeforeClose(context, ref) || !mounted) return;
+    // Riders still out: say who has what. Their money waits for the next till.
+    if (!await confirmRidersOutBeforeClose(context, ref) || !mounted) return;
     // The branch's last open till: say what stays open behind it. It never
     // blocks — bills belong to the branch, and the next till settles them.
     final warning = ref.read(closeTillProvider).preview?.lastTillWarning;

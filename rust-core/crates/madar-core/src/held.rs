@@ -580,6 +580,19 @@ pub(crate) fn retire_local(store: &Store, id: &str, now: &str) -> CoreResult<()>
     save_held(store, &list)
 }
 
+/// The order this parked cart became is saved: the cart, told by its kitchen
+/// key, is done with. Unknown is a no-op.
+pub(crate) fn retire_cart(store: &Store, key: uuid::Uuid, now: &str) -> CoreResult<()> {
+    let key = key.to_string();
+    let parked = load_held(store)?.into_iter().find(|h| {
+        h.is_live() && h.cart.get("kitchen_key").and_then(|k| k.as_str()) == Some(key.as_str())
+    });
+    match parked {
+        Some(h) => retire_local(store, &h.id, now),
+        None => Ok(()),
+    }
+}
+
 /// What [`repair_mirror`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct MirrorRepair {

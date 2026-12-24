@@ -702,7 +702,18 @@ pub(crate) fn order_to_receipt_with(
 
     let is_delivery = o.order_type == "delivery";
     let dinfo = o.delivery.clone().flatten();
-    let delivery_address = dinfo.as_ref().and_then(|d| compose_address(d, locale));
+    let delivery_address = dinfo.as_ref().and_then(|d| {
+        crate::delivery::address_line(
+            locale,
+            [
+                &d.place_name,
+                &d.address_line,
+                &d.unit_number,
+                &d.floor,
+                &d.landmark,
+            ],
+        )
+    });
 
     crate::checkout::ReceiptView {
         local_order_id: o.id.to_string(),
@@ -773,7 +784,7 @@ pub(crate) fn order_to_receipt_with(
         },
         customer_phone: dinfo
             .as_ref()
-            .map(|d| d.customer_phone.clone())
+            .map(|d| crate::customers::dialled(&d.customer_phone))
             .filter(|s| !s.is_empty()),
         delivery_address,
         delivery_zone: dinfo
@@ -816,47 +827,6 @@ pub(crate) fn order_to_receipt_with(
         } else {
             Vec::new()
         },
-    }
-}
-
-/// Compose a one-line delivery address from its parts, in Flutter's order:
-/// place name, address line, unit, floor, landmark — comma-joined, skipping
-/// blanks. `None` when nothing is set.
-fn compose_address(d: &models::OrderDeliveryInfo, locale: &str) -> Option<String> {
-    let mut parts: Vec<String> = Vec::new();
-    let push = |parts: &mut Vec<String>, v: &Option<Option<String>>| {
-        if let Some(s) = v.clone().flatten() {
-            if !s.trim().is_empty() {
-                parts.push(s);
-            }
-        }
-    };
-    push(&mut parts, &d.place_name);
-    push(&mut parts, &d.address_line);
-    if let Some(u) = d
-        .unit_number
-        .clone()
-        .flatten()
-        .filter(|s| !s.trim().is_empty())
-    {
-        parts.push(format!(
-            "{} {}",
-            crate::i18n::tr(locale, "delivery.unit"),
-            u
-        ));
-    }
-    if let Some(f) = d.floor.clone().flatten().filter(|s| !s.trim().is_empty()) {
-        parts.push(format!(
-            "{} {}",
-            crate::i18n::tr(locale, "delivery.floor"),
-            f
-        ));
-    }
-    push(&mut parts, &d.landmark);
-    if parts.is_empty() {
-        None
-    } else {
-        Some(parts.join(", "))
     }
 }
 
@@ -1948,7 +1918,11 @@ mod tests {
         d.floor = Some(Some("3".into()));
         o.delivery = Some(Some(Box::new(d)));
         let r = order_to_receipt(&o, "ar");
-        assert_eq!(r.delivery_address.as_deref(), Some("وحدة 4B, طابق 3"));
+        // A flat's Latin letter keeps its place beside its number.
+        assert_eq!(
+            r.delivery_address.as_deref(),
+            Some("وحدة \u{2068}4B\u{2069}, طابق 3")
+        );
     }
 
     #[test]

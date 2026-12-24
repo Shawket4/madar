@@ -89,6 +89,12 @@ pub struct BranchDeliverySettings {
     pub outside_open_time: Option<Option<String>>,
     #[serde(rename = "outside_override")]
     pub outside_override: String,
+    /// The tills here may take a delivery order over the phone. Off until the shop turns it on.
+    #[serde(
+        rename = "phone_orders_enabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub phone_orders_enabled: Option<bool>,
     #[serde(
         rename = "pickup_close_time",
         default,
@@ -183,6 +189,7 @@ impl BranchDeliverySettings {
             outside_enabled,
             outside_open_time: None,
             outside_override,
+            phone_orders_enabled: None,
             pickup_close_time: None,
             pickup_discount_id: None,
             pickup_enabled,

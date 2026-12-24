@@ -406,6 +406,74 @@ String _dimValue(OpsTableFact f, String dim) => switch (dim) {
   _ => '',
 };
 
+// ── /metrics/query: the `orders` dataset, by rider (People ▸ Riders) ───────
+
+/// Delivered orders by the shop's riders, and those charged without one:
+/// `(branch key, rider, orders, order value, delivery fees)`, most orders
+/// first. Two branches have an Ahmed.
+const List<(String, String, int, int, int)> _riders = [
+  ('zamalek', 'Ahmed Fathy', 128, 4236000, 384000),
+  ('heliopolis', 'Ahmed Fathy', 96, 3071500, 291000),
+  ('zamalek', 'Abdelrahman Sayed', 54, 1692000, 162000),
+  ('zamalek', 'No rider', 11, 298000, 22000),
+];
+
+Object _runRidersWidget(
+  Map<String, Object?> spec,
+  MockRequest req,
+  List<String> branchIds,
+) {
+  if (!req.persona.can('orders.read')) {
+    return 'This user does not have permission to see orders data '
+        "(it needs 'orders.read').";
+  }
+  final dims = [
+    for (final d in (spec['dimensions'] as List?) ?? const []) '$d',
+  ];
+  Map<String, Object?> row(Map<String, Object?> by) => {
+    for (final d in dims) d: by[d],
+    'order_count': 0,
+    'gross_sales': 0,
+    'delivery_fees': 0,
+  };
+  // Asked for no dimension it is one row, zeros when nothing was delivered.
+  final rows = {if (dims.isEmpty) '': row(const {})};
+  for (final (branch, rider, orders, value, fees) in _riders) {
+    final branchId = MockSeed.branchIdOf(branch);
+    if (!branchIds.contains(branchId)) continue;
+    final by = {'branch': _seedBranchName(branchId), 'rider': rider};
+    final r = rows.putIfAbsent(dims.map((d) => by[d]).join('|'), () => row(by));
+    r['order_count'] = _int(r['order_count']) + orders;
+    r['gross_sales'] = _int(r['gross_sales']) + value;
+    r['delivery_fees'] = _int(r['delivery_fees']) + fees;
+  }
+  return WidgetOutcomeOk(
+    columns: [
+      if (dims.contains('branch'))
+        const Column(key: 'branch', kind: ColumnKind.label, label: 'Branch'),
+      if (dims.contains('rider'))
+        const Column(key: 'rider', kind: ColumnKind.label, label: 'Rider'),
+      const Column(key: 'order_count', kind: ColumnKind.count, label: 'Orders'),
+      const Column(
+        key: 'gross_sales',
+        kind: ColumnKind.money,
+        label: 'Gross sales',
+      ),
+      const Column(
+        key: 'delivery_fees',
+        kind: ColumnKind.money,
+        label: 'Delivery fees',
+      ),
+    ],
+    grain: dims.isEmpty ? Grain.scalar : Grain.categorical,
+    period: const PeriodInfo(),
+    rowCount: rows.length,
+    rows: rows.values.toList(),
+    truncated: false,
+    viz: dims.isEmpty ? Viz.kpi : Viz.table,
+  ).toJson();
+}
+
 /// One widget of the `tables` dataset: its rows, or a reason it failed.
 Object _runTablesWidget(
   Map<String, Object?> spec,
@@ -952,9 +1020,10 @@ void registerOperationsMocks(MockServer server, MockDb db) {
   String label(String branchId) =>
       branchId == allBranchesId ? 'All branches' : _branchName(db, branchId);
 
-  // REP-OPS-006 — the metrics layer, `tables` dataset. Gate `[reports
-  // read]`; the branch comes from `X-Branch-Id` (absent/nil = every branch
-  // the person may access); a widget that cannot run fails inside the 200.
+  // REP-OPS-006 — the metrics layer: the `tables` dataset, and `orders` by
+  // rider. Gate `[reports read]`; the branch comes from `X-Branch-Id`
+  // (absent/nil = every branch the person may access); a widget that cannot
+  // run fails inside the 200.
   server.on('POST', '/metrics/query', (req) {
     req.requireCap('reports.read');
     final body = req.json;
@@ -995,7 +1064,9 @@ void registerOperationsMocks(MockServer server, MockDb db) {
         results[key] = {'status': 'error', 'error': 'widget has no spec'};
         continue;
       }
-      final out = _runTablesWidget(spec, facts, period);
+      final out = spec['dataset'] == 'orders'
+          ? _runRidersWidget(spec, req, branchIds)
+          : _runTablesWidget(spec, facts, period);
       results[key] = out is String ? {'status': 'error', 'error': out} : out;
     }
     final names = [for (final b in branchIds) _branchName(db, b)];

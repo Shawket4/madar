@@ -25,6 +25,7 @@ import 'package:feature_checkout/feature_checkout.dart'
         tapMemberId,
         tapQueueProvider;
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/phone_order.dart';
 import 'package:feature_order/src/tap_queue.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,44 +64,44 @@ Future<void> addProfileLines(
 
 /// Start (or carry on) the counter's order for [customer] from the Customers
 /// tab, with [lines] on it. An order in hand for nobody yet is carried on
-/// (the customer is put on it); an order in hand that is SOMEONE ELSE'S is
-/// parked first, with its customer, so it waits on the strip instead of
-/// becoming this customer's.
+/// (the customer is put on it); an order in hand that is SOMEONE ELSE'S (their
+/// customer's, or a caller's) is parked first, with whoever it is for, so it
+/// waits on the strip instead of becoming this customer's.
 Future<void> startOrderFor(
   WidgetRef ref,
   CustomerView customer, {
   List<ProfileLineView> lines = const [],
 }) async {
-  final inHand = ref.read(cartProvider(null));
-  final theirs = inHand.meta.customerId;
-  if (inHand.lines.isNotEmpty && theirs != null && theirs != customer.id) {
-    await ref.read(cartProvider(null).notifier).hold();
-    // The park may not have happened: refused, or another park or resume
-    // was already running (the hold joins it and parks nothing). The order
-    // in hand is then still the other customer's — its lines must never
-    // become this customer's.
-    final after = ref.read(cartProvider(null));
-    if (after.lines.isNotEmpty && after.meta.customerId == theirs) {
-      final bridge = ref.read(bridgeProvider);
-      final name = inHand.meta.name.trim();
-      ref
-          .read(appToastProvider.notifier)
-          .show(
-            bridge
-                .tr(key: 'customers.park_first')
-                .replaceAll(
-                  '{name}',
-                  name.isEmpty ? bridge.tr(key: 'drafts.this_order') : name,
-                ),
-            tone: ChipTone.warning,
-            icon: 'exclamationmark.circle',
-            seconds: 6,
-          );
-      return;
+  if (ref.read(phoneDraftProvider) != null) {
+    // An order on its way still owns the cart, and words just typed for the
+    // caller are not kept yet: neither may land on this customer's.
+    await ref.read(phoneOrderProvider.notifier).settled();
+    await ref.read(phoneDraftProvider.notifier).save();
+  }
+  final cart = ref.read(cartProvider(null).notifier);
+  final theirs = ref.read(cartProvider(null)).meta.customerId;
+  final caller = ref.read(phoneDraftProvider);
+  final callersOwn =
+      caller == null ||
+      _withPhone(ref.read(bridgeProvider), caller.phone)?.id == customer.id;
+  if (!callersOwn || (theirs != null && theirs != customer.id)) {
+    if (!await cart.parkForNext()) return;
+    // A caller with nothing ordered yet: there is no order to park, and their
+    // address must not go on this customer's.
+    if (!callersOwn && ref.read(phoneDraftProvider) != null) {
+      await ref.read(phoneDraftProvider.notifier).remove();
     }
   }
   await switchTappedCustomer(ref, null, customer);
   if (lines.isNotEmpty) await addProfileLines(ref, null, lines);
+}
+
+CustomerView? _withPhone(MadarBridge bridge, String phone) {
+  try {
+    return bridge.customerWithPhone(phone: phone);
+  } on MadarError {
+    return null;
+  }
 }
 
 CustomerView? _held(MadarBridge bridge, String id) {

@@ -227,6 +227,7 @@ impl MadarCore {
         let mut page = 1i64;
         loop {
             let params = orders_api::ListOrdersParams {
+                customer_id: None,
                 branch_id: Some(branch_id.to_string()),
                 till_id: Some(till_id.to_string()),
                 updated_after: None,

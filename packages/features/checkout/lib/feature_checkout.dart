@@ -57,6 +57,7 @@ export 'src/customer_profile.dart'
         tierHue,
         tierLook;
 export 'src/customer_sheet.dart' show CustomerSheet;
+export 'src/delivery_printing.dart' show printDeliveryPaper;
 export 'src/discount_sheet.dart' show cartDiscountLabel, showCartDiscountSheet;
 export 'src/done_card.dart'
     show DoneCard, DoneCardResult, DonePage, showDoneCard, showDonePage;
@@ -109,6 +110,15 @@ export 'src/receipt_sheet.dart'
         ReceiptPreviewState,
         ReceiptSheet,
         receiptPreviewProvider;
+export 'src/riders.dart'
+    show
+        RiderPane,
+        RidersStrip,
+        deliveryTitle,
+        printBagSlip,
+        shopUsesRidersProvider,
+        showRiderPane,
+        showSendSheet;
 export 'src/serve_pick.dart'
     show
         ServePickSection,

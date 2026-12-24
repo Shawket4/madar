@@ -43,12 +43,16 @@ pub struct ListClientVersionsParams {
 #[derive(Clone, Debug)]
 pub struct ListCodesParams {
     pub branch_id: String,
+    /// `true`: Rewards counters too (`kind` = `rewards`). Left out, they are not listed: an older app cannot read the word.
+    pub include_rewards: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`list_devices`]
 #[derive(Clone, Debug)]
 pub struct ListDevicesParams {
     pub branch_id: String,
+    /// `true`: Rewards counters too (`kind` = `rewards`). Left out, they are not listed: an older app cannot read the word.
+    pub include_rewards: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`mint_credential`]
@@ -368,6 +372,9 @@ pub async fn list_codes(
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     req_builder = req_builder.query(&[("branch_id", &params.branch_id.to_string())]);
+    if let Some(ref param_value) = params.include_rewards {
+        req_builder = req_builder.query(&[("include_rewards", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -412,6 +419,9 @@ pub async fn list_devices(
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     req_builder = req_builder.query(&[("branch_id", &params.branch_id.to_string())]);
+    if let Some(ref param_value) = params.include_rewards {
+        req_builder = req_builder.query(&[("include_rewards", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }

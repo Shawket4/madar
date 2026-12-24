@@ -48,6 +48,21 @@ pub struct OrderDeliveryInfo {
         skip_serializing_if = "Option::is_none"
     )]
     pub floor: Option<Option<String>>,
+    /// When the rider's money was counted, and by whom, when it came in with a rider's count.
+    #[serde(
+        rename = "handed_in_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub handed_in_at: Option<Option<String>>,
+    #[serde(
+        rename = "handed_in_to",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub handed_in_to: Option<Option<String>>,
     #[serde(
         rename = "landmark",
         default,
@@ -70,6 +85,14 @@ pub struct OrderDeliveryInfo {
         skip_serializing_if = "Option::is_none"
     )]
     pub place_name: Option<Option<String>>,
+    /// The shop's rider who carried it.
+    #[serde(
+        rename = "rider_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rider_name: Option<Option<String>>,
     /// Road distance (meters) used to price the delivery, when known.
     #[serde(
         rename = "road_distance_meters",
@@ -78,6 +101,14 @@ pub struct OrderDeliveryInfo {
         skip_serializing_if = "Option::is_none"
     )]
     pub road_distance_meters: Option<Option<i32>>,
+    /// Who took the order down, when it came by phone. Additive, like the rest.
+    #[serde(
+        rename = "taken_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub taken_by_name: Option<Option<String>>,
     #[serde(
         rename = "unit_number",
         default,
@@ -105,10 +136,14 @@ impl OrderDeliveryInfo {
             delivery_notes: None,
             delivery_ref: None,
             floor: None,
+            handed_in_at: None,
+            handed_in_to: None,
             landmark: None,
             payment_method_hint: None,
             place_name: None,
+            rider_name: None,
             road_distance_meters: None,
+            taken_by_name: None,
             unit_number: None,
             zone_name: None,
         }

@@ -1,6 +1,6 @@
 /// A branch's Delivery tab (the web's `delivery-tab.tsx`): how customers can
-/// get an order, when and for how much (one Save), and the zones of outside
-/// delivery.
+/// get an order, when and for how much, and whether the till takes phone
+/// orders (one Save); and the delivery zones.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -144,6 +144,17 @@ class _DeliveryFormState extends ConsumerState<_DeliveryForm> {
             ],
           ),
           DashFormSection(
+            title: t('delivery.phoneTitle'),
+            children: [
+              _toggle(
+                'phone_orders_enabled',
+                t('delivery.phoneOrders'),
+                t('delivery.phoneOrdersHint'),
+                canEdit,
+              ),
+            ],
+          ),
+          DashFormSection(
             title: t('delivery.everyOrder'),
             children: [
               Align(
@@ -177,6 +188,7 @@ class _DeliveryFormState extends ConsumerState<_DeliveryForm> {
           ZonesSection(
             branchId: widget.branchId,
             outsideOn: _d.get<bool>('outside_enabled'),
+            phoneOn: _d.get<bool>('phone_orders_enabled'),
           ),
           DashSaveBar(
             dirty: _d.dirty || _unreadable.isNotEmpty,

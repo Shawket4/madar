@@ -26,14 +26,41 @@ pub struct PayoutRow {
     /// The till's business date (the day it opened, branch zone).
     #[serde(rename = "business_date")]
     pub business_date: String,
+    /// May THIS caller fix the amount or cancel it, now?
+    #[serde(rename = "can_fix_amount", skip_serializing_if = "Option::is_none")]
+    pub can_fix_amount: Option<bool>,
+    /// May THIS caller change its type and note?
+    #[serde(rename = "can_fix_labels", skip_serializing_if = "Option::is_none")]
+    pub can_fix_labels: Option<bool>,
+    #[serde(
+        rename = "cancel_reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cancel_reason: Option<Option<String>>,
+    /// Cancelled: it never happened, and why.
+    #[serde(rename = "cancelled", skip_serializing_if = "Option::is_none")]
+    pub cancelled: Option<bool>,
     /// A correction reversed it: it is out of every total.
     #[serde(rename = "corrected")]
     pub corrected: bool,
     #[serde(rename = "created_at")]
     pub created_at: String,
+    /// It has a history (`GET /tills/{id}/cash-movements/{id}/history`).
+    #[serde(rename = "edited", skip_serializing_if = "Option::is_none")]
+    pub edited: Option<bool>,
     /// Handed to an employee as a Dawam expense advance.
     #[serde(rename = "expense_advance")]
     pub expense_advance: bool,
+    /// The first pay-out of the chain this one replaces.
+    #[serde(
+        rename = "fixes_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub fixes_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "note")]
@@ -60,6 +87,9 @@ pub struct PayoutRow {
         skip_serializing_if = "Option::is_none"
     )]
     pub payout_type: Option<Option<String>>,
+    /// Its amount was fixed: a newer row stands for it. Additive, as all below.
+    #[serde(rename = "replaced", skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<bool>,
     /// Who recorded it.
     #[serde(rename = "teller_id")]
     pub teller_id: uuid::Uuid,
@@ -67,6 +97,8 @@ pub struct PayoutRow {
     pub teller_name: String,
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
+    #[serde(rename = "till_open", skip_serializing_if = "Option::is_none")]
+    pub till_open: Option<bool>,
 }
 
 impl PayoutRow {
@@ -92,17 +124,25 @@ impl PayoutRow {
             branch_id,
             branch_name,
             business_date,
+            can_fix_amount: None,
+            can_fix_labels: None,
+            cancel_reason: None,
+            cancelled: None,
             corrected,
             created_at,
+            edited: None,
             expense_advance,
+            fixes_id: None,
             id,
             note,
             payout_item_id: None,
             payout_item_name: None,
             payout_type: None,
+            replaced: None,
             teller_id,
             teller_name,
             till_id,
+            till_open: None,
         }
     }
 }

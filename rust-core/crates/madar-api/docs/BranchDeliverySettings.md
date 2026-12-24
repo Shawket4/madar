@@ -20,6 +20,7 @@ Name | Type | Description | Notes
 **outside_enabled** | **bool** |  | 
 **outside_open_time** | Option<**String**> |  | [optional]
 **outside_override** | **String** |  | 
+**phone_orders_enabled** | Option<**bool**> | The tills here may take a delivery order over the phone. Off until the shop turns it on. | [optional]
 **pickup_close_time** | Option<**String**> |  | [optional]
 **pickup_discount_id** | Option<**uuid::Uuid**> |  | [optional]
 **pickup_enabled** | **bool** |  | 

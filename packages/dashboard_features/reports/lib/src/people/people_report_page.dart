@@ -14,6 +14,7 @@ import '../frame/report_page.dart';
 import '../sales/sales_reads.dart';
 import '../tabs.dart';
 import 'people_reads.dart';
+import 'riders_tab.dart';
 import 'sellers_tabs.dart';
 import 'staff_tabs.dart';
 
@@ -39,9 +40,11 @@ Widget peopleReportPageBuilder(BuildContext context, GoRouterState state) =>
                 _StaffTab(tab: tab),
               ],
             )
-          : tab == 'tellers'
-          ? const TellersTab()
-          : const WaitersTab(),
+          : switch (tab) {
+              'tellers' => const TellersTab(),
+              'riders' => const RidersTab(),
+              _ => const WaitersTab(),
+            },
     );
 
 /// The first tab this person sees.
@@ -61,6 +64,7 @@ List<FutureProvider<Object?>> _reads(String tab, Scope s, DashFormat f) {
   return switch (tab) {
     'tellers' => [opsTellersProvider(s.opsRange)],
     'waiters' => [opsWaitersProvider(s.opsRange)],
+    'riders' => [ridersProvider(s.opsRange)],
     'attendance' => [attendanceTotalsProvider(at), disciplineProvider(at)],
     'labour' => [labourProvider(at)],
     'payroll' => [payrollProvider(at)],

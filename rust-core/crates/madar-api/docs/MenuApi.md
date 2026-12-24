@@ -126,12 +126,15 @@ Method | HTTP request | Description
 
 ## apply_rules
 
-> models::ApplyPackagingRulesResult apply_rules()
+> models::ApplyPackagingRulesResult apply_rules(dry_run)
 
 
 ### Parameters
 
-This endpoint does not need any parameter.
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**dry_run** | Option<**bool**> | `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200). |  |
 
 ### Return type
 
@@ -605,7 +608,7 @@ Name | Type | Description  | Required | Notes
 
 ## create_rule
 
-> models::PackagingRuleOut create_rule(create_packaging_rule_request)
+> models::PackagingRuleOut create_rule(create_packaging_rule_request, dry_run)
 
 
 ### Parameters
@@ -614,6 +617,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **create_packaging_rule_request** | [**CreatePackagingRuleRequest**](CreatePackagingRuleRequest.md) |  | [required] |
+**dry_run** | Option<**bool**> | `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200). |  |
 
 ### Return type
 
@@ -1229,7 +1233,7 @@ Name | Type | Description  | Required | Notes
 
 ## delete_rule
 
-> delete_rule(id)
+> delete_rule(id, dry_run)
 
 
 ### Parameters
@@ -1238,6 +1242,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Packaging rule ID | [required] |
+**dry_run** | Option<**bool**> | `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200). |  |
 
 ### Return type
 
@@ -2399,7 +2404,7 @@ Name | Type | Description  | Required | Notes
 
 ## patch_rule
 
-> models::PackagingRuleOut patch_rule(id, patch_packaging_rule_request)
+> models::PackagingRuleOut patch_rule(id, patch_packaging_rule_request, dry_run)
 
 
 ### Parameters
@@ -2409,6 +2414,7 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Packaging rule ID | [required] |
 **patch_packaging_rule_request** | [**PatchPackagingRuleRequest**](PatchPackagingRuleRequest.md) |  | [required] |
+**dry_run** | Option<**bool**> | `true`: change nothing, and answer what saving this AND applying the rules would (an `ApplyPackagingRulesResult`, 200). |  |
 
 ### Return type
 

@@ -21,6 +21,7 @@ class BranchDeliverySettings {
     required this.outsideEnabled,
     this.outsideOpenTime,
     required this.outsideOverride,
+    this.phoneOrdersEnabled,
     this.pickupCloseTime,
     this.pickupDiscountId,
     required this.pickupEnabled,
@@ -100,6 +101,10 @@ class BranchDeliverySettings {
     outsideOverride: decString(
       json['outside_override'],
       'BranchDeliverySettings.outside_override',
+    ),
+    phoneOrdersEnabled: decBoolN(
+      json['phone_orders_enabled'],
+      'BranchDeliverySettings.phone_orders_enabled',
     ),
     pickupCloseTime: decStringN(
       json['pickup_close_time'],
@@ -196,6 +201,10 @@ class BranchDeliverySettings {
 
   final String outsideOverride;
 
+  /// The tills here may take a delivery order over the phone. Off until the
+  /// shop turns it on.
+  final bool? phoneOrdersEnabled;
+
   final String? pickupCloseTime;
 
   final String? pickupDiscountId;
@@ -257,6 +266,9 @@ class BranchDeliverySettings {
     if (outsideOpenTime != null || explicitNulls.contains('outside_open_time'))
       'outside_open_time': outsideOpenTime,
     'outside_override': outsideOverride,
+    if (phoneOrdersEnabled != null ||
+        explicitNulls.contains('phone_orders_enabled'))
+      'phone_orders_enabled': phoneOrdersEnabled,
     if (pickupCloseTime != null || explicitNulls.contains('pickup_close_time'))
       'pickup_close_time': pickupCloseTime,
     if (pickupDiscountId != null ||

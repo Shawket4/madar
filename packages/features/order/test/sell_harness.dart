@@ -1371,6 +1371,7 @@ Future<ProviderContainer> _mount(
   bool shell = false,
   double textScale = 1,
   FakeViewPadding? safeArea,
+  TillConnection? connection,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
@@ -1394,6 +1395,7 @@ Future<ProviderContainer> _mount(
       sellLayoutProvider.overrideWith(
         () => SellLayoutNotifier(initial: layout),
       ),
+      if (connection != null) tillConnectionOverride(connection),
     ],
   );
   addTearDown(container.dispose);

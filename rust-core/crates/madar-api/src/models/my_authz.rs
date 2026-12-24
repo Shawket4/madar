@@ -14,6 +14,14 @@ use serde::{Deserialize, Serialize};
 /// MyAuthz : What the signed-in person may do. The dashboard and POS gate on this.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MyAuthz {
+    /// The special acts this person may do (`madar-policy`: the owner's own, or Madar's), by key. Never something a role gives. `/authz/me` only; absent elsewhere, and a till never reads it.
+    #[serde(
+        rename = "acts",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub acts: Option<Option<Vec<String>>>,
     /// Capabilities not held that show \"ask a manager\" instead of nothing.
     #[serde(rename = "ask_manager")]
     pub ask_manager: Vec<String>,
@@ -67,6 +75,7 @@ impl MyAuthz {
         user_id: uuid::Uuid,
     ) -> MyAuthz {
         MyAuthz {
+            acts: None,
             ask_manager,
             branch_id: None,
             capabilities,

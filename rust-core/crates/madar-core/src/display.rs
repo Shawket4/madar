@@ -27,9 +27,35 @@ pub const MINUS: char = '\u{2212}';
 pub const LRI: char = '\u{2066}';
 pub const PDI: char = '\u{2069}';
 
+/// U+2068 FIRST STRONG ISOLATE: what it wraps runs the way its own first letter
+/// does.
+pub const FSI: char = '\u{2068}';
+
 /// Wrap `s` in an LTR isolate.
 pub fn ltr_isolate(s: &str) -> String {
     format!("{LRI}{s}{PDI}")
+}
+
+/// Whether `s` has a letter of a right-to-left script.
+pub fn has_rtl(s: &str) -> bool {
+    s.chars().any(is_rtl)
+}
+
+fn is_rtl(c: char) -> bool {
+    c.is_alphabetic()
+        && matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
+}
+
+/// What somebody typed (an address, a note), for a line that runs right to left
+/// when `rtl`. Words of the other script keep their own order in it: bare, the
+/// `7` of `7 Garden City, villa 3` jumps across an Arabic line and the paper
+/// reads "villa 3 7". The rest stay as they are.
+pub fn typed(words: &str, rtl: bool) -> String {
+    if words.chars().any(|c| c.is_alphabetic() && is_rtl(c) != rtl) {
+        format!("{FSI}{words}{PDI}")
+    } else {
+        words.to_string()
+    }
 }
 
 /// Minor units to `1,234.50` — thousands grouped with `,`, always two decimals,

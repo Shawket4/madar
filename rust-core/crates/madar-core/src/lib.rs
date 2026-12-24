@@ -17,6 +17,7 @@
 uniffi::setup_scaffolding!();
 
 pub mod approvals;
+mod attempts;
 mod authz_snapshot;
 pub mod cash_spot;
 mod config;
@@ -67,6 +68,8 @@ mod dawam_fixture;
 pub mod deals;
 /// Delivery-order management (teller side) — list/advance/cancel/finalize.
 pub mod delivery;
+/// A delivery order's paper: the kitchen's slips and the one on the bag.
+pub mod delivery_paper;
 /// Device binding (branch / till / station / printer / reconfigure) — persisted in
 /// the CORE store so the hosts hold no device state (THE ONE RULE).
 pub mod device;
@@ -128,6 +131,8 @@ mod parked_tests;
 pub mod pay_out;
 pub mod payout_fix;
 pub mod phone;
+/// A caller's order: the cart on screen, delivered.
+pub mod phone_order;
 pub mod plan;
 pub(crate) mod pump;
 #[cfg(test)]
@@ -153,6 +158,8 @@ pub mod render;
 pub mod reports;
 /// Reservations & floor-plan view types (host operations exported from `lib.rs`).
 pub mod reservations;
+/// The shop's own riders: who has what, sending, and the cash they bring back.
+pub mod riders;
 pub(crate) mod scheduler;
 pub(crate) mod schema;
 pub mod serve_pick;
@@ -11609,6 +11616,7 @@ impl MadarCore {
         let f_to = date(to);
         let per_page = 50i64;
         let params = orders_api::ListOrdersParams {
+            customer_id: None,
             branch_id: Some(branch_id),
             till_id: None,
             updated_after: None,
@@ -13535,40 +13543,54 @@ impl MadarCore {
             d::GetDeliveryOrderParams { id },
         ))
         .await?;
-        Ok(self.localize_payment_hint(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
+        Ok(self.localize_delivery(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
     }
 
-    /// An online order's payment hint is a method CODE on the wire (`cash`,
-    /// `card_on_delivery`); the Queue shows it in the till's language.
-    fn localize_payment_hint(
-        &self,
-        mut v: delivery::DeliveryOrderView,
-    ) -> delivery::DeliveryOrderView {
+    /// What an order names by its id or code on the wire (how the customer
+    /// said they pay, how it was already paid, its zone), in the till's
+    /// language. A zone the branch no longer has is not shown.
+    fn localize_delivery(&self, mut v: delivery::DeliveryOrderView) -> delivery::DeliveryOrderView {
         if let Some(code) = v.payment_hint.take() {
             v.payment_hint = Some(self.payment_method_label(code));
+        }
+        if let Some(name) = v.prepaid_label.take() {
+            v.prepaid_label = Some(self.payment_method_label(name));
+        }
+        if let Some(id) = v.zone_name.take() {
+            v.zone_name = self
+                .delivery_zones()
+                .into_iter()
+                .find(|z| z.id == id)
+                .map(|z| z.name);
         }
         v
     }
 
-    /// Set a delivery order's status to an explicit wire value.
+    /// Set a delivery order's status to an explicit wire value. `from` is the
+    /// step on screen: an order that has moved since is a conflict instead of
+    /// a second step, and only with it may an order go BACK. An older server
+    /// ignores it.
     pub async fn delivery_set_status(
         &self,
         id: String,
         status: String,
+        from: Option<String>,
     ) -> Result<delivery::DeliveryOrderView, CoreError> {
         use madar_api::apis::delivery_api as d;
         let loc = self.current_locale();
+        let mut input = madar_api::models::StatusInput::new(status);
+        input.from = from.map(Some);
         let o = d::set_status(
             &self.api.config(),
             d::SetStatusParams {
                 id,
-                status_input: madar_api::models::StatusInput::new(status),
+                status_input: input,
             },
         )
         .await
         .map_err(net::map_api_error)?;
         self.fold_delivery_answer(&o);
-        Ok(self.localize_payment_hint(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
+        Ok(self.localize_delivery(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
     }
 
     /// Advance one step in the lifecycle from `current` (received→confirmed→…→
@@ -13582,7 +13604,8 @@ impl MadarCore {
             field: "status".into(),
             detail: "no further status".into(),
         })?;
-        self.delivery_set_status(id, next.to_string()).await
+        self.delivery_set_status(id, next.to_string(), Some(current))
+            .await
     }
 
     /// Set the per-order extra prep time (non-negative multiple of 5 minutes).
@@ -13619,7 +13642,7 @@ impl MadarCore {
             e => e,
         })?;
         self.fold_delivery_answer(&o);
-        Ok(self.localize_payment_hint(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
+        Ok(self.localize_delivery(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
     }
 
     /// Cancel a delivery order. `restore_inventory = false` means the food was
@@ -13645,7 +13668,7 @@ impl MadarCore {
         .await
         .map_err(net::map_api_error)?;
         self.fold_delivery_answer(&o);
-        Ok(self.localize_payment_hint(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
+        Ok(self.localize_delivery(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
     }
 
     /// Finalize a delivery order into a real completed sale on the current open
@@ -20635,6 +20658,7 @@ impl MadarCore {
         let rows = staff_api::list_requests(
             &self.api.config(),
             staff_api::ListRequestsParams {
+                branch_id: None,
                 employee_id: None,
                 kind,
                 status,
@@ -20780,6 +20804,7 @@ impl MadarCore {
             staff_api::list_deductions(
                 &self.api.config(),
                 staff_api::ListDeductionsParams {
+                    branch_id: None,
                     employee_id: user_id,
                     from,
                     to,
@@ -20791,6 +20816,7 @@ impl MadarCore {
             staff_api::list_bonuses(
                 &self.api.config(),
                 staff_api::ListBonusesParams {
+                    branch_id: None,
                     employee_id: user_id,
                     from,
                     to,
@@ -20889,6 +20915,7 @@ impl MadarCore {
         let rows = staff_api::list_advances(
             &self.api.config(),
             staff_api::ListAdvancesParams {
+                branch_id: None,
                 employee_id: None,
                 from: None,
                 to: None,

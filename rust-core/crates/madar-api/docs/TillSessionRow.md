@@ -14,6 +14,8 @@ Name | Type | Description | Notes
 **closed_at** | Option<**String**> |  | [optional]
 **closing_cash_declared** | Option<**i64**> | What was counted at close. `null` while the till is open, and for a force-close nobody counted. | [optional]
 **closing_cash_system** | Option<**i64**> | What the system expected at close. `null` while the till is open. | [optional]
+**device_name** | Option<**String**> | The tablet it was opened on: its name, else its code. Additive, as below. | [optional]
+**flagged** | Option<**bool**> | Worth a look: opened while the person had another open, or its counted money was disputed (the Tills list's own `flagged` filter). | [optional]
 **net_cash_payment** | **i64** | Cash that came in over the counter: cash payments and cash tips on tendered sales, less cash handed back as refunds from this drawer. | 
 **net_sales** | **i64** | Those sales' value, net of what refunds took back (`net_sales` in the POS metrics report, `revenue` in the teller report). | 
 **opened_at** | **String** |  | 

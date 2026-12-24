@@ -53,7 +53,7 @@ Name | Type | Description  | Required | Notes
 **org_id** | Option<**uuid::Uuid**> |  |  |
 **user_id** | Option<**uuid::Uuid**> |  |  |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
-**kind** | Option<**String**> | `password` | `pin` | `device` | `signup` | `demo` | `legacy`. |  |
+**kind** | Option<**String**> | `password` | `pin` | `device` | `signup` | `demo` | `legacy` | `service`. |  |
 **q** | Option<**String**> | Matches the person's name or email, the device id or the IP. |  |
 **state** | Option<**String**> | `active` (default) | `revoked` | `expired` | `all`. |  |
 **limit** | Option<**i64**> |  |  |

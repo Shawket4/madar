@@ -1038,7 +1038,8 @@ class _ChargeHeader extends StatelessWidget {
             : ticket.customerName,
       ),
       OnlineChargeTarget(:final order) => (
-        order.orderRef ??
+        order.number ??
+            order.orderRef ??
             '#${order.id.substring(0, order.id.length.clamp(0, 6))}',
         null,
         [

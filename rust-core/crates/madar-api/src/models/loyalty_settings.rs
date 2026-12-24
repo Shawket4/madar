@@ -83,6 +83,14 @@ pub struct LoyaltySettings {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
+    /// Read only, on the business's own settings: the branches a change here does not reach, and which part each keeps of its own. Additive.
+    #[serde(
+        rename = "branches_with_own",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branches_with_own: Option<Option<Vec<models::BranchOwnLoyalty>>>,
     /// The cost offered by default when an admin adds a reward, in whatever this scope collects. Each reward may override it, so one catalogue holds \"espresso, 5 visits\" beside \"cake, 10 visits\". Also the pass's fallback target when no rewards have been curated yet.
     #[serde(rename = "default_reward_cost")]
     pub default_reward_cost: i32,
@@ -203,6 +211,7 @@ impl LoyaltySettings {
             birthday_message_ar: None,
             birthday_reward_amount: None,
             branch_id: None,
+            branches_with_own: None,
             default_reward_cost,
             earn_include_tax,
             earn_on_discounted,

@@ -13,7 +13,15 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UpdateOrgRequest {
-    /// Charge channel prices online (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`.
+    /// `null` clears the card photo; absent leaves it unchanged. Clear only, like `logo_url`: a new photo is `PUT /orgs/{id}/card-image`.
+    #[serde(
+        rename = "brand_card_image",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub brand_card_image: Option<Option<String>>,
+    /// DEPRECATED: accepted and ignored (see [`Org`]).
     #[serde(
         rename = "charge_channel_prices",
         default,
@@ -184,6 +192,7 @@ pub struct UpdateOrgRequest {
 impl UpdateOrgRequest {
     pub fn new() -> UpdateOrgRequest {
         UpdateOrgRequest {
+            brand_card_image: None,
             charge_channel_prices: None,
             currency_code: None,
             custom_branding: None,

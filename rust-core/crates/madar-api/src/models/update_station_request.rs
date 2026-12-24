@@ -34,6 +34,10 @@ pub struct UpdateStationRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub name: Option<Option<String>>,
+    /// The caller means its `null`s: they empty the printer fields.
+    #[serde(rename = "null_clears", skip_serializing_if = "Option::is_none")]
+    pub null_clears: Option<bool>,
+    /// The three printer fields: with `null_clears`, `null` = no printer. Without it `null` = unchanged: older dashboards send all three as `null` on every save of a section whose printer has no brand. Left out = unchanged.
     #[serde(
         rename = "printer_brand",
         default,
@@ -70,6 +74,7 @@ impl UpdateStationRequest {
             is_active: None,
             is_default: None,
             name: None,
+            null_clears: None,
             printer_brand: None,
             printer_ip: None,
             printer_port: None,

@@ -51,7 +51,7 @@ pub struct Org {
         skip_serializing_if = "Option::is_none"
     )]
     pub brand_logo_is_mark: Option<Option<bool>>,
-    /// Charge the prices set per channel online (D7): branch_channel > branch > channel > catalogue. Off by default. Tills never read it. Additive.
+    /// DEPRECATED: always `true` (owner, 2026-12-22). Prices set per channel are charged online: branch_channel > branch > channel > catalogue. It was a switch; tills never read it.
     #[serde(
         rename = "charge_channel_prices",
         skip_serializing_if = "Option::is_none"

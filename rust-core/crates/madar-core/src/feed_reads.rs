@@ -32,7 +32,7 @@ pub(crate) fn open_ticket_rows(
 
 /// A delivery row as the generated model: the feed leaves out `org_id` and
 /// `updated_at` (never read by the queue), which the model requires.
-fn delivery_model(v: &Value) -> Option<madar_api::models::DeliveryOrder> {
+pub(crate) fn delivery_model(v: &Value) -> Option<madar_api::models::DeliveryOrder> {
     let mut v = v.clone();
     if v.get("org_id").map(Value::is_null).unwrap_or(true) {
         v["org_id"] = json!(uuid::Uuid::nil());
@@ -41,6 +41,17 @@ fn delivery_model(v: &Value) -> Option<madar_api::models::DeliveryOrder> {
         v["updated_at"] = v.get("created_at").cloned().unwrap_or(Value::Null);
     }
     serde_json::from_value(v).ok()
+}
+
+/// The branch's delivery orders as this device holds them.
+pub(crate) fn delivery_rows(
+    store: &crate::store::Store,
+    branch: &str,
+) -> Vec<madar_api::models::DeliveryOrder> {
+    sync_pull::rows_of_type(store, branch, "delivery")
+        .iter()
+        .filter_map(delivery_model)
+        .collect()
 }
 
 impl MadarCore {
@@ -565,20 +576,16 @@ impl MadarCore {
         });
         let loc = self.current_locale();
         let prep = self.prep_minutes();
-        let mut rows: Vec<madar_api::models::DeliveryOrder> =
-            sync_pull::rows_of_type(&self.store, &branch, "delivery")
-                .iter()
-                .filter_map(delivery_model)
-                .filter(|o| {
-                    wanted
-                        .as_ref()
-                        .is_none_or(|w| w.iter().any(|s| s == &o.status))
-                })
-                .collect();
+        let mut rows = delivery_rows(&self.store, &branch);
+        rows.retain(|o| {
+            wanted
+                .as_ref()
+                .is_none_or(|w| w.iter().any(|s| s == &o.status))
+        });
         rows.sort_by_key(|o| std::cmp::Reverse(crate::time_compat::api_instant(&o.created_at)));
         let new: Vec<delivery::DeliveryOrderView> = rows
             .iter()
-            .map(|o| self.localize_payment_hint(delivery::order_view(o, &loc, prep)))
+            .map(|o| self.localize_delivery(delivery::order_view(o, &loc, prep)))
             .collect();
         Ok(new)
     }

@@ -1,6 +1,7 @@
 // A branch's Delivery tab (the web's delivery-tab.test.tsx).
 import 'package:dashboard_admin/src/mock/delivery_mock.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
@@ -65,6 +66,53 @@ void main() {
     expect(find.text('Delivery zones'), findsNothing);
   });
 
+  testWidgets('phone orders are switched on in the same Save, and bring the '
+      'zones', (tester) async {
+    final b = AdminBackend();
+    final h = await pumpAdmin(tester, _at(SeedIds.zamalek), backend: b);
+    expect(find.text('Delivery zones'), findsNothing);
+    await h.tap(toggle('dlv-phone_orders_enabled'));
+    expect(find.text('Delivery zones'), findsOne);
+    expect(find.textContaining('On a phone order the cashier'), findsOne);
+    // No outside delivery here: no address is out of range.
+    expect(find.text('No delivery zones yet'), findsOne);
+    expect(find.textContaining('Without a zone every outside'), findsNothing);
+    await h.tapText('Save');
+    await h.expectToast('Saved');
+    expect(
+      b.sent(_settings, method: 'PUT'),
+      containsPair('phone_orders_enabled', true),
+    );
+  });
+
+  testWidgets('a page opened before somebody switched phone orders on does not '
+      'switch them off; the switch itself is sent as set here', (tester) async {
+    final b = AdminBackend();
+    Map<String, Object?> branch() => b.db[DeliverySeed.settingsTable].rows
+        .firstWhere((r) => r['branch_id'] == SeedIds.maadi);
+    final h = await pumpAdmin(tester, _at(SeedIds.maadi), backend: b);
+    expect(switchOf(tester, 'dlv-phone_orders_enabled').value, isFalse);
+    branch()['phone_orders_enabled'] = true;
+    await h.enterText(byKey('dlv-distance'), '8.5');
+    await h.tapText('Save');
+    await h.expectToast('Saved');
+    expect(
+      b.sent(_settings, method: 'PUT'),
+      containsPair('phone_orders_enabled', null),
+    );
+    expect(branch()['phone_orders_enabled'], true);
+    // The page has read it again.
+    expect(switchOf(tester, 'dlv-phone_orders_enabled').value, isTrue);
+    await h.tap(toggle('dlv-phone_orders_enabled'));
+    await h.tapText('Save');
+    await h.expectToast('Saved');
+    expect(
+      b.sent(_settings, method: 'PUT'),
+      containsPair('phone_orders_enabled', false),
+    );
+    expect(branch()['phone_orders_enabled'], false);
+  });
+
   testWidgets('a zone: made, then deleted by its name', (tester) async {
     final b = AdminBackend();
     final h = await pumpAdmin(tester, _at(SeedIds.maadi), backend: b);
@@ -98,4 +146,26 @@ void main() {
     await h.tapText('Retry');
     expect(find.text('How customers get their order'), findsOne);
   });
+
+  for (final size in [DashSize.phone, DashSize.desktop]) {
+    for (final lang in ['en', 'ar']) {
+      testWidgets('phone orders fit, ${size.name} $lang', (tester) async {
+        final h = await pumpAdmin(
+          tester,
+          _at(SeedIds.heliopolis),
+          size: size,
+          locale: lang,
+        );
+        await Scrollable.ensureVisible(
+          tester.element(byKey('dlv-phone_orders_enabled')),
+          alignment: 0.5,
+        );
+        await h.settle();
+        await h.shot('fl-dash/delivery-tab');
+        await tester.ensureVisible(byKey('dzn-table'));
+        await h.settle();
+        await h.shot('fl-dash/delivery-tab-zones');
+      });
+    }
+  }
 }

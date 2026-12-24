@@ -27,6 +27,22 @@ pub struct UserPublic {
         skip_serializing_if = "Option::is_none"
     )]
     pub email: Option<Option<String>>,
+    /// Is a password set?
+    #[serde(
+        rename = "has_password",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub has_password: Option<Option<bool>>,
+    /// Can they sign in at a till with a PIN: is one set?
+    #[serde(
+        rename = "has_pin",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub has_pin: Option<Option<bool>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
@@ -49,6 +65,14 @@ pub struct UserPublic {
     pub phone: Option<Option<String>>,
     #[serde(rename = "role")]
     pub role: models::UserRole,
+    /// The roles they hold now, the shop's own names. Filled as `till_close_report` is, and absent everywhere else. Additive, as the two below.
+    #[serde(
+        rename = "roles",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub roles: Option<Option<Vec<models::UserRoleHeld>>>,
     /// This person's own rule for what a till shows after they close it (`show` | `hide`); `null` follows the branch. Filled by the users endpoints the dashboards read (`GET /users`, `GET /users/{id}`, `PATCH /users/{id}`); every other response that carries a `UserPublic` (sign-in, sign-up, create) leaves it `null`. Additive.
     #[serde(
         rename = "till_close_report",
@@ -69,12 +93,15 @@ impl UserPublic {
         UserPublic {
             branch_id: None,
             email: None,
+            has_password: None,
+            has_pin: None,
             id,
             is_active,
             name,
             org_id: None,
             phone: None,
             role,
+            roles: None,
             till_close_report: None,
         }
     }

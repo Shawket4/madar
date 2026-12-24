@@ -90,6 +90,34 @@ class DeliveryOrderView {
   /// "Ordered by X for Y": the snapshot contact is not the customer's own.
   final bool contactOverride;
 
+  /// The number on the bag (`D42`).
+  final String? number;
+
+  /// The delivery zone, in the till's language, while the branch has it.
+  final String? zoneName;
+
+  /// Taken on the phone at a till, not placed by the customer online.
+  final bool? byPhone;
+
+  /// The method it was already paid with, by name; `None`: collect the total.
+  final String? prepaidMethod;
+
+  /// `prepaid_method` in the till's language.
+  final String? prepaidLabel;
+
+  /// Who had it LAST ("Was with Ahmed"); who has it now is `with_rider`.
+  final String? riderId;
+  final String? riderName;
+
+  /// That rider has it now.
+  final bool? withRider;
+
+  /// When it left the shop.
+  final String? outAt;
+
+  /// A rider may take it (one another rider has is not offered).
+  final bool? canSend;
+
   const DeliveryOrderView({
     required this.id,
     this.orderRef,
@@ -117,6 +145,16 @@ class DeliveryOrderView {
     required this.isTerminal,
     this.customerId,
     required this.contactOverride,
+    this.number,
+    this.zoneName,
+    this.byPhone,
+    this.prepaidMethod,
+    this.prepaidLabel,
+    this.riderId,
+    this.riderName,
+    this.withRider,
+    this.outAt,
+    this.canSend,
   });
 
   @override
@@ -146,7 +184,17 @@ class DeliveryOrderView {
       promisedReadyAt.hashCode ^
       isTerminal.hashCode ^
       customerId.hashCode ^
-      contactOverride.hashCode;
+      contactOverride.hashCode ^
+      number.hashCode ^
+      zoneName.hashCode ^
+      byPhone.hashCode ^
+      prepaidMethod.hashCode ^
+      prepaidLabel.hashCode ^
+      riderId.hashCode ^
+      riderName.hashCode ^
+      withRider.hashCode ^
+      outAt.hashCode ^
+      canSend.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -178,7 +226,17 @@ class DeliveryOrderView {
           promisedReadyAt == other.promisedReadyAt &&
           isTerminal == other.isTerminal &&
           customerId == other.customerId &&
-          contactOverride == other.contactOverride;
+          contactOverride == other.contactOverride &&
+          number == other.number &&
+          zoneName == other.zoneName &&
+          byPhone == other.byPhone &&
+          prepaidMethod == other.prepaidMethod &&
+          prepaidLabel == other.prepaidLabel &&
+          riderId == other.riderId &&
+          riderName == other.riderName &&
+          withRider == other.withRider &&
+          outAt == other.outAt &&
+          canSend == other.canSend;
 }
 
 /// The branch's delivery configuration + the POS-owned accepting overrides.

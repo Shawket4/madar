@@ -609,7 +609,8 @@ impl Renderer {
                 self.row(&lab.phone, v, RS_SMALL, Weight::BOLD);
             }
             if let Some(v) = &r.delivery_address {
-                self.indented(&format!("{}: {}", lab.address, v), RS_SMALL, 0);
+                // The label carries its own colon ("Address:", "العنوان:").
+                self.indented(&format!("{} {}", lab.address, v), RS_SMALL, 0);
             }
             if let Some(v) = &r.delivery_zone {
                 self.row(&lab.zone, v, RS_SMALL, Weight::BOLD);
@@ -625,7 +626,7 @@ impl Renderer {
             }
             if let Some(v) = &r.delivery_notes {
                 // The label carries its own colon ("Notes:", "ملاحظات:").
-                self.indented(&format!("{} {}", lab.notes, v), RS_SMALL, 0);
+                self.indented(&labelled(&lab.notes, v), RS_SMALL, 0);
             }
             self.rule();
         }
@@ -640,7 +641,7 @@ impl Renderer {
         }
         // The order's note, once, under everything it applies to.
         if let Some(n) = &r.note {
-            self.indented(&format!("{} {}", lab.notes, n), RS_SMALL, 0);
+            self.indented(&labelled(&lab.notes, n), RS_SMALL, 0);
         }
         self.rule();
 
@@ -1114,7 +1115,7 @@ impl Renderer {
             .filter(|n| !n.trim().is_empty())
             .collect();
         for n in &notes {
-            self.indented(&format!("{} {}", labels.note, n.trim()), RS_BODY, 0);
+            self.indented(&labelled(&labels.note, n), RS_BODY, 0);
         }
         if !notes.is_empty() {
             self.rule();
@@ -1138,7 +1139,7 @@ impl Renderer {
                 self.indented(&format!("- {}", m.trim()), RS_SMALL, 16);
             }
             if let Some(n) = it.note.as_deref().filter(|s| !s.trim().is_empty()) {
-                self.indented(&format!("{} {}", labels.note, n.trim()), RS_SMALL, 0);
+                self.indented(&labelled(&labels.note, n), RS_SMALL, 0);
             }
             // The recipe card: what goes into one, then the steps in order.
             if !it.recipe.is_empty() {
@@ -1225,7 +1226,7 @@ impl Renderer {
             );
         }
         if let Some(n) = &line.note {
-            self.indented(&format!("{notes} {n}"), RS_SMALL, 16);
+            self.indented(&labelled(notes, n), RS_SMALL, 16);
         }
         self.gap(self.sx(6));
     }
@@ -1267,11 +1268,11 @@ impl Renderer {
                 self.modifier(mo, cur, 32, true);
             }
             if let Some(n) = &p.note {
-                self.indented(&format!("{notes} {n}"), RS_SMALL, 32);
+                self.indented(&labelled(notes, n), RS_SMALL, 32);
             }
         }
         if let Some(n) = &line.note {
-            self.indented(&format!("{notes} {n}"), RS_SMALL, 16);
+            self.indented(&labelled(notes, n), RS_SMALL, 16);
         }
         self.gap(self.sx(6));
     }
@@ -1304,6 +1305,12 @@ impl Renderer {
             self.indented(&format!("+ {}", m.name), RS_SMALL, indent);
         }
     }
+}
+
+/// A label and what somebody typed after it, each in its own direction.
+fn labelled(label: &str, words: &str) -> String {
+    use crate::display;
+    format!("{label} {}", display::typed(words.trim(), display::has_rtl(label)))
 }
 
 /// The catalog's sentinel for an item with no real size choice — noise on a
@@ -2310,6 +2317,28 @@ mod tests {
             r.build(&rc, &c, None);
             assert_on_paper(&r, &want, "AR receipt");
         }
+    }
+
+    /// Where the first `c` of `line` sits across the paper.
+    fn x_of(line: &str, c: char) -> f32 {
+        let mut r = Renderer::new(PRINT_WIDTH);
+        let buf = r.shape(line, RS_SMALL, Weight::NORMAL, r.content_w());
+        let at = line.find(c).unwrap();
+        let glyphs: Vec<_> = buf.layout_runs().flat_map(|run| run.glyphs).collect();
+        glyphs.iter().find(|g| g.start <= at && at < g.end).unwrap().x
+    }
+
+    /// The rider reads the address off the bag: "villa 3", never "villa 37".
+    #[test]
+    fn what_was_typed_keeps_its_own_order_after_a_label_of_the_other_script() {
+        let bare = "العنوان: 7 Garden City, villa 3";
+        assert!(x_of(bare, '7') > x_of(bare, 'G'), "the number jumps");
+        let line = labelled("العنوان:", "7 Garden City, villa 3");
+        assert!(x_of(&line, '7') < x_of(&line, 'G'));
+        let line = labelled("Address:", "15 شارع 9");
+        assert!(x_of(&line, '5') > x_of(&line, 'ش'));
+        assert_eq!(labelled("Notes:", " less ice "), "Notes: less ice");
+        assert_eq!(labelled("ملاحظات:", "سكر 2"), "ملاحظات: سكر 2");
     }
 
     /// The "Powered by madar" chit follows the thank-you on every printed

@@ -35,6 +35,7 @@ Name | Type | Description | Notes
 **reversed_by_id** | Option<**uuid::Uuid**> |  | [optional]
 **reverses_id** | Option<**uuid::Uuid**> |  | [optional]
 **reverses_ref** | Option<**String**> |  | [optional]
+**single_payment** | Option<**bool**> | One payment on the due date (else the document date), whatever the order's or the supplier's terms. Additive. | [optional]
 **status** | [**models::DocStatus**](DocStatus.md) |  | 
 **subtotal** | **i64** |  | 
 **supplier_id** | **uuid::Uuid** |  | 

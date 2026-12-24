@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub struct AvailabilityOut {
     #[serde(rename = "branches")]
     pub branches: Vec<models::BranchAvailabilityOut>,
+    /// The business-wide prices per channel (every branch that has none of its own). Additive.
+    #[serde(rename = "channels", skip_serializing_if = "Option::is_none")]
+    pub channels: Option<Vec<models::ChannelOverrideOut>>,
     #[serde(rename = "org_active")]
     pub org_active: bool,
 }
@@ -23,6 +26,7 @@ impl AvailabilityOut {
     pub fn new(branches: Vec<models::BranchAvailabilityOut>, org_active: bool) -> AvailabilityOut {
         AvailabilityOut {
             branches,
+            channels: None,
             org_active,
         }
     }

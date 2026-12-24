@@ -15,54 +15,69 @@ class OrderDeliveryInfo {
     this.deliveryNotes,
     this.deliveryRef,
     this.floor,
+    this.handedInAt,
+    this.handedInTo,
     this.landmark,
     this.paymentMethodHint,
     this.placeName,
+    this.riderName,
     this.roadDistanceMeters,
+    this.takenByName,
     this.unitNumber,
     this.zoneName,
     this.explicitNulls = const {},
   });
 
-  factory OrderDeliveryInfo.fromJson(Map<String, Object?> json) =>
-      OrderDeliveryInfo(
-        addressLine: decStringN(
-          json['address_line'],
-          'OrderDeliveryInfo.address_line',
-        ),
-        channel: decString(json['channel'], 'OrderDeliveryInfo.channel'),
-        customerPhone: decString(
-          json['customer_phone'],
-          'OrderDeliveryInfo.customer_phone',
-        ),
-        deliveryNotes: decStringN(
-          json['delivery_notes'],
-          'OrderDeliveryInfo.delivery_notes',
-        ),
-        deliveryRef: decStringN(
-          json['delivery_ref'],
-          'OrderDeliveryInfo.delivery_ref',
-        ),
-        floor: decStringN(json['floor'], 'OrderDeliveryInfo.floor'),
-        landmark: decStringN(json['landmark'], 'OrderDeliveryInfo.landmark'),
-        paymentMethodHint: decStringN(
-          json['payment_method_hint'],
-          'OrderDeliveryInfo.payment_method_hint',
-        ),
-        placeName: decStringN(
-          json['place_name'],
-          'OrderDeliveryInfo.place_name',
-        ),
-        roadDistanceMeters: decIntN(
-          json['road_distance_meters'],
-          'OrderDeliveryInfo.road_distance_meters',
-        ),
-        unitNumber: decStringN(
-          json['unit_number'],
-          'OrderDeliveryInfo.unit_number',
-        ),
-        zoneName: decStringN(json['zone_name'], 'OrderDeliveryInfo.zone_name'),
-      );
+  factory OrderDeliveryInfo.fromJson(
+    Map<String, Object?> json,
+  ) => OrderDeliveryInfo(
+    addressLine: decStringN(
+      json['address_line'],
+      'OrderDeliveryInfo.address_line',
+    ),
+    channel: decString(json['channel'], 'OrderDeliveryInfo.channel'),
+    customerPhone: decString(
+      json['customer_phone'],
+      'OrderDeliveryInfo.customer_phone',
+    ),
+    deliveryNotes: decStringN(
+      json['delivery_notes'],
+      'OrderDeliveryInfo.delivery_notes',
+    ),
+    deliveryRef: decStringN(
+      json['delivery_ref'],
+      'OrderDeliveryInfo.delivery_ref',
+    ),
+    floor: decStringN(json['floor'], 'OrderDeliveryInfo.floor'),
+    handedInAt: decDateTimeN(
+      json['handed_in_at'],
+      'OrderDeliveryInfo.handed_in_at',
+    ),
+    handedInTo: decStringN(
+      json['handed_in_to'],
+      'OrderDeliveryInfo.handed_in_to',
+    ),
+    landmark: decStringN(json['landmark'], 'OrderDeliveryInfo.landmark'),
+    paymentMethodHint: decStringN(
+      json['payment_method_hint'],
+      'OrderDeliveryInfo.payment_method_hint',
+    ),
+    placeName: decStringN(json['place_name'], 'OrderDeliveryInfo.place_name'),
+    riderName: decStringN(json['rider_name'], 'OrderDeliveryInfo.rider_name'),
+    roadDistanceMeters: decIntN(
+      json['road_distance_meters'],
+      'OrderDeliveryInfo.road_distance_meters',
+    ),
+    takenByName: decStringN(
+      json['taken_by_name'],
+      'OrderDeliveryInfo.taken_by_name',
+    ),
+    unitNumber: decStringN(
+      json['unit_number'],
+      'OrderDeliveryInfo.unit_number',
+    ),
+    zoneName: decStringN(json['zone_name'], 'OrderDeliveryInfo.zone_name'),
+  );
 
   final String? addressLine;
 
@@ -78,6 +93,12 @@ class OrderDeliveryInfo {
 
   final String? floor;
 
+  /// When the rider's money was counted, and by whom, when it came in with a
+  /// rider's count.
+  final DateTime? handedInAt;
+
+  final String? handedInTo;
+
   final String? landmark;
 
   /// Payment method the customer indicated at intake ("cash"/"card"); the
@@ -86,8 +107,14 @@ class OrderDeliveryInfo {
 
   final String? placeName;
 
+  /// The shop's rider who carried it.
+  final String? riderName;
+
   /// Road distance (meters) used to price the delivery, when known.
   final int? roadDistanceMeters;
+
+  /// Who took the order down, when it came by phone. Additive, like the rest.
+  final String? takenByName;
 
   final String? unitNumber;
 
@@ -108,6 +135,10 @@ class OrderDeliveryInfo {
     if (deliveryRef != null || explicitNulls.contains('delivery_ref'))
       'delivery_ref': deliveryRef,
     if (floor != null || explicitNulls.contains('floor')) 'floor': floor,
+    if (handedInAt != null || explicitNulls.contains('handed_in_at'))
+      'handed_in_at': encDateTimeN(handedInAt),
+    if (handedInTo != null || explicitNulls.contains('handed_in_to'))
+      'handed_in_to': handedInTo,
     if (landmark != null || explicitNulls.contains('landmark'))
       'landmark': landmark,
     if (paymentMethodHint != null ||
@@ -115,9 +146,13 @@ class OrderDeliveryInfo {
       'payment_method_hint': paymentMethodHint,
     if (placeName != null || explicitNulls.contains('place_name'))
       'place_name': placeName,
+    if (riderName != null || explicitNulls.contains('rider_name'))
+      'rider_name': riderName,
     if (roadDistanceMeters != null ||
         explicitNulls.contains('road_distance_meters'))
       'road_distance_meters': roadDistanceMeters,
+    if (takenByName != null || explicitNulls.contains('taken_by_name'))
+      'taken_by_name': takenByName,
     if (unitNumber != null || explicitNulls.contains('unit_number'))
       'unit_number': unitNumber,
     if (zoneName != null || explicitNulls.contains('zone_name'))

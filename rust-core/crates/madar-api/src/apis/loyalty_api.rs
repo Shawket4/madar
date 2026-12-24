@@ -170,6 +170,8 @@ pub struct GetLoyaltyStatsParams {
     pub from: Option<String>,
     /// End of the range (inclusive); its day in the shop's zone is the last. Default: today.
     pub to: Option<String>,
+    /// One branch's: what was earned, taken and who came, there. Members, cards, new members and messages belong to the business and stay whole (a member joins the programme, not a branch).
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_tap_settings`]
@@ -1957,6 +1959,9 @@ pub async fn get_loyalty_stats(
     }
     if let Some(ref param_value) = params.to {
         req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

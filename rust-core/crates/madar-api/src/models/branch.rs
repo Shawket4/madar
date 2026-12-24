@@ -45,6 +45,20 @@ pub struct Branch {
     /// `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory` holds stock and makes goods. Neither sells.
     #[serde(rename = "kind")]
     pub kind: models::BranchKind,
+    /// This branch's own rule for when a till prints kitchen chits. `null` inherits the organisation's (`Org::kitchen_chit_print`). Additive.
+    #[serde(
+        rename = "kitchen_chit_print",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
+    /// The rule that applies here: the branch's own, else the organisation's. Additive.
+    #[serde(
+        rename = "kitchen_chit_print_effective",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print_effective: Option<models::KitchenChitPrint>,
     /// WGS-84 latitude for geofenced branch resolution.
     #[serde(
         rename = "latitude",
@@ -243,6 +257,8 @@ impl Branch {
             id,
             is_active,
             kind,
+            kitchen_chit_print: None,
+            kitchen_chit_print_effective: None,
             latitude: None,
             longitude: None,
             name,

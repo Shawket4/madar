@@ -131,6 +131,7 @@ Class | Method | HTTP request | Description
 *CustomersApi* | [**merge_customer**](docs/CustomersApi.md#merge_customer) | **POST** /customers/{id}/merge | 
 *CustomersApi* | [**update_customer**](docs/CustomersApi.md#update_customer) | **PATCH** /customers/{id} | 
 *DeliveryApi* | [**cancel_delivery_order**](docs/DeliveryApi.md#cancel_delivery_order) | **POST** /delivery-orders/{id}/cancel | 
+*DeliveryApi* | [**create_phone_order**](docs/DeliveryApi.md#create_phone_order) | **POST** /delivery-orders | Save an order taken by phone.
 *DeliveryApi* | [**create_zone**](docs/DeliveryApi.md#create_zone) | **POST** /delivery/zones | 
 *DeliveryApi* | [**delete_channel_addon_override**](docs/DeliveryApi.md#delete_channel_addon_override) | **DELETE** /delivery/channel-addon-overrides | 
 *DeliveryApi* | [**delete_channel_override**](docs/DeliveryApi.md#delete_channel_override) | **DELETE** /delivery/channel-overrides | 
@@ -144,7 +145,9 @@ Class | Method | HTTP request | Description
 *DeliveryApi* | [**list_zones**](docs/DeliveryApi.md#list_zones) | **GET** /delivery/zones | 
 *DeliveryApi* | [**public_branch_cart_quote**](docs/DeliveryApi.md#public_branch_cart_quote) | **POST** /public/branches/{id}/cart-quote | Price an online (storefront) cart at a branch, deals applied.
 *DeliveryApi* | [**put_branch_settings**](docs/DeliveryApi.md#put_branch_settings) | **PUT** /delivery/settings | 
+*DeliveryApi* | [**quote_phone_order**](docs/DeliveryApi.md#quote_phone_order) | **POST** /delivery-orders/quote | Price a phone order without saving it.
 *DeliveryApi* | [**set_accepting**](docs/DeliveryApi.md#set_accepting) | **POST** /delivery/accepting | 
+*DeliveryApi* | [**set_delivery_prepaid**](docs/DeliveryApi.md#set_delivery_prepaid) | **POST** /delivery-orders/{id}/prepaid | Say an order is already paid (an InstaPay came in before it left, or while the bag was being packed), or that it is not. The rider's page and the count then collect nothing for it. Until the money is in, nothing is booked, so this may change freely.
 *DeliveryApi* | [**set_prep_time**](docs/DeliveryApi.md#set_prep_time) | **POST** /delivery-orders/{id}/prep-time | 
 *DeliveryApi* | [**set_status**](docs/DeliveryApi.md#set_status) | **POST** /delivery-orders/{id}/status | 
 *DeliveryApi* | [**update_zone**](docs/DeliveryApi.md#update_zone) | **PATCH** /delivery/zones/{id} | 
@@ -571,6 +574,19 @@ Class | Method | HTTP request | Description
 *ProductionApi* | [**update_production_item**](docs/ProductionApi.md#update_production_item) | **PATCH** /production/items/{org_ingredient_id} | 
 *ProductionApi* | [**update_production_order**](docs/ProductionApi.md#update_production_order) | **PATCH** /production/orders/{id} | 
 *ProductionApi* | [**void_production_order**](docs/ProductionApi.md#void_production_order) | **POST** /production/orders/{id}/void | 
+*ProspectsApi* | [**add_note**](docs/ProspectsApi.md#add_note) | **POST** /admin/prospects/{id}/notes | Add a note to a prospect's history.
+*ProspectsApi* | [**approve_batch**](docs/ProspectsApi.md#approve_batch) | **POST** /admin/prospects/batch/approve | Approve a week's batch: stamps its picked rows (the collector then makes their demo shops).
+*ProspectsApi* | [**collector_token**](docs/ProspectsApi.md#collector_token) | **POST** /admin/prospects/collector-token | Mint the collector's token: a `service` session of the calling super admin, 90 days, whose token reaches only `/admin/prospects*` (JwtMiddleware refuses it anywhere else, and it cannot mint another).
+*ProspectsApi* | [**delete_demo**](docs/ProspectsApi.md#delete_demo) | **DELETE** /admin/prospects/{id}/demo | Put the demo shop away (once the real shop is live): the org is soft-deleted, the link cleared, `demo_deleted` written.
+*ProspectsApi* | [**funnel**](docs/ProspectsApi.md#funnel) | **GET** /admin/prospects/funnel | The weekly funnel: per week (Saturday, Cairo), how many prospects entered each stage, from the `stage_changed` events; plus by area, and the current stage totals.
+*ProspectsApi* | [**get_prospect**](docs/ProspectsApi.md#get_prospect) | **GET** /admin/prospects/{id} | One prospect with its history, newest first.
+*ProspectsApi* | [**import_prospects**](docs/ProspectsApi.md#import_prospects) | **POST** /admin/prospects/import | The collector's list: upsert by Google place id, else Talabat link. An update writes only the fields sent non-null and never the pipeline's (stage, notes, follow-up, draft, batch, demo, converted).
+*ProspectsApi* | [**list_prospects**](docs/ProspectsApi.md#list_prospects) | **GET** /admin/prospects | The pipeline, best fit first.
+*ProspectsApi* | [**message_opened**](docs/ProspectsApi.md#message_opened) | **POST** /admin/prospects/{id}/message-opened | The owner opened Instagram or WhatsApp to send the draft (logged only: the server never sends anything).
+*ProspectsApi* | [**patch_prospect**](docs/ProspectsApi.md#patch_prospect) | **PATCH** /admin/prospects/{id} | Move a prospect, or edit what the owner keeps on it.
+*ProspectsApi* | [**pick_batch**](docs/ProspectsApi.md#pick_batch) | **POST** /admin/prospects/batch | The week's batch: each pick still in `new` moves to `picked` with its draft (others are skipped).
+*ProspectsApi* | [**put_menu**](docs/ProspectsApi.md#put_menu) | **PUT** /admin/prospects/{id}/menu | Store a café's Talabat menu (and its photos' CDN URLs) for its demo shop. Replaces the one stored before.
+*ProspectsApi* | [**request_demo**](docs/ProspectsApi.md#request_demo) | **POST** /admin/prospects/{id}/demo | Make the demo shop now: the first one, or a retry after a failure.
 *PublicApi* | [**api_root**](docs/PublicApi.md#api_root) | **GET** / | What this host is, for a person or an agent that opens it.
 *PublicApi* | [**mcp**](docs/PublicApi.md#mcp) | **POST** /mcp | One JSON-RPC message in, one answer out (a notification gets 202 and no body).
 *PublicApi* | [**mcp_server_card**](docs/PublicApi.md#mcp_server_card) | **GET** /.well-known/mcp/server-card.json | The MCP server card: how to reach this server and what it offers, built from the same tool list `tools/list` answers with, so the two cannot disagree. The marketing site's /.well-known/mcp/server-card.json redirects here.
@@ -691,6 +707,12 @@ Class | Method | HTTP request | Description
 *ReservationsApi* | [**save_layout**](docs/ReservationsApi.md#save_layout) | **PUT** /floor/layout | 
 *ReservationsApi* | [**update_floor_table**](docs/ReservationsApi.md#update_floor_table) | **PATCH** /floor/tables/{id} | 
 *ReservationsApi* | [**update_section**](docs/ReservationsApi.md#update_section) | **PATCH** /floor/sections/{id} | 
+*RiderPageApi* | [**rider_page**](docs/RiderPageApi.md#rider_page) | **GET** /public/rider/page | Everything a rider's page draws. The key comes in `X-Rider-Token`.
+*RidersApi* | [**create_rider**](docs/RidersApi.md#create_rider) | **POST** /riders | Add a rider. The name of someone who was stopped starts them again.
+*RidersApi* | [**rider_link**](docs/RidersApi.md#rider_link) | **GET** /riders/{id}/link | The address of a rider's page, for a code to scan. It opens for a day.
+*RidersApi* | [**send_delivery_orders**](docs/RidersApi.md#send_delivery_orders) | **POST** /delivery-orders/send | A rider takes these orders. All of them or none: an order that moved since the screen was drawn refuses the lot and is named. With `from_rider` they change hands; an order keeps the time it left the shop.
+*RidersApi* | [**take_rider_hand_in**](docs/RidersApi.md#take_rider_hand_in) | **POST** /rider-hand-ins | Take a rider's money.
+*RidersApi* | [**update_rider**](docs/RidersApi.md#update_rider) | **PATCH** /riders/{id} | Change a rider, or stop them. The orders they still have stay theirs until the money is in. Stopping them, or a new number, ends the links to their page made so far: that is what a lost phone needs.
 *ShiftsApi* | [**close_shift**](docs/ShiftsApi.md#close_shift) | **POST** /shifts/{shift_id}/close | 
 *ShiftsApi* | [**force_close_shift**](docs/ShiftsApi.md#force_close_shift) | **POST** /shifts/{shift_id}/force-close | 
 *ShiftsApi* | [**get_current_shift**](docs/ShiftsApi.md#get_current_shift) | **GET** /shifts/branches/{branch_id}/current | 
@@ -838,6 +860,7 @@ Class | Method | HTTP request | Description
 *StaffPoolApi* | [**get_staff_pool_settings**](docs/StaffPoolApi.md#get_staff_pool_settings) | **GET** /staff-pool/settings | 
 *StaffPoolApi* | [**get_staff_pool_today**](docs/StaffPoolApi.md#get_staff_pool_today) | **GET** /staff-pool/today | 
 *StaffPoolApi* | [**list_staff_drinks**](docs/StaffPoolApi.md#list_staff_drinks) | **GET** /staff-pool/drinks | The staff drinks of a branch over a range of business days, newest first.
+*StaffPoolApi* | [**list_staff_pool_branch_settings**](docs/StaffPoolApi.md#list_staff_pool_branch_settings) | **GET** /staff-pool/settings/branches | The branches with settings of their own, and those settings: \"branches that differ\" under the business rule. A branch not listed follows the business.
 *StaffPoolApi* | [**put_staff_pool_settings**](docs/StaffPoolApi.md#put_staff_pool_settings) | **PUT** /staff-pool/settings | 
 *StaffPoolApi* | [**record_staff_drink**](docs/StaffPoolApi.md#record_staff_drink) | **POST** /staff-pool/drinks | 
 *StaffPoolApi* | [**summarize_staff_drinks**](docs/StaffPoolApi.md#summarize_staff_drinks) | **GET** /staff-pool/drinks/summary | Totals for the same range and filter as `GET /staff-pool/drinks`.
@@ -855,6 +878,7 @@ Class | Method | HTTP request | Description
 *TillsApi* | [**close_till**](docs/TillsApi.md#close_till) | **POST** /tills/{till_id}/close | 
 *TillsApi* | [**create_spot_view**](docs/TillsApi.md#create_spot_view) | **POST** /tills/{till_id}/spot-views | 
 *TillsApi* | [**delete_till**](docs/TillsApi.md#delete_till) | **DELETE** /tills/{till_id} | 
+*TillsApi* | [**fix_payout**](docs/TillsApi.md#fix_payout) | **POST** /tills/{till_id}/cash-movements/{movement_id}/fix | 
 *TillsApi* | [**force_close_till**](docs/TillsApi.md#force_close_till) | **POST** /tills/{till_id}/force-close | 
 *TillsApi* | [**get_current_till**](docs/TillsApi.md#get_current_till) | **GET** /tills/branches/{branch_id}/current | 
 *TillsApi* | [**get_open_bills_notice**](docs/TillsApi.md#get_open_bills_notice) | **GET** /tills/branches/{branch_id}/open-bills-notice | 
@@ -866,6 +890,7 @@ Class | Method | HTTP request | Description
 *TillsApi* | [**list_spot_views**](docs/TillsApi.md#list_spot_views) | **GET** /tills/{till_id}/spot-views | 
 *TillsApi* | [**list_tills**](docs/TillsApi.md#list_tills) | **GET** /tills/branches/{branch_id} | 
 *TillsApi* | [**open_till**](docs/TillsApi.md#open_till) | **POST** /tills/branches/{branch_id}/open | 
+*TillsApi* | [**payout_history**](docs/TillsApi.md#payout_history) | **GET** /tills/{till_id}/cash-movements/{movement_id}/history | 
 *UploadsApi* | [**upload_category_image**](docs/UploadsApi.md#upload_category_image) | **POST** /uploads/categories/{category_id} | 
 *UploadsApi* | [**upload_menu_item_image**](docs/UploadsApi.md#upload_menu_item_image) | **POST** /uploads/menu-items/{menu_item_id} | 
 *UsersApi* | [**assign_branch**](docs/UsersApi.md#assign_branch) | **POST** /users/{id}/branches | 
@@ -983,6 +1008,7 @@ Class | Method | HTTP request | Description
  - [BranchKind](docs/BranchKind.md)
  - [BranchMenuOverride](docs/BranchMenuOverride.md)
  - [BranchMenuOverrideInput](docs/BranchMenuOverrideInput.md)
+ - [BranchOwnLoyalty](docs/BranchOwnLoyalty.md)
  - [BranchPerson](docs/BranchPerson.md)
  - [BranchPlan](docs/BranchPlan.md)
  - [BranchPlanView](docs/BranchPlanView.md)
@@ -1226,6 +1252,11 @@ Class | Method | HTTP request | Description
  - [DeliverySalesReport](docs/DeliverySalesReport.md)
  - [DeliveryTracking](docs/DeliveryTracking.md)
  - [DeliveryZone](docs/DeliveryZone.md)
+ - [DemoCategory](docs/DemoCategory.md)
+ - [DemoImage](docs/DemoImage.md)
+ - [DemoItem](docs/DemoItem.md)
+ - [DemoMenu](docs/DemoMenu.md)
+ - [DemoSize](docs/DemoSize.md)
  - [Department](docs/Department.md)
  - [Device](docs/Device.md)
  - [DeviceAllowList](docs/DeviceAllowList.md)
@@ -1338,6 +1369,9 @@ Class | Method | HTTP request | Description
  - [GroupOut](docs/GroupOut.md)
  - [GroupUsageItem](docs/GroupUsageItem.md)
  - [GuestSavedLocation](docs/GuestSavedLocation.md)
+ - [HandInInput](docs/HandInInput.md)
+ - [HandInLine](docs/HandInLine.md)
+ - [HandInTaken](docs/HandInTaken.md)
  - [HistoryTurn](docs/HistoryTurn.md)
  - [HoldRequest](docs/HoldRequest.md)
  - [HoldTableRequest](docs/HoldTableRequest.md)
@@ -1523,6 +1557,7 @@ Class | Method | HTTP request | Description
  - [OrderPayment](docs/OrderPayment.md)
  - [OrderRefunds](docs/OrderRefunds.md)
  - [OrderSummary](docs/OrderSummary.md)
+ - [OrdersSent](docs/OrdersSent.md)
  - [Org](docs/Org.md)
  - [OrgComparisonReport](docs/OrgComparisonReport.md)
  - [OrgIngredient](docs/OrgIngredient.md)
@@ -1553,6 +1588,7 @@ Class | Method | HTTP request | Description
  - [PatchGroupRequest](docs/PatchGroupRequest.md)
  - [PatchOptionRequest](docs/PatchOptionRequest.md)
  - [PatchPackagingRuleRequest](docs/PatchPackagingRuleRequest.md)
+ - [PatchProspect](docs/PatchProspect.md)
  - [PatchRecipeBaseRequest](docs/PatchRecipeBaseRequest.md)
  - [Pattern](docs/Pattern.md)
  - [PauseInput](docs/PauseInput.md)
@@ -1569,6 +1605,9 @@ Class | Method | HTTP request | Description
  - [PaymentTermLine](docs/PaymentTermLine.md)
  - [PaymentTermLineInput](docs/PaymentTermLineInput.md)
  - [PayoutBranchTotal](docs/PayoutBranchTotal.md)
+ - [PayoutEdit](docs/PayoutEdit.md)
+ - [PayoutFixRequest](docs/PayoutFixRequest.md)
+ - [PayoutFixResult](docs/PayoutFixResult.md)
  - [PayoutItemTotal](docs/PayoutItemTotal.md)
  - [PayoutRow](docs/PayoutRow.md)
  - [PayoutTellerTotal](docs/PayoutTellerTotal.md)
@@ -1590,6 +1629,9 @@ Class | Method | HTTP request | Description
  - [PeriodStatusRequest](docs/PeriodStatusRequest.md)
  - [Permission](docs/Permission.md)
  - [PermissionMatrix](docs/PermissionMatrix.md)
+ - [PhoneOrderInput](docs/PhoneOrderInput.md)
+ - [PhoneOrderQuote](docs/PhoneOrderQuote.md)
+ - [PhoneOrderQuoteInput](docs/PhoneOrderQuoteInput.md)
  - [PickRule](docs/PickRule.md)
  - [PinSuggestion](docs/PinSuggestion.md)
  - [PingRequest](docs/PingRequest.md)
@@ -1630,6 +1672,7 @@ Class | Method | HTTP request | Description
  - [PreferenceChange](docs/PreferenceChange.md)
  - [Preferences](docs/Preferences.md)
  - [PrepTimeInput](docs/PrepTimeInput.md)
+ - [PrepaidInput](docs/PrepaidInput.md)
  - [PresenceRow](docs/PresenceRow.md)
  - [PresetInfo](docs/PresetInfo.md)
  - [PreviewAddonInput](docs/PreviewAddonInput.md)
@@ -1681,6 +1724,35 @@ Class | Method | HTTP request | Description
  - [ProductionWarning](docs/ProductionWarning.md)
  - [ProductionWarningCode](docs/ProductionWarningCode.md)
  - [ProfitLoss](docs/ProfitLoss.md)
+ - [Prospect](docs/Prospect.md)
+ - [ProspectApproveRequest](docs/ProspectApproveRequest.md)
+ - [ProspectApproveResult](docs/ProspectApproveResult.md)
+ - [ProspectArea](docs/ProspectArea.md)
+ - [ProspectBatchPick](docs/ProspectBatchPick.md)
+ - [ProspectBatchRequest](docs/ProspectBatchRequest.md)
+ - [ProspectBatchResult](docs/ProspectBatchResult.md)
+ - [ProspectChannel](docs/ProspectChannel.md)
+ - [ProspectCollectorToken](docs/ProspectCollectorToken.md)
+ - [ProspectCollectorTokenRequest](docs/ProspectCollectorTokenRequest.md)
+ - [ProspectDemoQueued](docs/ProspectDemoQueued.md)
+ - [ProspectDemoStatus](docs/ProspectDemoStatus.md)
+ - [ProspectDetail](docs/ProspectDetail.md)
+ - [ProspectEvent](docs/ProspectEvent.md)
+ - [ProspectEventKind](docs/ProspectEventKind.md)
+ - [ProspectFollowup](docs/ProspectFollowup.md)
+ - [ProspectFunnel](docs/ProspectFunnel.md)
+ - [ProspectFunnelArea](docs/ProspectFunnelArea.md)
+ - [ProspectFunnelWeek](docs/ProspectFunnelWeek.md)
+ - [ProspectImportRequest](docs/ProspectImportRequest.md)
+ - [ProspectImportResult](docs/ProspectImportResult.md)
+ - [ProspectImportRow](docs/ProspectImportRow.md)
+ - [ProspectMenuRequest](docs/ProspectMenuRequest.md)
+ - [ProspectMenuResult](docs/ProspectMenuResult.md)
+ - [ProspectMessageOpenedRequest](docs/ProspectMessageOpenedRequest.md)
+ - [ProspectNoteRequest](docs/ProspectNoteRequest.md)
+ - [ProspectPage](docs/ProspectPage.md)
+ - [ProspectResearch](docs/ProspectResearch.md)
+ - [ProspectStage](docs/ProspectStage.md)
  - [ProvisionBranch](docs/ProvisionBranch.md)
  - [ProvisionOrgRequest](docs/ProvisionOrgRequest.md)
  - [ProvisionOwner](docs/ProvisionOwner.md)
@@ -1839,6 +1911,15 @@ Class | Method | HTTP request | Description
  - [RewardItem](docs/RewardItem.md)
  - [RewardItemInput](docs/RewardItemInput.md)
  - [RewardsStats](docs/RewardsStats.md)
+ - [Rider](docs/Rider.md)
+ - [RiderInput](docs/RiderInput.md)
+ - [RiderLink](docs/RiderLink.md)
+ - [RiderPage](docs/RiderPage.md)
+ - [RiderPatch](docs/RiderPatch.md)
+ - [RiderStop](docs/RiderStop.md)
+ - [RiderStopCustomer](docs/RiderStopCustomer.md)
+ - [RiderStopLine](docs/RiderStopLine.md)
+ - [RiderStopPay](docs/RiderStopPay.md)
  - [Role](docs/Role.md)
  - [RolePermission](docs/RolePermission.md)
  - [RoleView](docs/RoleView.md)
@@ -1872,6 +1953,7 @@ Class | Method | HTTP request | Description
  - [SectionCount](docs/SectionCount.md)
  - [SendCartRequest](docs/SendCartRequest.md)
  - [SendChannel](docs/SendChannel.md)
+ - [SendInput](docs/SendInput.md)
  - [SendPurchaseOrderRequest](docs/SendPurchaseOrderRequest.md)
  - [ServeBasisLine](docs/ServeBasisLine.md)
  - [ServePick](docs/ServePick.md)
@@ -1899,6 +1981,7 @@ Class | Method | HTTP request | Description
  - [ShiftPreFill](docs/ShiftPreFill.md)
  - [ShiftReportResponse](docs/ShiftReportResponse.md)
  - [ShiftSummary](docs/ShiftSummary.md)
+ - [ShortReason](docs/ShortReason.md)
  - [ShortageRow](docs/ShortageRow.md)
  - [ShrinkageRow](docs/ShrinkageRow.md)
  - [Side](docs/Side.md)
@@ -2109,6 +2192,7 @@ Class | Method | HTTP request | Description
  - [UserPermissionItem](docs/UserPermissionItem.md)
  - [UserPublic](docs/UserPublic.md)
  - [UserRole](docs/UserRole.md)
+ - [UserRoleHeld](docs/UserRoleHeld.md)
  - [ValuationRow](docs/ValuationRow.md)
  - [VarianceReport](docs/VarianceReport.md)
  - [VarianceReportRow](docs/VarianceReportRow.md)

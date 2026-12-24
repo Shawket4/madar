@@ -20,6 +20,12 @@ pub struct CancelDeliveryOrderParams {
     pub cancel_input: models::CancelInput,
 }
 
+/// struct for passing parameters to the method [`create_phone_order`]
+#[derive(Clone, Debug)]
+pub struct CreatePhoneOrderParams {
+    pub phone_order_input: models::PhoneOrderInput,
+}
+
 /// struct for passing parameters to the method [`create_zone`]
 #[derive(Clone, Debug)]
 pub struct CreateZoneParams {
@@ -71,8 +77,9 @@ pub struct GetDeliveryOrderParams {
 /// struct for passing parameters to the method [`list_channel_addon_overrides`]
 #[derive(Clone, Debug)]
 pub struct ListChannelAddonOverridesParams {
-    pub branch_id: String,
     pub channel: String,
+    /// Left out: the business-wide rows of the channel, their `branch_id` the nil UUID (\"every branch\", as the reports say it).
+    pub branch_id: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_channel_overrides`]
@@ -111,10 +118,23 @@ pub struct PutBranchSettingsParams {
     pub branch_settings_input: models::BranchSettingsInput,
 }
 
+/// struct for passing parameters to the method [`quote_phone_order`]
+#[derive(Clone, Debug)]
+pub struct QuotePhoneOrderParams {
+    pub phone_order_quote_input: models::PhoneOrderQuoteInput,
+}
+
 /// struct for passing parameters to the method [`set_accepting`]
 #[derive(Clone, Debug)]
 pub struct SetAcceptingParams {
     pub accepting_input: models::AcceptingInput,
+}
+
+/// struct for passing parameters to the method [`set_delivery_prepaid`]
+#[derive(Clone, Debug)]
+pub struct SetDeliveryPrepaidParams {
+    pub id: String,
+    pub prepaid_input: models::PrepaidInput,
 }
 
 /// struct for passing parameters to the method [`set_prep_time`]
@@ -154,6 +174,19 @@ pub struct UpsertChannelOverrideParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CancelDeliveryOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_phone_order`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreatePhoneOrderError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -334,10 +367,36 @@ pub enum PutBranchSettingsError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`quote_phone_order`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum QuotePhoneOrderError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`set_accepting`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SetAcceptingError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`set_delivery_prepaid`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SetDeliveryPrepaidError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -456,6 +515,52 @@ pub async fn cancel_delivery_order(
     } else {
         let content = resp.text().await?;
         let entity: Option<CancelDeliveryOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_phone_order(
+    configuration: &configuration::Configuration,
+    params: CreatePhoneOrderParams,
+) -> Result<models::DeliveryOrder, Error<CreatePhoneOrderError>> {
+    let uri_str = format!("{}/delivery-orders", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.phone_order_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::DeliveryOrder`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::DeliveryOrder`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreatePhoneOrderError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -777,7 +882,9 @@ pub async fn list_channel_addon_overrides(
     );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
-    req_builder = req_builder.query(&[("branch_id", &params.branch_id.to_string())]);
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
     req_builder = req_builder.query(&[("channel", &params.channel.to_string())]);
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -1045,6 +1152,52 @@ pub async fn put_branch_settings(
     }
 }
 
+pub async fn quote_phone_order(
+    configuration: &configuration::Configuration,
+    params: QuotePhoneOrderParams,
+) -> Result<models::PhoneOrderQuote, Error<QuotePhoneOrderError>> {
+    let uri_str = format!("{}/delivery-orders/quote", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.phone_order_quote_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PhoneOrderQuote`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PhoneOrderQuote`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<QuotePhoneOrderError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn set_accepting(
     configuration: &configuration::Configuration,
     params: SetAcceptingParams,
@@ -1083,6 +1236,56 @@ pub async fn set_accepting(
     } else {
         let content = resp.text().await?;
         let entity: Option<SetAcceptingError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn set_delivery_prepaid(
+    configuration: &configuration::Configuration,
+    params: SetDeliveryPrepaidParams,
+) -> Result<models::DeliveryOrder, Error<SetDeliveryPrepaidError>> {
+    let uri_str = format!(
+        "{}/delivery-orders/{id}/prepaid",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.prepaid_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::DeliveryOrder`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::DeliveryOrder`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<SetDeliveryPrepaidError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

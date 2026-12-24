@@ -66,6 +66,7 @@ abstract final class DeliverySeed {
       pickupOverride: 'auto',
       prepTimeMinutes: 15,
       otpRequired: true,
+      phoneOrdersEnabled: true,
     ),
     BranchDeliverySettings(
       branchId: SeedIds.maadi,
@@ -415,6 +416,7 @@ void registerDeliveryMocks(MockServer server, MockDb db) {
       otpRequired: b.otpRequired ?? true,
       inMallRequireLocation: b.inMallRequireLocation ?? true,
       autoRejectMinutes: b.autoRejectMinutes,
+      phoneOrdersEnabled: b.phoneOrdersEnabled ?? was.phoneOrdersEnabled,
     ).toJson();
     if (current == null) {
       settings().put(next);

@@ -35,6 +35,7 @@ class DeliveryOrder {
     this.distanceSource,
     required this.extraPrepMinutes,
     this.floor,
+    this.handInId,
     required this.id,
     this.landmark,
     this.orderId,
@@ -44,15 +45,19 @@ class DeliveryOrder {
     this.paymentMethod,
     this.paymentMethodHint,
     this.placeName,
+    this.prepaidMethod,
     this.preparingAt,
     this.readyAt,
     this.receiptPrintedAt,
     this.rejectedAt,
+    this.riderId,
+    this.riderName,
     this.roadDistanceMeters,
     this.serviceChargeAmount,
     this.serviceChargeRateApplied,
     required this.status,
     required this.subtotal,
+    this.takenBy,
     this.taxAmount,
     this.taxInclusive,
     this.taxRateApplied,
@@ -141,6 +146,7 @@ class DeliveryOrder {
       'DeliveryOrder.extra_prep_minutes',
     ),
     floor: decStringN(json['floor'], 'DeliveryOrder.floor'),
+    handInId: decStringN(json['hand_in_id'], 'DeliveryOrder.hand_in_id'),
     id: decString(json['id'], 'DeliveryOrder.id'),
     landmark: decStringN(json['landmark'], 'DeliveryOrder.landmark'),
     orderId: decStringN(json['order_id'], 'DeliveryOrder.order_id'),
@@ -159,6 +165,10 @@ class DeliveryOrder {
       'DeliveryOrder.payment_method_hint',
     ),
     placeName: decStringN(json['place_name'], 'DeliveryOrder.place_name'),
+    prepaidMethod: decStringN(
+      json['prepaid_method'],
+      'DeliveryOrder.prepaid_method',
+    ),
     preparingAt: decDateTimeN(
       json['preparing_at'],
       'DeliveryOrder.preparing_at',
@@ -169,6 +179,8 @@ class DeliveryOrder {
       'DeliveryOrder.receipt_printed_at',
     ),
     rejectedAt: decDateTimeN(json['rejected_at'], 'DeliveryOrder.rejected_at'),
+    riderId: decStringN(json['rider_id'], 'DeliveryOrder.rider_id'),
+    riderName: decStringN(json['rider_name'], 'DeliveryOrder.rider_name'),
     roadDistanceMeters: decIntN(
       json['road_distance_meters'],
       'DeliveryOrder.road_distance_meters',
@@ -183,6 +195,7 @@ class DeliveryOrder {
     ),
     status: decString(json['status'], 'DeliveryOrder.status'),
     subtotal: decInt(json['subtotal'], 'DeliveryOrder.subtotal'),
+    takenBy: decStringN(json['taken_by'], 'DeliveryOrder.taken_by'),
     taxAmount: decIntN(json['tax_amount'], 'DeliveryOrder.tax_amount'),
     taxInclusive: decBoolN(
       json['tax_inclusive'],
@@ -278,6 +291,9 @@ class DeliveryOrder {
 
   final String? floor;
 
+  /// The rider's count this sale came in with.
+  final String? handInId;
+
   final String id;
 
   final String? landmark;
@@ -299,6 +315,9 @@ class DeliveryOrder {
 
   final String? placeName;
 
+  /// Paid before it left, by this method: nothing to collect.
+  final String? prepaidMethod;
+
   final DateTime? preparingAt;
 
   final DateTime? readyAt;
@@ -306,6 +325,12 @@ class DeliveryOrder {
   final DateTime? receiptPrintedAt;
 
   final DateTime? rejectedAt;
+
+  /// The rider who had it LAST, and their name. They have it now only while
+  /// `status` is `out_for_delivery`.
+  final String? riderId;
+
+  final String? riderName;
 
   final int? roadDistanceMeters;
 
@@ -318,6 +343,11 @@ class DeliveryOrder {
   final String status;
 
   final int subtotal;
+
+  /// Set on an order taken by phone: who took it down. `null`: the customer
+  /// placed it. Additive, like every field below: a till that knows none of
+  /// them reads the order as it always did.
+  final String? takenBy;
 
   /// The tax as priced at intake, under the policy frozen beside it. Inside
   /// `total` when `tax_inclusive`, added to it otherwise. Finalize does not
@@ -396,6 +426,8 @@ class DeliveryOrder {
       'distance_source': distanceSource,
     'extra_prep_minutes': extraPrepMinutes,
     if (floor != null || explicitNulls.contains('floor')) 'floor': floor,
+    if (handInId != null || explicitNulls.contains('hand_in_id'))
+      'hand_in_id': handInId,
     'id': id,
     if (landmark != null || explicitNulls.contains('landmark'))
       'landmark': landmark,
@@ -413,6 +445,8 @@ class DeliveryOrder {
       'payment_method_hint': paymentMethodHint,
     if (placeName != null || explicitNulls.contains('place_name'))
       'place_name': placeName,
+    if (prepaidMethod != null || explicitNulls.contains('prepaid_method'))
+      'prepaid_method': prepaidMethod,
     if (preparingAt != null || explicitNulls.contains('preparing_at'))
       'preparing_at': encDateTimeN(preparingAt),
     if (readyAt != null || explicitNulls.contains('ready_at'))
@@ -422,6 +456,10 @@ class DeliveryOrder {
       'receipt_printed_at': encDateTimeN(receiptPrintedAt),
     if (rejectedAt != null || explicitNulls.contains('rejected_at'))
       'rejected_at': encDateTimeN(rejectedAt),
+    if (riderId != null || explicitNulls.contains('rider_id'))
+      'rider_id': riderId,
+    if (riderName != null || explicitNulls.contains('rider_name'))
+      'rider_name': riderName,
     if (roadDistanceMeters != null ||
         explicitNulls.contains('road_distance_meters'))
       'road_distance_meters': roadDistanceMeters,
@@ -433,6 +471,8 @@ class DeliveryOrder {
       'service_charge_rate_applied': serviceChargeRateApplied,
     'status': status,
     'subtotal': subtotal,
+    if (takenBy != null || explicitNulls.contains('taken_by'))
+      'taken_by': takenBy,
     if (taxAmount != null || explicitNulls.contains('tax_amount'))
       'tax_amount': taxAmount,
     if (taxInclusive != null || explicitNulls.contains('tax_inclusive'))

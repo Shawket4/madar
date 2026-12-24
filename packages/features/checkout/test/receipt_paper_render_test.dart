@@ -401,11 +401,16 @@ void main() {
               expect(find.textContaining(w('receipt.voided')), findsOneWidget);
             case 'notes':
               expect(
-                find.text('  ${w('receipt.notes')} no sugar'),
+                find.text(
+                  '  ${w('receipt.notes')} ${MadarFormat.isolate('no sugar')}',
+                ),
                 findsOneWidget,
               );
               expect(
-                find.text('${w('receipt.notes')} Birthday, cake last'),
+                find.text(
+                  '${w('receipt.notes')} '
+                  '${MadarFormat.isolate('Birthday, cake last')}',
+                ),
                 findsOneWidget,
               );
             case 'combo':

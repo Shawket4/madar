@@ -77,6 +77,14 @@ pub struct UpdateSupplierDoc {
         skip_serializing_if = "Option::is_none"
     )]
     pub return_id: Option<Option<uuid::Uuid>>,
+    /// `true`: one payment, dropping the term. `false`: back to the order's or the supplier's terms. A `payment_term_id` alone switches it off. Left out: unchanged.
+    #[serde(
+        rename = "single_payment",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub single_payment: Option<Option<bool>>,
     #[serde(
         rename = "supplier_id",
         default,
@@ -113,6 +121,7 @@ impl UpdateSupplierDoc {
             note: None,
             payment_term_id: None,
             return_id: None,
+            single_payment: None,
             supplier_id: None,
             supplier_number: None,
             total: None,

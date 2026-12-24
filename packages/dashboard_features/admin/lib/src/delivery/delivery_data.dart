@@ -133,6 +133,7 @@ Map<String, Object?> deliveryOf(BranchDeliverySettings s) => {
   'umbrella_discount_id': s.umbrellaDiscountId,
   'in_mall_require_location': s.inMallRequireLocation,
   'otp_required': s.otpRequired,
+  'phone_orders_enabled': s.phoneOrdersEnabled ?? false,
   'max_road_distance_meters': s.maxRoadDistanceMeters,
   'prep_time_minutes': s.prepTimeMinutes,
 };
@@ -141,7 +142,11 @@ Map<String, Object?> deliveryOf(BranchDeliverySettings s) => {
 /// one as cleared, so a field this form does not show is sent back as it was
 /// read (sweep CUST-D6: `auto_reject_minutes`, unsent, switched the branch's
 /// auto-reject off on every save).
+///
+/// Untouched here, the phone-order switch goes as null, which leaves it as the
+/// branch has it now: somebody may have turned it since this tab was opened.
 BranchSettingsInput deliveryInput(FormDraft f, BranchDeliverySettings read) {
+  final phoneSet = f.touched('phone_orders_enabled');
   const nullable = [
     'pickup_open_time',
     'outside_open_time',
@@ -180,6 +185,7 @@ BranchSettingsInput deliveryInput(FormDraft f, BranchDeliverySettings read) {
     umbrellaDiscountId: f.get('umbrella_discount_id'),
     inMallRequireLocation: f.get('in_mall_require_location'),
     otpRequired: f.get('otp_required'),
+    phoneOrdersEnabled: phoneSet ? f.get('phone_orders_enabled') : null,
     maxRoadDistanceMeters: f.get('max_road_distance_meters'),
     prepTimeMinutes: f.get('prep_time_minutes'),
     autoRejectMinutes: read.autoRejectMinutes,
@@ -187,6 +193,7 @@ BranchSettingsInput deliveryInput(FormDraft f, BranchDeliverySettings read) {
       for (final k in nullable)
         if (f.get<Object?>(k) == null) k,
       if (read.autoRejectMinutes == null) 'auto_reject_minutes',
+      if (!phoneSet) 'phone_orders_enabled',
     },
   );
 }

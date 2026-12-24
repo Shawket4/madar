@@ -181,6 +181,9 @@ const KNOWN_FAMILIES: &[&str] = &[
     "combo",
     "meal",
     "deal",
+    "riders",
+    "phone_order",
+    "slip",
 ];
 
 #[test]

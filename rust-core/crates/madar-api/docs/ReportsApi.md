@@ -58,7 +58,7 @@ Method | HTTP request | Description
 
 ## attendance_corrections_audit
 
-> models::AuditReport attendance_corrections_audit(org_id, from, to, limit)
+> models::AuditReport attendance_corrections_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -69,7 +69,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -855,7 +856,7 @@ Name | Type | Description  | Required | Notes
 
 ## deduction_overrides_audit
 
-> models::AuditReport deduction_overrides_audit(org_id, from, to, limit)
+> models::AuditReport deduction_overrides_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -866,7 +867,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -886,7 +888,7 @@ Name | Type | Description  | Required | Notes
 
 ## discounts_audit
 
-> models::AuditReport discounts_audit(org_id, from, to, limit)
+> models::AuditReport discounts_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -897,7 +899,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -917,7 +920,7 @@ Name | Type | Description  | Required | Notes
 
 ## loyalty_adjustments_audit
 
-> models::AuditReport loyalty_adjustments_audit(org_id, from, to, limit)
+> models::AuditReport loyalty_adjustments_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -928,7 +931,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -948,7 +952,7 @@ Name | Type | Description  | Required | Notes
 
 ## manual_deductions_audit
 
-> models::AuditReport manual_deductions_audit(org_id, from, to, limit)
+> models::AuditReport manual_deductions_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -959,7 +963,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -1251,7 +1256,7 @@ Name | Type | Description  | Required | Notes
 
 ## org_tax_report
 
-> models::TaxReport org_tax_report(org_id, from, to, limit)
+> models::TaxReport org_tax_report(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -1262,7 +1267,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -1313,7 +1319,7 @@ Name | Type | Description  | Required | Notes
 
 ## price_overrides
 
-> models::AuditReport price_overrides(org_id, from, to, limit)
+> models::AuditReport price_overrides(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -1324,7 +1330,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -1344,7 +1351,7 @@ Name | Type | Description  | Required | Notes
 
 ## refunds_audit
 
-> models::AuditReport refunds_audit(org_id, from, to, limit)
+> models::AuditReport refunds_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -1355,7 +1362,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -1487,7 +1495,7 @@ Name | Type | Description  | Required | Notes
 
 ## voids_audit
 
-> models::AuditReport voids_audit(org_id, from, to, limit)
+> models::AuditReport voids_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -1498,7 +1506,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 
@@ -1518,7 +1527,7 @@ Name | Type | Description  | Required | Notes
 
 ## waivers_audit
 
-> models::AuditReport waivers_audit(org_id, from, to, limit)
+> models::AuditReport waivers_audit(org_id, from, to, limit, branch_id)
 
 
 ### Parameters
@@ -1529,7 +1538,8 @@ Name | Type | Description  | Required | Notes
 **org_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> |  |  |
 **to** | Option<**String**> |  |  |
-**limit** | Option<**i64**> |  |  |
+**limit** | Option<**i64**> | Not used by these reports; kept because older clients' contract has it. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch the caller may see; absent, every one of them. |  |
 
 ### Return type
 

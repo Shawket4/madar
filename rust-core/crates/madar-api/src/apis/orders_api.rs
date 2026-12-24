@@ -35,6 +35,8 @@ pub struct ExportOrdersParams {
     pub order_type: Option<String>,
     /// Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list).
     pub channel: Option<String>,
+    /// One customer's orders (as the list). Additive.
+    pub customer_id: Option<String>,
     /// Read the export a page at a time: at most this many orders (1 to [`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the answer is every matching order in one body, as it always was. `total` and `summary` describe the whole export on every page; `ingredient_costs` covers the orders of the page it comes with.
     pub limit: Option<u64>,
     /// Orders to skip before the page (with `limit`; default 0).
@@ -67,6 +69,8 @@ pub struct ListOrdersParams {
     pub order_type: Option<String>,
     /// Filter delivery orders by channel: \"in_mall\" or \"outside\".
     pub channel: Option<String>,
+    /// One customer's orders. Additive.
+    pub customer_id: Option<String>,
     /// When true, each order in `data` embeds its full line items (addons/optionals) — the response shape becomes [PaginatedOrdersFull]. Lets offline-first clients cache complete orders in one round trip instead of fetching each order separately.
     pub include_items: Option<bool>,
     /// Comma-separated menu_item UUIDs left out of the summary's `line_items` count (units sold) — e.g. water bottles or service pseudo-items that inflate it. Affects ONLY that KPI: revenue, order counts, and the order rows themselves are untouched.
@@ -248,6 +252,9 @@ pub async fn export_orders(
     if let Some(ref param_value) = params.channel {
         req_builder = req_builder.query(&[("channel", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.customer_id {
+        req_builder = req_builder.query(&[("customer_id", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.limit {
         req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
     }
@@ -382,6 +389,9 @@ pub async fn list_orders(
     }
     if let Some(ref param_value) = params.channel {
         req_builder = req_builder.query(&[("channel", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.customer_id {
+        req_builder = req_builder.query(&[("customer_id", &param_value.to_string())]);
     }
     if let Some(ref param_value) = params.include_items {
         req_builder = req_builder.query(&[("include_items", &param_value.to_string())]);

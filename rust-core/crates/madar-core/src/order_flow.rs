@@ -75,8 +75,8 @@ pub struct FlowUnitView {
     pub track_token: Option<String>,
     pub order_ref: Option<String>,
     pub order_number: Option<i32>,
-    /// The number the receipt shows for a counter sale (the till's own
-    /// numbering rule), when it has one.
+    /// The number people say: a counter sale's as its receipt shows it (the
+    /// till's own numbering rule), an online order's as its bag does (`D42`).
     pub display_number: Option<String>,
     pub customer_name: Option<String>,
     pub table_label: Option<String>,
@@ -596,6 +596,8 @@ impl MadarCore {
         units.extend(
             sync_pull::rows_of_type(&self.store, &branch, "delivery")
                 .iter()
+                // One a rider has is on the riders' strip.
+                .filter(|v| crate::riders::carrier_of_row(v).is_none())
                 .filter_map(unit_of_delivery),
         );
         units
@@ -794,10 +796,16 @@ impl MadarCore {
             open_ticket_id: u.open_ticket_id,
             delivery_order_id: u.delivery_order_id,
             track_token: u.track_token,
-            display_number: u
-                .order_number
-                .filter(|_| u.kind == Kind::Counter)
-                .map(|n| checkout::display_number_from_ref(u.order_ref.as_deref(), i64::from(n))),
+            display_number: match u.kind {
+                Kind::Counter => u.order_number.map(|n| {
+                    checkout::display_number_from_ref(u.order_ref.as_deref(), i64::from(n))
+                }),
+                Kind::Online => u
+                    .order_ref
+                    .as_deref()
+                    .map(madar_delivery::carry::bag_number),
+                Kind::Round => None,
+            },
             order_ref: u.order_ref,
             order_number: u.order_number,
             customer_name: u.customer_name,
@@ -1448,6 +1456,10 @@ mod core_tests {
             "d-road",
             delivery("d-road", "out_for_delivery"),
         );
+        // One with a rider is on the riders' strip, until it comes back.
+        let mut with_rider = delivery("d-rider", "out_for_delivery");
+        with_rider["rider_id"] = json!("00000000-0000-4000-8000-00000000a001");
+        seed_row(&core, "delivery", "d-rider", with_rider.clone());
         let units = core.order_flow_units(true);
         assert_eq!(
             units.len(),
@@ -1460,6 +1472,11 @@ mod core_tests {
             ("online", "ready", true)
         );
         assert_eq!(u.delivery_order_id.as_deref(), Some("d-road"));
+        assert_eq!(
+            u.display_number.as_deref(),
+            Some("D9"),
+            "the bag's number, as everywhere"
+        );
         assert!(!u.can_hand_over && !u.can_reopen);
         assert_eq!(
             u.items.as_deref(),
@@ -1471,6 +1488,9 @@ mod core_tests {
             "from acceptance: {}",
             u.waited_seconds
         );
+        with_rider["status"] = json!("ready");
+        seed_row(&core, "delivery", "d-rider", with_rider);
+        assert_eq!(core.order_flow_units(true).len(), 2);
     }
 
     /// The handover sheet names a dine-in round's lines in full: the bill

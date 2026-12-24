@@ -331,6 +331,16 @@ enum Report {
       caps: [Cap.ordersRead],
       modules: _pos,
     ),
+    // The metrics query's figures: the server refuses them without
+    // reports.read too.
+    ReportTab(
+      'riders',
+      'reports.tabs.riders',
+      'Riders',
+      caps: [Cap.ordersRead, Cap.reportsRead],
+      modules: _pos,
+      feature: 'online',
+    ),
     ReportTab(
       'attendance',
       'reports.tabs.attendance',

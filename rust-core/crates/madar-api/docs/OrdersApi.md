@@ -43,7 +43,7 @@ Name | Type | Description  | Required | Notes
 
 ## export_orders
 
-> models::ExportResponse export_orders(branch_id, till_id, teller_name, waiter_name, payment_method, status, from, to, order_type, channel, limit, offset)
+> models::ExportResponse export_orders(branch_id, till_id, teller_name, waiter_name, payment_method, status, from, to, order_type, channel, customer_id, limit, offset)
 
 
 ### Parameters
@@ -61,6 +61,7 @@ Name | Type | Description  | Required | Notes
 **to** | Option<**String**> |  |  |
 **order_type** | Option<**String**> | Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list). The dashboards always sent the list's filter here; until 2026-12-04 it was ignored and a list filtered to delivery exported every order. |  |
 **channel** | Option<**String**> | Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list). |  |
+**customer_id** | Option<**uuid::Uuid**> | One customer's orders (as the list). Additive. |  |
 **limit** | Option<**u64**> | Read the export a page at a time: at most this many orders (1 to [`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the answer is every matching order in one body, as it always was. `total` and `summary` describe the whole export on every page; `ingredient_costs` covers the orders of the page it comes with. |  |
 **offset** | Option<**u64**> | Orders to skip before the page (with `limit`; default 0). |  |
 
@@ -110,7 +111,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_orders
 
-> models::PaginatedOrders list_orders(branch_id, till_id, updated_after, page, per_page, teller_name, waiter_name, payment_method, status, from, to, order_type, channel, include_items, exclude_items)
+> models::PaginatedOrders list_orders(branch_id, till_id, updated_after, page, per_page, teller_name, waiter_name, payment_method, status, from, to, order_type, channel, customer_id, include_items, exclude_items)
 
 
 ### Parameters
@@ -131,6 +132,7 @@ Name | Type | Description  | Required | Notes
 **to** | Option<**String**> |  |  |
 **order_type** | Option<**String**> | Filter by order origin: \"dine_in\" or \"delivery\". |  |
 **channel** | Option<**String**> | Filter delivery orders by channel: \"in_mall\" or \"outside\". |  |
+**customer_id** | Option<**uuid::Uuid**> | One customer's orders. Additive. |  |
 **include_items** | Option<**bool**> | When true, each order in `data` embeds its full line items (addons/optionals) — the response shape becomes [PaginatedOrdersFull]. Lets offline-first clients cache complete orders in one round trip instead of fetching each order separately. |  |
 **exclude_items** | Option<**String**> | Comma-separated menu_item UUIDs left out of the summary's `line_items` count (units sold) — e.g. water bottles or service pseudo-items that inflate it. Affects ONLY that KPI: revenue, order counts, and the order rows themselves are untouched. |  |
 

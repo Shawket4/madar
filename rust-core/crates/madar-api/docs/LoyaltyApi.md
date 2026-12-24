@@ -633,7 +633,7 @@ Name | Type | Description  | Required | Notes
 
 ## get_loyalty_stats
 
-> models::RewardsStats get_loyalty_stats(from, to)
+> models::RewardsStats get_loyalty_stats(from, to, branch_id)
 
 
 ### Parameters
@@ -643,6 +643,7 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **from** | Option<**String**> | Start of the range (an instant, like the other loyalty analytics); its day in the shop's time zone is the first day. Default: 29 days before `to`. |  |
 **to** | Option<**String**> | End of the range (inclusive); its day in the shop's zone is the last. Default: today. |  |
+**branch_id** | Option<**uuid::Uuid**> | One branch's: what was earned, taken and who came, there. Members, cards, new members and messages belong to the business and stay whole (a member joins the programme, not a branch). |  |
 
 ### Return type
 

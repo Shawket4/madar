@@ -11,6 +11,8 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
 **kind** | [**models::BranchKind**](BranchKind.md) | `branch` sells; `warehouse` only holds stock (WAREHOUSE_DESIGN.md); `factory` holds stock and makes goods. Neither sells. | 
+**kitchen_chit_print** | Option<[**models::KitchenChitPrint**](KitchenChitPrint.md)> | This branch's own rule for when a till prints kitchen chits. `null` inherits the organisation's (`Org::kitchen_chit_print`). Additive. | [optional]
+**kitchen_chit_print_effective** | Option<[**models::KitchenChitPrint**](KitchenChitPrint.md)> | The rule that applies here: the branch's own, else the organisation's. Additive. | [optional]
 **latitude** | Option<**f64**> | WGS-84 latitude for geofenced branch resolution. | [optional]
 **longitude** | Option<**f64**> | WGS-84 longitude for geofenced branch resolution. | [optional]
 **name** | **String** |  | 

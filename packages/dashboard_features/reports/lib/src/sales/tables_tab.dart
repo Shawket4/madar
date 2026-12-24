@@ -11,19 +11,13 @@
 /// table's history in a side panel.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart'
-    show
-        MetricsQueryResponse,
-        WidgetOutcome,
-        WidgetOutcomeError,
-        WidgetOutcomeOk;
+import 'package:dashboard_api/dashboard_api.dart' show WidgetOutcome;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/report_shared.dart';
 import '../frame/charts.dart';
 import '../frame/frame.dart';
 import 'sales_reads.dart';
@@ -33,10 +27,6 @@ import 'table_sheet.dart';
 
 num _num(Object? v) => v is num && v.isFinite ? v : 0;
 String _str(Object? v) => v is String ? v : '';
-
-/// The rows of a widget that succeeded; none for one that failed.
-List<Map<String, Object?>> _rowsOf(WidgetOutcome? o) =>
-    o is WidgetOutcomeOk ? o.rows : const [];
 
 /// One table's line of the ledger.
 class OpsTableRow {
@@ -98,7 +88,7 @@ class OpsTableSummary {
 /// last filled with zero so the axis is honest.
 List<(String, num)> opsHourSeries(WidgetOutcome? o) {
   final byHour = <String, Map<String, Object?>>{
-    for (final r in _rowsOf(o)) _str(r['hour']): r,
+    for (final r in metricsRows(o)) _str(r['hour']): r,
   };
   final hours = byHour.keys.where((h) => h.isNotEmpty).toList()..sort();
   if (hours.isEmpty) return const [];
@@ -120,11 +110,6 @@ List<String> opsSectionsOf(List<OpsTableRow> rows) =>
       final c = a.toLowerCase().compareTo(b.toLowerCase());
       return c != 0 ? c : b.compareTo(a);
     });
-
-/// Whether the request failed or any widget came back as an error.
-bool opsTablesFailed(AsyncValue<MetricsQueryResponse> q) =>
-    q.failed ||
-    (q.value?.results.values.any((r) => r is WidgetOutcomeError) ?? false);
 
 // ── the tab ───────────────────────────────────────────────────────────────
 
@@ -196,14 +181,14 @@ class _SalesTablesTabState extends ConsumerState<SalesTablesTab>
     if (branchId != null) ref.watch(opsFloorTablesProvider(branchId));
     final data = q.value;
     final loading = q.awaitingFirst;
-    final failed = opsTablesFailed(q);
+    final failed = metricsFailed(q);
 
-    final summaryRows = _rowsOf(data?.results['summary']);
+    final summaryRows = metricsRows(data?.results['summary']);
     final summary = summaryRows.isEmpty
         ? null
         : OpsTableSummary(summaryRows.first);
     final allRows = [
-      for (final r in _rowsOf(data?.results['byTable']))
+      for (final r in metricsRows(data?.results['byTable']))
         OpsTableRow.fromWire(r),
     ];
     final sections = opsSectionsOf(allRows);
