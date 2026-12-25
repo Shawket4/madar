@@ -1,0 +1,64 @@
+name: TestFlight notes
+
+# Called by a release workflow after its iOS job: "What to Test" on the build that
+# was just uploaded, written from the names of the commits since the app's last
+# release (.github/scripts/whats_new.py). It waits for Apple to show the build, on
+# Linux, so no macOS runner waits. It never fails a release: the build is already
+# uploaded, and the words can be typed by hand.
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: "pos | dashboard | staff | kitchen | tayar"
+        type: string
+        required: true
+      bundle_id:
+        type: string
+        required: true
+      tag:
+        description: "The release tag; empty for a build by hand"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  write:
+    name: What to Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP: ${{ inputs.app }}
+      BUNDLE_ID: ${{ inputs.bundle_id }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      # Every commit and tag, without the files' history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Write them
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/whats_new.py --app "$APP" ${TAG:+--tag "$TAG"} --format text > "$RUNNER_TEMP/whats_new.txt"
+          { echo "## What to Test"; echo; cat "$RUNNER_TEMP/whats_new.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          case "$APP" in
+            pos) dir=madar ;;
+            *) dir=$APP ;;
+          esac
+          if [ "$APP" = kitchen ]; then
+            VERSION=$(jq -r .expo.version apps/kitchen/app.json)
+          else
+            VERSION=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "apps/$dir/pubspec.yaml")
+          fi
+          for v in ASC_KEY_P8 ASC_KEY_ID ASC_ISSUER_ID; do
+            [ -n "${!v:-}" ] || { echo "::warning::No TestFlight notes: $v is not set."; exit 0; }
+          done
+          python3 .github/scripts/testflight_notes.py --bundle-id "$BUNDLE_ID" --build "$GITHUB_RUN_NUMBER" \
+            --version "$VERSION" --notes "$RUNNER_TEMP/whats_new.txt" \
+            || echo "::warning::The build is uploaded, but its What to Test was not written: see above, or type it in App Store Connect."
