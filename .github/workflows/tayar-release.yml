@@ -385,7 +385,8 @@ jobs:
         if: steps.asc.outputs.upload == 'true'
         working-directory: apps/tayar
         run: |
-          flutter build ios --release --config-only --build-number=${{ github.run_number }}
+          # No team in the project, no certificate on the runner: the export signs.
+          flutter build ios --release --config-only --no-codesign --build-number=${{ github.run_number }}
           cd ios && pod install
 
       # Archived UNSIGNED, then ad-hoc signed with the app's entitlements; the
