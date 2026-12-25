@@ -76,7 +76,8 @@ function Lane({ title, count, flex, tint, children }: { title: string; count: nu
 function Grid({ children }: { children: React.ReactNode }) {
   const [w, setW] = useState(0);
   const cols = Math.max(1, Math.floor((w + space.lg) / (kitchen.columnMin + space.lg)));
-  const cardW = (w - space.lg * (cols - 1)) / cols;
+  // Rounded down: a width rounded up by the layout would drop the last column to the next line.
+  const cardW = Math.floor((w - space.lg * (cols - 1)) / cols);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: space.lg, alignItems: "flex-start" }}>
       {w > 0 ? (Array.isArray(children) ? children : [children]).map((ch, i) => <View key={i} style={{ width: cardW }}>{ch}</View>) : null}
