@@ -184,6 +184,8 @@ jobs:
   build-ios:
     name: Build iOS (TestFlight, or unsigned .ipa)
     runs-on: macos-26
+    outputs:
+      testflight: ${{ steps.upload.outcome }}
     env:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -300,6 +302,18 @@ jobs:
       - name: Shred key
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+  # What to Test on that build, from the commit names.
+  testflight-notes:
+    name: TestFlight notes
+    needs: build-ios
+    if: needs.build-ios.outputs.testflight == 'success'
+    uses: ./.github/workflows/testflight-notes.yml
+    with:
+      app: dashboard
+      bundle_id: com.madar.madarDashboard
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    secrets: inherit
 
   build-macos:
     name: Build macOS (Developer ID, or ad-hoc)
@@ -516,6 +530,9 @@ jobs:
       name: ${{ steps.sign.outputs.name }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/download-artifact@v8
         with:
           name: dashboard-windows
@@ -534,7 +551,9 @@ jobs:
           install -m 600 /dev/null "$RUNNER_TEMP/update.pem"
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.pem"
           trap 'shred -u "$RUNNER_TEMP/update.pem" 2>/dev/null || rm -f "$RUNNER_TEMP/update.pem"' EXIT
+          python3 .github/scripts/whats_new.py --app dashboard --tag "$GITHUB_REF_NAME" --format text > "$RUNNER_TEMP/whats_new.txt"
           python3 tool/ota/make_release.py --app dashboard \
+            --commit-notes "$RUNNER_TEMP/whats_new.txt" \
             --zip artifacts/dashboard-windows/MadarDashboard-Windows.zip --name "$NAME" \
             --folder "$V" --tag "$GITHUB_REF_NAME" --build "${{ github.run_number }}" \
             --pubspec apps/dashboard/pubspec.yaml --notes-dir apps/dashboard/release_notes \
@@ -585,6 +604,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Every commit and tag: What's new is written from the commit names.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          path: src
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -613,6 +638,7 @@ jobs:
           DIAWI_URL: ${{ needs.build-android.outputs.diawi_url }}
         run: |
           {
+            (cd src && python3 .github/scripts/whats_new.py --app dashboard --tag "$GITHUB_REF_NAME")
             if [ -n "$DIAWI_URL" ]; then echo "## 📱 Android: **[install over the air]($DIAWI_URL)**"; echo; fi
             echo "Signing depends on which secrets were set: see the warnings on the run's summary page."
           } > notes.md
@@ -624,7 +650,6 @@ jobs:
           prerelease: ${{ steps.meta.outputs.pre == 'true' }}
           # The repo's "Latest" release is the POS's; a dashboard one never takes it.
           make_latest: "false"
-          generate_release_notes: true
           body_path: notes.md
           files: artifacts/**/*
 
@@ -633,10 +658,6 @@ jobs:
       # (tool/downloads/madar-downloads-pull, a timer every 5 minutes): it takes
       # this release once downloads.json is on it, so attaching it is the step
       # that must not fail. Not on pull requests (this workflow only runs for tags anyway).
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-          path: src
       - name: Stage for downloads.madar-pos.cloud
         if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
         env:

@@ -4,6 +4,24 @@ The POS (`apps/madar`, tag `vX.Y.Z`, `deploy.yml`) and the Flutter dashboard
 (`apps/dashboard`, tag `dash-vX.Y.Z`, `dashboard-release.yml`) update themselves
 on Windows. Tags are cut by the tagging agent; push to main only.
 
+## What's new, in every app
+
+Nobody writes it: the GitHub release and TestFlight's "What to Test" list the
+names of the commits since the app's last release that touched the app
+(`.github/scripts/whats_new.py`, `testflight-notes.yml`). So name a commit for
+the person who will read it. Merges, version bumps and `ci:`, `chore:`, `docs:`,
+`test:`, `build:`, `style:`, `refactor:` are left out, and `Tayar: …` is listed
+for Tayar only. See it before a release:
+
+    python3 .github/scripts/whats_new.py --app pos
+
+An App Store page that is open for the same version gets the same words when its
+"What's New" is empty.
+
+**Tayar releases itself from main:** merge a new `version:` in
+`apps/tayar/pubspec.yaml`; `tayar-from-main.yml` tags it, and the GitHub release
+and the TestFlight upload follow. The other apps are still released by a tag.
+
 ## Cut a release
 
 1. Bump `version:` in the app's `pubspec.yaml` (`0.22.0+1`; CI sets the build
@@ -13,7 +31,8 @@ on Windows. Tags are cut by the tagging agent; push to main only.
    - `min_supported_version` (`"0.21.8"` or `null`): builds below it must update
      (a blocking screen, once no order is in progress);
    - `mandatory` (`true`/`false`): every older build must update.
-   Missing file: the update goes out with no notes (a CI warning).
+   Missing file: the update says What's new from the commit names, in English;
+   an Arabic till says only that there are fixes and improvements.
 3. Push; the tag starts CI. For Windows it then, with no hand step:
    - builds the zip with `madar-updater.exe` beside the exe;
    - signs `release.json` with `UPDATE_SIGNING_KEY` (`tool/ota/make_release.py`;

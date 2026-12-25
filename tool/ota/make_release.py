@@ -65,6 +65,7 @@ def main():
               "--key-file", "--out"]:
         ap.add_argument(a, required=True)
     ap.add_argument("--check-pubkey", help="updates.rs: refuse a key the apps would not trust")
+    ap.add_argument("--commit-notes", help="What's new from the commit names, for a version with no notes file")
     ap.add_argument("--base", default=BASE)
     a = ap.parse_args()
 
@@ -81,6 +82,10 @@ def main():
     notes = {}
     if os.path.exists(notes_file):
         notes = json.load(open(notes_file, encoding="utf-8"))
+    elif a.commit_notes:
+        # Commit names are English: an Arabic till says only that there are fixes.
+        notes = {"notes": {"en": open(a.commit_notes, encoding="utf-8").read().strip(), "ar": "إصلاحات وتحسينات."}}
+        print(f"::notice::{notes_file} is missing: the update says What's new from the commit names")
     else:
         print(f"::warning::{notes_file} is missing: the update goes out with no release notes")
 

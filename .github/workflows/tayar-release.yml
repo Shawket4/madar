@@ -3,12 +3,15 @@ name: Tayar release
 # Tayar by Madar (apps/tayar), the riders' phone app: com.madar.tayar on Android
 # and iOS alike. The same shape as staff-release.yml.
 #
-#   bump "version" in apps/tayar/pubspec.yaml, commit "Tayar X.Y.Z", then
-#   git tag tayar-vX.Y.Z && git push origin tayar-vX.Y.Z
+#   bump "version" in apps/tayar/pubspec.yaml, commit "Tayar X.Y.Z", merge it to
+#   main: tayar-from-main.yml tags tayar-vX.Y.Z there and starts this one on it.
+#   (By hand: git tag tayar-vX.Y.Z on main, and push the tag.)
 #   Android → signed APKs (what a rider installs, from downloads.madar-pos.cloud)
 #             and an app bundle (for Play, by hand, when there is one)
 #   iOS     → signed and uploaded to TestFlight
 #   Release → a GitHub Release with the Android files; it does not wait on iOS.
+# What's new, on the GitHub Release and in TestFlight, is written from the names
+# of the commits since the last release (.github/scripts/whats_new.py).
 # A tag whose version is not the pubspec's fails before anything builds. A suffix
 # (tayar-v1.0.0-beta.1) publishes a pre-release.
 #
@@ -57,6 +60,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - run: |
           set -euo pipefail
           app=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' apps/tayar/pubspec.yaml)
@@ -65,6 +71,10 @@ jobs:
             tag="${GITHUB_REF_NAME#tayar-v}"
             # tayar-v1.0.0-beta.1 builds the pubspec's 1.0.0.
             [ "${tag%%-*}" = "$app" ] || { echo "::error::Tag $GITHUB_REF_NAME, but pubspec.yaml says $app: bump it first."; exit 1; }
+            # A release is what main has. (A -beta.1 may come from a branch.)
+            if [ "$tag" = "$app" ] && ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "::error::$GITHUB_REF_NAME is not on main: merge it first."; exit 1
+            fi
           fi
           echo "Tayar $app"
 
@@ -288,6 +298,8 @@ jobs:
     name: Build iOS
     needs: version
     runs-on: macos-26
+    outputs:
+      testflight: ${{ steps.asc.outputs.upload }}
     env:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -385,7 +397,8 @@ jobs:
         if: steps.asc.outputs.upload == 'true'
         working-directory: apps/tayar
         run: |
-          flutter build ios --release --config-only --build-number=${{ github.run_number }}
+          # No team in the project, no certificate on the runner: the export signs.
+          flutter build ios --release --config-only --no-codesign --build-number=${{ github.run_number }}
           cd ios && pod install
 
       # Archived UNSIGNED, then ad-hoc signed with the app's entitlements; the
@@ -449,6 +462,18 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8" apps/tayar/ios/Runner/GoogleService-Info.plist 2>/dev/null || true
 
+  # What to Test on that build, from the commit names.
+  testflight-notes:
+    name: TestFlight notes
+    needs: build-ios
+    if: needs.build-ios.outputs.testflight == 'true'
+    uses: ./.github/workflows/testflight-notes.yml
+    with:
+      app: tayar
+      bundle_id: com.madar.tayar
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    secrets: inherit
+
   # iOS never holds a release back: it ships no file here, and a failed iOS job
   # still fails the run, visibly. Android must succeed.
   release:
@@ -459,6 +484,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Every commit and tag: What's new is written from the commit names.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          path: src
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
@@ -471,6 +502,16 @@ jobs:
           v="${GITHUB_REF_NAME#tayar-v}"
           if [[ "$v" == *-* ]]; then echo "pre=true" >> "$GITHUB_OUTPUT"; else echo "pre=false" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Compose release notes
+        run: |
+          {
+            (cd src && python3 .github/scripts/whats_new.py --app tayar --tag "$GITHUB_REF_NAME")
+            echo "## Files"
+            echo
+            echo "**app-arm64-v8a-release.apk** is what a rider installs (an old phone: armeabi-v7a). The same files are on https://downloads.madar-pos.cloud."
+            echo "**app-release.aab** is the Play upload. Version code ${{ github.run_number }} in all of them. The iOS build of the same number goes to TestFlight from this run."
+          } > notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
@@ -479,10 +520,7 @@ jobs:
           prerelease: ${{ steps.meta.outputs.pre == 'true' }}
           # The repo's "Latest" release is the POS's.
           make_latest: "false"
-          generate_release_notes: true
-          body: |
-            **app-arm64-v8a-release.apk** is what a rider installs (an old phone: armeabi-v7a). The same files are on https://downloads.madar-pos.cloud.
-            **app-release.aab** is the Play upload. Version code ${{ github.run_number }} in all of them. The iOS build of the same number goes to TestFlight from this run.
+          body_path: notes.md
           files: |
             artifacts/tayar-android-apk/app-arm64-v8a-release.apk
             artifacts/tayar-android-apk/app-armeabi-v7a-release.apk
@@ -490,10 +528,6 @@ jobs:
 
       # The box of https://downloads.madar-pos.cloud PULLS every release
       # (tool/downloads/madar-downloads-pull) once downloads.json is on it.
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-          path: src
       - name: Stage for downloads.madar-pos.cloud
         env:
           TAG: ${{ github.ref_name }}

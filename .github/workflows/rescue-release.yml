@@ -33,18 +33,31 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Every commit and tag: What's new is written from the commit names.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          path: src
       - uses: actions/download-artifact@v8
         with:
           name: linux-appimage-rescue
           path: artifacts
+      - name: Compose release notes
+        run: |
+          {
+            (cd src && python3 .github/scripts/whats_new.py --app rescue --tag "$GITHUB_REF_NAME")
+            cat <<'EOF'
+          **Madar Rescue for Linux.** Copies the till's database (`madar.db`, `madar.db-wal`, `madar.db-shm`) to `~/Downloads/MadarDump` without opening it. Close Madar Cashier first, run this, then copy the three files to a USB stick.
+
+          One AppImage for Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint: make it executable (`chmod +x`) and open it.
+          EOF
+          } > notes.md
       - uses: softprops/action-gh-release@v3
         with:
           name: Madar Rescue ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           # The repo's "Latest" release is the POS's.
           make_latest: "false"
-          body: |
-            **Madar Rescue for Linux.** Copies the till's database (`madar.db`, `madar.db-wal`, `madar.db-shm`) to `~/Downloads/MadarDump` without opening it. Close Madar Cashier first, run this, then copy the three files to a USB stick.
-
-            One AppImage for Ubuntu 20.04+, Debian 11+, Fedora 36+, Arch and Mint: make it executable (`chmod +x`) and open it.
+          body_path: notes.md
           files: artifacts/*.AppImage
