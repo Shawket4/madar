@@ -71,10 +71,9 @@ refuses anything but localhost.
 
 ## Device flow
 
-1. **Setup** (route `setup`): a manager signs in with their Madar email and binds the device to a branch (DV-1). The manager is signed out.
-2. **Login** (`login`): a cook signs in with name + staff PIN (DV-2). The core needs this session to read the feed (DV-5).
-3. **Sections** (`sections`, first sign-in only): one or more sections, or the expo (KB-1, EX-1). Kept in `kitchen-device.json` beside the core's store until `DeviceConfig` grows these fields.
-4. **Board**: the core's local rows, re-read on every realtime `kitchen.*` event and every 3 s. A bump goes outbox first (offline-safe), records who did it (DV-3), and the board re-reads.
+1. **Setup** (route `setup`): the screen is set up once with a single-use 8-digit code, made in the dashboard on the branch's Devices tab. From then on the device signs itself in; nobody types a name or a PIN. **Try it without a shop** opens a demo kitchen on the mock backend instead: no server, no permission prompt, nothing kept.
+2. **Sections** (`sections`, first time only): one or more sections, or the expo (KB-1, EX-1). Kept in `kitchen-device.json` beside the core's store.
+3. **Board**: the core's local rows, re-read on every realtime `kitchen.*` event and every 3 s. A bump goes outbox first (offline-safe) and the board re-reads.
 
 The route comes from `KitchenCore.state()`; the app never decides it.
 

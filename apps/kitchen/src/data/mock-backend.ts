@@ -8,6 +8,8 @@ import type { Branch, DeviceMode, Line, NetState, Section, Ticket } from "./type
  * spread of ages: fresh, amber (≥5 min) and red (≥10 min).
  *
  * Mock setup: any 8-digit activation code binds the first branch.
+ * `demo` is the same kitchen for someone trying the app without a shop: it
+ * starts already set up, and says "Demo kitchen" where the branch goes.
  */
 
 type Tr = [en: string, ar: string];
@@ -80,10 +82,11 @@ export interface MockTools {
   reset(): void;
 }
 
-export function mockBackend(): Backend & { tools: MockTools } {
+const DEMO_BRANCH: { id: string; name: Tr } = { id: "b-demo", name: ["Demo kitchen", "مطبخ تجريبي"] };
+
+export function mockBackend({ demo = false }: { demo?: boolean } = {}): Backend & { tools: MockTools } {
   let tickets = seed();
-  let branch: Branch | undefined;
-  let screenName: string | undefined;
+  let branch: { id: string; name: Tr } | undefined = demo ? DEMO_BRANCH : undefined;
   let binding: { mode: DeviceMode; sectionIds: string[] } | undefined;
   let ar = true;
   let pending = 0;
@@ -131,21 +134,19 @@ export function mockBackend(): Backend & { tools: MockTools } {
       return {
         route: !branch ? "setup" : !binding ? "sections" : "board",
         branchId: branch?.id,
-        branchName: branch?.name,
+        branchName: branch && tr(branch.name),
         mode: binding?.mode ?? "sections",
         sectionIds: binding?.sectionIds ?? [],
-        userName: screenName,
+        userName: branch && (ar ? "شاشة المطبخ" : "Kitchen screen"),
         userRole: branch ? "kitchen" : undefined,
         pending,
       };
     },
     async activate(code) {
       if (!/^\d{8}$/.test(code.trim())) throw new KitchenFailure(ar ? "هذا الرمز غير صالح. اطلب رمزًا جديدًا." : "That code is not valid. Ask for a new one.");
-      const b = BRANCHES[0];
-      branch = { id: b.id, name: tr(b.name) };
-      screenName = ar ? "شاشة المشويات" : "Grill screen";
+      branch = BRANCHES[0];
       binding = undefined;
-      return branch;
+      return { id: branch.id, name: tr(branch.name) } satisfies Branch;
     },
     async ensureSession() {},
     async setPushToken() {},
@@ -161,7 +162,6 @@ export function mockBackend(): Backend & { tools: MockTools } {
     resetDevice() {
       if (pending) throw new KitchenFailure(ar ? "هناك إنهاءات لم تُزامن بعد" : "Some bumps haven't synced yet");
       branch = undefined;
-      screenName = undefined;
       binding = undefined;
     },
     async tickets(): Promise<Ticket[]> {

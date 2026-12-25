@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
-import { BellRing, HandPlatter, Printer, Soup } from "lucide-react-native";
+import { BellRing, HandPlatter, Soup } from "lucide-react-native";
 
 import { useKitchen } from "@/data/store";
 import type { KitchenPart } from "@/data/types";
 import { kitchen, radius, space } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
 import { Button } from "@/components/ui/button";
+import { OrderRef } from "@/components/app/order-ref";
 import { Txt } from "@/components/ui/text";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorBanner } from "@/components/app/error-banner";
@@ -75,7 +76,8 @@ function Lane({ title, count, flex, tint, children }: { title: string; count: nu
 function Grid({ children }: { children: React.ReactNode }) {
   const [w, setW] = useState(0);
   const cols = Math.max(1, Math.floor((w + space.lg) / (kitchen.columnMin + space.lg)));
-  const cardW = (w - space.lg * (cols - 1)) / cols;
+  // Rounded down: a width rounded up by the layout would drop the last column to the next line.
+  const cardW = Math.floor((w - space.lg * (cols - 1)) / cols);
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: "row", flexWrap: "wrap", gap: space.lg, alignItems: "flex-start" }}>
       {w > 0 ? (Array.isArray(children) ? children : [children]).map((ch, i) => <View key={i} style={{ width: cardW }}>{ch}</View>) : null}
@@ -97,7 +99,7 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
   return (
     <View style={{ backgroundColor: c.card, borderRadius: radius.xl, borderWidth: ready ? 3 : 1, borderColor: ready ? c.success : c.border, padding: space.lg, gap: space.md }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <Txt size={kitchen.orderNumber} mono weight="bold" style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{order.kitchenRef}</Txt>
+        <OrderRef size={kitchen.orderNumber} style={{ flexShrink: 1 }} value={order.kitchenRef} />
         <View style={{ flex: 1 }} />
         <Txt size={kitchen.age - 2} mono weight="bold" color={late && !ready ? c.destructive : c.mutedForeground}>{formatAge(ageMs(new Date(firstFire(parts)).toISOString(), now))}</Txt>
       </View>
@@ -130,14 +132,9 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
             <BellRing size={16} color={c.success} />
             <Txt size={14} weight="medium" color={c.success}>{t("expo.ready")}</Txt>
           </View>
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            <Button size="lg" variant="success" icon={HandPlatter} grow onPress={() => handOff(order.orderId)}>{t("expo.handOff")}</Button>
-            <Button size="icon-lg" variant="outline" icon={Printer} label={t("expo.reprint")} />
-          </View>
+          <Button size="lg" variant="success" icon={HandPlatter} onPress={() => handOff(order.orderId)}>{t("expo.handOff")}</Button>
         </View>
-      ) : (
-        <Button size="default" variant="ghost" icon={Printer} style={{ alignSelf: "flex-start" }}>{t("expo.reprint")}</Button>
-      )}
+      ) : null}
     </View>
   );
 }

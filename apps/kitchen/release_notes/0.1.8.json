@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "You can now try Madar Kitchen without a shop: a demo kitchen with sample orders opens from the setup screen. The setup screen can switch between Arabic and English, and the board fits phones better.",
+    "ar": "دلوقتي تقدر تجرّب مطبخ مدار من غير فرع: من شاشة الإعداد يفتح لك مطبخ تجريبي بطلبات للعرض. وتقدر تغيّر اللغة بين العربي والإنجليزي من شاشة الإعداد، والشاشة بقت مناسبة أكتر للموبايل."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

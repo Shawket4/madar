@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type { ColorScheme } from "@/theme/tokens";
-import { backend, KitchenFailure, type LanStatus } from "./backend";
+import { backend, KitchenFailure, setDemo, type LanStatus } from "./backend";
 import type { LanBonjour } from "@/lib/lan-bonjour";
 import type { DeviceMode, DeviceState, KitchenLine, KitchenPart, Section, Ticket } from "./types";
 import { anyLate, chimeStep, LATE_REPEAT_MS, ownParts, toParts } from "@/features/board/logic";
@@ -29,6 +29,8 @@ interface KitchenState {
   lan: LanStatus;
   /** The last refused or failed action, shown in a banner until dismissed. */
   error: string | null;
+  /** Trying the app without a shop: sample orders, nothing leaves the device. */
+  demo: boolean;
   theme: ColorScheme;
   lang: Lang;
   chime: boolean;
@@ -44,6 +46,9 @@ interface KitchenState {
   chooseSections(mode: DeviceMode, ids: string[]): void;
   changeSections(): void;
   resetDevice(): void;
+  /** "Try it without a shop", from the setup screen; and back to it. */
+  startDemo(): void;
+  leaveDemo(): void;
   toggleLine(part: KitchenPart, line: KitchenLine): Promise<void>;
   bumpPart(part: KitchenPart): Promise<void>;
   recall(part: KitchenPart): Promise<void>;
@@ -94,7 +99,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
   let seen: ReadonlySet<string> | null = null;
   let lateTimer: ReturnType<typeof setInterval> | null = null;
   const ring = () => {
-    if (backend().mock) return;
+    if (backend().mock && !get().demo) return;
     require("@/lib/chime").playChime();
   };
 
@@ -184,6 +189,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
     connected: true,
     lan: { running: false, peerCount: 0 },
     error: null,
+    demo: false,
     theme: "dark",
     lang: "ar",
     chime: true,
@@ -268,6 +274,22 @@ export const useKitchen = create<KitchenState>((set, get) => {
       } catch (e) {
         set({ error: say(e), settingsOpen: false });
       }
+    },
+
+    startDemo() {
+      setDemo(true);
+      seen = null;
+      set({ demo: true, error: null });
+      void get().boot();
+    },
+
+    leaveDemo() {
+      stopLan();
+      backend().stopRealtime();
+      setDemo(false);
+      seen = null;
+      set({ demo: false, settingsOpen: false, recallOpen: false, error: null, connected: true, tickets: [], parts: [], sections: [], finishedAt: {}, handedOff: {} });
+      void get().boot();
     },
 
     toggleLine: (part, line) => writeLines([line.id], !line.bumped, part.id),

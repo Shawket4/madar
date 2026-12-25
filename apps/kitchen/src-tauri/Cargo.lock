@@ -3168,7 +3168,7 @@ dependencies = [
 
 [[package]]
 name = "madar-kitchen-desktop"
-version = "0.1.6"
+version = "0.1.8"
 dependencies = [
  "madar_kitchen_ffi",
  "serde",
