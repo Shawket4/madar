@@ -58,7 +58,7 @@ export function SetupScreen() {
         <Txt size={14} weight="semibold">{t("setup.code")}</Txt>
         <Animated.View style={{ flexDirection: "row", justifyContent: "center", gap: 10, transform: [{ translateX: shake }], direction: "ltr" }}>
           {Array.from({ length: LEN }, (_, i) => (
-            <View key={i} style={{ width: 34, height: 44, borderRadius: radius.md, borderWidth: 2, borderColor: error ? c.destructive : i < code.length ? c.foreground : c.input, alignItems: "center", justifyContent: "center" }}>
+            <View key={i} style={{ width: 34, flexShrink: 1, height: 44, borderRadius: radius.md, borderWidth: 2, borderColor: error ? c.destructive : i < code.length ? c.foreground : c.input, alignItems: "center", justifyContent: "center" }}>
               <Txt size={22} mono weight="semibold">{code[i] ?? ""}</Txt>
             </View>
           ))}
