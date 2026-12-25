@@ -22,6 +22,7 @@ ENGINE = ('FlutterMacOS', 'Flutter', 'libflutter.so', 'flutter_windows.dll', 'li
           'libflutter.so.sym', 'proguard.map')
 KNOWN = [
     (rb'(?s)timedownlifeleftback.{122764}', 'the dictionary every brotli library carries: common words of the web'),
+    (rb'any_item_costbirthday_giftcardmax_', 'three field names of a loyalty scan, which a Windows library stores with nothing between them'),
 ]
 # An Intel program loads them in pieces: sixteen bytes, or eight with machine code right behind (its first byte may be a letter).
 KNOWN += [(re.escape(s[:16].encode()) + b'|' + re.escape(s[:8].encode()) + rb'(?=[h-o]?[^\x20-\x7e])',
@@ -104,7 +105,8 @@ def main():
         seen += 1
         if name.rsplit('/', 1)[-1] in ENGINE:
             continue
-        for hit, around in words(name.encode() + b'\n' + data).items():
+        # An AppImage is one compressed file, whose bytes spell words by chance: build.sh lays our files in it beside it.
+        for hit, around in words(name.encode() + b'\n' + (b'' if name.endswith('.AppImage') else data)).items():
             bad += 1
             print(f'{name}: {hit}: …{around}…')
         for picture in (p for p, piece in brand.items() if piece in data):
