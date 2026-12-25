@@ -7,6 +7,7 @@ import type { KitchenLine, KitchenPart, SourceType } from "@/data/types";
 import { kitchen, mix, radius, space, wash, type Palette } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
 import { Button } from "@/components/ui/button";
+import { OrderRef } from "@/components/app/order-ref";
 import { Txt } from "@/components/ui/text";
 import { StatusPill } from "@/components/app/status-pill";
 import { formatClock } from "@/lib/hooks";
@@ -59,7 +60,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
       {/* Header: order number largest, then type · waiter, age on the end side. */}
       <View style={{ backgroundColor: h.bg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Txt size={kitchen.orderNumber} mono weight="bold" color={h.fg} style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{part.kitchenRef}</Txt>
+          <OrderRef size={kitchen.orderNumber} color={h.fg} style={{ flexShrink: 1 }} value={part.kitchenRef} />
           <View style={{ flex: 1 }} />
           {done ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>

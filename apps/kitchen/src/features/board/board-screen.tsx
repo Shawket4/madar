@@ -8,6 +8,7 @@ import { radius, space, wash, kitchen } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
+import { OrderRef } from "@/components/app/order-ref";
 import { Txt } from "@/components/ui/text";
 import { EmptyState } from "@/components/app/empty-state";
 import { ErrorBanner } from "@/components/app/error-banner";
@@ -135,7 +136,7 @@ function RecallSheet() {
       {list.map((p) => (
         <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: wash(c.success, 0.06) }}>
           <View style={{ flex: 1 }}>
-            <Txt size={20} mono weight="bold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{p.kitchenRef}</Txt>
+            <OrderRef size={20} value={p.kitchenRef} />
             <Txt size={14} muted numberOfLines={1} revealOn="press">
               {sourceLabel(t, p)} · {formatClock(p.createdAt)} · {p.items.map((l) => `${l.qty}× ${l.name}`).join(", ")}
             </Txt>
