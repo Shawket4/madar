@@ -24,8 +24,16 @@ const desktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 export const useMock = !desktop || process.env.EXPO_PUBLIC_MOCK === "1";
 
 let instance: Backend | null = null;
+/** The demo kitchen, while someone is trying the app without a shop. In memory only. */
+let demo: Backend | null = null;
+
+/** Enter or leave the demo. The real backend is kept as it was, never rebuilt. */
+export function setDemo(on: boolean): void {
+  demo = on ? require("./mock-backend").mockBackend({ demo: true }) : null;
+}
 
 export function backend(): Backend {
+  if (demo) return demo;
   if (!instance) {
     instance = useMock ? require("./mock-backend").mockBackend() : require("./tauri-backend").tauriBackend();
   }

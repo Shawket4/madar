@@ -52,8 +52,7 @@
       "cooking": "Cooking",
       "done": "Done"
     },
-    "handOff": "Hand off",
-    "reprint": "Reprint chit"
+    "handOff": "Hand off"
   },
   "setup": {
     "title": "Set up this kitchen screen",
@@ -98,5 +97,13 @@
     "network": "Network",
     "sendOrder": "Send a test order",
     "reset": "Reset mock data"
+  },
+  "demo": {
+    "try": "Try it without a shop",
+    "tryHint": "Opens a demo kitchen with sample orders. Nothing leaves this device.",
+    "title": "Demo kitchen",
+    "body": "The orders here are samples. Leave the demo to set this screen up for your shop.",
+    "sendOrder": "Send a sample order",
+    "leave": "Leave the demo"
   }
 }

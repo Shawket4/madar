@@ -4,21 +4,24 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { ChefHat } from "lucide-react-native";
 
+import { useKitchen } from "@/data/store";
 import { radius, space } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
+import { Button } from "@/components/ui/button";
 import { Txt } from "@/components/ui/text";
 
 /** The frame of the setup and sign-in screens: the ink bar, then one centred column. */
-export function DeviceFrame({ title, subtitle, width = 720, trailing, children }: {
+export function DeviceFrame({ title, subtitle, width = 720, children }: {
   title: string;
   subtitle?: string;
   width?: number;
-  trailing?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const lang = useKitchen((s) => s.lang);
+  const set = useKitchen((s) => s.set);
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={{ backgroundColor: c.chrome, paddingTop: insets.top }}>
@@ -27,7 +30,8 @@ export function DeviceFrame({ title, subtitle, width = 720, trailing, children }
             <ChefHat size={24} color="#FFFFFF" />
           </View>
           <Txt size={22} weight="bold" color={c.chromeForeground} style={{ flex: 1 }}>{t("app.name")}</Txt>
-          {trailing}
+          {/* Settings only opens on the board, so the language is offered here too. */}
+          <Button variant="chrome" onPress={() => set("lang", lang === "ar" ? "en" : "ar")}>{lang === "ar" ? "English" : "العربية"}</Button>
         </View>
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>

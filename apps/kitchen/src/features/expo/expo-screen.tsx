@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
-import { BellRing, HandPlatter, Printer, Soup } from "lucide-react-native";
+import { BellRing, HandPlatter, Soup } from "lucide-react-native";
 
 import { useKitchen } from "@/data/store";
 import type { KitchenPart } from "@/data/types";
@@ -130,14 +130,9 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
             <BellRing size={16} color={c.success} />
             <Txt size={14} weight="medium" color={c.success}>{t("expo.ready")}</Txt>
           </View>
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            <Button size="lg" variant="success" icon={HandPlatter} grow onPress={() => handOff(order.orderId)}>{t("expo.handOff")}</Button>
-            <Button size="icon-lg" variant="outline" icon={Printer} label={t("expo.reprint")} />
-          </View>
+          <Button size="lg" variant="success" icon={HandPlatter} onPress={() => handOff(order.orderId)}>{t("expo.handOff")}</Button>
         </View>
-      ) : (
-        <Button size="default" variant="ghost" icon={Printer} style={{ alignSelf: "flex-start" }}>{t("expo.reprint")}</Button>
-      )}
+      ) : null}
     </View>
   );
 }

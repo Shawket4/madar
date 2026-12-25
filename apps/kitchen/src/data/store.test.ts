@@ -22,7 +22,7 @@ const src = new URL("../", import.meta.url);
     return {
       format: "module",
       shortCircuit: true,
-      source: "export const backend = () => globalThis.testBackend; export class KitchenFailure extends Error {}",
+      source: "export const backend = () => globalThis.testBackend; export const setDemo = (on) => globalThis.testSetDemo?.(on); export class KitchenFailure extends Error {}",
     };
   },
 });

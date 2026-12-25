@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
 import { Animated, Pressable, View } from "react-native";
 import { useTranslation } from "react-i18next";
-import { Delete } from "lucide-react-native";
+import { ChefHat, Delete } from "lucide-react-native";
 
 import { useKitchen } from "@/data/store";
 import { backend } from "@/data/backend";
 import { radius, space } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
+import { Button } from "@/components/ui/button";
 import { Txt } from "@/components/ui/text";
 import { DeviceFrame } from "@/components/app/device-frame";
 
@@ -21,6 +22,7 @@ export function SetupScreen() {
   const { t } = useTranslation();
   const c = useColors();
   const activate = useKitchen((s) => s.activate);
+  const startDemo = useKitchen((s) => s.startDemo);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +82,10 @@ export function SetupScreen() {
             </Pressable>
           ))}
         </View>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <Button variant="outline" size="lg" icon={ChefHat} disabled={busy} onPress={startDemo}>{t("demo.try")}</Button>
+        <Txt size={14} align="center" muted>{t("demo.tryHint")}</Txt>
       </View>
     </DeviceFrame>
   );
