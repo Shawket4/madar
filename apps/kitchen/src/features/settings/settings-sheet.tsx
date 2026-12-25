@@ -11,6 +11,7 @@ import { useColors } from "@/theme/use-theme";
 import { Button, Segmented } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Txt } from "@/components/ui/text";
+import { PrivacyLink } from "@/components/app/privacy-link";
 import { SectionHeader } from "@/components/app/section-header";
 import { useNet } from "@/lib/net";
 
@@ -76,6 +77,7 @@ export function SettingsSheet() {
           </View>
         </>
       ) : null}
+      <PrivacyLink />
     </Sheet>
   );
 }

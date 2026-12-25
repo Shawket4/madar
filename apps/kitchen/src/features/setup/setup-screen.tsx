@@ -10,6 +10,7 @@ import { useColors } from "@/theme/use-theme";
 import { Button } from "@/components/ui/button";
 import { Txt } from "@/components/ui/text";
 import { DeviceFrame } from "@/components/app/device-frame";
+import { PrivacyLink } from "@/components/app/privacy-link";
 
 const LEN = 8;
 
@@ -86,6 +87,7 @@ export function SetupScreen() {
       <View style={{ gap: space.sm }}>
         <Button variant="outline" size="lg" icon={ChefHat} disabled={busy} onPress={startDemo}>{t("demo.try")}</Button>
         <Txt size={14} align="center" muted>{t("demo.tryHint")}</Txt>
+        <PrivacyLink />
       </View>
     </DeviceFrame>
   );
