@@ -74,6 +74,12 @@ for t in "${targets[@]}"; do
     ios)
       build ios ios --no-codesign
       cp -R build/ios/iphoneos/*.app "$out/ios/"
+      # Xcode builds the core in a folder of its own, not here: fetch the words it kept, for check.py.
+      for d in ~/Library/Developer/Xcode/DerivedData/Runner-*; do
+        [ "$(/usr/libexec/PlistBuddy -c 'Print WorkspacePath' "$d/info.plist" 2>/dev/null)" -ef ios/Runner.xcworkspace ] || continue
+        mkdir -p "$out/words/tapp-core-ios/out"
+        cp "$(find "$d" -path '*tapp-core*/out/i18n.rs' -print0 | xargs -0 ls -t | head -1)" "$out/words/tapp-core-ios/out/"
+      done
       bare "$out/ios"
       ;;
     android)
