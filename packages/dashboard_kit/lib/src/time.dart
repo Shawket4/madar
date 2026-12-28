@@ -85,8 +85,8 @@ abstract final class DashTime {
     return '$h $hh $m $mm';
   }
 
-  static final _am = RegExp(r'^(a|am|ص|صباحا|صباحًا|صباح)$');
-  static final _pm = RegExp(r'^(p|pm|م|مساء|مساءً|مساءا)$');
+  static final _am = RegExp(r'^(a|am|ص|صباحا|صباح)$');
+  static final _pm = RegExp(r'^(p|pm|م|مساء|مساءا)$');
 
   /// Read a time the way people type one (`930`, `9:30p`, `21:30`,
   /// `٩:٣٠ م`); `HH:MM` or null. Empty is null.
@@ -106,7 +106,11 @@ abstract final class DashTime {
     String? meridiem;
     final tail = RegExp(r'^(.*?[0-9])\s*([^\d\s:.,٫]+)$').firstMatch(s);
     if (tail != null) {
-      final word = tail.group(2)!.replaceAll(' ', '');
+      // Without its marks, so صباحًا and صباحاً (the mark typed before or
+      // after the alef) read alike.
+      final word = tail
+          .group(2)!
+          .replaceAll(RegExp('[ \u0640\u064B-\u0652]'), '');
       if (_am.hasMatch(word)) {
         meridiem = 'am';
       } else if (_pm.hasMatch(word)) {
