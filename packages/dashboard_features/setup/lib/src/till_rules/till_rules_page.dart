@@ -148,6 +148,7 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
       DashToast.error(context, t('inputs.unreadable'));
       return;
     }
+    final sent = _edits;
     final api = ref.read(apiProvider);
     final container = ProviderScope.containerOf(context, listen: false);
     final bus = ref.read(realtimeBusProvider);
@@ -178,7 +179,7 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (failure == null) _edits = const TillRuleEdits();
+      if (failure == null) _edits = _edits.without(sent);
     });
     if (failure == null) {
       DashToast.success(context, t('common.saved'));

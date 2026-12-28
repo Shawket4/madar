@@ -45,6 +45,7 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
       DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
       return;
     }
+    final sent = _draft;
     await saveRules(
       ref,
       busy: (v) => setState(() => _busy = v),
@@ -54,7 +55,10 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
       ),
       paths: stockRulePaths,
       read: purchasingRulesProvider(widget.orgId).future,
-      saved: () => setState(() => _draft = null),
+      // A change made while it was out stays to be saved.
+      saved: () => setState(() {
+        if (_draft == sent) _draft = null;
+      }),
     );
   }
 

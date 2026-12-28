@@ -52,6 +52,7 @@ class _CountsFormState extends ConsumerState<CountsForm> {
       DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
       return;
     }
+    final sent = _draft;
     await saveRules(
       ref,
       busy: (v) => setState(() => _busy = v),
@@ -61,7 +62,10 @@ class _CountsFormState extends ConsumerState<CountsForm> {
       ),
       paths: stockRulePaths,
       read: countRulesProvider(widget.orgId).future,
-      saved: () => setState(() => _draft = null),
+      // A change made while it was out stays to be saved.
+      saved: () => setState(() {
+        if (_draft == sent) _draft = null;
+      }),
     );
   }
 
