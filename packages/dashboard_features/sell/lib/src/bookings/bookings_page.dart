@@ -389,6 +389,9 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
     final authz = ref.watch(authzProvider);
     final canEditRules =
         authz.can(Cap.bookingsEdit) && authz.can(Cap.deliverySettingsEdit);
+    // The server refuses a new booking without this right (a cashier's role
+    // has not got it).
+    final canCreate = authz.can(Cap.bookingsCreate);
     return _frame(
       t,
       description: t('bookings.description'),
@@ -398,13 +401,15 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
         loading: _exporting,
         enabled: all.isNotEmpty,
       ),
-      primary: DashButton(
-        key: const ValueKey('bookings-new'),
-        label: t('bookings.new'),
-        icon: 'plus',
-        onPressed: () => _openDialog(null),
-        onIntent: () => _warmDialog(null),
-      ),
+      primary: canCreate
+          ? DashButton(
+              key: const ValueKey('bookings-new'),
+              label: t('bookings.new'),
+              icon: 'plus',
+              onPressed: () => _openDialog(null),
+              onIntent: () => _warmDialog(null),
+            )
+          : null,
       // The booking rules live in Settings, guarded like the branch's
       // delivery settings (sweep CUST-B8): `bookings.edit` AND
       // `delivery.settings.edit`.
@@ -498,7 +503,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
               now: _now,
               listQ: listQ,
               onRetry: () => ref.invalidate(bookingDayProvider(dayKey)),
-              onNew: () => _openDialog(null),
+              onNew: canCreate ? () => _openDialog(null) : null,
               onEdit: _openDialog,
               onEditIntent: _warmDialog,
               onSeat: _seat,
@@ -639,7 +644,7 @@ class _BookingsList extends ConsumerWidget {
   final DateTime now;
   final AsyncValue<List<BookingView>> listQ;
   final VoidCallback onRetry;
-  final VoidCallback onNew;
+  final VoidCallback? onNew;
   final ValueChanged<BookingView> onEdit;
 
   /// About to open the dialog on that booking (null: a new one).
@@ -681,13 +686,15 @@ class _BookingsList extends ConsumerWidget {
               ? DashEmptyState(
                   icon: 'calendar-clock',
                   title: t('bookings.emptyDay'),
-                  description: t('bookings.emptyHint'),
-                  action: DashButton(
-                    label: t('bookings.new'),
-                    icon: 'plus',
-                    onPressed: onNew,
-                    onIntent: () => onEditIntent(null),
-                  ),
+                  description: onNew == null ? null : t('bookings.emptyHint'),
+                  action: onNew == null
+                      ? null
+                      : DashButton(
+                          label: t('bookings.new'),
+                          icon: 'plus',
+                          onPressed: onNew,
+                          onIntent: () => onEditIntent(null),
+                        ),
                 )
               : DashEmptyState(
                   icon: 'calendar-clock',
