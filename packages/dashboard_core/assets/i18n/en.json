@@ -4890,6 +4890,7 @@
  "access.review.details.orders_create.payment_method_inactive": "A sale rung offline was paid by a method that is switched off. It was kept as rung.",
  "access.review.details.orders_create.paid_after_void": "A bill was paid on one till after another till voided it. The payment was kept and the void was taken back.",
  "access.review.details.orders_create.paid_after_lines_voided": "A bill was paid on one till after its last item was taken off on another. The payment was kept.",
+ "access.review.details.orders_void.after_count": "A sale was voided on a till after its drawer was counted. The drawer was kept as counted.",
  "access.review.details.pos_sign_in.author_deleted": "Rung while they were on the till; their account was deleted before the till sent it",
  "access.review.details.pos_sign_in.author_inactive": "Rung while they were on the till; their account was deactivated before the till sent it",
  "access.review.details.pos_sign_in.author_moved": "Rung while they were on the till; they were moved to another branch or role before the till sent it",
