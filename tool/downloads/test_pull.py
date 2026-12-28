@@ -208,6 +208,31 @@ class PullTest(unittest.TestCase):
         out = self.pull()
         self.assertEqual(len(self.gh.downloads), n, out)
 
+    def rebuild_works(self, works):
+        with open(self.rebuild, "w") as f:
+            f.write("#!/bin/sh\n" + ('echo x >> "$1/rebuilt"\n' if works else "echo 'No space left on device' >&2; exit 1\n"))
+
+    @unittest.skipIf(REBUILD, "needs the stub rebuild")
+    def test_a_failed_rebuild_is_run_again_until_it_succeeds(self):
+        rebuilt = lambda: len(rb(os.path.join(self.root, "rebuilt")).split())
+        self.gh.releases = [self.make_pos()]
+        self.rebuild_works(False)
+        self.assertIn("rebuild failed", self.pull(ok=False))
+        self.assertIn("rebuild failed", self.pull(ok=False))
+        self.rebuild_works(True)
+        self.pull()
+        self.pull()
+        self.assertEqual(rebuilt(), 1, "once it succeeds it is not run again")
+        # After a failure under --tag the list is still unchanged for the timer's next run (a 304).
+        os.unlink(os.path.join(self.root, "files", "pos", "9.9.9", "Madar-POS-9.9.9-macos.zip"))
+        self.rebuild_works(False)
+        self.pull("--tag", "v9.9.9", ok=False)
+        self.rebuild_works(True)
+        self.pull("--dry-run")
+        self.assertEqual(rebuilt(), 1, "a dry run rebuilds nothing")
+        self.assertIn("no new releases", self.pull())
+        self.assertEqual(rebuilt(), 2)
+
     def test_waits_while_an_asset_is_uploading(self):
         rel = self.make_pos()
         rel["uploading"] = {"MadarPOS-macOS.zip"}
