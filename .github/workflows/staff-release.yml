@@ -174,16 +174,19 @@ jobs:
 
       # Both artifacts share one build number, so the APK that was tested and
       # the AAB that is uploaded carry the same versionCode.
+      # Flutter would add 2000 to the arm64 APK's by itself, and phones hold such
+      # numbers from before: a phone refuses a lower one, so both files count from 3000.
       - name: Build APKs (one per ABI)
         working-directory: apps/staff
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm64,android-arm \
-            --build-number=${{ github.run_number }}
+            -P force-version-code-ignoring-abi=true \
+            --build-number=$((GITHUB_RUN_NUMBER + 3000))
 
       - name: Build App Bundle (Play upload)
         working-directory: apps/staff
-        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        run: flutter build appbundle --release --build-number=$((GITHUB_RUN_NUMBER + 3000))
 
       # Catch a debug-signed "release" before it reaches a store or a phone.
       - name: Verify release signing
@@ -452,7 +455,7 @@ jobs:
             fi
             echo "## 🏪 Google Play"
             echo ""
-            echo "**app-release.aab** below is the Play upload (release-signed, versionCode ${{ github.run_number }}) — upload it from the Play Console."
+            echo "**app-release.aab** below is the Play upload (release-signed, versionCode $((GITHUB_RUN_NUMBER + 3000))) — upload it from the Play Console."
             echo ""
             echo "## 🍎 iOS"
             echo ""
