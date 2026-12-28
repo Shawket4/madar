@@ -58,6 +58,12 @@ async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
                 StubResponse::json(200, json!([{ "kid": "k1", "public_key": key }])).on_auth(),
             );
         }
+        if req.path.starts_with("/devices/me/hub-list") {
+            let l = list.lock().unwrap().clone();
+            return l.map(|l| {
+                StubResponse::json(200, json!({ "list": l, "again_in_seconds": 60 })).on_auth()
+            });
+        }
         if req.method == "POST" && req.path.starts_with("/devices/me/hub-key") {
             return Some(StubResponse::text(204, ""));
         }
@@ -214,6 +220,65 @@ async fn two_tills_link_with_nobody_signed_in_and_a_third_does_not() {
     a.hub_take_list().await;
     assert_eq!(a.hub_link_port(), None);
     assert!(!a.hub_on() && a.lan_branch().is_err());
+}
+
+/// A device taken off the branch while a till works with nobody signed in on
+/// it: the till learns it by asking with its own credential, with no sign-in,
+/// and the link to the other one ends. A key the server did not get at first is
+/// handed in again the same way.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_till_nobody_is_signed_in_on_hears_who_was_removed() {
+    let served: Arc<Mutex<Option<SignedList>>> = Arc::default();
+    let stub = server(served.clone()).await;
+    let (a, b) = (till(&stub).await, till(&stub).await);
+    let mut keys = Vec::new();
+    for core in [&a, &b] {
+        bundle(core, Some(list(1, false, &[(core, None)]))).await;
+        core.hub_unlock(core.hub_new_secret().unwrap())
+            .await
+            .unwrap();
+        keys.push(core.hub_own().unwrap().key().unwrap().public());
+    }
+    let sent = stub.requests("/devices/me/hub-key").len();
+    a.hub_refresh_list().await;
+    assert_eq!(
+        stub.requests("/devices/me/hub-key").len(),
+        sent + 1,
+        "not on the list yet: handed in again"
+    );
+    let both = [(&*a, Some(keys[0])), (&*b, Some(keys[1]))];
+    for core in [&a, &b] {
+        bundle(core, Some(list(2, true, &both))).await;
+        sign_out(core);
+    }
+    a.hub_heard(&b.lan_device_id(), "127.0.0.1", b.hub_link_port());
+    let links = |n: u32| {
+        let a = a.clone();
+        async move {
+            for _ in 0..200 {
+                if a.hub_setup().links == n {
+                    return true;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            false
+        }
+    };
+    assert!(links(1).await);
+    *served.lock().unwrap() = Some(list(3, true, &both[..1]));
+    let again = a.hub_refresh_list().await;
+    assert_eq!(again, Some(std::time::Duration::from_secs(60)));
+    assert!(links(0).await, "the removed one has no link any more");
+    assert!(a.hub_on());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_that_was_never_asked_sends_no_question() {
+    let stub = server(Arc::default()).await;
+    let core = till(&stub).await;
+    bundle(&core, None).await;
+    assert_eq!(core.hub_refresh_list().await, None);
+    assert!(stub.requests("/devices/me/hub-list").is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

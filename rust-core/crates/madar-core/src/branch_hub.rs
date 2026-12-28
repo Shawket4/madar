@@ -13,6 +13,7 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 use madar_hub::line::Standing;
 use madar_hub::DeviceId;
@@ -26,6 +27,20 @@ use crate::MadarCore;
 /// Where this device answers the others' links; any free port when it is
 /// taken. Beside `lan::DEFAULT_TCP_PORT` and the beacons'.
 pub const DEFAULT_LINK_PORT: u16 = 47602;
+
+/// How soon to ask for the list again when the server did not say (no internet).
+const LIST_AGAIN: Duration = Duration::from_secs(60);
+/// ... and never sooner than this, whatever it said.
+const LIST_SOONEST: Duration = Duration::from_secs(15);
+
+/// `GET /devices/me/hub-list`.
+#[derive(serde::Deserialize)]
+struct HubListAnswer {
+    list: SignedList,
+    /// `None`: the hub is switched off, stop asking.
+    #[serde(default)]
+    again_in_seconds: Option<u32>,
+}
 
 /// What the app must do for the hub here, and what Settings shows.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -59,6 +74,8 @@ pub(crate) struct Hub {
     starting: tokio::sync::Mutex<()>,
     /// The app is not in front.
     away: AtomicBool,
+    /// The loop that asks for the list runs.
+    asking: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -177,6 +194,11 @@ impl MadarCore {
         else {
             return;
         };
+        self.hub_take(list).await;
+        self.hub_keep_asking();
+    }
+
+    async fn hub_take(&self, list: SignedList) {
         let Some(own) = self.hub_own() else {
             return;
         };
@@ -195,6 +217,72 @@ impl MadarCore {
             Err(e) => crate::obs::capture_bg_error("hub.list", e.to_string()),
         }
         self.hub_links().await;
+    }
+
+    /// Ask the server for the list, with this device's own credential: the
+    /// bundle comes only with a sign-in, and a device taken off the branch must
+    /// not stay on this one's list until then. Hands the key in first when the
+    /// server does not have it yet. How soon to ask again, `None`: stop.
+    pub(crate) async fn hub_refresh_list(&self) -> Option<Duration> {
+        let credential = self.device_credential()?;
+        if !self.hub_own().is_some_and(|o| o.asked()) {
+            return None;
+        }
+        self.hub_send_key().await;
+        let device = self.lan_device_id();
+        let answer = self
+            .api
+            .get_with_headers(
+                "/devices/me/hub-list",
+                &[
+                    (crate::net::header::DEVICE, device.as_str()),
+                    (crate::net::header::DEVICE_TOKEN, credential.as_str()),
+                ],
+            )
+            .await
+            .ok()
+            .and_then(|t| serde_json::from_str::<HubListAnswer>(&t).ok());
+        let Some(answer) = answer else {
+            return Some(LIST_AGAIN);
+        };
+        self.hub_take(answer.list).await;
+        answer
+            .again_in_seconds
+            .map(|s| Duration::from_secs(s.into()).max(LIST_SOONEST))
+    }
+
+    /// Keep the list fresh while the server says to, signed in or not. Nothing
+    /// is asked where the server never spoke of a hub, once it says it is off,
+    /// or while the app is away on a device that only counts in front.
+    fn hub_keep_asking(&self) {
+        if self.scheduler.manual.load(Ordering::SeqCst)
+            || !self.hub_own().is_some_and(|o| o.asked())
+            || self.hub.asking.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            self.hub.asking.store(false, Ordering::SeqCst);
+            return;
+        };
+        let weak = self.me.clone();
+        handle.spawn(async move {
+            let mut wait = LIST_AGAIN;
+            loop {
+                tokio::time::sleep(wait).await;
+                let Some(core) = weak.upgrade() else { return };
+                let again = if core.hub.away.load(Ordering::Relaxed) {
+                    Some(LIST_AGAIN)
+                } else {
+                    core.hub_refresh_list().await
+                };
+                let Some(again) = again else {
+                    core.hub.asking.store(false, Ordering::SeqCst);
+                    return;
+                };
+                wait = again;
+            }
+        });
     }
 
     /// Hand this device's key to the server when it asks for one it does not
@@ -299,15 +387,11 @@ impl MadarCore {
         own.unlock(secret).map_err(|e| CoreError::Internal {
             detail: e.to_string(),
         })?;
-        if self.hub_send_key().await {
-            // The list that names the key comes with the next bundle.
-            if let Some(s) = self.current_session() {
-                if let Some(org) = self.bundle_org(s.org_id.clone()) {
-                    self.refresh_offline_bundle(&org, &s).await;
-                }
-            }
-        }
+        // The links first: they do not need the internet.
         self.hub_links().await;
+        // Hands the key in and brings the list that names it.
+        self.hub_refresh_list().await;
+        self.hub_keep_asking();
         Ok(())
     }
 }
