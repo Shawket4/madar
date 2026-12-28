@@ -269,8 +269,23 @@ class _Fake implements MadarBridge {
       sent.add('${a[#tableA]} to ${a[#tableB]}');
       return Future<void>.value();
     }
-    if (n == #seatBooking) {
-      sent.add('${a[#bookingId]} at ${a[#tableId]}');
+    if (n == #seatOptions) {
+      return Future<SeatOptionsView>.value(
+        SeatOptionsView(
+          bookingId: omar.id,
+          guestName: omar.guestName,
+          partySize: omar.partySize,
+          tableIds: omar.tableIds,
+          tableLabel: omar.tableLabels.first,
+          options: const [],
+          taken: const [],
+          sitting: const [],
+        ),
+      );
+    }
+    if (n == #seatBookingAt) {
+      final at = (a[#tableIds]! as List<String>).join('+');
+      sent.add('${a[#bookingId]} at $at');
       return Future<void>.value();
     }
     if (n == #ownOpenTill) return null;
