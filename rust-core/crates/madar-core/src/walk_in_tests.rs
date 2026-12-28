@@ -93,7 +93,10 @@ fn a_booking_further_than_the_window_says_nothing() {
 fn a_reserved_table_is_warned_and_marked_reserved() {
     let w = held::walk_in_clash(Some(&eight()), at("2026-12-28T19:50:00Z"), window())
         .expect("a warning");
-    assert!(w.reserved, "past held_from the table already reads Reserved");
+    assert!(
+        w.reserved,
+        "past held_from the table already reads Reserved"
+    );
     assert_eq!(w.free_minutes, 10);
     // At the hold's own minute.
     assert!(
@@ -122,7 +125,11 @@ fn only_a_confirmed_booking_warns() {
     for status in ["seated", "cancelled", "no_show", "completed", ""] {
         let mut h = eight();
         h.status = status.into();
-        assert_eq!(held::walk_in_clash(Some(&h), now, window()), None, "{status}");
+        assert_eq!(
+            held::walk_in_clash(Some(&h), now, window()),
+            None,
+            "{status}"
+        );
     }
     assert_eq!(held::walk_in_clash(None, now, window()), None);
 }
@@ -135,8 +142,8 @@ fn a_booking_after_midnight_warns_across_the_day_line() {
         "2026-12-29T02:00:00Z",
         "2026-12-29T00:15:00Z",
     );
-    let w = held::walk_in_clash(Some(&late), at("2026-12-28T23:30:00Z"), window())
-        .expect("a warning");
+    let w =
+        held::walk_in_clash(Some(&late), at("2026-12-28T23:30:00Z"), window()).expect("a warning");
     assert_eq!(w.free_minutes, 60);
     assert!(!w.reserved);
 }
@@ -156,7 +163,12 @@ fn a_hint_whose_times_do_not_read_says_nothing() {
         None
     );
     // No hold time: warns, never reserved.
-    let no_hold = hint("confirmed", "2026-12-28T20:00:00Z", "2026-12-28T21:30:00Z", "");
+    let no_hold = hint(
+        "confirmed",
+        "2026-12-28T20:00:00Z",
+        "2026-12-28T21:30:00Z",
+        "",
+    );
     let w = held::walk_in_clash(Some(&no_hold), at("2026-12-28T19:50:00Z"), window())
         .expect("a warning");
     assert!(!w.reserved);
@@ -246,7 +258,10 @@ async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetD
     seed_rows(
         &core,
         &[
-            ("booking", booking_row(NADINE, "Nadine", starts, Some(NOTES))),
+            (
+                "booking",
+                booking_row(NADINE, "Nadine", starts, Some(NOTES)),
+            ),
             ("booking", booking_row(NOON, "Mona", noon, Some(NOTES))),
         ],
     );
@@ -329,7 +344,9 @@ async fn the_check_runs_on_the_corrected_clock_not_the_devices() {
     // Half an hour from now on the branch's clock: 2 h 30 on the device's.
     let soon = device_now + madar_time::Duration::seconds(2 * 3_600 + 30 * 60 + 30);
     floor(&core, Some(hint_json(NADINE, "Nadine", soon)));
-    let w = core.walk_in_check(T4.into()).expect("warned on the branch's clock");
+    let w = core
+        .walk_in_check(T4.into())
+        .expect("warned on the branch's clock");
     assert_eq!(w.free_minutes, 30);
     // Half an hour away on the device's clock is already over on the branch's.
     let device_soon = device_now + madar_time::Duration::minutes(30);
@@ -357,7 +374,10 @@ async fn the_floor_carries_the_guests_notes_and_phone_as_typed() {
     assert_eq!(t4.booking_notes.as_deref(), Some(NOTES));
     assert_eq!(t4.booking_phone.as_deref(), Some(PHONE));
     let t9 = layout.tables.iter().find(|t| t.id == T9).unwrap();
-    assert_eq!((t9.booking_notes.clone(), t9.booking_phone.clone()), (None, None));
+    assert_eq!(
+        (t9.booking_notes.clone(), t9.booking_phone.clone()),
+        (None, None)
+    );
     // The arrivals list too.
     let arrivals = core.list_arrivals().unwrap();
     let mona = arrivals.iter().find(|b| b.id == NOON).expect("today's");
@@ -378,12 +398,20 @@ async fn without_bookings_read_there_is_no_phone_and_no_notes() {
     let layout = core.floor_layout().unwrap();
     let t4 = layout.tables.iter().find(|t| t.id == T4).unwrap();
     assert_eq!(t4.booking_guest.as_deref(), Some("Nadine"));
-    assert_eq!((t4.booking_notes.clone(), t4.booking_phone.clone()), (None, None));
+    assert_eq!(
+        (t4.booking_notes.clone(), t4.booking_phone.clone()),
+        (None, None)
+    );
     let arrivals = core.list_arrivals().unwrap();
-    let mona = arrivals.iter().find(|b| b.id == NOON).expect("still listed");
+    let mona = arrivals
+        .iter()
+        .find(|b| b.id == NOON)
+        .expect("still listed");
     assert_eq!(mona.guest_name, "Mona");
     assert_eq!((mona.notes.clone(), mona.guest_phone.as_str()), (None, ""));
-    assert!(arrivals.iter().all(|b| b.notes.is_none() && b.guest_phone.is_empty()));
+    assert!(arrivals
+        .iter()
+        .all(|b| b.notes.is_none() && b.guest_phone.is_empty()));
 }
 
 #[tokio::test]
@@ -399,9 +427,15 @@ async fn a_table_whose_booking_row_is_missing_shows_no_notes_and_still_warns() {
     let layout = core.floor_layout().unwrap();
     let t4 = layout.tables.iter().find(|t| t.id == T4).unwrap();
     assert_eq!(t4.booking_guest.as_deref(), Some("Omar"));
-    assert_eq!((t4.booking_notes.clone(), t4.booking_phone.clone()), (None, None));
+    assert_eq!(
+        (t4.booking_notes.clone(), t4.booking_phone.clone()),
+        (None, None)
+    );
     let w = core.walk_in_check(T4.into()).expect("a warning");
-    assert_eq!((w.guest_name.as_str(), w.notes, w.guest_phone), ("Omar", None, None));
+    assert_eq!(
+        (w.guest_name.as_str(), w.notes, w.guest_phone),
+        ("Omar", None, None)
+    );
 }
 
 #[tokio::test]

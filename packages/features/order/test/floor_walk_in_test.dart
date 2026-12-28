@@ -364,7 +364,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
           as RenderRepaintBoundary;
   final bytes = await tester.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2);
-    return image.toByteData(format: ui.ImageByteFormat.png);
+    return await image.toByteData(format: ui.ImageByteFormat.png);
   });
   final dir = Directory(_shots)..createSync(recursive: true);
   File('${dir.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
@@ -401,7 +401,7 @@ void main() {
   testWidgets("a reserved table shows the guest's notes before Seat this "
       'party', (tester) async {
     await _mount(tester);
-    await tester.tap(find.text('T6'));
+    await tester.tap(find.text('T6').first);
     await _settle(tester);
     final notes = find.descendant(
       of: find.byKey(const ValueKey('floor.inspector')),
@@ -421,7 +421,7 @@ void main() {
   testWidgets('a walk-in at a table booked in 30 minutes is warned; Seat '
       'anyway seats', (tester) async {
     final fake = await _mount(tester);
-    await tester.tap(find.text('T4'));
+    await tester.tap(find.text('T4').first);
     await _settle(tester);
     // Said on the table before anyone taps Seat.
     expect(find.byKey(const ValueKey('floor.walk_in_notice')), findsOneWidget);
@@ -457,7 +457,7 @@ void main() {
     tester,
   ) async {
     final fake = await _mount(tester);
-    await tester.tap(find.text('T4'));
+    await tester.tap(find.text('T4').first);
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('floor.seat_and_order')));
     await _settle(tester);
@@ -473,7 +473,7 @@ void main() {
     tester,
   ) async {
     final fake = await _mount(tester);
-    await tester.tap(find.text('T6'));
+    await tester.tap(find.text('T6').first);
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('floor.action.walkIn')));
     await _settle(tester);
@@ -505,7 +505,7 @@ void main() {
     tester,
   ) async {
     final fake = await _mount(tester);
-    await tester.tap(find.text('T9'));
+    await tester.tap(find.text('T9').first);
     await _settle(tester);
     expect(find.byKey(const ValueKey('floor.walk_in_notice')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('floor.action.seat')));
@@ -525,13 +525,13 @@ void main() {
     expect(find.text('Omar'), findsWidgets, reason: 'the booking is listed');
     await tester.tapAt(const Offset(8, 8));
     await _settle(tester);
-    await tester.tap(find.text('T6'));
+    await tester.tap(find.text('T6').first);
     await _settle(tester);
     expect(find.text(_omarNotes), findsNothing);
     expect(find.text(_omarPhone), findsNothing);
     await tester.tap(find.byKey(const ValueKey('floor.inspector.close')));
     await _settle(tester);
-    await tester.tap(find.text('T4'));
+    await tester.tap(find.text('T4').first);
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('floor.action.seat')));
     await _settle(tester);
@@ -561,7 +561,7 @@ void main() {
     expect(fake.seated, ['t4']);
   });
 
-  testWidgets('in Arabic: the words are the floor\'s, the notes stay as '
+  testWidgets("in Arabic: the words are the floor's, the notes stay as "
       'typed', (tester) async {
     final fake = await _mount(tester, fake: _Fake(arabic: true));
     await _openArrivals(tester);
@@ -569,12 +569,12 @@ void main() {
     await _shot(tester, 'till-ar-arrivals');
     await tester.tapAt(const Offset(1350, 8));
     await _settle(tester);
-    await tester.tap(find.text('T6'));
+    await tester.tap(find.text('T6').first);
     await _settle(tester);
     await _shot(tester, 'till-ar-reserved-notes');
     await tester.tap(find.byKey(const ValueKey('floor.inspector.close')));
     await _settle(tester);
-    await tester.tap(find.text('T4'));
+    await tester.tap(find.text('T4').first);
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('floor.action.seat')));
     await _settle(tester);
