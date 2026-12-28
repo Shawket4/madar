@@ -14,6 +14,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/table_glyph.dart';
+import 'package:feature_order/src/walk_in_warning.dart' show askBeforeSeating;
 import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,6 +81,7 @@ Future<bool> moveParty(
   final ticket = s.openTickets
       .where((x) => x.tableId == to && isLiveTicket(x))
       .firstOrNull;
+  var dest = to;
   if (urgencyOf(target, ticket, now: now) != FloorUrgency.free) {
     final ok = await showMadarConfirm(
       context,
@@ -90,15 +92,27 @@ Future<bool> moveParty(
       cancelLabel: bridge.tr(key: 'common.cancel'),
     );
     if (!ok) return false;
+  } else {
+    // A free table: a booking soon is said here as it is to a walk-in. Their
+    // own booking is not in their way.
+    final at = await askBeforeSeating(
+      context,
+      ref,
+      tableId: to,
+      covers: source?.covers,
+      bookingId: source?.bookingStatus == 'seated' ? source?.bookingId : null,
+    );
+    if (at == null) return false;
+    dest = at;
   }
-  final moved = await notifier.swapTables(from, to);
+  final moved = await notifier.swapTables(from, dest);
   if (moved) {
     notifier.showToast(
       bridge.tr(key: 'tables.moved'),
       tone: ChipTone.success,
       icon: 'checkmark.circle',
       actionLabel: bridge.tr(key: 'order.undo'),
-      action: () => unawaited(notifier.swapTables(to, from)),
+      action: () => unawaited(notifier.swapTables(dest, from)),
       seconds: 5,
     );
   }
@@ -138,6 +152,18 @@ Future<TablePick?> showTablePickerSheet(
           forMove: forMove,
           currentTableId: currentTableId,
           allowClear: allowClear,
+          onPick: (t) async {
+            // The order's own table, and a move (which asks for itself), are
+            // taken as pointed at.
+            final at = forMove || t.id == currentTableId
+                ? t.id
+                : await askBeforeSeating(sheetContext, ref, tableId: t.id);
+            if (at == null || !sheetContext.mounted) return;
+            final label = at == t.id
+                ? t.label
+                : layout.tables.where((x) => x.id == at).firstOrNull?.label;
+            await Navigator.of(sheetContext).maybePop(TablePick(at, label));
+          },
           title: bridge.tr(key: 'tables.pick'),
           clearLabel: bridge.tr(key: 'tables.no_table'),
           seatsWord: bridge.tr(key: 'tables.seats'),
@@ -160,6 +186,7 @@ class _TablePickerBody extends StatefulWidget {
     required this.forMove,
     required this.currentTableId,
     required this.allowClear,
+    required this.onPick,
     required this.title,
     required this.clearLabel,
     required this.seatsWord,
@@ -173,6 +200,7 @@ class _TablePickerBody extends StatefulWidget {
   final bool forMove;
   final String? currentTableId;
   final bool allowClear;
+  final Future<void> Function(FloorTableStateView table) onPick;
   final String title;
   final String clearLabel;
   final String seatsWord;
@@ -307,7 +335,7 @@ class _TablePickerBodyState extends State<_TablePickerBody> {
                 selectedId: widget.currentTableId,
                 onTap: (t) {
                   MadarHaptics.selection();
-                  Navigator.of(context).maybePop(TablePick(t.id, t.label));
+                  unawaited(widget.onPick(t));
                 },
               ),
             ),

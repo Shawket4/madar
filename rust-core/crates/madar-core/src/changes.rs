@@ -120,13 +120,14 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "open_ticket" | "ticket_add_round" => &[OPEN_TICKETS, FLOOR, KITCHEN, ORDER_FLOW][..],
         "void_ticket" | "void_ticket_line" => &[OPEN_TICKETS, FLOOR, KITCHEN][..],
         "bump_kitchen" | "unbump_kitchen" | "send_cart_to_kitchen" => &[KITCHEN][..],
-        "seat_booking" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
+        "seat_booking" | "booking_arrived" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
         "swap_tables"
         | "create_table_transfer"
         | "cancel_table_transfer"
         | "fulfill_table_transfer"
         | "clear_table"
         | "hold_table"
+        | "set_table_stay"
         | "release_table" => &[FLOOR][..],
         // A LAN peer's op mirrored here: its bills and kitchen work overlay the
         // boards. The Customers tab only for a customer op or a sale

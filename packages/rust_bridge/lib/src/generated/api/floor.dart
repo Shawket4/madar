@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'bookings.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `FloorSectionView`, `FloorTableView`
@@ -13,10 +14,17 @@ class FloorLayoutView {
   final List<FloorSectionInfo> sections;
   final List<FloorTableStateView> tables;
 
-  const FloorLayoutView({required this.sections, required this.tables});
+  /// Bookings whose table is not free for them; null when there are none.
+  final List<ClashAlertView>? clashes;
+
+  const FloorLayoutView({
+    required this.sections,
+    required this.tables,
+    this.clashes,
+  });
 
   @override
-  int get hashCode => sections.hashCode ^ tables.hashCode;
+  int get hashCode => sections.hashCode ^ tables.hashCode ^ clashes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -24,7 +32,8 @@ class FloorLayoutView {
       other is FloorLayoutView &&
           runtimeType == other.runtimeType &&
           sections == other.sections &&
-          tables == other.tables;
+          tables == other.tables &&
+          clashes == other.clashes;
 }
 
 /// A floor area (level/zone) for the offline canvas.
@@ -107,6 +116,11 @@ class FloorTableStateView {
 
   /// How many sat down (covers), when anyone counted.
   final int? covers;
+  final String? plannedEndAt;
+  final int? overByMinutes;
+  final String? overBy;
+  final String? neededBy;
+  final String? staySetAt;
 
   const FloorTableStateView({
     required this.id,
@@ -134,6 +148,11 @@ class FloorTableStateView {
     this.bookingPhone,
     this.seatedAt,
     this.covers,
+    this.plannedEndAt,
+    this.overByMinutes,
+    this.overBy,
+    this.neededBy,
+    this.staySetAt,
   });
 
   @override
@@ -162,7 +181,12 @@ class FloorTableStateView {
       bookingNotes.hashCode ^
       bookingPhone.hashCode ^
       seatedAt.hashCode ^
-      covers.hashCode;
+      covers.hashCode ^
+      plannedEndAt.hashCode ^
+      overByMinutes.hashCode ^
+      overBy.hashCode ^
+      neededBy.hashCode ^
+      staySetAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -193,7 +217,12 @@ class FloorTableStateView {
           bookingNotes == other.bookingNotes &&
           bookingPhone == other.bookingPhone &&
           seatedAt == other.seatedAt &&
-          covers == other.covers;
+          covers == other.covers &&
+          plannedEndAt == other.plannedEndAt &&
+          overByMinutes == other.overByMinutes &&
+          overBy == other.overBy &&
+          neededBy == other.neededBy &&
+          staySetAt == other.staySetAt;
 }
 
 /// What a table has done over the window, and what it earns.
@@ -405,4 +434,24 @@ class TransferQueueView {
           note == other.note &&
           status == other.status &&
           createdAt == other.createdAt;
+}
+
+/// A time to pick for "Until a set time": the instant, and how the branch's
+/// clock reads it.
+class StayTimeView {
+  final String at;
+  final String label;
+
+  const StayTimeView({required this.at, required this.label});
+
+  @override
+  int get hashCode => at.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StayTimeView &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          label == other.label;
 }

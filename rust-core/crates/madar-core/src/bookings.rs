@@ -30,6 +30,12 @@ pub struct BookingView {
     pub needs_table: bool,
     /// `public` (booked online) | `host`.
     pub source: String,
+    /// "Chose this table", when the guest did: ask them before moving them.
+    pub chosen: Option<String>,
+    /// RFC3339: when staff said the guest is here, still to be seated.
+    pub arrived_at: Option<String>,
+    /// "On the way, about 08:10 PM", when the guest said so.
+    pub on_the_way: Option<String>,
 }
 
 impl From<madar_api::models::BookingView> for BookingView {
@@ -48,13 +54,16 @@ impl From<madar_api::models::BookingView> for BookingView {
             table_labels: b.table_labels,
             needs_table: b.needs_table,
             source: b.source,
+            chosen: None,
+            arrived_at: None,
+            on_the_way: None,
         }
     }
 }
 
 /// What the till says before a walk-in sits at a table booked soon:
 /// "Booked at 08:00 PM for Nadine. Free for 30 min." Read from what the till
-/// holds, on the corrected clock (`MadarCore::walk_in_check`).
+/// holds, on the corrected clock (`MadarCore::seating_check`).
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct WalkInWarningView {
@@ -76,6 +85,10 @@ pub struct WalkInWarningView {
     /// `bookings.read`.
     pub notes: Option<String>,
     pub guest_phone: Option<String>,
+    /// A free table that seats them and nobody has booked soon, when there is
+    /// one: the best fit, in the same section first.
+    pub suggested_table_id: Option<String>,
+    pub suggested_table_label: Option<String>,
 }
 
 /// Outbox payloads (the `/sync/replay` bodies minus the actor, which the drain adds).

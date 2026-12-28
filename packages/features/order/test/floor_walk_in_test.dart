@@ -205,7 +205,7 @@ class _Fake implements MadarBridge {
         permissionsLoaded: true,
       );
     }
-    if (n == #walkInCheck) {
+    if (n == #walkInCheck || n == #seatingCheck) {
       final id = a[#tableId]! as String;
       asked.add(id);
       return id == 't9' ? null : _warning(id, arabic: arabic);

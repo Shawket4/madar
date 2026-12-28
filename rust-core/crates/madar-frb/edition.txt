@@ -21,6 +21,7 @@ available_payment_methods
 base_url
 bill_discount
 bill_with_rewards
+booking_arrived
 branch_open_tills
 branch_people
 branch_timezone
@@ -72,6 +73,7 @@ category_row
 category_style
 check_till_elsewhere
 checkout
+clash_wait
 clear_device
 clear_logs
 clear_table
@@ -120,6 +122,7 @@ format_stamp
 format_time
 fulfill_transfer
 get_ticket
+give_booking_table
 has_permission
 hold_cart
 hold_cart_on_table
@@ -239,6 +242,7 @@ search_customers
 search_orders
 seat_booking
 seat_table
+seating_check
 send_to_printer
 serve_lines_cart
 serve_lines_ticket
@@ -268,6 +272,10 @@ split_auto_fill
 split_rest_here
 start_realtime
 start_reconfigure
+stay_longer
+stay_times
+stay_until
+stay_usual
 suggested_opening_cash_minor
 swap_floor_tables
 switch_to_draft

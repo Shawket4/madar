@@ -43,6 +43,22 @@ void main() {
     expect(saveButton, findsNothing);
   });
 
+  testWidgets("the usual stay, the clearing time and the early warning are the "
+      "branch's own", (tester) async {
+    final m = bkgServer();
+    final before = _wire(m.db);
+    final h = await pumpBookingRules(tester, query: _helio, backend: m);
+    await h.enterText(_input('bkg-usual_stay_minutes'), '120');
+    await h.enterText(_input('bkg-clearing_minutes'), '5');
+    await h.tap(saveButton);
+    await h.expectToast('Changes saved');
+    expect(m.server.callsTo(bkgSettings, method: 'PUT').single.body, {
+      ...before,
+      'usual_stay_minutes': 120,
+      'clearing_minutes': 5,
+    });
+  });
+
   testWidgets('a change put back is no change', (tester) async {
     final h = await pumpBookingRules(tester, query: _helio);
     final enabled = inside(byKey('bkg-enabled'), find.byType(DashSwitch));

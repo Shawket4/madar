@@ -8,6 +8,8 @@
 //! boards show what rows exist (this device's own queued work, at least) and
 //! the sync status says the branch is still downloading (`freshness`).
 
+use std::collections::BTreeMap;
+
 use madar_time::ext::*;
 use serde_json::{json, Value};
 
@@ -52,6 +54,19 @@ pub(crate) fn delivery_rows(
         .iter()
         .filter_map(delivery_model)
         .collect()
+}
+
+/// A queued "They're here", among [`MadarCore::queued_booking_answers`].
+const HERE: &str = "confirmed";
+
+/// How a booking stands: its row, with what this till said last on top. "They're
+/// here" brings back a no-show, and changes nothing for a party seated since.
+pub(crate) fn status_now<'a>(row: &'a str, said: Option<&&'static str>) -> &'a str {
+    match said {
+        Some(&HERE) if row != "no_show" => row,
+        Some(&said) => said,
+        None => row,
+    }
 }
 
 impl MadarCore {
@@ -742,52 +757,35 @@ impl MadarCore {
             .collect()
     }
 
-    /// Seating a walk-in at `table_id` now: the table's next booking, when it
-    /// starts within the next 90 minutes (or the table already reads Reserved
-    /// for it). `None` when nothing is booked soon, which is most tables. A
-    /// local read on the corrected clock: never the device's clock, never the
-    /// network.
-    pub fn walk_in_check(&self, table_id: String) -> Option<bookings::WalkInWarningView> {
-        let tables = crate::held::load_tables(&self.store).ok()?;
-        let table = tables.into_iter().find(|t| t.id == table_id)?;
-        let clash = crate::held::walk_in_clash(
-            table.next_booking.as_ref(),
-            self.corrected_now(),
-            madar_time::Duration::minutes(crate::held::WALK_IN_WINDOW_MINUTES),
-        )?;
-        let loc = self.current_locale();
-        let starts_at = clash.starts_at.rfc3339();
-        let time = crate::timefmt::format(
-            &self.store,
-            &starts_at,
-            crate::timefmt::TimeStyle::Time,
-            &loc,
-        );
-        let headline = crate::i18n::tr(&loc, "tables.booked_for")
-            .replace("{time}", &time)
-            .replace("{name}", &clash.guest_name);
-        let detail = if clash.free_minutes == 0 {
-            crate::i18n::tr(&loc, "tables.due_now")
-        } else {
-            crate::i18n::tr_count(&loc, "tables.free_for", clash.free_minutes)
-                .replace("{minutes}", &clash.free_minutes.to_string())
+    /// The seat / no-show answers this till has given that the server has not
+    /// confirmed, oldest first: `(booking id, status)`.
+    pub(crate) fn queued_booking_answers(&self) -> BTreeMap<String, &'static str> {
+        let answer = |item: &crate::store::OutboxItem| match item.op_type.as_str() {
+            "seat_booking" => {
+                serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    .ok()
+                    .map(|c| (c.booking_id, "seated"))
+            }
+            "no_show_booking" => {
+                serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload)
+                    .ok()
+                    .map(|c| (c.booking_id, "no_show"))
+            }
+            // Here after all: it takes back a no-show said before it.
+            crate::clash::ARRIVED_OP => {
+                serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    .ok()
+                    .map(|c| (c.booking_id, HERE))
+            }
+            // A bill fired for the booking seats the party.
+            "open_ticket" => serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                .ok()
+                .and_then(|c| c.request.booking_id.flatten())
+                .map(|b| (b.to_string(), "seated")),
+            _ => None,
         };
-        let guest = self
-            .booking_guests()
-            .remove(&clash.booking_id)
-            .unwrap_or_default();
-        Some(bookings::WalkInWarningView {
-            table_id: table.id,
-            booking_id: clash.booking_id,
-            guest_name: clash.guest_name,
-            starts_at,
-            free_minutes: i32::try_from(clash.free_minutes).unwrap_or(i32::MAX),
-            reserved: clash.reserved,
-            headline,
-            detail,
-            notes: guest.notes,
-            guest_phone: guest.phone,
-        })
+        let pending = self.store.pending().unwrap_or_default();
+        pending.iter().filter_map(answer).collect()
     }
 
     /// Today's active bookings (earliest first), with this device's queued seat /
@@ -799,51 +797,54 @@ impl MadarCore {
         // The branch's day on the server-corrected clock, not the device's.
         let today = madar_time::today_in(tz, self.corrected_now());
         let (from, to) = crate::timefmt::local_day_bounds(tz, today);
+        // What newer servers add to a booking's row.
+        #[derive(serde::Deserialize, Default)]
+        struct Guest {
+            #[serde(default)]
+            table_chosen: bool,
+            #[serde(default)]
+            arrived_at: Option<String>,
+            #[serde(default)]
+            on_the_way_at: Option<String>,
+            #[serde(default)]
+            expected_at: Option<String>,
+        }
+        let loc = self.current_locale();
+        let here = self.queued_arrivals();
+        let answered = self.queued_booking_answers();
         let mut list: Vec<bookings::BookingView> =
             sync_pull::rows_of_type(&self.store, &branch, "booking")
                 .into_iter()
-                .filter_map(|v| serde_json::from_value::<madar_api::models::BookingView>(v).ok())
-                .filter(|b| {
+                .filter_map(|v| {
+                    let b = serde_json::from_value(v.clone()).ok()?;
+                    Some((b, serde_json::from_value(v).unwrap_or_default()))
+                })
+                .filter(|(b, _): &(madar_api::models::BookingView, Guest)| {
                     let at = |s: &str| crate::time_compat::api_instant(s);
                     at(&b.starts_at).is_some_and(|s| s < to)
                         && at(&b.ends_at).is_some_and(|e| e > from)
                 })
-                .map(bookings::BookingView::from)
+                .map(|(b, guest)| {
+                    let mut view = bookings::BookingView::from(b);
+                    view.status = status_now(&view.status, answered.get(&view.id)).to_string();
+                    view.chosen = guest
+                        .table_chosen
+                        .then(|| crate::i18n::tr(&loc, "bookings.chose_table"));
+                    // Brought back from a no-show: waiting since then.
+                    view.arrived_at = here.get(&view.id).cloned().or(guest.arrived_at);
+                    view.on_the_way = guest.on_the_way_at.map(|_| match &guest.expected_at {
+                        Some(due) => crate::i18n::tr(&loc, "bookings.on_the_way_about")
+                            .replace("{time}", &self.wall_time(due)),
+                        None => crate::i18n::tr(&loc, "bookings.on_the_way"),
+                    });
+                    view
+                })
                 .collect();
-        for item in self.store.pending()? {
-            let (id, status) = match item.op_type.as_str() {
-                "seat_booking" => {
-                    match serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload) {
-                        Ok(c) => (c.booking_id, "seated"),
-                        Err(_) => continue,
-                    }
-                }
-                "no_show_booking" => {
-                    match serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload) {
-                        Ok(c) => (c.booking_id, "no_show"),
-                        Err(_) => continue,
-                    }
-                }
-                // A bill fired for the booking seats the party.
-                "open_ticket" => {
-                    match serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
-                        .ok()
-                        .and_then(|c| c.request.booking_id.flatten())
-                    {
-                        Some(b) => (b.to_string(), "seated"),
-                        None => continue,
-                    }
-                }
-                _ => continue,
-            };
-            if let Some(b) = list.iter_mut().find(|b| b.id == id) {
-                b.status = status.to_string();
-            }
-        }
-        // The edition lists only who is still to come: a seated party can no
-        // longer be a no-show.
+        // The edition lists only who may still come, a no-show among them: a
+        // seated party can no longer be one.
         list.retain(|b| {
-            b.status == "confirmed" || (!cfg!(feature = "edition") && b.status == "seated")
+            matches!(b.status.as_str(), "confirmed" | "no_show")
+                || (!cfg!(feature = "edition") && b.status == "seated")
         });
         if !self.can("bookings.read".into()) {
             for b in list.iter_mut() {
@@ -851,7 +852,11 @@ impl MadarCore {
                 b.notes = None;
             }
         }
-        list.sort_by(|a, b| a.starts_at.cmp(&b.starts_at));
+        // No-shows after everybody still expected.
+        list.sort_by(|a, b| {
+            let key = |b: &bookings::BookingView| (b.status == "no_show", b.starts_at.clone());
+            key(a).cmp(&key(b))
+        });
         Ok(list)
     }
 }

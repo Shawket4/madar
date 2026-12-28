@@ -44312,6 +44312,49 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     approval: approval,
   );
 
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  WalkInWarningView? seatingCheck({
+    required String tableId,
+    int? covers,
+    String? bookingId,
+  }) => throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> stayLonger({required String tableId, required int minutes}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  List<StayTimeView> stayTimes({required String tableId}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> stayUntil({required String tableId, required String at}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> stayUsual({required String tableId}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> bookingArrived({required String bookingId}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  void clashWait({required String bookingId}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> giveBookingTable({required String bookingId, required String tableId}) =>
+      throw UnimplementedError();
+
   /// Seating a walk-in at `table_id` now: the table's next booking when it
   /// starts within 90 minutes, else `None`. A local read on the corrected
   /// clock; it never touches the network.

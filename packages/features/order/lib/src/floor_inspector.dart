@@ -9,6 +9,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/table_glyph.dart';
+import 'package:feature_order/src/table_stay.dart';
 import 'package:feature_order/src/tables_screen.dart' show tableBookingSeated;
 import 'package:feature_order/src/walk_in_warning.dart';
 import 'package:flutter/material.dart';
@@ -365,6 +366,15 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
           word: w.word,
           timeOf: w.timeOf,
           onOpen: () => w.onAction(FloorAction.openBill),
+        ),
+      ],
+      if (model.occupied && t.plannedEndAt != null) ...[
+        const SizedBox(height: Space.lg),
+        TableStayCard(
+          table: t,
+          word: w.word,
+          timeOf: w.timeOf,
+          onLonger: () => w.onAction(FloorAction.stay),
         ),
       ],
       const SizedBox(height: Space.lg),

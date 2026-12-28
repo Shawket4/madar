@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
+import 'package:feature_order/src/table_stay.dart';
 import 'package:feature_order/src/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -979,6 +980,28 @@ class OrderNotifier extends Notifier<OrderState> {
     _refreshShell();
   }
 
+  /// "Staying longer": what staff said about the party at [tableId]. Kept on
+  /// this device at once and on every other once it drains.
+  Future<void> setStay(String tableId, StayAnswer said) async {
+    try {
+      switch (said) {
+        case StayMinutes(:final minutes):
+          await _bridge.stayLonger(tableId: tableId, minutes: minutes);
+        case StayUntil(:final at):
+          await _bridge.stayUntil(tableId: tableId, at: at);
+        case StayUsual():
+          await _bridge.stayUsual(tableId: tableId);
+      }
+    } on MadarError catch (e) {
+      showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+    }
+    await loadFloor();
+  }
+
   /// Remember the party size picked for [tableId] until its first round fires.
   void setPendingCovers(String tableId, int covers) => state = state.copyWith(
     pendingCovers: {...state.pendingCovers, tableId: covers},
@@ -1133,9 +1156,17 @@ class OrderNotifier extends Notifier<OrderState> {
     required String? tableId,
     required String? tableLabel,
     required String? guest,
+    String? givenTable,
   }) async {
     try {
-      await _bridge.seatBooking(bookingId: bookingId, tableId: tableId);
+      if (givenTable != null) {
+        await _bridge.giveBookingTable(
+          bookingId: bookingId,
+          tableId: givenTable,
+        );
+      } else {
+        await _bridge.seatBooking(bookingId: bookingId, tableId: tableId);
+      }
     } on MadarError catch (e) {
       showToast(
         _bridge.humanMessage(e),
@@ -1165,6 +1196,57 @@ class OrderNotifier extends Notifier<OrderState> {
     );
     await loadFloor();
     _refreshShell();
+  }
+
+  /// Give a clashing booking another table. A guest who is here sits down at it;
+  /// for one still to come the server moves the booking, and says if it cannot.
+  Future<void> giveBookingTable(
+    ClashAlertView a,
+    BookingView? b,
+    String tableId,
+    String? tableLabel,
+  ) async {
+    if (b?.arrivedAt != null) {
+      if (a.partySize > 0) setPendingCovers(tableId, a.partySize);
+      return await _seatBooking(
+        a.bookingId,
+        tableId: tableId,
+        tableLabel: tableLabel,
+        guest: a.guestName,
+        givenTable: tableId,
+      );
+    }
+    try {
+      await _bridge.giveBookingTable(bookingId: a.bookingId, tableId: tableId);
+      showToast(
+        _tr('tables.moved'),
+        tone: ChipTone.success,
+        icon: 'checkmark.circle',
+      );
+    } on MadarError catch (e) {
+      _fail(e);
+    }
+    await loadFloor();
+  }
+
+  /// "Wait": staff know, and the guest waits for the table.
+  Future<void> waitForTable(String bookingId) async {
+    try {
+      _bridge.clashWait(bookingId: bookingId);
+    } on MadarError catch (e) {
+      _fail(e);
+    }
+    await loadFloor();
+  }
+
+  /// "They're here": the guest is at the door, not seated yet.
+  Future<void> bookingArrived(String bookingId) async {
+    try {
+      await _bridge.bookingArrived(bookingId: bookingId);
+    } on MadarError catch (e) {
+      _fail(e);
+    }
+    await loadFloor();
   }
 
   /// The party never came: release their table (optimistic + queued).

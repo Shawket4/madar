@@ -9,6 +9,8 @@ pub use madar_core::held::{
     FloorLayoutView, FloorSectionInfo, FloorTableStateView, TransferQueueView,
 };
 pub use madar_core::reservations::{FloorSectionView, FloorTableView};
+pub use madar_core::clash::ClashAlertView;
+pub use madar_core::stay::StayTimeView;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
@@ -157,6 +159,37 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// The party stays `minutes` more than expected. Offline too; it moves and
+    /// cancels nothing.
+    pub async fn stay_longer(&self, table_id: String, minutes: i32) -> Result<(), MadarError> {
+        self.inner
+            .stay_longer(table_id, minutes)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The times to pick from for "Until a set time". Local.
+    #[frb(sync)]
+    pub fn stay_times(&self, table_id: String) -> Vec<StayTimeView> {
+        self.inner.stay_times(table_id)
+    }
+
+    /// The party stays until `at`, one of `stay_times`.
+    pub async fn stay_until(&self, table_id: String, at: String) -> Result<(), MadarError> {
+        self.inner
+            .stay_until(table_id, at)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Back to the usual estimate.
+    pub async fn stay_usual(&self, table_id: String) -> Result<(), MadarError> {
+        self.inner
+            .stay_usual(table_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
     /// Give a table back without a sale: they left before ordering, or the
     /// wrong table was tapped. Frees it outright — nobody ate, so there is
     /// nothing to bus.
@@ -216,6 +249,23 @@ pub struct _FloorTableStateView {
     pub seated_at: Option<String>,
     /// How many sat down (covers), when anyone counted.
     pub covers: Option<i32>,
+    /// RFC3339: when they are expected to leave. `None` with nobody there.
+    pub planned_end_at: Option<String>,
+    /// Whole minutes past that, and in words ("Over by 10 min").
+    pub over_by_minutes: Option<i32>,
+    pub over_by: Option<String>,
+    /// "Needed by 08:00 PM": the next party's time, when these will be in the way.
+    pub needed_by: Option<String>,
+    /// RFC3339: when staff last said how long they stay, while that stands.
+    pub stay_set_at: Option<String>,
+}
+
+/// A time to pick for "Until a set time": the instant, and how the branch's
+/// clock reads it.
+#[frb(mirror(StayTimeView))]
+pub struct _StayTimeView {
+    pub at: String,
+    pub label: String,
 }
 
 /// The whole branch layout + occupancy, offline.
@@ -223,6 +273,9 @@ pub struct _FloorTableStateView {
 pub struct _FloorLayoutView {
     pub sections: Vec<FloorSectionInfo>,
     pub tables: Vec<FloorTableStateView>,
+    /// Bookings whose table is not free for them, the guests who are here
+    /// first; `None` when there are none.
+    pub clashes: Option<Vec<ClashAlertView>>,
 }
 
 /// One entry of the transfer waitlist, display-ready.

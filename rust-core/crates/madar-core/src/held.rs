@@ -141,6 +141,52 @@ pub(crate) struct TableWire {
     /// party on a move and is cleared when the table stops being seated.
     #[serde(default)]
     pub party_size: Option<i32>,
+    /// The party at this table: the same on every table joined for them, and
+    /// wherever they move. `None` until the server has said.
+    #[serde(default)]
+    pub party_id: Option<String>,
+    /// "Staying longer": the end staff set, when, and which change it was. The
+    /// one said last stands (`madar_stay::latest`). Goes where the party goes.
+    #[serde(default)]
+    pub staff_end_at: Option<String>,
+    #[serde(default)]
+    pub staff_end_set_at: Option<String>,
+    #[serde(default)]
+    pub staff_end_id: Option<String>,
+}
+
+/// What a table's row says about the party at it, and what goes with them when
+/// they move.
+#[derive(Clone, Default)]
+struct Sitting {
+    seated_at: Option<String>,
+    party_size: Option<i32>,
+    party_id: Option<String>,
+    staff_end_at: Option<String>,
+    staff_end_set_at: Option<String>,
+    staff_end_id: Option<String>,
+}
+
+impl TableWire {
+    fn sitting(&self) -> Sitting {
+        Sitting {
+            seated_at: self.seated_at.clone(),
+            party_size: self.party_size,
+            party_id: self.party_id.clone(),
+            staff_end_at: self.staff_end_at.clone(),
+            staff_end_set_at: self.staff_end_set_at.clone(),
+            staff_end_id: self.staff_end_id.clone(),
+        }
+    }
+
+    fn sit(&mut self, s: Sitting) {
+        self.seated_at = s.seated_at;
+        self.party_size = s.party_size;
+        self.party_id = s.party_id;
+        self.staff_end_at = s.staff_end_at;
+        self.staff_end_set_at = s.staff_end_set_at;
+        self.staff_end_id = s.staff_end_id;
+    }
 }
 
 fn default_true() -> bool {
@@ -286,6 +332,19 @@ pub struct FloorTableStateView {
     pub seated_at: Option<String>,
     /// How many sat down (covers), when anyone counted. `None` otherwise.
     pub covers: Option<i32>,
+    /// RFC3339: when the party is expected to leave (`madar_stay`), worked out
+    /// on this read. `None` with nobody there.
+    pub planned_end_at: Option<String>,
+    /// Whole minutes past that; `None` inside it. `over_by` says it in words
+    /// ("Over by 10 min").
+    pub over_by_minutes: Option<i32>,
+    pub over_by: Option<String>,
+    /// "Needed by 08:00 PM": the next party's time, when these are not
+    /// expected to be gone, and the table cleared, before it.
+    pub needed_by: Option<String>,
+    /// RFC3339: when staff last said how long they stay, while that stands;
+    /// `None` on the usual estimate.
+    pub stay_set_at: Option<String>,
 }
 
 /// The whole branch layout + occupancy, offline. EMPTY sections+tables ⇒ the
@@ -295,6 +354,9 @@ pub struct FloorTableStateView {
 pub struct FloorLayoutView {
     pub sections: Vec<FloorSectionInfo>,
     pub tables: Vec<FloorTableStateView>,
+    /// Bookings whose table is not free for them, the guests who are here
+    /// first; `None` when there are none.
+    pub clashes: Option<Vec<crate::clash::ClashAlertView>>,
 }
 
 /// One entry of the transfer waitlist, display-ready (labels resolved).
@@ -820,11 +882,24 @@ pub(crate) fn assign_table_local(
     e.updated_at = now.to_string();
     let out = e.clone();
     save_held(store, &list)?;
+    let mut sitting = None;
     if let Some(old) = previous.filter(|p| Some(p) != out.table_id.as_ref()) {
+        sitting = load_tables(store)?
+            .iter()
+            .find(|t| t.id == old && t.status == "seated")
+            .map(TableWire::sitting);
         set_table_state_local(store, &old, Some("free"), None, false, Some(now))?;
     }
     if let Some(t) = out.table_id.as_deref() {
         set_table_state_local(store, t, Some("seated"), None, false, Some(now))?;
+        // The party moved: when they sat and what staff said go with them.
+        if let Some(s) = sitting {
+            let mut tables = load_tables(store)?;
+            if let Some(w) = tables.iter_mut().find(|w| w.id == t) {
+                w.sit(s);
+            }
+            store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&tables)?)?;
+        }
         autofulfill_local(store, "held_order", id, t, now)?;
     }
     Ok(out)
@@ -965,36 +1040,24 @@ pub(crate) fn swap_tables_local(
             _ => {}
         }
     }
-    type Party = (String, Option<String>, Option<i32>);
-    let party = |t: &TableWire, occupied: bool| -> Party {
-        if occupied {
-            (
-                "seated".to_string(),
-                t.seated_at.clone().or_else(|| Some(now.to_string())),
-                t.party_size,
-            )
-        } else {
-            ("free".to_string(), None, None)
-        }
+    // `None`: nobody comes from that side.
+    let party = |id: &str, occupied: bool| -> Option<Sitting> {
+        let t = tables.iter().find(|t| t.id == id).filter(|_| occupied)?;
+        let mut s = t.sitting();
+        s.seated_at.get_or_insert_with(|| now.to_string());
+        Some(s)
     };
-    let pa = tables
-        .iter()
-        .find(|t| t.id == table_a)
-        .map(|t| party(t, occupied_a));
-    let pb = tables
-        .iter()
-        .find(|t| t.id == table_b)
-        .map(|t| party(t, occupied_b));
-    let empty: Party = ("free".to_string(), None, None);
+    let (pa, pb) = (party(table_a, occupied_a), party(table_b, occupied_b));
     for t in tables.iter_mut() {
         let incoming = if t.id == table_a {
-            pb.clone().unwrap_or(empty.clone())
+            pb.clone()
         } else if t.id == table_b {
-            pa.clone().unwrap_or(empty.clone())
+            pa.clone()
         } else {
             continue;
         };
-        (t.status, t.seated_at, t.party_size) = incoming;
+        t.status = if incoming.is_some() { "seated" } else { "free" }.to_string();
+        t.sit(incoming.unwrap_or_default());
     }
     store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&tables)?)?;
     swap_local(store, table_a, table_b, now)
@@ -1187,8 +1250,7 @@ pub(crate) fn set_table_state_local(
                 t.seated_at = now.map(str::to_string);
             }
         } else {
-            t.seated_at = None;
-            t.party_size = None;
+            t.sit(Sitting::default());
         }
         t.status = s.to_string();
     }
@@ -1308,10 +1370,16 @@ pub(crate) fn layout(store: &Store, my_device: &str) -> CoreResult<FloorLayoutVi
                 booking_phone: None,
                 seated_at: seated.then(|| t.seated_at.clone()).flatten(),
                 covers: seated.then_some(t.party_size).flatten().filter(|n| *n > 0),
+                planned_end_at: None,
+                over_by_minutes: None,
+                over_by: None,
+                needed_by: None,
+                stay_set_at: None,
             }
         })
         .collect();
     Ok(FloorLayoutView {
+        clashes: None,
         sections: sections
             .into_iter()
             .map(|s| FloorSectionInfo {
@@ -1356,57 +1424,6 @@ pub(crate) fn attach_guests(
         t.booking_notes = g.and_then(|g| g.notes.clone());
         t.booking_phone = g.and_then(|g| g.phone.clone());
     }
-}
-
-/// How far ahead a walk-in is told of the table's next booking (owner,
-/// 2026-12-28): fixed here until the branch's own usual stay replaces it.
-pub(crate) const WALK_IN_WINDOW_MINUTES: i64 = 90;
-
-/// A table's next booking, as it stands in the way of a walk-in.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct WalkInClash {
-    pub booking_id: String,
-    pub guest_name: String,
-    pub starts_at: madar_time::OffsetDateTime,
-    /// Whole minutes left before the booking starts, never rounded up; 0 once
-    /// its time has come.
-    pub free_minutes: i64,
-    /// The hold has begun (`held_from` has passed): the table already reads
-    /// Reserved, and seating someone else there needs a confirm.
-    pub reserved: bool,
-}
-
-/// Does seating a walk-in at a table whose next booking is `hint`, at `now`,
-/// clash with that booking? Only a CONFIRMED booking that starts within
-/// `window` and has not ended does. A pure rule: `now` is the caller's
-/// corrected clock, never the device's, and nothing is asked of the network.
-pub(crate) fn walk_in_clash(
-    hint: Option<&BookingHintWire>,
-    now: madar_time::OffsetDateTime,
-    window: madar_time::Duration,
-) -> Option<WalkInClash> {
-    let b = hint?;
-    if b.status != "confirmed" {
-        return None;
-    }
-    let starts = crate::time_compat::api_instant(&b.starts_at)?;
-    if starts - now > window {
-        return None;
-    }
-    // Over once its own time is over; a booking that sends no end is kept
-    // for the window it was booked in.
-    let ends = crate::time_compat::api_instant(&b.ends_at).unwrap_or(starts + window);
-    if ends <= now {
-        return None;
-    }
-    let held_from = crate::time_compat::api_instant(&b.held_from);
-    Some(WalkInClash {
-        booking_id: b.booking_id.clone(),
-        guest_name: b.guest_name.clone(),
-        starts_at: starts,
-        free_minutes: (starts - now).whole_minutes().max(0),
-        reserved: held_from.is_some_and(|h| h <= now),
-    })
 }
 
 /// The waiting queue, FIFO, labels resolved for display.

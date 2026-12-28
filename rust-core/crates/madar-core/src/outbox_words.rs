@@ -230,6 +230,11 @@ mod tests {
                 "sync.err_booking_seated_elsewhere",
             ),
             (
+                "booking_arrived",
+                "BOOKING_NOT_ACTIVE",
+                "sync.err_booking_not_active",
+            ),
+            (
                 "no_show_booking",
                 "BOOKING_SEATED",
                 "sync.err_booking_seated",
