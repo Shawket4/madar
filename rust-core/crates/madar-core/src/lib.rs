@@ -43,6 +43,9 @@ pub(crate) mod api_compat;
 pub mod api_raw;
 pub mod assets;
 /// Cart — client-only in-progress order state, priced via `pricing`.
+pub mod booking_desk;
+#[cfg(test)]
+mod booking_desk_tests;
 pub mod bookings;
 mod branch_reads;
 pub mod cart;
