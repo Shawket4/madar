@@ -8,11 +8,20 @@ extension MadarErrorMessage on MadarBridge {
   String humanMessage(MadarError e) => staffErrorText(e, (k) => tr(key: k));
 }
 
+/// The core's detail for a 403 that did not come from the Madar server.
+const String blockedUpstreamDetail =
+    'blocked before reaching the Madar server (403 without a Madar answer)';
+
 /// The staff app's words for [e]; [words] looks up a core i18n key.
 String staffErrorText(MadarError e, String Function(String key) words) {
   String or(String detail) =>
       detail.trim().isEmpty ? words('err.generic') : detail;
   return switch (e) {
+    // A firewall or WAF answering in the server's place
+    // (`net::BLOCKED_UPSTREAM`): the phone is online, the network blocks us.
+    MadarError_Offline(detail: blockedUpstreamDetail) => words(
+      'err.blocked_upstream',
+    ),
     // Dawam has no offline sign-in to set up (that is the POS teller's
     // sentence, E2E clocking C1): offline, an action that needs the server
     // says so.

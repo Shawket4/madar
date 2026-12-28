@@ -58,7 +58,7 @@ fn human(core: &MadarCore, e: &CoreError) -> KitchenError {
         CoreError::Offline { detail } if detail == madar_core::net::BLOCKED_UPSTREAM => {
             core.tr("err.blocked_upstream".into())
         }
-        CoreError::Offline { .. } => core.tr("err.offline_no_setup".into()),
+        CoreError::Offline { .. } => core.tr("err.needs_connection".into()),
         CoreError::Unauthenticated { detail } => or(detail),
         CoreError::Validation { field, detail } => {
             if field.trim().is_empty() {

@@ -289,7 +289,9 @@ enum LedgerTone { earn, spend, reversal, gift, manual }
 LedgerTone ledgerTone(LedgerEntry e) {
   if (e.kind.startsWith('reverse_')) return LedgerTone.reversal;
   if (e.source == 'manual') return LedgerTone.manual;
-  if (e.source == 'birthday' || e.source == 'winback') return LedgerTone.gift;
+  if (e.source == 'birthday' || e.source == 'winback' || e.source == 'gift') {
+    return LedgerTone.gift;
+  }
   if (e.kind == 'redeem') return LedgerTone.spend;
   return LedgerTone.earn;
 }
@@ -319,6 +321,11 @@ String ledgerLabel(LedgerEntry e, Translator t) {
     'winback' => t('loyalty.ledger.winback'),
     'manual' => t('loyalty.ledger.manual'),
     'merge' => t('loyalty.ledger.merge'),
+    'counter' =>
+      e.kind == 'redeem'
+          ? t('loyalty.ledger.counterRedeem')
+          : t('loyalty.ledger.counterEarn'),
+    'gift' => t('loyalty.ledger.gift'),
     _ => e.kind,
   };
 }
