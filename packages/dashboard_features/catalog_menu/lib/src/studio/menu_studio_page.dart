@@ -428,7 +428,9 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final canEditOptions = ref
         .read(authzProvider)
         .canEverywhere(Cap.menuItemsEdit);
-    final canEditMeal = ref.read(authzProvider).can(Cap.menuCombosEdit);
+    final canEditMeal = ref
+        .read(authzProvider)
+        .canEverywhere(Cap.menuCombosEdit);
     final hasRecipes = planHasFeature(
       ref.read(planFeaturesProvider),
       'inventory',

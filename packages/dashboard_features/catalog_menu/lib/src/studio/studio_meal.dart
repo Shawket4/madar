@@ -44,7 +44,7 @@ class StudioMealSection extends ConsumerWidget {
     final c = context.madarColors;
     final lang = ref.watch(localeProvider);
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuCombosEdit)),
     );
     final itemQ = ref.watch(studioMenuItemProvider(itemId));
     final combosQ = ref.watch(studioCombosProvider);

@@ -156,12 +156,14 @@ class _CombosListState extends ConsumerState<_CombosList>
     final lang = ref.watch(localeProvider);
     final orgId = ref.watch(orgIdProvider);
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuCombosEdit)),
     );
     // A combo is deleted as a menu item.
     final canDelete =
         canEdit &&
-        ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsDelete)));
+        ref.watch(
+          authzProvider.select((a) => a.canEverywhere(Cap.menuItemsDelete)),
+        );
 
     final catsQ = orgId == null ? null : ref.watch(offersCategoriesProvider);
     // A remembered category that is gone is dropped once the list says so.
