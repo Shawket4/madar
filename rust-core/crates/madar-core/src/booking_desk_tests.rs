@@ -374,7 +374,6 @@ async fn an_empty_table_is_given_and_an_unpaid_bill_is_kept() {
         .iter()
         .all(|i| { !matches!(i.op_type.as_str(), "void_ticket" | "settle_open_ticket") }));
     let b = &core.list_arrivals().unwrap();
-    // The edition's list is only of who is still to come.
     assert!(b.iter().all(|b| b.status == "seated" && !b.needs_table));
 }
 
@@ -501,6 +500,179 @@ async fn a_seated_party_is_not_moved_to_another_time() {
         panic!("{e:?}")
     };
     assert_eq!(detail, words(&core, "bookings.already_seated"));
+}
+
+// ── "Not here yet" ───────────────────────────────────────────────────────────
+
+fn undone(core: &MadarCore) -> Vec<Value> {
+    core.store
+        .pending()
+        .unwrap()
+        .iter()
+        .filter(|i| i.op_type == "unseat_booking")
+        .map(|i| serde_json::from_str::<Value>(&i.payload).unwrap())
+        .collect()
+}
+
+/// Seated at T5 by mistake, booked at T4: one tap and she is waited for again
+/// at T4, twice is once, and she can be seated when she comes.
+#[tokio::test]
+async fn a_party_seated_by_mistake_waits_again() {
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    // Nobody sat yet: nothing to take back.
+    assert!(core.unseat_booking(NADINE.into(), false).await.unwrap());
+    core.seat_booking(NADINE.into(), Some(T5.into()))
+        .await
+        .unwrap();
+    let said = core.unseat_check(NADINE.into()).unwrap();
+    assert_eq!((said.table_label.as_str(), said.owed), ("T5", None));
+    for _ in 0..2 {
+        assert!(core.unseat_booking(NADINE.into(), false).await.unwrap());
+    }
+    let ops = undone(&core);
+    assert_eq!(ops.len(), 1, "once");
+    assert_eq!(ops[0]["request"], json!({}));
+    assert_eq!(status_of(&core, T5), "free");
+    let b = core.list_arrivals().unwrap().remove(0);
+    assert_eq!((b.status.as_str(), b.needs_table), ("confirmed", false));
+    assert_eq!(b.table_ids, vec![T4.to_string()]);
+    let reserved = |id: &str| {
+        let t = core.floor_layout().unwrap().tables;
+        let t = t.into_iter().find(|t| t.id == id).unwrap();
+        (t.booking_id, t.booking_status)
+    };
+    assert_eq!(
+        reserved(T4),
+        (Some(NADINE.into()), Some("confirmed".into()))
+    );
+    assert_eq!(reserved(T5).0, None);
+    // A pull in between shows the same.
+    core.reapply_pending_floor_ops();
+    assert_eq!(status_of(&core, T5), "free");
+    core.seat_booking(NADINE.into(), None).await.unwrap();
+    assert_eq!(status_of(&core, T4), "seated");
+    assert_eq!(core.list_arrivals().unwrap()[0].status, "seated");
+    assert_eq!(queued(&core).len(), 2);
+}
+
+/// The table has a bill and a cart by now. It is said first; then either
+/// nobody is there (the bill stays open, the cart is parked) or somebody else
+/// is, and they keep the table and all that is on it.
+#[tokio::test]
+async fn what_was_ordered_at_a_mistaken_table_is_kept() {
+    for keep in [false, true] {
+        let core = nadine("http://127.0.0.1:1", "free").await;
+        core.seat_booking(NADINE.into(), None).await.unwrap();
+        core.cart_add(Some(T4.into()), STEAK.into(), "Steak".into(), 15_000)
+            .unwrap();
+        let bill = core
+            .fire_ticket(
+                Some(T4.into()),
+                None,
+                None,
+                Some(4),
+                Some(NADINE.into()),
+                None,
+            )
+            .await
+            .unwrap()
+            .ticket_id;
+        core.cart_add(Some(T4.into()), TEA.into(), "Tea".into(), 2_000)
+            .unwrap();
+        let mut meta = core.cart_meta(Some(T4.into())).unwrap();
+        meta.booking_id = Some(NADINE.into());
+        core.cart_set_meta(Some(T4.into()), meta).unwrap();
+        assert_eq!(
+            core.unseat_check(NADINE.into()).unwrap().owed,
+            Some(words(&core, "tables.not_here_owed").replace("{table}", "T4"))
+        );
+        let has_table = core.unseat_booking(NADINE.into(), keep).await.unwrap();
+        // She is due and others sit there: hers is to be picked again.
+        assert_eq!(has_table, !keep);
+        let bills = core.overlay_bills(&core.bill_source()).unwrap();
+        let bill = bills.iter().find(|b| b.id == bill).expect("still open");
+        let cart = core.cart_lines(Some(T4.into())).unwrap().len();
+        let parked = core.list_drafts().unwrap().len();
+        assert_eq!(core.cart_meta(Some(T4.into())).unwrap().booking_id, None);
+        let b = core.list_arrivals().unwrap().remove(0);
+        assert_eq!((b.status.as_str(), b.needs_table), ("confirmed", keep));
+        if keep {
+            assert_eq!(bill.table_id.as_deref(), Some(T4));
+            assert_eq!((cart, parked), (1, 0));
+            assert_eq!(undone(&core)[0]["request"], json!({ "keep_table": true }));
+            assert_eq!(status_of(&core, T4), "seated");
+        } else {
+            assert_eq!(bill.table_id, None);
+            assert_eq!((cart, parked), (0, 1));
+            assert_eq!(status_of(&core, T4), "free");
+        }
+    }
+}
+
+/// Another booking has her table by now: she waits with none, and it is said.
+#[tokio::test]
+async fn a_table_taken_meanwhile_is_not_promised_again() {
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    let now = core.corrected_now().rfc3339();
+    let mut b = row(NADINE, "Nadine", 4, &[T5], "seated", &now);
+    b["seated_at"] = json!(now);
+    b["booked_table_ids"] = json!([T4]);
+    seed(&core, &[b, row(OMAR, "Omar", 2, &[T4], "confirmed", &now)]);
+    held::set_table_state_local(&core.store, T5, Some("seated"), None, false, Some(&now)).unwrap();
+    assert!(!core.unseat_booking(NADINE.into(), false).await.unwrap());
+    let l = core.list_arrivals().unwrap();
+    let nadine = l.iter().find(|b| b.id == NADINE).unwrap();
+    assert!(nadine.needs_table && nadine.status == "confirmed");
+    assert_eq!(status_of(&core, T5), "free");
+    // "Seat at another table" when she comes.
+    assert!(!core.seat_options(NADINE.into()).unwrap().options.is_empty());
+}
+
+/// Her table was freed on the floor and a walk-in sat down there: taking her
+/// seating back is not about them.
+#[tokio::test]
+async fn a_later_walk_in_keeps_the_table() {
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    let sat = core.corrected_now() - madar_time::Duration::minutes(40);
+    let mut b = row(NADINE, "Nadine", 4, &[T4], "seated", &sat.rfc3339());
+    b["seated_at"] = json!(sat.rfc3339());
+    seed(&core, &[b]);
+    core.seat_table(T4.into(), Some(2)).await.unwrap();
+    core.cart_add(Some(T4.into()), TEA.into(), "Tea".into(), 2_000)
+        .unwrap();
+    assert_eq!(core.unseat_check(NADINE.into()).unwrap().owed, None);
+    core.unseat_booking(NADINE.into(), false).await.unwrap();
+    assert_eq!(status_of(&core, T4), "seated");
+    assert_eq!(core.cart_lines(Some(T4.into())).unwrap().len(), 1);
+}
+
+/// Waiting again, so a later time is asked of the server like for any other.
+#[tokio::test]
+async fn once_waiting_again_the_booking_can_move() {
+    let (_stub, core) = desk(|_| {
+        StubResponse::json(
+            409,
+            json!({ "error": "Conflict: x", "code": "BOOKING_TABLE_TAKEN" }),
+        )
+    })
+    .await;
+    core.set_online(false);
+    core.seat_booking(NADINE.into(), None).await.unwrap();
+    core.unseat_booking(NADINE.into(), false).await.unwrap();
+    let e = core
+        .move_booking(
+            NADINE.into(),
+            Some("2099-12-31T18:00:00Z".into()),
+            None,
+            vec![],
+            false,
+        )
+        .await
+        .unwrap_err();
+    let CoreError::Server { code, .. } = e else {
+        panic!("asked, not refused here: {e:?}")
+    };
+    assert_eq!(code, "BOOKING_TABLE_TAKEN");
 }
 
 // ── taking a booking ─────────────────────────────────────────────────────────

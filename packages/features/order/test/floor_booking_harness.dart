@@ -175,6 +175,46 @@ final omarWithNoTable = BookingView(
   source: 'public',
 );
 
+final omarAtHisTable = BookingView(
+  id: 'b-t6',
+  guestName: 'Omar',
+  partySize: 4,
+  startsAt: inMinutes(10),
+  endsAt: inMinutes(100),
+  heldFrom: inMinutes(-5),
+  status: 'seated',
+  guestPhone: omarPhone,
+  tableLabels: const ['T6'],
+  tableIds: const ['t6'],
+  needsTable: false,
+  source: 'public',
+);
+
+/// T6 with Omar at it.
+FloorTableStateView omarsTable() => FloorTableStateView(
+  id: 't6',
+  sectionId: 's',
+  label: 'T6',
+  seats: 4,
+  shape: 'circle',
+  status: 'seated',
+  posX: 260,
+  posY: 60,
+  width: 90,
+  height: 90,
+  rotation: 0,
+  heldLockedByOther: false,
+  seatedAt: inMinutes(-5),
+  bookingId: 'b-t6',
+  bookingGuest: 'Omar',
+  bookingParty: 4,
+  bookingStatus: 'seated',
+  bookingStartsAt: inMinutes(10),
+  bookingHeldFrom: inMinutes(-5),
+  bookingNotes: omarNotes,
+  bookingPhone: omarPhone,
+);
+
 class FloorFake implements MadarBridge {
   FloorFake({
     this.mayReadBookings = true,
@@ -209,6 +249,19 @@ class FloorFake implements MadarBridge {
 
   /// Omar was seated with no table.
   bool omarNowhere = false;
+
+  /// Omar was seated at T6; [undoOwed] is on the table by now.
+  bool omarSeated = false;
+  String? undoOwed;
+
+  /// T6 was given to somebody else while he was "seated".
+  bool undoLosesTable = false;
+
+  /// Seatings taken back: the booking, and "others sit there".
+  final List<(String, bool)> undone = [];
+
+  /// Every toast raised.
+  final List<String> said = [];
 
   /// Tables given because the party there left.
   final List<String> left = [];
@@ -275,6 +328,22 @@ class FloorFake implements MadarBridge {
                 ],
         ),
       );
+    }
+    if (n == #unseatCheck) {
+      if (refuse case final e?) return Future<UnseatView>.error(e);
+      return Future<UnseatView>.value(
+        UnseatView(
+          bookingId: a[#bookingId]! as String,
+          guestName: 'Omar',
+          tableLabel: 'T6',
+          owed: undoOwed,
+        ),
+      );
+    }
+    if (n == #unseatBooking) {
+      undone.add((a[#bookingId]! as String, a[#keepTable]! as bool));
+      omarSeated = false;
+      return Future<bool>.value(!undoLosesTable);
     }
     if (n == #seatBookingAt) {
       if (takenMeanwhile) {
@@ -365,12 +434,24 @@ class FloorFake implements MadarBridge {
     if (n == #currentTill || n == #refreshTill) {
       return Future<TillView?>.value();
     }
-    if (n == #floorLayout) return Future<FloorLayoutView>.value(bookedFloor());
+    if (n == #floorLayout) {
+      final f = bookedFloor();
+      return Future<FloorLayoutView>.value(
+        FloorLayoutView(
+          sections: f.sections,
+          tables: [
+            for (final t in f.tables)
+              if (omarSeated && t.id == 't6') omarsTable() else t,
+          ],
+        ),
+      );
+    }
     if (n == #listOpenTickets) return Future<List<TicketView>>.value([]);
     if (n == #listArrivals) {
       return Future<List<BookingView>>.value([
         if (omarNowhere) omarWithNoTable,
-        ...bookedArrivals.skip(omarNowhere ? 1 : 0),
+        if (omarSeated) omarAtHisTable,
+        ...bookedArrivals.skip(omarNowhere || omarSeated ? 1 : 0),
       ]);
     }
     if (n == #listTransferQueue) {
@@ -489,6 +570,9 @@ Future<FloorFake> mountFloor(
     ],
   );
   addTearDown(c.dispose);
+  c.listen(appToastProvider, (_, t) {
+    if (t != null) f.said.add(t.text);
+  });
   await tester.pumpWidget(
     RepaintBoundary(
       key: const ValueKey('shot'),

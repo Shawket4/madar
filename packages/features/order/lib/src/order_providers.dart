@@ -1166,6 +1166,66 @@ class OrderNotifier extends Notifier<OrderState> {
     return SeatOutcome.seated;
   }
 
+  /// Whichever cart this booking was seating forgets it.
+  Future<void> _forgetBooking(String bookingId) async {
+    final tables = state.floorLayout?.tables ?? const <FloorTableStateView>[];
+    for (final table in <String?>[
+      null,
+      ...tables.where((t) => t.bookingId == bookingId).map((t) => t.id),
+    ]) {
+      final cart = ref.read(cartProvider(table));
+      if (cart.meta.bookingId == bookingId) {
+        await cartOf(table).updateMeta((m) => cartMetaWith(m, bookingId: null));
+      }
+    }
+  }
+
+  /// "Not here yet": the party was seated by mistake, so the booking waits
+  /// again (optimistic + queued). [keepTable]: others sit there, and the table
+  /// and all that is on it are theirs. False when the booking came back with no
+  /// table; null when it was refused, which is said here.
+  Future<bool?> unseatBooking(
+    String bookingId, {
+    required bool keepTable,
+  }) async {
+    final at = [
+      for (final t
+          in state.floorLayout?.tables ?? const <FloorTableStateView>[])
+        if (t.bookingId == bookingId) t.id,
+    ];
+    final bool hasTable;
+    try {
+      hasTable = await _bridge.unseatBooking(
+        bookingId: bookingId,
+        keepTable: keepTable,
+      );
+    } on MadarError catch (e) {
+      showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+      return null;
+    }
+    await _forgetBooking(bookingId);
+    if (!keepTable) {
+      // The core parked what was being rung up; the screens' copies follow.
+      for (final t in at) {
+        await cartOf(t).load();
+        _dropPendingCovers(t);
+      }
+      await loadDrafts();
+    }
+    showToast(
+      _tr(hasTable ? 'tables.not_here_done' : 'tables.not_here_no_table'),
+      tone: hasTable ? ChipTone.success : ChipTone.warning,
+      icon: 'calendar',
+    );
+    await loadFloor();
+    _refreshShell();
+    return hasTable;
+  }
+
   /// The party never came: release their table (optimistic + queued).
   Future<void> noShowBooking(String bookingId) async {
     try {
@@ -1178,17 +1238,7 @@ class OrderNotifier extends Notifier<OrderState> {
       );
       return;
     }
-    // Whichever cart this booking was seating forgets it.
-    final tables = state.floorLayout?.tables ?? const <FloorTableStateView>[];
-    for (final table in <String?>[
-      null,
-      ...tables.where((t) => t.bookingId == bookingId).map((t) => t.id),
-    ]) {
-      final cart = ref.read(cartProvider(table));
-      if (cart.meta.bookingId == bookingId) {
-        await cartOf(table).updateMeta((m) => cartMetaWith(m, bookingId: null));
-      }
-    }
+    await _forgetBooking(bookingId);
     showToast(
       _tr('tables.booking_no_show'),
       tone: ChipTone.warning,

@@ -283,6 +283,20 @@ impl World {
                 self.put("booking", &id, b.clone());
                 (200, b)
             }
+            // MadarRust bookings `unseat_core`, for a till that says it in order.
+            "unseat_booking" => {
+                let id = env["booking_id"].as_str().unwrap().to_string();
+                let mut b = self.get("booking", &id).unwrap();
+                if b["status"] == "seated" {
+                    for t in b["table_ids"].as_array().unwrap() {
+                        self.table_is(t.as_str().unwrap(), "free");
+                    }
+                    b["table_ids"] = json!([uid("3")]);
+                    b["status"] = json!("confirmed");
+                    self.put("booking", &id, b.clone());
+                }
+                (200, b)
+            }
             "release_table" => {
                 self.table_is(env["table_id"].as_str().unwrap(), "free");
                 (200, json!({ "ok": true }))
@@ -1280,6 +1294,37 @@ async fn a_booked_party_seated_at_the_wrong_table_is_seated_again() {
         .map(|e| e["request"]["table_ids"].clone())
         .collect();
     assert_eq!(at, [json!([uid("3")]), json!([uid("5")])]);
+}
+
+/// "Not here yet", then she comes and is seated: every screen follows, on line
+/// and off. The second seating is a new word, not the first one again.
+#[tokio::test]
+async fn a_party_put_back_to_waiting_is_seated_when_it_comes() {
+    for up in [true, false] {
+        let (world, _stub, core, mona) = mona_booked().await;
+        if !up {
+            offline(&world, &core);
+        }
+        core.seat_booking(mona.clone(), Some(uid("5")))
+            .await
+            .unwrap();
+        if up {
+            assert_eq!(table_five(&world, &core).await, "seated");
+        }
+        assert!(core.unseat_booking(mona.clone(), false).await.unwrap());
+        let b = core.list_arrivals().unwrap().remove(0);
+        assert_eq!((b.status.as_str(), b.needs_table), ("confirmed", false));
+        assert_eq!(b.table_ids, vec![uid("3")], "where she was booked");
+        if up {
+            assert_eq!(table_five(&world, &core).await, "free");
+            assert_eq!(core.list_arrivals().unwrap()[0].status, "confirmed");
+        }
+        core.seat_booking(mona, Some(uid("5"))).await.unwrap();
+        world.up.store(true, SeqCst);
+        assert_eq!(table_five(&world, &core).await, "seated");
+        assert_eq!(core.list_arrivals().unwrap()[0].status, "seated");
+        assert!(core.store.pending().unwrap().is_empty(), "nothing stuck");
+    }
 }
 
 /// The same with no connection the whole time: both seatings wait, in order.

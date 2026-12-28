@@ -350,6 +350,42 @@ class SeatTakenView {
           note == other.note;
 }
 
+/// What "Not here yet" finds before it changes anything.
+class UnseatView {
+  final String bookingId;
+  final String guestName;
+
+  /// "T6"; empty when they are at no table.
+  final String tableLabel;
+
+  /// "T6 has an unpaid bill or an order.", when it has: ask whose it is.
+  final String? owed;
+
+  const UnseatView({
+    required this.bookingId,
+    required this.guestName,
+    required this.tableLabel,
+    this.owed,
+  });
+
+  @override
+  int get hashCode =>
+      bookingId.hashCode ^
+      guestName.hashCode ^
+      tableLabel.hashCode ^
+      owed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnseatView &&
+          runtimeType == other.runtimeType &&
+          bookingId == other.bookingId &&
+          guestName == other.guestName &&
+          tableLabel == other.tableLabel &&
+          owed == other.owed;
+}
+
 /// Where a booked party can sit, from what this device holds.
 class SeatOptionsView {
   final String bookingId;

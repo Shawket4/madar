@@ -120,8 +120,8 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "open_ticket" | "ticket_add_round" => &[OPEN_TICKETS, FLOOR, KITCHEN, ORDER_FLOW][..],
         "void_ticket" | "void_ticket_line" => &[OPEN_TICKETS, FLOOR, KITCHEN][..],
         "bump_kitchen" | "unbump_kitchen" | "send_cart_to_kitchen" => &[KITCHEN][..],
-        // "They've left" takes a bill off its table.
-        "seat_booking" => &[BOOKINGS, FLOOR, OPEN_TICKETS][..],
+        // "They've left" and "Not here yet" take a bill off its table.
+        "seat_booking" | "unseat_booking" => &[BOOKINGS, FLOOR, OPEN_TICKETS][..],
         "no_show_booking" => &[BOOKINGS, FLOOR][..],
         "swap_tables"
         | "create_table_transfer"

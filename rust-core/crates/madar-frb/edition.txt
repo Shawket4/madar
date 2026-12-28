@@ -270,6 +270,8 @@ till_stats_checked
 tr
 tr_count
 unlock_offline
+unseat_booking
+unseat_check
 unseat_table
 unsubscribe_realtime
 update_customer

@@ -7,7 +7,7 @@ use crate::api::error::MadarError;
 
 pub use madar_core::booking_desk::{
     BookingDayView, BookingTimeView, NewBookingInput, SeatOptionView, SeatOptionsView,
-    SeatTakenView,
+    SeatTakenView, UnseatView,
 };
 pub use madar_core::bookings::{BookingView, WalkInWarningView};
 
@@ -119,6 +119,17 @@ pub struct _SeatTakenView {
     pub note: Option<String>,
 }
 
+/// What "Not here yet" finds before it changes anything.
+#[frb(mirror(UnseatView))]
+pub struct _UnseatView {
+    pub booking_id: String,
+    pub guest_name: String,
+    /// "T6"; empty when they are at no table.
+    pub table_label: String,
+    /// "T6 has an unpaid bill or an order.", when it has: ask whose it is.
+    pub owed: Option<String>,
+}
+
 /// Where a booked party can sit, from what this device holds.
 #[frb(mirror(SeatOptionsView))]
 pub struct _SeatOptionsView {
@@ -173,6 +184,27 @@ impl MadarBridge {
     ) -> Result<(), MadarError> {
         self.inner
             .seat_booking(booking_id, table_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// What "Not here yet" finds at the party's table. A local read.
+    pub async fn unseat_check(&self, booking_id: String) -> Result<UnseatView, MadarError> {
+        self.inner
+            .unseat_check(booking_id)
+            .map_err(MadarError::from)
+    }
+
+    /// "Not here yet": seated by mistake, so the booking waits again. `false`
+    /// when its table was taken meanwhile. `keep_table`: somebody else sits
+    /// there and keeps the table and the bill. Optimistic-local + queued.
+    pub async fn unseat_booking(
+        &self,
+        booking_id: String,
+        keep_table: bool,
+    ) -> Result<bool, MadarError> {
+        self.inner
+            .unseat_booking(booking_id, keep_table)
             .await
             .map_err(MadarError::from)
     }

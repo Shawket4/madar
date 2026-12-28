@@ -90,6 +90,24 @@ pub(crate) struct SeatBookingCommand {
     pub gone_bills: Vec<String>,
 }
 
+/// "Not here yet": a seating made by mistake is taken back.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub(crate) struct UnseatBookingCommand {
+    pub booking_id: String,
+    /// `{}` or `{"keep_table": true}`: the only part the server is sent. It
+    /// decides the rest itself; what follows is this device's read until then.
+    pub request: serde_json::Value,
+    /// The tables freed.
+    #[serde(default)]
+    pub freed: Vec<String>,
+    /// The tables the booking waits for again; empty when they were taken.
+    #[serde(default)]
+    pub back_to: Vec<String>,
+    /// The bills that were on the freed tables: open, at no table.
+    #[serde(default)]
+    pub gone_bills: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) struct NoShowBookingCommand {
     pub booking_id: String,

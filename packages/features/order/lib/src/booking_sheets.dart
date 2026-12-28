@@ -261,6 +261,65 @@ Future<SeatChoice?> showSeatOptions(
   },
 );
 
+/// "Not here yet" at a table with a bill or an order on it: whose is it? True
+/// when others sit there and keep the table, false when nobody does, null when
+/// nothing was chosen.
+Future<bool?> showNotHereYet(
+  BuildContext context, {
+  required UnseatView at,
+  required String Function(String key) word,
+}) => showMadarSheet<bool>(
+  context,
+  size: SheetSize.hug,
+  builder: (sheet) => SingleChildScrollView(
+    key: const ValueKey('not_here.sheet'),
+    padding: const EdgeInsetsDirectional.all(Space.xl),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.lg,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.xs,
+          children: [
+            Text(
+              word('tables.not_here'),
+              style: MadarType.h2.copyWith(
+                color: sheet.madarColors.textPrimary,
+              ),
+            ),
+            Text(
+              [at.guestName, at.tableLabel].join(' · '),
+              style: MadarType.body.copyWith(
+                color: sheet.madarColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        NoticeBanner(text: at.owed ?? '', icon: 'calendar'),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.sm,
+          children: [
+            MadarButton(
+              key: const ValueKey('not_here.free'),
+              label: word('tables.not_here_free'),
+              onTap: () => MadarSheet.close<bool>(sheet, false),
+            ),
+            MadarButton(
+              key: const ValueKey('not_here.keep'),
+              label: word('tables.not_here_keep'),
+              variant: MadarButtonVariant.secondary,
+              onTap: () => MadarSheet.close<bool>(sheet, true),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+);
+
 /// Take a booking, or with [moving] move one. True once the server has it.
 Future<bool> showBookingSheet(
   BuildContext context, {

@@ -1968,7 +1968,7 @@ const HELD: &str = "WITH RECURSIVE held(seq) AS ( \
 
 /// Ops that say how one thing stands now, so two on the same thing must land
 /// in the order they were tapped. None of them belongs to a till.
-const TAPS: [&str; 12] = [
+const TAPS: [&str; 13] = [
     "bump_kitchen",
     "unbump_kitchen",
     "send_cart_to_kitchen",
@@ -1977,6 +1977,7 @@ const TAPS: [&str; 12] = [
     "clear_table",
     "swap_tables",
     "seat_booking",
+    "unseat_booking",
     "no_show_booking",
     "create_table_transfer",
     "fulfill_table_transfer",
@@ -1995,6 +1996,8 @@ fn tapped(payload: &str) -> Vec<String> {
         "/table_id",
         "/request/table_id",
         "/request/table_ids/0",
+        "/freed/0",
+        "/freed/1",
         "/request/table_a",
         "/request/table_b",
     ]
@@ -2584,6 +2587,10 @@ mod tests {
             (
                 "seat_booking",
                 r#"{"booking_id":"b","request":{"table_ids":["t1"]}}"#,
+            ),
+            (
+                "unseat_booking",
+                r#"{"booking_id":"b","request":{},"freed":["t2","t1"]}"#,
             ),
         ] {
             assert!(first_then(hold, next), "{next:?}");

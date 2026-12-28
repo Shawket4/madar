@@ -1494,6 +1494,29 @@ pub(crate) fn set_booking_status_local(
     Ok(())
 }
 
+/// The booking `hint` is at `tables` now, and at no other. Another booking's
+/// hint gives way only to one that starts sooner: a table shows its next.
+pub(crate) fn set_booking_tables_local(
+    store: &Store,
+    hint: &BookingHintWire,
+    tables: &[String],
+) -> CoreResult<()> {
+    let starts = |b: &BookingHintWire| crate::time_compat::api_instant(&b.starts_at);
+    let mut all = load_tables(store)?;
+    for t in all.iter_mut() {
+        let next = t.next_booking.as_ref();
+        let ours = next.is_some_and(|b| b.booking_id == hint.booking_id);
+        if tables.contains(&t.id) {
+            if ours || next.is_none_or(|b| starts(b) > starts(hint)) {
+                t.next_booking = Some(hint.clone());
+            }
+        } else if ours {
+            t.next_booking = None;
+        }
+    }
+    store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&all)?)
+}
+
 /// A booking moved by this till: the tables it no longer has, or no longer has
 /// at that time, stop reading as booked for it before the feed says so.
 pub(crate) fn forget_moved_booking(

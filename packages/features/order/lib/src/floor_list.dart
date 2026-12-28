@@ -187,6 +187,7 @@ enum FloorAction {
   cleared,
   seatBooking,
   seatElsewhere,
+  notHereYet,
   moveBooking,
   callGuest,
   noShow,

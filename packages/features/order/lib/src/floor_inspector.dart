@@ -450,6 +450,17 @@ extension on _FloorTableDetailState {
     );
     final acts = model.actions(canCharge: w.canCharge);
     final out = <Widget>[];
+    // A booked party marked seated by mistake: it waits again.
+    final notHereYet = [
+      if (tableBookingSeated(w.table)) ...[
+        const SizedBox(height: Space.sm),
+        button(
+          FloorAction.notHereYet,
+          word('tables.not_here'),
+          glyph: MadarGlyph.calendar,
+        ),
+      ],
+    ];
 
     switch (state) {
       case TableGlyphState.free || TableGlyphState.held:
@@ -584,6 +595,7 @@ extension on _FloorTableDetailState {
               glyph: MadarGlyph.move,
             ),
           )
+          ..addAll(notHereYet)
           ..add(const SizedBox(height: Space.sm))
           ..add(
             pair(
@@ -637,6 +649,7 @@ extension on _FloorTableDetailState {
               ),
             ),
           )
+          ..addAll(notHereYet)
           ..add(const SizedBox(height: Space.sm))
           ..add(
             pair(

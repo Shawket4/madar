@@ -40537,6 +40537,16 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
       throw UnimplementedError('regenerate the bridge');
 
   @override
+  Future<bool> unseatBooking({
+    required String bookingId,
+    required bool keepTable,
+  }) => throw UnimplementedError('regenerate the bridge');
+
+  @override
+  Future<UnseatView> unseatCheck({required String bookingId}) =>
+      throw UnimplementedError('regenerate the bridge');
+
+  @override
   Future<BookingView> moveBooking({
     required String bookingId,
     String? startsAt,

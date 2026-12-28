@@ -378,6 +378,139 @@ void main() {
     });
   });
 
+  group('seated by mistake: not here yet', () {
+    testWidgets("one tap on the table's card", (tester) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake()..omarSeated = true,
+      );
+      await tester.tap(find.text('T6').first);
+      await settle(tester);
+      expect(find.text(floorWord('tables.not_here')), findsOneWidget);
+      await shot(tester, 'till-en-not-here-card');
+      await _tap(tester, 'floor.action.notHereYet');
+      expect(fake.undone, [('b-t6', false)]);
+      expect(fake.said, [floorWord('tables.not_here_done')]);
+    });
+
+    testWidgets('one tap in Arrivals', (tester) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake()..omarSeated = true,
+      );
+      expect(
+        tester
+            .widget<MadarChip>(find.byKey(const ValueKey('floor.arrivals')))
+            .count,
+        1,
+        reason: 'only Nadine is still to come',
+      );
+      await openArrivals(tester);
+      expect(
+        find.byKey(const ValueKey('arrival.not_here.b-t4')),
+        findsNothing,
+        reason: 'she is still waited for',
+      );
+      await shot(tester, 'till-en-not-here-arrivals');
+      await _tap(tester, 'arrival.not_here.b-t6');
+      expect(fake.undone, [('b-t6', false)]);
+    });
+
+    for (final keep in [false, true]) {
+      testWidgets('a bill or a cart is said first, and somebody chooses '
+          '(${keep ? 'others sit there' : 'nobody is there'})', (tester) async {
+        final owed = floorWord(
+          'tables.not_here_owed',
+        ).replaceAll('{table}', 'T6');
+        final fake = await mountFloor(
+          tester,
+          fake: FloorFake()
+            ..omarSeated = true
+            ..undoOwed = owed,
+        );
+        await openArrivals(tester);
+        await _tap(tester, 'arrival.not_here.b-t6');
+        expect(find.text(owed), findsOneWidget);
+        if (!keep) await shot(tester, 'till-en-not-here-owed');
+        // Closed without an answer: nothing changed.
+        await tester.tapAt(const Offset(5, 5));
+        await settle(tester);
+        expect(find.text(owed), findsNothing);
+        expect(fake.undone, isEmpty);
+        await openArrivals(tester);
+        await _tap(tester, 'arrival.not_here.b-t6');
+        await _tap(tester, keep ? 'not_here.keep' : 'not_here.free');
+        expect(fake.undone, [('b-t6', keep)]);
+      });
+    }
+
+    testWidgets('its table was taken: Arrivals opens with another table', (
+      tester,
+    ) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake()
+          ..omarSeated = true
+          ..undoLosesTable = true,
+      );
+      await tester.tap(find.text('T6').first);
+      await settle(tester);
+      await _tap(tester, 'floor.action.notHereYet');
+      expect(fake.said, [floorWord('tables.not_here_no_table')]);
+      expect(
+        find.byKey(const ValueKey('arrival.elsewhere.b-t6')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('also for a party that sits at no table', (tester) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake()..omarNowhere = true,
+      );
+      await openArrivals(tester);
+      await _tap(tester, 'arrival.not_here.b-t6');
+      expect(fake.undone, [('b-t6', false)]);
+    });
+
+    testWidgets('a refusal is said and changes nothing', (tester) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake()
+          ..omarSeated = true
+          ..refuse = MadarError.validation(
+            field: '',
+            detail: floorWord('bookings.unknown'),
+          ),
+      );
+      await openArrivals(tester);
+      await _tap(tester, 'arrival.not_here.b-t6');
+      expect(fake.said, [floorWord('bookings.unknown')]);
+      expect(fake.undone, isEmpty);
+    });
+
+    testWidgets('on a phone, in Arabic', (tester) async {
+      await mountFloor(
+        tester,
+        size: phoneSize,
+        fake: FloorFake(arabic: true)
+          ..omarSeated = true
+          ..undoOwed = floorWord(
+            'tables.not_here_owed',
+            arabic: true,
+          ).replaceAll('{table}', 'T6'),
+      );
+      await openArrivals(tester);
+      await shot(tester, 'phone-ar-not-here-arrivals');
+      await _tap(tester, 'arrival.not_here.b-t6');
+      expect(
+        find.text(floorWord('tables.not_here_keep', arabic: true)),
+        findsOneWidget,
+      );
+      await shot(tester, 'phone-ar-not-here-owed');
+    });
+  });
+
   group('moving a booking', () {
     testWidgets('sends only what changed', (tester) async {
       final fake = await mountFloor(tester);
