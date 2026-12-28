@@ -9,6 +9,7 @@ pub use madar_core::held::{
     FloorLayoutView, FloorSectionInfo, FloorTableStateView, TransferQueueView,
 };
 pub use madar_core::reservations::{FloorSectionView, FloorTableView};
+pub use madar_core::stay::StayTimeView;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
@@ -166,15 +167,16 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-    /// The party stays until `hour`:`minute`, the branch's next such time.
-    pub async fn stay_until(
-        &self,
-        table_id: String,
-        hour: i32,
-        minute: i32,
-    ) -> Result<(), MadarError> {
+    /// The times to pick from for "Until a set time". Local.
+    #[frb(sync)]
+    pub fn stay_times(&self, table_id: String) -> Vec<StayTimeView> {
+        self.inner.stay_times(table_id)
+    }
+
+    /// The party stays until `at`, one of `stay_times`.
+    pub async fn stay_until(&self, table_id: String, at: String) -> Result<(), MadarError> {
         self.inner
-            .stay_until(table_id, hour, minute)
+            .stay_until(table_id, at)
             .await
             .map_err(MadarError::from)
     }
@@ -255,6 +257,14 @@ pub struct _FloorTableStateView {
     pub needed_by: Option<String>,
     /// RFC3339: when staff last said how long they stay, while that stands.
     pub stay_set_at: Option<String>,
+}
+
+/// A time to pick for "Until a set time": the instant, and how the branch's
+/// clock reads it.
+#[frb(mirror(StayTimeView))]
+pub struct _StayTimeView {
+    pub at: String,
+    pub label: String,
 }
 
 /// The whole branch layout + occupancy, offline.

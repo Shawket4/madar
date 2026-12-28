@@ -122,6 +122,19 @@ impl NextUp {
     }
 }
 
+/// A time to pick for "Until a set time".
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct StayTimeView {
+    /// RFC3339 instant (UTC).
+    pub at: String,
+    /// On the branch's clock, in the till's language.
+    pub label: String,
+}
+
+/// Six hours of quarter hours.
+const STAY_TIMES: i64 = 24;
+
 /// Everything one look at the floor needs, read once.
 pub(crate) struct Room {
     pub now: i64,
@@ -430,31 +443,42 @@ impl MadarCore {
         self.say_stay(&room, table_id, Some(end))
     }
 
-    /// The party stays until `hour`:`minute` on the branch's clock: the next
-    /// time it reads that.
-    pub async fn stay_until(
-        &self,
-        table_id: String,
-        hour: i32,
-        minute: i32,
-    ) -> Result<(), CoreError> {
-        let bad = || CoreError::Validation {
-            field: "time".into(),
-            detail: i18n::tr(&self.current_locale(), "tables.stay_bad_time"),
+    /// The times to pick from for "Until a set time": the next quarter hours,
+    /// as the branch's clock reads them. Empty with nobody at the table.
+    pub fn stay_times(&self, table_id: String) -> Vec<StayTimeView> {
+        const QUARTER: i64 = 15 * 60_000;
+        let Ok(room) = self.room() else {
+            return Vec::new();
         };
-        let (h, m) = match (u32::try_from(hour), u32::try_from(minute)) {
-            (Ok(h @ 0..=23), Ok(m @ 0..=59)) => (h, m),
-            _ => return Err(bad()),
-        };
-        let tz = timefmt::branch_tz(&self.store);
-        let now = self.corrected_now();
-        let today = madar_time::today_in(tz, now);
-        let mut end = madar_time::local_instant(tz, today, h, m);
-        if end <= now {
-            let tomorrow = today.next_day().ok_or_else(bad)?;
-            end = madar_time::local_instant(tz, tomorrow, h, m);
+        let seated = room
+            .table(&table_id)
+            .is_some_and(|t| matches!(room.now_at(t), TableNow::Seated(_)));
+        if !seated {
+            return Vec::new();
         }
-        self.say_stay(&self.room()?, table_id, Some(ms(end)))
+        let first = (room.now.div_euclid(QUARTER) + 1) * QUARTER;
+        (0..STAY_TIMES)
+            .map(|n| {
+                let at = text(first + n * QUARTER);
+                StayTimeView {
+                    label: self.wall_time(&at),
+                    at,
+                }
+            })
+            .collect()
+    }
+
+    /// The party stays until `at` (RFC3339, one of [`Self::stay_times`]).
+    pub async fn stay_until(&self, table_id: String, at: String) -> Result<(), CoreError> {
+        let room = self.room()?;
+        // A time that has gone by, or not a time: the sheet stood open.
+        let end = ms_of(&at)
+            .filter(|end| *end > room.now && *end - room.now <= 24 * 60 * 60_000)
+            .ok_or_else(|| CoreError::Validation {
+                field: "time".into(),
+                detail: i18n::tr(&self.current_locale(), "tables.stay_bad_time"),
+            })?;
+        self.say_stay(&room, table_id, Some(end))
     }
 
     /// Back to the usual estimate.

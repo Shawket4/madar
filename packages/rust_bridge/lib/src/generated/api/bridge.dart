@@ -2385,6 +2385,25 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// clock; it never touches the network.
   WalkInWarningView? walkInCheck({required String tableId});
 
+  /// The table's next booking when it starts within the branch's usual stay, and a table that would do instead.
+  WalkInWarningView? seatingCheck({
+    required String tableId,
+    int? covers,
+    String? bookingId,
+  });
+
+  /// The party stays `minutes` more than expected.
+  Future<void> stayLonger({required String tableId, required int minutes});
+
+  /// The times to pick from for "Until a set time".
+  List<StayTimeView> stayTimes({required String tableId});
+
+  /// The party stays until `at`, one of `stayTimes`.
+  Future<void> stayUntil({required String tableId, required String at});
+
+  /// Back to the usual estimate.
+  Future<void> stayUsual({required String tableId});
+
   /// Catalog ingredients matching a name. Offline.
   List<WasteIngredientView> wasteIngredients({required String query});
 

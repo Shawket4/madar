@@ -236,29 +236,38 @@ async fn an_older_queued_change_does_not_beat_a_newer_one() {
     assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 15);
 }
 
+/// The times offered are quarter hours still to come; one that has gone by
+/// while the sheet stood open is refused, and nothing is queued.
 #[tokio::test]
-async fn a_set_time_is_the_branchs_next_such_time() {
+async fn a_set_time_is_one_still_to_come() {
     let core = core().await;
-    core.store
-        .kv_put(crate::checkout::KEY_BRANCH_TZ, "Africa/Cairo")
+    floor(
+        &core,
+        &[
+            table(&core, T4, "T4", Some(5), json!({})),
+            table(&core, T2, "T2", None, json!({})),
+        ],
+    );
+    let times = core.stay_times(T4.into());
+    assert_eq!(times.len(), 24);
+    let first = crate::time_compat::api_instant(&times[0].at).unwrap();
+    assert!(first > core.corrected_now());
+    assert!(first <= core.corrected_now() + Duration::minutes(15));
+    assert_eq!(crate::stay::ms(first) % (15 * 60_000), 0);
+    assert!(core.stay_times(T2.into()).is_empty(), "nobody there");
+    let gone = (core.corrected_now() - Duration::minutes(1)).rfc3339();
+    for bad in [gone.as_str(), "", "half past eight"] {
+        assert!(core.stay_until(T4.into(), bad.into()).await.is_err());
+    }
+    assert!(stays(&core).is_empty());
+    core.stay_until(T4.into(), times[3].at.clone())
+        .await
         .unwrap();
-    floor(&core, &[table(&core, T4, "T4", Some(5), json!({}))]);
-    let tz = crate::time_compat::testing::zone("Africa/Cairo");
-    // An hour ago on the branch's wall clock is that time tomorrow.
-    for (offset, days) in [(2, 0), (-1, 1)] {
-        let at = madar_time::local_parts(tz, core.corrected_now() + Duration::hours(offset));
-        core.stay_until(T4.into(), at.hour as i32, at.minute as i32)
-            .await
-            .unwrap();
-        let end = stays(&core).pop().unwrap()["request"]["end_at"].clone();
-        let end = crate::time_compat::api_instant(end.as_str().unwrap()).unwrap();
-        assert!(end > core.corrected_now());
-        let hours = (end - core.corrected_now()).whole_hours();
-        assert!((offset + days * 24 - 2..=offset + days * 24 + 1).contains(&hours));
-    }
-    for (h, m) in [(24, 0), (-1, 0), (10, 60)] {
-        assert!(core.stay_until(T4.into(), h, m).await.is_err());
-    }
+    let end = view(&core, T4).planned_end_at.unwrap();
+    assert_eq!(
+        crate::time_compat::api_instant(&end),
+        crate::time_compat::api_instant(&times[3].at)
+    );
 }
 
 /// Nobody there, plates on it, or a table this till never heard of: said, and

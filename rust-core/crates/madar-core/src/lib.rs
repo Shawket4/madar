@@ -239,7 +239,7 @@ pub mod updates;
 #[cfg(test)]
 mod walk_in_tests;
 /// How long a table is taken: the shared rule over the floor and the bills.
-pub(crate) mod stay;
+pub mod stay;
 #[cfg(test)]
 mod stay_tests;
 pub mod waste;

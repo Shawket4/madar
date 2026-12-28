@@ -244,6 +244,7 @@ split_rest_here
 start_realtime
 start_reconfigure
 stay_longer
+stay_times
 stay_until
 stay_usual
 suggested_opening_cash_minor

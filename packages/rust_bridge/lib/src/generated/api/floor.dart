@@ -107,6 +107,11 @@ class FloorTableStateView {
 
   /// How many sat down (covers), when anyone counted.
   final int? covers;
+  final String? plannedEndAt;
+  final int? overByMinutes;
+  final String? overBy;
+  final String? neededBy;
+  final String? staySetAt;
 
   const FloorTableStateView({
     required this.id,
@@ -134,6 +139,11 @@ class FloorTableStateView {
     this.bookingPhone,
     this.seatedAt,
     this.covers,
+    this.plannedEndAt,
+    this.overByMinutes,
+    this.overBy,
+    this.neededBy,
+    this.staySetAt,
   });
 
   @override
@@ -162,7 +172,12 @@ class FloorTableStateView {
       bookingNotes.hashCode ^
       bookingPhone.hashCode ^
       seatedAt.hashCode ^
-      covers.hashCode;
+      covers.hashCode ^
+      plannedEndAt.hashCode ^
+      overByMinutes.hashCode ^
+      overBy.hashCode ^
+      neededBy.hashCode ^
+      staySetAt.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -193,7 +208,12 @@ class FloorTableStateView {
           bookingNotes == other.bookingNotes &&
           bookingPhone == other.bookingPhone &&
           seatedAt == other.seatedAt &&
-          covers == other.covers;
+          covers == other.covers &&
+          plannedEndAt == other.plannedEndAt &&
+          overByMinutes == other.overByMinutes &&
+          overBy == other.overBy &&
+          neededBy == other.neededBy &&
+          staySetAt == other.staySetAt;
 }
 
 /// What a table has done over the window, and what it earns.
@@ -405,4 +425,24 @@ class TransferQueueView {
           note == other.note &&
           status == other.status &&
           createdAt == other.createdAt;
+}
+
+/// A time to pick for "Until a set time": the instant, and how the branch's
+/// clock reads it.
+class StayTimeView {
+  final String at;
+  final String label;
+
+  const StayTimeView({required this.at, required this.label});
+
+  @override
+  int get hashCode => at.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StayTimeView &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          label == other.label;
 }

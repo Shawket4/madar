@@ -109,6 +109,8 @@ class WalkInWarningView {
   /// The guest's own words and phone, as typed; only with `bookings.read`.
   final String? notes;
   final String? guestPhone;
+  final String? suggestedTableId;
+  final String? suggestedTableLabel;
 
   const WalkInWarningView({
     required this.tableId,
@@ -121,6 +123,8 @@ class WalkInWarningView {
     required this.detail,
     this.notes,
     this.guestPhone,
+    this.suggestedTableId,
+    this.suggestedTableLabel,
   });
 
   @override
@@ -134,7 +138,9 @@ class WalkInWarningView {
       headline.hashCode ^
       detail.hashCode ^
       notes.hashCode ^
-      guestPhone.hashCode;
+      guestPhone.hashCode ^
+      suggestedTableId.hashCode ^
+      suggestedTableLabel.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -150,5 +156,7 @@ class WalkInWarningView {
           headline == other.headline &&
           detail == other.detail &&
           notes == other.notes &&
-          guestPhone == other.guestPhone;
+          guestPhone == other.guestPhone &&
+          suggestedTableId == other.suggestedTableId &&
+          suggestedTableLabel == other.suggestedTableLabel;
 }
