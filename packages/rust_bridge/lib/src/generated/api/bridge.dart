@@ -2380,6 +2380,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     ApprovalView? approval,
   });
 
+  /// Seating a walk-in at `table_id` now: the table's next booking when it
+  /// starts within 90 minutes, else `None`. A local read on the corrected
+  /// clock; it never touches the network.
+  WalkInWarningView? walkInCheck({required String tableId});
+
   /// Catalog ingredients matching a name. Offline.
   List<WasteIngredientView> wasteIngredients({required String query});
 

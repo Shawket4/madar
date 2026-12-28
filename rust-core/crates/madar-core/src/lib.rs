@@ -236,6 +236,8 @@ pub mod timefmt;
 mod trust_tests;
 /// Windows over-the-air updates (check, verify, download, stage, hand-off).
 pub mod updates;
+#[cfg(test)]
+mod walk_in_tests;
 pub mod waste;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
@@ -8447,7 +8449,9 @@ impl MadarCore {
     /// The branch floor: sections + tables + held-order occupancy, fully
     /// offline. EMPTY when the branch has no layout — the host's feature gate.
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
-        held::layout(&self.store, &self.lan_device_id())
+        let mut view = held::layout(&self.store, &self.lan_device_id())?;
+        held::attach_guests(&mut view, &self.booking_guests());
+        Ok(view)
     }
 
     /// The transfer waitlist (waiting entries, FIFO, display-ready).

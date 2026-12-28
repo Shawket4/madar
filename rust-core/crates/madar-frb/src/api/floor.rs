@@ -208,6 +208,10 @@ pub struct _FloorTableStateView {
     pub booking_starts_at: Option<String>,
     pub booking_held_from: Option<String>,
     pub booking_status: Option<String>,
+    /// That booking's notes, in the guest's own words, and their phone.
+    /// `None` without `bookings.read`, when blank, or before the row arrives.
+    pub booking_notes: Option<String>,
+    pub booking_phone: Option<String>,
     /// RFC3339: when the party at this table sat down. `None` unless seated.
     pub seated_at: Option<String>,
     /// How many sat down (covers), when anyone counted.

@@ -52,6 +52,32 @@ impl From<madar_api::models::BookingView> for BookingView {
     }
 }
 
+/// What the till says before a walk-in sits at a table booked soon:
+/// "Booked at 08:00 PM for Nadine. Free for 30 min." Read from what the till
+/// holds, on the corrected clock (`MadarCore::walk_in_check`).
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq)]
+pub struct WalkInWarningView {
+    pub table_id: String,
+    pub booking_id: String,
+    pub guest_name: String,
+    /// RFC3339 instant (UTC); the headline already says it in the branch zone.
+    pub starts_at: String,
+    /// Whole minutes the table is free before they come; 0 once they are due.
+    pub free_minutes: i32,
+    /// The table is already Reserved for them: seating someone else needs a
+    /// confirm.
+    pub reserved: bool,
+    /// "Booked at 08:00 PM for Nadine." in the till's language.
+    pub headline: String,
+    /// "Free for 30 min.", or "Due now." once their time has come.
+    pub detail: String,
+    /// The guest's own words and phone, as typed; only for a person with
+    /// `bookings.read`.
+    pub notes: Option<String>,
+    pub guest_phone: Option<String>,
+}
+
 /// Outbox payloads (the `/sync/replay` bodies minus the actor, which the drain adds).
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) struct SeatBookingCommand {

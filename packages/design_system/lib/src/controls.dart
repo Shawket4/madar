@@ -1672,6 +1672,7 @@ class MadarRow extends StatelessWidget {
     this.chevron,
     this.dense = false,
     this.titleStyle,
+    this.below,
     super.key,
   });
 
@@ -1683,6 +1684,9 @@ class MadarRow extends StatelessWidget {
 
   /// How many lines [subtitle] may take before it is cut.
   final int subtitleLines;
+
+  /// Anything under the second line, never cut (a booked guest's own notes).
+  final Widget? below;
 
   /// A leading glyph in the secondary text colour.
   final MadarGlyph? glyph;
@@ -1767,6 +1771,11 @@ class MadarRow extends StatelessWidget {
                       style: MadarType.bodySm.copyWith(
                         color: colors.textSecondary,
                       ),
+                    ),
+                  if (below != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(top: Space.xs),
+                      child: below,
                     ),
                 ],
               ),
