@@ -4486,6 +4486,7 @@
  "loyalty.ledger.birthday": "Birthday gift",
  "loyalty.ledger.winback": "Win-back gift",
  "loyalty.ledger.manual": "Manual adjustment",
+ "loyalty.ledger.merge": "Member merge",
  "loyalty.ledger.by": "by {{name}}",
  "loyalty.ledger.bySystem": "automatic",
  "loyalty.ledger.counterEarn": "Stamped at the counter",

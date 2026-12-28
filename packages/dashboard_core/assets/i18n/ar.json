@@ -4632,6 +4632,7 @@
  "loyalty.ledger.birthday": "هدية عيد ميلاد",
  "loyalty.ledger.winback": "هدية العودة",
  "loyalty.ledger.manual": "تعديل يدوي",
+ "loyalty.ledger.merge": "دمج عضوين",
  "loyalty.ledger.by": "بواسطة {{name}}",
  "loyalty.ledger.bySystem": "تلقائي",
  "loyalty.ledger.counterEarn": "ختم عند الكاشير",

@@ -228,6 +228,8 @@ const Map<String, String> coreCodeSentences = {
   if (!kEdition)
     'That sale was refunded in full — it earns no points':
         'err.code.loyalty_sale_refunded',
+  if (!kEdition)
+    'No member for that card': 'err.code.loyalty_no_member',
   'This was done under the name of someone who was not signed in on this till, so it was not applied.':
       'err.code.replay_author_unverified',
   'This was done at a branch this sign-in does not work at, so it was not applied.':

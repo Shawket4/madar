@@ -318,6 +318,7 @@ String ledgerLabel(LedgerEntry e, Translator t) {
     'birthday' => t('loyalty.ledger.birthday'),
     'winback' => t('loyalty.ledger.winback'),
     'manual' => t('loyalty.ledger.manual'),
+    'merge' => t('loyalty.ledger.merge'),
     _ => e.kind,
   };
 }
