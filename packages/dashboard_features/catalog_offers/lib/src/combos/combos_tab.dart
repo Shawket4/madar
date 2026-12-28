@@ -336,6 +336,7 @@ class _CombosListState extends ConsumerState<_CombosList>
       label: t('combos.col.price'),
       numeric: true,
       text: (c) => f.fmtMoney(c.price),
+      figure: (c) => f.fmtMoney(c.price),
       cell: (context, c) => Text(
         dashFigure(f.fmtMoney(c.price)),
         maxLines: 1,

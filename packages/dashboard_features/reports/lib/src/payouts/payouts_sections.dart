@@ -336,6 +336,7 @@ class PayoutSplitCard extends ConsumerWidget {
             numeric: true,
             minWidth: 120,
             text: (row) => f.fmtMoney(row.total),
+            figure: (row) => f.fmtMoney(row.total),
             sortValue: (row) => row.total,
             cell: (context, row) => Text(
               dashFigure(f.fmtMoney(row.total)),

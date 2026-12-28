@@ -92,7 +92,10 @@ void main() {
       expect(need, lessThanOrEqualTo(p.size.width + 0.5));
       if (scale < 2) {
         // It took a shorter form or a smaller size that fits as it is.
-        final slot = find.ancestor(of: figure, matching: find.byType(FittedBox));
+        final slot = find.ancestor(
+          of: figure,
+          matching: find.byType(FittedBox),
+        );
         expect(need, lessThanOrEqualTo(tester.getSize(slot).width + 0.5));
       }
     });

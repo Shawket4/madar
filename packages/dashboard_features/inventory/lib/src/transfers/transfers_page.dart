@@ -874,6 +874,7 @@ class TransfersTable extends ConsumerWidget {
           DashColumn(
             id: 'value',
             label: t('inventory.transfers.value'),
+            figure: (tr) => f.fmtMoney(tr.value),
             cell: (context, tr) =>
                 Text(tr.value == null ? '—' : f.fmtMoney(tr.value)),
             numeric: true,
@@ -992,6 +993,7 @@ class DifferencesTable extends ConsumerWidget {
         DashColumn(
           id: 'value_difference',
           label: t('inventory.transfers.value'),
+          figure: (r) => f.fmtMoney(r.valueDifference, signed: true),
           cell: (context, r) =>
               Text(f.fmtMoney(r.valueDifference, signed: true)),
           numeric: true,

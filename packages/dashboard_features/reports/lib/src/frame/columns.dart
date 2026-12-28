@@ -167,6 +167,7 @@ List<DashColumn<R>> tableColumns<R>(
           _ => null,
         },
         sortable: true,
+        figure: c.numeric ? (r) => c.read(f, r) : null,
         cell: (context, r) => KeyedSubtree(
           key: rowKey == null ? null : reportCellKey(rowKey(r), c.id),
           child: switch (c.cell) {
