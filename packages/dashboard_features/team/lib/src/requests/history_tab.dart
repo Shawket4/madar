@@ -18,6 +18,7 @@ import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
 import '../shared/refresh_toast.dart';
 import '../shared/staff_query.dart';
+import '../shared/team_format.dart' show teamTodayIsoOf;
 import '../shared/team_util.dart';
 import 'history_data.dart';
 import 'requests_dialogs.dart';
@@ -294,9 +295,16 @@ class RequestRow extends ConsumerWidget {
         ),
         // Reading requests is not deciding them: someone else's needs the
         // right.
+        // An unpaid day off that has begun is a manager's to cancel.
         if (live &&
-            (mine ||
-                ref.watch(authzProvider.select((a) => a.can(Cap.hrLeaveEdit)))))
+            (mine
+                ? !(r.kind == 'leave' &&
+                      r.status == 'approved' &&
+                      r.isPaid == false &&
+                      r.onDate.compareTo(teamTodayIsoOf(ref)) <= 0)
+                : ref.watch(
+                    authzProvider.select((a) => a.can(Cap.hrLeaveEdit)),
+                  )))
           DashRowMenu(
             name: r.employeeName ?? '—',
             acts: [
