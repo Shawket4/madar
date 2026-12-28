@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**avg_order_value** | **i64** | Average bill as rung up — a refund does not shrink what was ordered. | 
+**avg_order_value** | **i64** | Average bill after refunds: `revenue / orders`. | 
 **orders** | **i64** |  | 
 **revenue** | **i64** | Net of refunds against this teller's sales. | 
 **shifts** | **i64** |  | 
