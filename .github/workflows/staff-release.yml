@@ -7,6 +7,7 @@ name: Staff release
 # Runs ONLY on its own tag (owner, 2026-09-25: no build on pushes to main):
 #   git tag staff-v1.0.0 && git push origin staff-v1.0.0  (TestFlight + AAB + GitHub Release)
 # The POS has its own tags (v*.*.*, deploy.yml); a POS tag never builds Dawam.
+# A tag whose version is not the one in apps/staff/pubspec.yaml fails before anything builds.
 # A tag with a suffix (staff-v1.0.0-beta.1) publishes as a pre-release.
 # A manual run (workflow_dispatch) needs this file on the default branch;
 # until it is merged, a tag is the way to run it.
@@ -42,8 +43,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Tag matches pubspec.yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          app=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' apps/staff/pubspec.yaml)
+          [ -n "$app" ] || { echo "::error::no version in apps/staff/pubspec.yaml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#staff-v}"
+            # staff-v1.0.0-beta.1 builds the pubspec's 1.0.0.
+            [ "${tag%%-*}" = "$app" ] || { echo "::error::Tag $GITHUB_REF_NAME, but pubspec.yaml says $app: bump it first."; exit 1; }
+          fi
+          echo "Dawam $app"
+
   build-android:
     name: Build Android (APK + AAB)
+    needs: version
     runs-on: ubuntu-latest
     outputs:
       diawi_url: ${{ steps.diawi.outputs.diawi_url }}
@@ -275,6 +293,7 @@ jobs:
 
   build-ios:
     name: Build iOS + upload to TestFlight
+    needs: version
     runs-on: macos-26
     env:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
