@@ -91,7 +91,7 @@ export function tauriBackend(): Backend {
   return {
     mock: false,
     state: () => snap.state,
-    activate: (code) => then(call<Branch>("kitchen_activate", { code })),
+    activate: (code, staysInShop) => then(call<Branch>("kitchen_activate", { code, staysInShop })),
     ensureSession: () => then(call<void>("kitchen_ensure_session")),
     // No push on the desktop: nothing to register.
     setPushToken: async () => {},
