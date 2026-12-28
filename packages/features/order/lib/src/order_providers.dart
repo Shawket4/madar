@@ -1156,9 +1156,17 @@ class OrderNotifier extends Notifier<OrderState> {
     required String? tableId,
     required String? tableLabel,
     required String? guest,
+    String? givenTable,
   }) async {
     try {
-      await _bridge.seatBooking(bookingId: bookingId, tableId: tableId);
+      if (givenTable != null) {
+        await _bridge.giveBookingTable(
+          bookingId: bookingId,
+          tableId: givenTable,
+        );
+      } else {
+        await _bridge.seatBooking(bookingId: bookingId, tableId: tableId);
+      }
     } on MadarError catch (e) {
       showToast(
         _bridge.humanMessage(e),
@@ -1188,6 +1196,57 @@ class OrderNotifier extends Notifier<OrderState> {
     );
     await loadFloor();
     _refreshShell();
+  }
+
+  /// Give a clashing booking another table. A guest who is here sits down at it;
+  /// for one still to come the server moves the booking, and says if it cannot.
+  Future<void> giveBookingTable(
+    ClashAlertView a,
+    BookingView? b,
+    String tableId,
+    String? tableLabel,
+  ) async {
+    if (b?.arrivedAt != null) {
+      if (a.partySize > 0) setPendingCovers(tableId, a.partySize);
+      return await _seatBooking(
+        a.bookingId,
+        tableId: tableId,
+        tableLabel: tableLabel,
+        guest: a.guestName,
+        givenTable: tableId,
+      );
+    }
+    try {
+      await _bridge.giveBookingTable(bookingId: a.bookingId, tableId: tableId);
+      showToast(
+        _tr('tables.moved'),
+        tone: ChipTone.success,
+        icon: 'checkmark.circle',
+      );
+    } on MadarError catch (e) {
+      _fail(e);
+    }
+    await loadFloor();
+  }
+
+  /// "Wait": staff know, and the guest waits for the table.
+  Future<void> waitForTable(String bookingId) async {
+    try {
+      _bridge.clashWait(bookingId: bookingId);
+    } on MadarError catch (e) {
+      _fail(e);
+    }
+    await loadFloor();
+  }
+
+  /// "They're here": the guest is at the door, not seated yet.
+  Future<void> bookingArrived(String bookingId) async {
+    try {
+      await _bridge.bookingArrived(bookingId: bookingId);
+    } on MadarError catch (e) {
+      _fail(e);
+    }
+    await loadFloor();
   }
 
   /// The party never came: release their table (optimistic + queued).

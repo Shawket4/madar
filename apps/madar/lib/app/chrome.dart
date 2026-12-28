@@ -914,7 +914,8 @@ class _RoleShellState extends ConsumerState<RoleShell> {
               onTap: () => _openOwned(_OwnedPage.sync),
             ),
           ),
-          body: body,
+          // A booked table that is not free is said on every tab.
+          body: stackTabs.contains(_Tab.floor) ? ClashWatch(child: body) : body,
         ),
       ),
     );

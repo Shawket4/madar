@@ -20,6 +20,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_order/src/arrival_extras.dart';
 import 'package:feature_order/src/bill_screen.dart';
+import 'package:feature_order/src/clash_alert.dart';
 import 'package:feature_order/src/floor_inspector.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_providers.dart';
@@ -525,16 +526,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                             ?arrivalSource(sheetRef, b.id),
                           ].join(' · '),
                           subtitleLines: arrivalLines,
-                          // The guest's own words and number, as typed.
-                          below:
-                              mayRead && GuestNote.hasAny(b.notes, b.guestPhone)
-                              ? GuestNote(
-                                  key: ValueKey('floor.arrival_note.${b.id}'),
-                                  notes: b.notes,
-                                  phone: b.guestPhone,
-                                  phoneLabel: _tr('tables.guest_phone'),
-                                )
-                              : null,
+                          below: _arrivalBelow(b, sheetRef, mayRead: mayRead),
                           value: arrivalPill(sheetRef, b.id),
                           glyph: MadarGlyph.calendar,
                           // Already sitting: nobody to seat again, and no
@@ -563,6 +555,57 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           );
         },
       ),
+    );
+  }
+
+  /// Under a booking in the list: whether they are here, on the way, or chose
+  /// their table, then the guest's own words and number, as typed.
+  Widget? _arrivalBelow(
+    BookingView b,
+    WidgetRef sheetRef, {
+    required bool mayRead,
+  }) {
+    final waiting = b.status == 'confirmed';
+    final here = b.arrivedAt != null;
+    final note = mayRead && GuestNote.hasAny(b.notes, b.guestPhone);
+    final says = <Widget>[
+      if (b.chosen case final s?) MadarTag(label: s, tone: MadarTone.accent),
+      if (waiting && here)
+        MadarTag(label: _tr('tables.waiting_here'), tone: MadarTone.success),
+      if (waiting && !here) ...[
+        // The edition's own pill says how far they are.
+        if (b.onTheWay case final s? when arrivalPill(sheetRef, b.id) == null)
+          MadarTag(label: s, tone: MadarTone.success),
+        MadarButton(
+          key: ValueKey('arrival.here.${b.id}'),
+          label: _tr('tables.here'),
+          variant: MadarButtonVariant.secondary,
+          size: MadarButtonSize.compact,
+          onTap: () => unawaited(_notifier.bookingArrived(b.id)),
+        ),
+      ],
+    ];
+    if (says.isEmpty && !note) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.sm,
+      children: [
+        if (says.isNotEmpty)
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: says,
+          ),
+        if (note)
+          GuestNote(
+            key: ValueKey('floor.arrival_note.${b.id}'),
+            notes: b.notes,
+            phone: b.guestPhone,
+            phoneLabel: _tr('tables.guest_phone'),
+          ),
+      ],
     );
   }
 
@@ -784,6 +827,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
+        if (state.floorLayout?.clashes case final c?) ClashBanners(clashes: c),
         if (layout.isPhone && allTables.isNotEmpty) segment,
         if (allTables.isNotEmpty) chipRow,
       ],

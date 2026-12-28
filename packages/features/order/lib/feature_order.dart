@@ -20,6 +20,7 @@ library;
 
 export 'src/bill_screen.dart' show BillScreen;
 export 'src/bills_screen.dart' show BillsScreen;
+export 'src/clash_alert.dart' show ClashWatch;
 export 'src/customer_picks.dart'
     show CustomerPicksBar, addProfileLines, startOrderFor;
 export 'src/floor_screen.dart' show FloorScreen, FloorView;

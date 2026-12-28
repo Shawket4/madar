@@ -153,13 +153,14 @@ ClashAlertView _clash({
     tableId: 't1',
     tableLabel: 'T1',
     urgent: urgent,
-    headline: coreWord(
-      urgent ? 'tables.clash_here' : 'tables.clash_soon',
-      arabic: arabic,
-    ).replaceAll('{table}', 'T1').replaceAll('{name}', 'Omar').replaceAll(
-      '{time}',
-      arabic ? '08:00 م' : '08:00 PM',
-    ),
+    headline:
+        coreWord(
+              urgent ? 'tables.clash_here' : 'tables.clash_soon',
+              arabic: arabic,
+            )
+            .replaceAll('{table}', 'T1')
+            .replaceAll('{name}', 'Omar')
+            .replaceAll('{time}', arabic ? '08:00 م' : '08:00 PM'),
     detail: coreWord(
       'tables.free_about',
       arabic: arabic,
@@ -256,7 +257,7 @@ class _Fake implements MadarBridge {
       sent.add('${a[#bookingId]} gets ${a[#tableId]}');
       return Future<void>.value();
     }
-    if (n == #swapTables) {
+    if (n == #swapFloorTables) {
       sent.add('${a[#tableA]} to ${a[#tableB]}');
       return Future<void>.value();
     }
@@ -600,36 +601,43 @@ void main() {
   _Fake clashing(ClashAlertView a, {bool arabic = false}) =>
       _Fake(arabic: arabic)..clashes = [a];
 
-  testWidgets('a clash is said over any screen, once, and leads to the choices', (
-    tester,
-  ) async {
-    final fake = await _mount(
-      tester,
-      fake: clashing(_clash()),
-      home: const ClashWatch(child: Text('selling')),
-    );
-    final c = ProviderScope.containerOf(tester.element(find.text('selling')));
-    final toast = c.read(appToastProvider);
-    expect(toast?.text, 'T1 will not be free for Omar at 08:00 PM.');
-    expect(find.byType(MadarModalBody), findsNothing, reason: 'not in the way');
-    c.read(appToastProvider.notifier).runAction();
-    await _settle(tester);
-    await _tap(tester, _key('clash.move_booking'));
-    expect(fake.sent, ['b-omar gets t9']);
+  testWidgets(
+    'a clash is said over any screen, once, and leads to the choices',
+    (tester) async {
+      final fake = await _mount(
+        tester,
+        fake: clashing(_clash()),
+        home: const ClashWatch(child: Text('selling')),
+      );
+      final c = ProviderScope.containerOf(tester.element(find.text('selling')));
+      final toast = c.read(appToastProvider);
+      expect(toast?.text, 'T1 will not be free for Omar at 08:00 PM.');
+      expect(
+        find.byType(MadarModalBody),
+        findsNothing,
+        reason: 'not in the way',
+      );
+      c.read(appToastProvider.notifier).runAction();
+      await _settle(tester);
+      await _tap(tester, _key('clash.move_booking'));
+      expect(fake.sent, ['b-omar gets t9']);
 
-    // A minute later the same alert is not said again; a worse one is.
-    c.read(appToastProvider.notifier).dismiss(c.read(appToastProvider)?.id ?? 0);
-    await tester.pump(const Duration(seconds: 61));
-    await _settle(tester);
-    expect(c.read(appToastProvider), isNull);
-    fake.clashes = [_clash(urgent: true)];
-    await tester.pump(const Duration(seconds: 61));
-    await _settle(tester);
-    expect(
-      c.read(appToastProvider)?.text,
-      'Omar is here. T1 is still taken.',
-    );
-  });
+      // A minute later the same alert is not said again; a worse one is.
+      c
+          .read(appToastProvider.notifier)
+          .dismiss(c.read(appToastProvider)?.id ?? 0);
+      await tester.pump(const Duration(seconds: 61));
+      await _settle(tester);
+      expect(c.read(appToastProvider), isNull);
+      fake.clashes = [_clash(urgent: true)];
+      await tester.pump(const Duration(seconds: 61));
+      await _settle(tester);
+      expect(
+        c.read(appToastProvider)?.text,
+        'Omar is here. T1 is still taken.',
+      );
+    },
+  );
 
   testWidgets('the floor keeps the alert in sight, with every way out', (
     tester,
@@ -656,7 +664,7 @@ void main() {
   ) async {
     final fake = await _mount(tester, fake: clashing(_clash(chosen: true)));
     await _tap(tester, _key('clash.b-omar'));
-    expect(find.text('Chose this table'), findsOneWidget);
+    expect(find.text('CHOSE THIS TABLE'), findsOneWidget);
     await _tap(tester, _key('clash.ask_then_move_booking'));
     expect(fake.sent, isEmpty);
     expect(find.text('Did Omar say yes to T9?'), findsOneWidget);
@@ -678,6 +686,7 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await _settle(tester);
 
+    await tester.pumpWidget(const SizedBox());
     final late = await _mount(
       tester,
       fake: _Fake()
@@ -701,9 +710,9 @@ void main() {
     );
     await _tap(tester, _key('floor.arrivals'));
     expect(_key('arrival.here.b-omar'), findsNothing);
-    expect(find.text('Here, waiting'), findsOneWidget);
-    expect(find.text('Chose this table'), findsOneWidget);
-    expect(find.text('On the way, about 08:10 PM'), findsNothing);
+    expect(find.text('HERE, WAITING'), findsOneWidget);
+    expect(find.text('CHOSE THIS TABLE'), findsOneWidget);
+    expect(find.textContaining('ON THE WAY'), findsNothing);
     await _shot(tester, 'till-en-arrivals');
     expect(late.sent, isEmpty);
   });
@@ -725,5 +734,4 @@ void main() {
     await _tap(tester, _key('floor.arrivals'));
     await _shot(tester, 'phone-ar-arrivals');
   });
-
 }
