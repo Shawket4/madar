@@ -593,6 +593,34 @@ mod tests {
         );
     }
 
+    /// No attendance rules saved yet, or a shift worked already today: said in
+    /// the till's language, never the server's English.
+    #[tokio::test]
+    async fn a_pin_punch_without_rules_or_on_a_worked_shift_says_so() {
+        for code in ["RULES_NOT_SET", "SHIFT_ALREADY_WORKED"] {
+            let stub = Stub::start(move |r| {
+                (r.path == "/staff/attendance/till-punch").then(|| {
+                    StubResponse::json(
+                        409,
+                        json!({ "error": "The server's English.", "code": code }),
+                    )
+                })
+            })
+            .await;
+            let core = testkit::online_core(&stub.base, "").await;
+            for locale in ["en", "ar"] {
+                core.set_locale(locale.into());
+                let key = format!("staff.err_{}", code.to_lowercase());
+                match core.till_punch("1111".into()).await.unwrap_err() {
+                    crate::CoreError::Validation { detail, .. } => {
+                        assert_eq!(detail, crate::i18n::tr(locale, &key))
+                    }
+                    e => panic!("{e:?}"),
+                }
+            }
+        }
+    }
+
     /// Owner decision #10 (D10): the cash of a pay-out tagged as an expense
     /// advance has left the drawer, so when the server refuses the TAG
     /// (Dawam off, the person inactive or unknown) the pay-out is still
