@@ -671,8 +671,10 @@ pub(crate) fn fold_bill_answer(
     if matches!((row_seq(tx, &branch, TY, &id)?, seq), (Some(have), Some(seq)) if have > seq) {
         return Ok(());
     }
+    // A round whose bill was paid before it arrived is answered with the bill it
+    // opened instead: as new here as a fire's.
     if !fold_answer_on(tx, &branch, TY, &id, answer)?
-        && matches!(op, "open_ticket" | "fire_open_ticket")
+        && (matches!(op, "open_ticket" | "fire_open_ticket") || id != bill)
         && view.status == "open"
     {
         // At seq 0, so any copy of the feed's replaces it.

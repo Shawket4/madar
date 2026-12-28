@@ -1813,6 +1813,7 @@ fn en(key: &str) -> Option<&'static str> {
         "notif.new_delivery" => "New delivery order",
         "notif.new_ticket" => "New ticket fired",
         "notif.new_round" => "New round fired",
+        "notif.after_payment" => "Added after payment. A new bill is open",
         "notif.new_kitchen" => "New kitchen order",
         "notif.ready" => "Order ready",
         "notif.new_booking" => "New booking",
@@ -2554,6 +2555,7 @@ fn en(key: &str) -> Option<&'static str> {
         "bill.gone" => "This bill was closed on another till",
         "bill.ready" => "Ready",
         "bill.queued" => "Queued",
+        "bill.after_payment" => "Added after payment",
         "bill.voided" => "Voided",
         "bills.title" => "Bills",
         "bills.mine" => "Mine",
@@ -4942,6 +4944,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "notif.new_delivery" => "طلب توصيل جديد",
         "notif.new_ticket" => "تذكرة جديدة",
         "notif.new_round" => "جولة جديدة",
+        "notif.after_payment" => "أُضيف بعد الدفع. فُتحت فاتورة جديدة",
         "notif.new_kitchen" => "طلب مطبخ جديد",
         "notif.ready" => "الطلب جاهز",
         "notif.new_booking" => "حجز جديد",
@@ -5657,6 +5660,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "bill.gone" => "أُغلقت هذه الفاتورة على جهاز آخر",
         "bill.ready" => "جاهز",
         "bill.queued" => "في الانتظار",
+        "bill.after_payment" => "أُضيف بعد الدفع",
         // Feminine agreement: فاتورة is feminine, so the participle takes the
         // ة ending (compare `history.voided`, describing a بيع — masculine).
         "bill.voided" => "مُبطَلة",

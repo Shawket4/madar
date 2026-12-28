@@ -50,6 +50,9 @@ pub struct _TicketView {
     pub opened_at: String,
     pub queued_offline: bool,
     pub lines: Vec<TicketLineView>,
+    /// "Added after payment": the table (or the bill's reference) of the paid
+    /// bill whose late round opened this one. `None` on every other bill.
+    pub added_after_payment: Option<String>,
 }
 
 /// The bill as the server prices it — the figure the drawer collects, because

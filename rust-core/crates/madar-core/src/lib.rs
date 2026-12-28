@@ -3947,6 +3947,7 @@ pub(crate) fn queued_ticket_view(
         opened_at: event_at.to_string(),
         queued_offline: true,
         lines,
+        added_after_payment: None,
     }
 }
 

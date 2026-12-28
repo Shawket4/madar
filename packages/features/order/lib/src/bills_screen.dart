@@ -278,6 +278,7 @@ class _BillRow extends StatelessWidget {
     return MadarListRow.bill(
       title: tableLabel ?? t.customerName ?? t.ticketRef ?? '',
       meta: [
+        ?afterPaymentWord(bridge, t, atTable: tableLabel != null),
         ?age,
         if (rounds > 0) '${bridge.tr(key: 'tables.round')} $rounds',
         if (t.waiterName?.trim().isNotEmpty ?? false) t.waiterName!,

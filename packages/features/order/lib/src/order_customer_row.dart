@@ -130,3 +130,17 @@ String? billCustomerLabel(
   if (nameIsTitle && linked.name.trim() == snapshot) return member;
   return member == null ? linked.name : '${linked.name} · $member';
 }
+
+/// "Added after payment", on a bill opened by a round that came after its own
+/// bill was paid. Null on every other bill. With no table of its own (another
+/// party has theirs by now), it says which table the round was for.
+String? afterPaymentWord(
+  MadarBridge bridge,
+  TicketView t, {
+  required bool atTable,
+}) {
+  final from = t.addedAfterPayment;
+  if (from == null) return null;
+  final word = bridge.tr(key: 'bill.after_payment');
+  return atTable || from.isEmpty ? word : '$word · $from';
+}

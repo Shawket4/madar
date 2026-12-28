@@ -1096,6 +1096,28 @@ async fn a_refused_new_customer_does_not_hold_the_tills_queue() {
     assert_eq!(op_state(&core, "create_customer").0, "dead");
 }
 
+/// A round whose bill was paid before it arrived is answered with the new bill
+/// it opened: it is on this device with the ack, marked, before any download.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_bill_a_late_round_opened_is_here_with_the_answer() {
+    const PAID: &str = "00000000-0000-0000-0000-0000000005f2";
+    const NEW: &str = "00000000-0000-0000-0000-0000000005f3";
+    let stub = replay_stub(|_, _| StubResponse::json(200, json!({}))).await;
+    let (core, _clock) = online_till(&stub).await;
+    let answer = json!({"id": NEW, "branch_id": testkit::BRANCH, "status": "open", "ready": false,
+                        "opened_by": testkit::TELLER, "subtotal": 2_500, "items": [],
+                        "opened_at": "2026-06-19T10:00:00Z", "added_after_payment": "T7"});
+    core.store
+        .with_tx_touch(|tx, _| {
+            crate::sync_pull::fold_bill_answer(tx, "add_ticket_round", PAID, &answer, Some(9))
+        })
+        .unwrap();
+    let bills = core.overlay_bills(&core.bill_source()).unwrap();
+    assert_eq!(bills.len(), 1);
+    assert_eq!(bills[0].id, NEW);
+    assert_eq!(bills[0].added_after_payment.as_deref(), Some("T7"));
+}
+
 /// A bill paid while the server keeps failing stays off the board once the
 /// payment is given up: the money is in the drawer. One the server REFUSED is
 /// back to be charged, and the new payment is the one that counts and is sent.
