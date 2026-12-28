@@ -1158,6 +1158,7 @@ const WORDED_CODES: &[&str] = &[
     // A booking with no table for it: the till offers the way out.
     crate::booking_desk::BOOKING_NO_TABLE,
     crate::booking_desk::BOOKING_TABLE_TAKEN,
+    crate::booking_desk::BOOKING_SEATED,
 ];
 
 pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {

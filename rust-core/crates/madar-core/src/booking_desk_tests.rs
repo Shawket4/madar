@@ -17,6 +17,8 @@ const T5: &str = "00000000-0000-0000-0000-00000000a005";
 const T6: &str = "00000000-0000-0000-0000-00000000a006";
 const NADINE: &str = "00000000-0000-0000-0000-0000000000c1";
 const OMAR: &str = "00000000-0000-0000-0000-0000000000c2";
+const STEAK: &str = "00000000-0000-0000-0000-0000000000e1";
+const TEA: &str = "00000000-0000-0000-0000-0000000000e2";
 const KEY: &str = "00000000-0000-0000-0000-0000000000f1";
 
 fn row(id: &str, name: &str, party: i32, tables: &[&str], status: &str, at: &str) -> Value {
@@ -187,19 +189,19 @@ async fn seating_onto_a_taken_table_is_refused_in_words_and_changes_nothing() {
 #[tokio::test]
 async fn the_party_sits_at_the_other_table_picked() {
     let core = nadine("http://127.0.0.1:1", "seated").await;
-    core.seat_booking_at(NADINE.into(), vec![T5.into()], false)
+    core.seat_booking_at(NADINE.into(), vec![T5.into()], false, false)
         .await
         .unwrap();
     assert_eq!(status_of(&core, T5), "seated");
     assert_eq!(queued(&core), [json!({ "table_ids": [T5] })]);
     // Tapped twice: the same answer, once.
-    core.seat_booking_at(NADINE.into(), vec![T5.into()], false)
+    core.seat_booking_at(NADINE.into(), vec![T5.into()], false, false)
         .await
         .unwrap();
     assert_eq!(queued(&core).len(), 1);
     // And a third table is not a second seating.
     let e = core
-        .seat_booking_at(NADINE.into(), vec![T6.into()], false)
+        .seat_booking_at(NADINE.into(), vec![T6.into()], false, false)
         .await
         .unwrap_err();
     assert!(matches!(e, CoreError::Validation { .. }), "{e:?}");
@@ -209,7 +211,7 @@ async fn the_party_sits_at_the_other_table_picked() {
 #[tokio::test]
 async fn a_party_already_sitting_is_joined_not_refused() {
     let core = nadine("http://127.0.0.1:1", "seated").await;
-    core.seat_booking_at(NADINE.into(), vec![T4.into()], true)
+    core.seat_booking_at(NADINE.into(), vec![T4.into()], true, false)
         .await
         .unwrap();
     assert_eq!(
@@ -231,7 +233,7 @@ async fn a_big_party_is_offered_a_pair_and_takes_both() {
     assert_eq!(o.options[0].table_ids, vec![T2.to_string(), T6.to_string()]);
     assert_eq!(o.options[0].label, "T2 + T6");
     assert_eq!(o.options[0].seats, 8);
-    core.seat_booking_at(NADINE.into(), o.options[0].table_ids.clone(), false)
+    core.seat_booking_at(NADINE.into(), o.options[0].table_ids.clone(), false, false)
         .await
         .unwrap();
     assert_eq!(status_of(&core, T2), "seated");
@@ -313,6 +315,157 @@ async fn a_full_room_still_answers() {
     assert_eq!(labels(&o.sitting), ["T4"]);
     // A booking this till never heard of has no options to give.
     assert!(core.seat_options(OMAR.into()).is_err());
+}
+
+// ── the table is taken only on the screen ────────────────────────────────────
+
+/// "They've left, seat here", with no connection: one tap, and everything the
+/// last party left behind is kept. Their bill stays open at no table, what was
+/// never sent is parked, and the booked party starts clean.
+#[tokio::test]
+async fn an_empty_table_is_given_and_an_unpaid_bill_is_kept() {
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    core.seat_table(T4.into(), Some(3)).await.unwrap();
+    core.cart_add(Some(T4.into()), STEAK.into(), "Steak".into(), 15_000)
+        .unwrap();
+    let bill = core
+        .fire_ticket(Some(T4.into()), None, None, Some(3), None, None)
+        .await
+        .unwrap()
+        .ticket_id;
+    core.cart_add(Some(T4.into()), TEA.into(), "Tea".into(), 2_000)
+        .unwrap();
+    let at = |id: &str| {
+        core.overlay_bills(&core.bill_source())
+            .unwrap()
+            .into_iter()
+            .find(|b| b.id == id)
+            .expect("still an open bill")
+            .table_id
+    };
+    assert_eq!(at(&bill).as_deref(), Some(T4));
+
+    let o = core.seat_options(NADINE.into()).unwrap();
+    assert_eq!(o.taken.len(), 1, "their own; others are free");
+    assert_eq!(o.taken[0].table_ids, vec![T4.to_string()]);
+    assert_eq!(o.taken[0].action, words(&core, "tables.they_left"));
+    assert_eq!(o.taken[0].note, Some(words(&core, "tables.they_left_owed")));
+
+    for _ in 0..2 {
+        core.seat_booking_at(NADINE.into(), vec![T4.into()], false, true)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        queued(&core),
+        [json!({ "table_ids": [T4], "they_left": true })],
+        "once"
+    );
+    assert_eq!(at(&bill), None, "the next round is not theirs to pay");
+    assert_eq!(status_of(&core, T4), "seated");
+    assert!(core.cart_lines(Some(T4.into())).unwrap().is_empty());
+    let parked = core.list_drafts().unwrap();
+    assert_eq!(parked.len(), 1);
+    assert_eq!(parked[0].table_id, None);
+    assert!(core
+        .store
+        .pending()
+        .unwrap()
+        .iter()
+        .all(|i| { !matches!(i.op_type.as_str(), "void_ticket" | "settle_open_ticket") }));
+    let b = &core.list_arrivals().unwrap();
+    // The edition's list is only of who is still to come.
+    assert!(b.iter().all(|b| b.status == "seated" && !b.needs_table));
+}
+
+/// Plates only: the words are about clearing, and nothing is owed.
+#[tokio::test]
+async fn a_table_not_marked_clean_is_cleared_and_given_in_one_tap() {
+    let core = nadine("http://127.0.0.1:1", "dirty").await;
+    let o = core.seat_options(NADINE.into()).unwrap();
+    assert_eq!(o.taken[0].action, words(&core, "tables.cleared_seat"));
+    assert_eq!(o.taken[0].note, None);
+    core.seat_booking_at(NADINE.into(), vec![T4.into()], false, true)
+        .await
+        .unwrap();
+    assert_eq!(status_of(&core, T4), "seated");
+    // A free table has nobody to have left.
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    assert!(core.seat_options(NADINE.into()).unwrap().taken.is_empty());
+}
+
+/// Nothing is free: any table a party left can be given, not only their own.
+#[tokio::test]
+async fn in_a_full_room_every_taken_table_can_be_given() {
+    let core = nadine("http://127.0.0.1:1", "seated").await;
+    floor(
+        &core,
+        &[
+            table(T4, "T4", 4, "seated", None),
+            table(T5, "T5", 4, "seated", None),
+            table(T6, "T6", 6, "dirty", None),
+        ],
+    );
+    let o = core.seat_options(NADINE.into()).unwrap();
+    let labels: Vec<&str> = o.taken.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(labels, ["T4", "T5", "T6"]);
+}
+
+/// A queued seating named a table somebody else had: the server seated them
+/// with none. The till lists them as needing a table, and gives them one.
+#[tokio::test]
+async fn a_party_seated_with_no_table_is_listed_and_given_one() {
+    let core = nadine("http://127.0.0.1:1", "seated").await;
+    let now = core.corrected_now();
+    let mut b = row(NADINE, "Nadine", 4, &[], "seated", &now.rfc3339());
+    b["needs_table"] = json!(true);
+    seed(&core, &[b]);
+    let l = core.list_arrivals().unwrap();
+    assert!(l[0].needs_table && l[0].status == "seated");
+    let o = core.seat_options(NADINE.into()).unwrap();
+    assert_eq!(labels(&o.options), ["T5", "T6", "T2"]);
+    core.seat_booking_at(NADINE.into(), vec![T5.into()], false, false)
+        .await
+        .unwrap();
+    assert_eq!(status_of(&core, T5), "seated");
+    assert_eq!(queued(&core), [json!({ "table_ids": [T5] })]);
+}
+
+/// The party sat down, here or on another device, while the move sheet was
+/// open: a sitting party is not coming later.
+#[tokio::test]
+async fn a_seated_party_is_not_moved_to_another_time() {
+    let later = || Some("2099-12-31T18:00:00Z".to_string());
+    // By this till's own queue: said without asking.
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    core.seat_booking(NADINE.into(), Some(T4.into()))
+        .await
+        .unwrap();
+    let e = core
+        .move_booking(NADINE.into(), later(), None, vec![], false)
+        .await
+        .unwrap_err();
+    let CoreError::Validation { detail, .. } = e else {
+        panic!("{e:?}")
+    };
+    assert_eq!(detail, words(&core, "bookings.already_seated"));
+    // By another device: the server's refusal, in the till's words.
+    let (_stub, core) = desk(|_| {
+        StubResponse::json(
+            409,
+            json!({ "error": "Conflict: The party is already seated", "code": "BOOKING_SEATED" }),
+        )
+    })
+    .await;
+    core.set_locale("ar".into());
+    let e = core
+        .move_booking(NADINE.into(), later(), None, vec![], false)
+        .await
+        .unwrap_err();
+    let CoreError::Validation { detail, .. } = e else {
+        panic!("{e:?}")
+    };
+    assert_eq!(detail, words(&core, "bookings.already_seated"));
 }
 
 // ── taking a booking ─────────────────────────────────────────────────────────

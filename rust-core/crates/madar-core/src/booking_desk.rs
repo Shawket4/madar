@@ -20,7 +20,7 @@ use crate::error::CoreError;
 use crate::held::{self, TableWire};
 use crate::ledger_ops::within;
 use crate::reservations::parse_uuid;
-use crate::{i18n, net, sync_pull, timefmt, MadarCore};
+use crate::{cart, i18n, net, sync_pull, timefmt, MadarCore};
 
 /// The table picked for a party has somebody (or their plates) at it. The
 /// screen answers it with "Seat at another table".
@@ -30,6 +30,8 @@ pub const BOOKED_TABLE_BUSY: &str = "BOOKED_TABLE_BUSY";
 pub const BOOKING_NO_TABLE: &str = "BOOKING_NO_TABLE";
 /// The server's: the table named was booked in the meantime.
 pub const BOOKING_TABLE_TAKEN: &str = "BOOKING_TABLE_TAKEN";
+/// The server's: the party sat down before the move reached it.
+pub const BOOKING_SEATED: &str = "BOOKING_SEATED";
 
 /// What was typed for a new booking.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -84,6 +86,20 @@ pub struct SeatOptionView {
     pub note: Option<String>,
 }
 
+/// A table the system calls taken that may be empty: the party left and nobody
+/// said so. One tap gives it to the booked party.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatTakenView {
+    /// Their own tables together, or one table of a full room.
+    pub table_ids: Vec<String>,
+    pub label: String,
+    /// The tap, in words: "They've left, seat here", or "It's cleared, seat
+    /// here" when only plates are in the way.
+    pub action: String,
+    /// An unpaid bill stays open: said before the tap.
+    pub note: Option<String>,
+}
+
 /// Where a booked party can sit, from what this device holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeatOptionsView {
@@ -100,6 +116,9 @@ pub struct SeatOptionsView {
     pub options: Vec<SeatOptionView>,
     /// Tables with a party at them, for "They're already here".
     pub sitting: Vec<SeatOptionView>,
+    /// Taken by what the till knows, and given in one tap when nobody is there:
+    /// their own table, or every taken one when none is free.
+    pub taken: Vec<SeatTakenView>,
 }
 
 impl MadarCore {
@@ -214,6 +233,14 @@ impl MadarCore {
         table_ids: Vec<String>,
         force: bool,
     ) -> Result<BookingView, CoreError> {
+        // Here already, by this till's own queue too: not coming later.
+        if starts_at.is_some()
+            && self
+                .booking_row(&booking_id)
+                .is_some_and(|b| b.status == "seated" || self.seated_where(&b).is_some())
+        {
+            return Err(self.said("bookings.already_seated"));
+        }
         let mut body = models::UpdateBookingRequest::new();
         body.starts_at = starts_at.map(Some);
         body.party_size = party_size.map(Some);
@@ -321,6 +348,7 @@ impl MadarCore {
             .filter(|t| own.contains(t.id.as_str()))
             .filter(|t| !seated_here.as_ref().is_some_and(|s| s.contains(&t.id)))
             .find_map(|t| self.table_busy(t));
+        let taken = self.taken_tables(&tables, &b.table_ids, busy.is_some(), options.is_empty())?;
         Ok(SeatOptionsView {
             table_label: label_of(&tables, &b.table_ids),
             table_ids: b.table_ids,
@@ -330,6 +358,7 @@ impl MadarCore {
             busy,
             options,
             sitting,
+            taken,
         })
     }
 
@@ -337,12 +366,15 @@ impl MadarCore {
     /// for them). Optimistic-local and queued. A table with somebody else at
     /// it, or not cleared yet, is refused in words with nothing changed: two
     /// parties never share a table. `already_here` says the people sitting
-    /// there ARE this party, so the two are joined.
+    /// there ARE this party, so the two are joined. `they_left` says nobody is
+    /// there any more: what the last party owes comes off the table and stays
+    /// open ([`Self::set_aside`]), and the booked party sits down.
     pub async fn seat_booking_at(
         &self,
         booking_id: String,
         table_ids: Vec<String>,
         already_here: bool,
+        they_left: bool,
     ) -> Result<(), CoreError> {
         let row = self.booking_row(&booking_id);
         let seated = row.as_ref().and_then(|b| self.seated_where(b));
@@ -359,7 +391,16 @@ impl MadarCore {
         } else {
             table_ids.clone()
         };
-        if seated.is_none() && !already_here {
+        // Seated once, and at no table now: this gives them one.
+        let again = seated.is_none()
+            && (row.as_ref().is_some_and(|b| b.status == "seated")
+                || self.queued_seat(&booking_id).is_some());
+        let gone_bills = if seated.is_none() && they_left {
+            self.set_aside(&at)?
+        } else {
+            Vec::new()
+        };
+        if seated.is_none() && !already_here && !they_left {
             let busy = held::load_tables(&self.store)?
                 .iter()
                 .filter(|t| at.contains(&t.id))
@@ -376,7 +417,7 @@ impl MadarCore {
         // The booked party is AT the table now: the canvas reads it seated,
         // with the booking's count as its covers, before the server confirms.
         let now = self.corrected_now().rfc3339();
-        for t in table_ids.iter().filter(|_| !already_here) {
+        for t in at.iter().filter(|_| !already_here) {
             held::set_table_state_local(&self.store, t, Some("seated"), None, false, Some(&now))?;
             if let Some(b) = &row {
                 held::set_table_covers_local(&self.store, t, b.party_size)?;
@@ -389,17 +430,129 @@ impl MadarCore {
         if already_here {
             request.insert("already_here".into(), true.into());
         }
+        if they_left {
+            request.insert("they_left".into(), true.into());
+        }
         let cmd = SeatBookingCommand {
             booking_id: booking_id.clone(),
             request: request.into(),
+            gone_bills,
         };
-        self.enqueue_held_op(
-            "seat_booking",
-            format!("booking-seat:{booking_id}"),
-            &serde_json::to_string(&cmd)?,
-        )?;
+        // One seating per booking, but for the one that gives a seated party
+        // its table: the first is already on the server.
+        let op_id = if again {
+            format!("booking-seat:{booking_id}:{}", table_ids.join("+"))
+        } else {
+            format!("booking-seat:{booking_id}")
+        };
+        self.enqueue_held_op("seat_booking", op_id, &serde_json::to_string(&cmd)?)?;
         self.send_in_background(Vec::new());
         Ok(())
+    }
+
+    /// The tables [`SeatOptionsView::taken`] offers.
+    fn taken_tables(
+        &self,
+        tables: &[TableWire],
+        own: &[String],
+        own_busy: bool,
+        nothing_free: bool,
+    ) -> Result<Vec<SeatTakenView>, CoreError> {
+        let mut groups: Vec<Vec<String>> = Vec::new();
+        if own_busy {
+            groups.push(own.to_vec());
+        }
+        if nothing_free {
+            groups.extend(
+                tables
+                    .iter()
+                    .filter(|t| !(own_busy && own.contains(&t.id)))
+                    .filter(|t| self.table_busy(t).is_some())
+                    .map(|t| vec![t.id.clone()]),
+            );
+        }
+        let bills = self.overlay_bills(&self.bill_source())?;
+        let mut out = Vec::new();
+        for ids in groups {
+            let on = |at: Option<&str>| at.is_some_and(|t| ids.iter().any(|id| id == t));
+            let mut owed = bills.iter().any(|b| on(b.table_id.as_deref()));
+            for t in &ids {
+                owed |= held::held_on_table(&self.store, t, None)?.is_some()
+                    || !cart::lines(&self.store, Some(t.as_str()))?.is_empty();
+            }
+            let plates_only = !owed
+                && tables
+                    .iter()
+                    .filter(|t| ids.contains(&t.id))
+                    .all(|t| matches!(t.status.as_str(), "dirty" | "free"));
+            out.push(SeatTakenView {
+                label: label_of(tables, &ids),
+                action: self.tr(if plates_only {
+                    "tables.cleared_seat".into()
+                } else {
+                    "tables.they_left".into()
+                }),
+                note: owed.then(|| self.tr("tables.they_left_owed".into())),
+                table_ids: ids,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Whoever was at these tables has gone. What they leave behind comes off
+    /// the table and is kept: a bill stays open (its id is returned, for the
+    /// read until the server has done the same), a parked order stays parked,
+    /// and what was rung up and never sent is parked under the table's name.
+    fn set_aside(&self, tables: &[String]) -> Result<Vec<String>, CoreError> {
+        let bills: Vec<String> = self
+            .overlay_bills(&self.bill_source())?
+            .into_iter()
+            .filter(|b| b.table_id.as_ref().is_some_and(|t| tables.contains(t)))
+            .map(|b| b.id)
+            .collect();
+        let named = held::load_tables(&self.store)?;
+        for t in tables {
+            if !cart::lines(&self.store, Some(t.as_str()))?.is_empty() {
+                let label = label_of(&named, std::slice::from_ref(t));
+                self.hold_cart(Some(t.clone()), label, None, None)?;
+            }
+            while let Some(draft) = held::held_on_table(&self.store, t, None)? {
+                self.assign_draft_table(draft.id, None)?;
+            }
+            // The last party's name and covers are not the next one's.
+            self.cart_clear(Some(t.clone()))?;
+            held::set_table_state_local(&self.store, t, Some("free"), None, false, None)?;
+        }
+        Ok(bills)
+    }
+
+    /// The server took a queued seating: the booking as it answered, and the
+    /// bills of a party that left off their table, from here on and not only
+    /// once the feed says so. A booking it seated without the table asked for
+    /// left that table as it was, so its bills stay on it.
+    pub(crate) fn note_seated_booking(
+        &self,
+        item: &crate::store::OutboxItem,
+        answer: &serde_json::Value,
+    ) {
+        let Some(branch) = self.sync_branch() else {
+            return;
+        };
+        let Ok(cmd) = serde_json::from_str::<SeatBookingCommand>(&item.payload) else {
+            return;
+        };
+        if answer["id"].as_str() != Some(cmd.booking_id.as_str()) {
+            return;
+        }
+        let _ = sync_pull::fold_answer(&self.store, &branch, "booking", &cmd.booking_id, answer);
+        if answer["needs_table"] == true {
+            return;
+        }
+        for bill in cmd.gone_bills {
+            let id = self.server_ticket_id(&bill);
+            let off = serde_json::json!({ "table_id": null });
+            let _ = sync_pull::fold_answer(&self.store, &branch, "open_ticket", &id, &off);
+        }
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
@@ -414,24 +567,48 @@ impl MadarCore {
     }
 
     /// The tables this party was seated at, by the server or by this device's
-    /// own queued seating; `None` while they are still expected.
+    /// own queued seating; `None` while they are still expected, or when the
+    /// server seated them and has them at no table (somebody else was at the
+    /// one a queued seating named), or when their table was freed on the floor
+    /// since (seated at the wrong one, then "Unseat").
     fn seated_where(&self, b: &BookingRow) -> Option<Vec<String>> {
-        let queued = self
-            .store
+        let at = match self.queued_seat(&b.id) {
+            Some(c) => c
+                .request
+                .get("table_ids")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_else(|| b.table_ids.clone()),
+            None if b.status == "seated" && !b.needs_table => b.table_ids.clone(),
+            None => return None,
+        };
+        (at.is_empty() || at.iter().any(|t| self.table_occupied(t))).then_some(at)
+    }
+
+    /// The last seating of this booking still on its way.
+    fn queued_seat(&self, booking_id: &str) -> Option<SeatBookingCommand> {
+        self.store
             .pending()
             .ok()?
             .into_iter()
             .filter(|i| i.op_type == "seat_booking")
             .filter_map(|i| serde_json::from_str::<SeatBookingCommand>(&i.payload).ok())
-            .find(|c| c.booking_id == b.id);
-        if let Some(c) = queued {
-            let named: Option<Vec<String>> = c
-                .request
-                .get("table_ids")
-                .and_then(|v| serde_json::from_value(v.clone()).ok());
-            return Some(named.unwrap_or_else(|| b.table_ids.clone()));
-        }
-        (b.status == "seated").then(|| b.table_ids.clone())
+            .filter(|c| c.booking_id == booking_id)
+            .next_back()
+    }
+
+    /// Every table with a party at it, as [`Self::table_occupied`] reads one.
+    pub(crate) fn occupied_tables(&self) -> Result<HashSet<String>, CoreError> {
+        let mut at: HashSet<String> = held::load_tables(&self.store)?
+            .into_iter()
+            .filter(|t| t.status == "seated")
+            .map(|t| t.id)
+            .collect();
+        at.extend(
+            self.overlay_bills(&self.bill_source())?
+                .into_iter()
+                .filter_map(|b| b.table_id),
+        );
+        Ok(at)
     }
 
     /// Why nobody can be seated at this table now, in words; `None` when it is
@@ -493,6 +670,9 @@ impl MadarCore {
                     detail,
                 }
             }
+            CoreError::Server { code, .. } if code == BOOKING_SEATED => {
+                self.said("bookings.already_seated")
+            }
             e => e,
         }
     }
@@ -509,6 +689,8 @@ struct BookingRow {
     section_id: Option<String>,
     #[serde(default)]
     table_ids: Vec<String>,
+    #[serde(default)]
+    needs_table: bool,
 }
 
 fn seat_of(t: &TableWire) -> madar_seating::Table<String> {

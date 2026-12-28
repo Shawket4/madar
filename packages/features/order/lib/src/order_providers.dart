@@ -1098,7 +1098,8 @@ class OrderNotifier extends Notifier<OrderState> {
   /// Seat a booked party at [tableIds] (two when they are pushed together,
   /// none for a booking without a table). The party size becomes the covers
   /// the first round will carry. [alreadyHere]: the people sitting there are
-  /// this party. A table somebody else has is [SeatOutcome.busy], for the
+  /// this party. [theyLeft]: nobody is there any more, and an unpaid bill stays
+  /// open at no table. A table somebody else has is [SeatOutcome.busy], for the
   /// caller to offer another; any other refusal is said here.
   Future<SeatOutcome> seatBookingAt(
     String bookingId, {
@@ -1107,12 +1108,14 @@ class OrderNotifier extends Notifier<OrderState> {
     required String? guest,
     int? partySize,
     bool alreadyHere = false,
+    bool theyLeft = false,
   }) async {
     try {
       await _bridge.seatBookingAt(
         bookingId: bookingId,
         tableIds: tableIds,
         alreadyHere: alreadyHere,
+        theyLeft: theyLeft,
       );
     } on MadarError catch (e) {
       if (e is MadarError_Server && e.code == 'BOOKED_TABLE_BUSY') {
@@ -1124,6 +1127,14 @@ class OrderNotifier extends Notifier<OrderState> {
         icon: 'xmark.circle',
       );
       return SeatOutcome.failed;
+    }
+    if (theyLeft) {
+      // The core parked what the last party had rung up; the screens' copies
+      // follow.
+      for (final t in tableIds) {
+        await cartOf(t).load();
+      }
+      await loadDrafts();
     }
     final tableId = tableIds.firstOrNull;
     if (tableId != null && !alreadyHere && (partySize ?? 0) > 0) {

@@ -160,6 +160,21 @@ final bookedArrivals = [
   ),
 ];
 
+final omarWithNoTable = BookingView(
+  id: 'b-t6',
+  guestName: 'Omar',
+  partySize: 4,
+  startsAt: inMinutes(10),
+  endsAt: inMinutes(100),
+  heldFrom: inMinutes(-5),
+  status: 'seated',
+  guestPhone: omarPhone,
+  tableLabels: const [],
+  tableIds: const [],
+  needsTable: true,
+  source: 'public',
+);
+
 class FloorFake implements MadarBridge {
   FloorFake({
     this.mayReadBookings = true,
@@ -185,6 +200,18 @@ class FloorFake implements MadarBridge {
     SeatOptionView(tableIds: ['t9'], label: 'T9', seats: 4, tooSmall: false),
     SeatOptionView(tableIds: ['t2'], label: 'T2', seats: 2, tooSmall: true),
   ];
+
+  /// The unpaid bill on Omar's table, said before "they've left".
+  String? owed;
+
+  /// Every table is taken: T9 may be given up too.
+  bool full = false;
+
+  /// Omar was seated with no table.
+  bool omarNowhere = false;
+
+  /// Tables given because the party there left.
+  final List<String> left = [];
 
   /// What is said of the 06:00 PM pick.
   String? timeNote;
@@ -220,7 +247,22 @@ class FloorFake implements MadarBridge {
           tableIds: [own],
           tableLabel: own.toUpperCase(),
           busy: busy,
-          options: options,
+          options: full ? const [] : options,
+          taken: [
+            if (busy != null)
+              SeatTakenView(
+                tableIds: [own],
+                label: own.toUpperCase(),
+                action: floorWord('tables.they_left', arabic: arabic),
+                note: owed,
+              ),
+            if (full)
+              SeatTakenView(
+                tableIds: const ['t9'],
+                label: 'T9',
+                action: floorWord('tables.cleared_seat', arabic: arabic),
+              ),
+          ],
           sitting: busy == null
               ? const []
               : const [
@@ -244,6 +286,10 @@ class FloorFake implements MadarBridge {
             detail: busy ?? 'T6 has a party at it.',
           ),
         );
+      }
+      if (a[#theyLeft]! as bool) {
+        left.add((a[#tableIds]! as List<String>).join('+'));
+        return Future<void>.value();
       }
       parties.add((
         a[#bookingId]! as String,
@@ -322,7 +368,10 @@ class FloorFake implements MadarBridge {
     if (n == #floorLayout) return Future<FloorLayoutView>.value(bookedFloor());
     if (n == #listOpenTickets) return Future<List<TicketView>>.value([]);
     if (n == #listArrivals) {
-      return Future<List<BookingView>>.value(bookedArrivals);
+      return Future<List<BookingView>>.value([
+        if (omarNowhere) omarWithNoTable,
+        ...bookedArrivals.skip(omarNowhere ? 1 : 0),
+      ]);
     }
     if (n == #listTransferQueue) {
       return Future<List<TransferQueueView>>.value([]);

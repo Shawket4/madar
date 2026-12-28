@@ -40529,6 +40529,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     required String bookingId,
     required List<String> tableIds,
     required bool alreadyHere,
+    required bool theyLeft,
   }) => throw UnimplementedError('regenerate the bridge');
 
   @override

@@ -84,6 +84,10 @@ pub struct WalkInWarningView {
 pub(crate) struct SeatBookingCommand {
     pub booking_id: String,
     pub request: serde_json::Value,
+    /// "They've left": the bills that were on the tables, by id. Read here only
+    /// ([`crate::MadarCore::overlay_bills`]); the server takes its own off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone_bills: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

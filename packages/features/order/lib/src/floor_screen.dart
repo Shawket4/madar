@@ -372,7 +372,13 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
         context,
         options: o,
         word: _tr,
-        canMove: _mayMoveBookings,
+        // A party that sits already is not coming at another time.
+        canMove:
+            _mayMoveBookings &&
+            !ref
+                .read(orderProvider)
+                .arrivals
+                .any((b) => b.id == bookingId && b.status == 'seated'),
       );
       switch (choice) {
         case null:
@@ -389,6 +395,16 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
             alreadyHere: alreadyHere,
           );
           if (went != SeatOutcome.busy) return;
+        case SeatWhereTheyLeft(:final table):
+          await _notifier.seatBookingAt(
+            bookingId,
+            tableIds: table.tableIds,
+            tableLabel: table.label,
+            guest: o.guestName,
+            partySize: o.partySize,
+            theyLeft: true,
+          );
+          return;
       }
     }
   }
@@ -598,7 +614,12 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                           glyph: MadarGlyph.calendar,
                           // Already sitting: nobody to seat again, and no
                           // no-show.
-                          trailing: b.status == 'seated'
+                          trailing: _sitsNowhere(b)
+                              ? MadarTag(
+                                  label: _tr('tables.no_table_yet'),
+                                  tone: MadarTone.warning,
+                                )
+                              : b.status == 'seated'
                               ? MadarTag(label: _tr('tables.seated'))
                               : MadarButton(
                                   label: _tr('tables.no_show'),
@@ -608,13 +629,16 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                                       unawaited(_notifier.noShowBooking(b.id)),
                                 ),
                           onTap: b.status == 'seated'
-                              ? null
+                              ? _sitsNowhere(b)
+                                    ? () => _giveATable(sheetContext, b)
+                                    : null
                               : () {
                                   MadarSheet.close<void>(sheetContext);
                                   unawaited(_seatParty(b.id, at: at));
                                 },
                         ),
                         if (b.status != 'seated') _waysOn(sheetContext, b),
+                        if (_sitsNowhere(b)) _noTable(sheetContext, b),
                       ],
                     ],
                   ),
@@ -625,6 +649,42 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       ),
     );
   }
+
+  /// Seated, and at no table by what the system knows: somebody else had the
+  /// one a queued seating named, or theirs was freed since.
+  bool _sitsNowhere(BookingView b) => b.status == 'seated' && b.needsTable;
+
+  void _giveATable(BuildContext sheet, BookingView b) {
+    MadarSheet.close<void>(sheet);
+    unawaited(_seatElsewhere(b.id));
+  }
+
+  Widget _noTable(BuildContext sheet, BookingView b) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      Space.lg,
+      0,
+      Space.lg,
+      Space.md,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.sm,
+      children: [
+        Text(
+          _tr('tables.no_table_hint'),
+          style: MadarType.bodySm.copyWith(
+            color: sheet.madarColors.textSecondary,
+          ),
+        ),
+        MadarButton(
+          key: ValueKey('arrival.pick_table.${b.id}'),
+          label: _tr('tables.pick_table'),
+          size: MadarButtonSize.compact,
+          onTap: () => _giveATable(sheet, b),
+        ),
+      ],
+    ),
+  );
 
   /// Under an arrival, whatever state the room is in: another table, another
   /// time, a call. A party already sitting is moved on the floor, like any
@@ -814,6 +874,15 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           label: _tr('tables.arrivals'),
           glyph: MadarGlyph.calendar,
           count: state.arrivals.length,
+          onTap: () => unawaited(_pickArrivalFor(null)),
+        ),
+      // A party somebody seated and the floor has nowhere: staff say where.
+      if (state.arrivals.where(_sitsNowhere).length case final n when n > 0)
+        MadarChip(
+          key: const ValueKey('floor.no_table'),
+          label: _tr('tables.no_table_yet'),
+          glyph: MadarGlyph.users,
+          count: n,
           onTap: () => unawaited(_pickArrivalFor(null)),
         ),
       if (state.transferQueue.isNotEmpty)

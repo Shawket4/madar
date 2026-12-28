@@ -1831,11 +1831,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<void> seatBooking({required String bookingId, String? tableId});
 
   /// Seat a booked party at these tables; `alreadyHere`: the people sitting
-  /// there are this party.
+  /// there are this party. `theyLeft`: nobody is there any more; an unpaid
+  /// bill comes off the table and stays open.
   Future<void> seatBookingAt({
     required String bookingId,
     required List<String> tableIds,
     required bool alreadyHere,
+    required bool theyLeft,
   });
 
   /// Where a booked party can sit now (a local read).

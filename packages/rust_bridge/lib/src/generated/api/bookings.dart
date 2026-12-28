@@ -317,6 +317,39 @@ class SeatOptionView {
           note == other.note;
 }
 
+/// A table the system calls taken that may be empty, given in one tap.
+class SeatTakenView {
+  final List<String> tableIds;
+  final String label;
+
+  /// "They've left, seat here", or "It's cleared, seat here".
+  final String action;
+
+  /// An unpaid bill stays open.
+  final String? note;
+
+  const SeatTakenView({
+    required this.tableIds,
+    required this.label,
+    required this.action,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      tableIds.hashCode ^ label.hashCode ^ action.hashCode ^ note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeatTakenView &&
+          runtimeType == other.runtimeType &&
+          tableIds == other.tableIds &&
+          label == other.label &&
+          action == other.action &&
+          note == other.note;
+}
+
 /// Where a booked party can sit, from what this device holds.
 class SeatOptionsView {
   final String bookingId;
@@ -336,6 +369,10 @@ class SeatOptionsView {
   /// Tables with a party at them, for "They're already here".
   final List<SeatOptionView> sitting;
 
+  /// Taken by what the till knows: their own table, or every taken one when
+  /// none is free.
+  final List<SeatTakenView> taken;
+
   const SeatOptionsView({
     required this.bookingId,
     required this.guestName,
@@ -345,6 +382,7 @@ class SeatOptionsView {
     this.busy,
     required this.options,
     required this.sitting,
+    required this.taken,
   });
 
   @override
@@ -356,7 +394,8 @@ class SeatOptionsView {
       tableLabel.hashCode ^
       busy.hashCode ^
       options.hashCode ^
-      sitting.hashCode;
+      sitting.hashCode ^
+      taken.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -370,5 +409,6 @@ class SeatOptionsView {
           tableLabel == other.tableLabel &&
           busy == other.busy &&
           options == other.options &&
-          sitting == other.sitting;
+          sitting == other.sitting &&
+          taken == other.taken;
 }

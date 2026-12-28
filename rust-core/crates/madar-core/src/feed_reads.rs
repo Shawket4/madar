@@ -218,8 +218,25 @@ impl MadarCore {
     /// Moves still on their way: the bills each one carried, on the table it
     /// gave them. Laid over the read and never written into the synced rows, so
     /// a move the server refuses leaves every bill where the server has it.
+    /// A party that left without paying ("They've left") keeps its bill, at no
+    /// table.
     fn overlay_moves(&self, pending: &[crate::store::OutboxItem], out: &mut [tickets::TicketView]) {
-        for item in pending.iter().filter(|i| i.op_type == "swap_tables") {
+        for item in pending {
+            if item.op_type == "seat_booking" {
+                let Ok(cmd) = serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                else {
+                    continue;
+                };
+                for bill in cmd.gone_bills {
+                    let landed = self.server_ticket_id(&bill);
+                    if let Some(t) = out.iter_mut().find(|t| t.id == bill || t.id == landed) {
+                        t.table_id = None;
+                    }
+                }
+            }
+            if item.op_type != "swap_tables" {
+                continue;
+            }
             let Ok(cmd) = serde_json::from_str::<crate::held::SwapCommand>(&item.payload) else {
                 continue;
             };
@@ -806,7 +823,25 @@ impl MadarCore {
             let (id, status) = match item.op_type.as_str() {
                 "seat_booking" => {
                     match serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload) {
-                        Ok(c) => (c.booking_id, "seated"),
+                        Ok(c) => {
+                            // Where this device put them, until the server says.
+                            let at: Option<Vec<String>> = c
+                                .request
+                                .get("table_ids")
+                                .and_then(|v| serde_json::from_value(v.clone()).ok());
+                            let row = list.iter_mut().find(|b| b.id == c.booking_id);
+                            if let (Some(at), Some(b)) = (at, row) {
+                                b.needs_table = at.is_empty();
+                                b.table_labels = at
+                                    .iter()
+                                    .filter_map(|t| {
+                                        crate::held::table_label(&self.store, Some(t.as_str()))
+                                    })
+                                    .collect();
+                                b.table_ids = at;
+                            }
+                            (c.booking_id, "seated")
+                        }
                         Err(_) => continue,
                     }
                 }
@@ -832,10 +867,19 @@ impl MadarCore {
                 b.status = status.to_string();
             }
         }
+        // Seated at a table that was freed on the floor since: where are they?
+        if list.iter().any(|b| b.status == "seated" && !b.needs_table) {
+            let taken = self.occupied_tables()?;
+            for b in list.iter_mut().filter(|b| b.status == "seated") {
+                b.needs_table |=
+                    !b.table_ids.is_empty() && !b.table_ids.iter().any(|t| taken.contains(t));
+            }
+        }
         // The edition lists only who is still to come: a seated party can no
-        // longer be a no-show.
+        // longer be a no-show. One seated with no table still needs one.
         list.retain(|b| {
-            b.status == "confirmed" || (!cfg!(feature = "edition") && b.status == "seated")
+            b.status == "confirmed"
+                || (b.status == "seated" && (!cfg!(feature = "edition") || b.needs_table))
         });
         if !self.can("bookings.read".into()) {
             for b in list.iter_mut() {

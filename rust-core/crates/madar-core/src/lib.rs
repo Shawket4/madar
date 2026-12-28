@@ -2757,7 +2757,9 @@ impl MadarCore {
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
                 (
-                    serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request }),
+                    // `occurred_at` (additive): "they've left" is said of whoever
+                    // was there then, not of a party that sat since.
+                    serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request, "occurred_at": occurred_at(&item.event_at, delta) }),
                     Idem::Yes(&[]),
                 )
             }
@@ -3156,6 +3158,10 @@ impl MadarCore {
                     }
                     "swap_tables" => {
                         self.note_moved_bills(item);
+                        SendOutcome::Acked(None)
+                    }
+                    "seat_booking" => {
+                        self.note_seated_booking(item, obj);
                         SendOutcome::Acked(None)
                     }
                     // The units the tap moved, as the server folded them: put
@@ -17667,6 +17673,7 @@ mod lifecycle_tests {
             "00000000-0000-0000-0000-0000000000d1".into(),
             vec![TA.into()],
             true,
+            false,
         )
         .await
         .unwrap();
@@ -20043,6 +20050,7 @@ mod lifecycle_tests {
                 ser(&bookings::SeatBookingCommand {
                     booking_id: u(25),
                     request: serde_json::json!({ "table_ids": [u(22)] }),
+                    gone_bills: Vec::new(),
                 }),
             ),
             (
@@ -21030,7 +21038,7 @@ impl MadarCore {
         booking_id: String,
         table_id: Option<String>,
     ) -> Result<(), CoreError> {
-        self.seat_booking_at(booking_id, table_id.into_iter().collect(), false)
+        self.seat_booking_at(booking_id, table_id.into_iter().collect(), false, false)
             .await
     }
 

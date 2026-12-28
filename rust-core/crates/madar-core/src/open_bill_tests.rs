@@ -255,12 +255,16 @@ impl World {
                 (200, o)
             }
             // MadarRust bookings `seat_core`: a seated party is moved on the
-            // floor, never seated again somewhere else.
+            // floor, never seated again somewhere else, unless it sits nowhere.
             "seat_booking" => {
                 let id = env["booking_id"].as_str().unwrap().to_string();
                 let mut b = self.get("booking", &id).unwrap();
                 let want = req["table_ids"].clone();
-                if b["status"] == "seated" {
+                let sits = b["table_ids"].as_array().unwrap().iter().any(|t| {
+                    self.get("floor_table", t.as_str().unwrap())
+                        .is_some_and(|t| t["status"] == "seated")
+                });
+                if b["status"] == "seated" && sits {
                     if want.is_array() && want != b["table_ids"] {
                         return (
                             409,
@@ -1245,7 +1249,7 @@ async fn a_booked_party_is_seated_on_every_screen() {
 
 /// Seated at 3 by mistake, "Unseat", then "Seat a booking here" at 5.
 #[tokio::test]
-async fn a_booked_party_seated_again_is_seated_or_refused() {
+async fn a_booked_party_seated_at_the_wrong_table_is_seated_again() {
     let (world, _stub, core, mona) = mona_booked().await;
     core.seat_booking(mona.clone(), Some(uid("3")))
         .await
@@ -1259,19 +1263,38 @@ async fn a_booked_party_seated_again_is_seated_or_refused() {
         1,
         "the list still offers her"
     );
-    let said = core.seat_booking(mona, Some(uid("5"))).await;
-    let room = table_five(&world, &core).await;
-    let heard = world
+    assert!(core.list_arrivals().unwrap()[0].needs_table);
+    core.seat_booking(mona.clone(), Some(uid("5")))
+        .await
+        .unwrap();
+    assert_eq!(table_five(&world, &core).await, "seated");
+    // She sits there now: not at a third.
+    let said = core.seat_booking(mona, Some(uid("3"))).await;
+    assert!(said.is_err(), "{said:?}");
+    let at: Vec<Value> = world
         .applied
         .lock()
         .unwrap()
         .iter()
         .filter(|e| e["op"] == "seat_booking")
-        .count();
-    assert!(
-        said.is_err() || room == "seated",
-        "the till said \"Party seated\"; table 5 is {room} on every screen and the server heard {heard} seating"
-    );
+        .map(|e| e["request"]["table_ids"].clone())
+        .collect();
+    assert_eq!(at, [json!([uid("3")]), json!([uid("5")])]);
+}
+
+/// The same with no connection the whole time: both seatings wait, in order.
+#[tokio::test]
+async fn seated_at_the_wrong_table_offline_is_put_right_offline() {
+    let (world, _stub, core, mona) = mona_booked().await;
+    offline(&world, &core);
+    core.seat_booking(mona.clone(), Some(uid("3")))
+        .await
+        .unwrap();
+    core.unseat_table(uid("3")).await.unwrap();
+    core.seat_booking(mona, Some(uid("5"))).await.unwrap();
+    world.up.store(true, SeqCst);
+    assert_eq!(table_five(&world, &core).await, "seated");
+    assert_eq!(core.list_arrivals().unwrap()[0].table_ids, vec![uid("5")]);
 }
 
 // ── A move that has to wait ─────────────────────────────────────────────────

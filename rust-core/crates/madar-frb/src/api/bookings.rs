@@ -7,6 +7,7 @@ use crate::api::error::MadarError;
 
 pub use madar_core::booking_desk::{
     BookingDayView, BookingTimeView, NewBookingInput, SeatOptionView, SeatOptionsView,
+    SeatTakenView,
 };
 pub use madar_core::bookings::{BookingView, WalkInWarningView};
 
@@ -107,6 +108,17 @@ pub struct _SeatOptionView {
     pub note: Option<String>,
 }
 
+/// A table the system calls taken that may be empty, given in one tap.
+#[frb(mirror(SeatTakenView))]
+pub struct _SeatTakenView {
+    pub table_ids: Vec<String>,
+    pub label: String,
+    /// "They've left, seat here", or "It's cleared, seat here".
+    pub action: String,
+    /// An unpaid bill stays open.
+    pub note: Option<String>,
+}
+
 /// Where a booked party can sit, from what this device holds.
 #[frb(mirror(SeatOptionsView))]
 pub struct _SeatOptionsView {
@@ -122,6 +134,9 @@ pub struct _SeatOptionsView {
     pub options: Vec<SeatOptionView>,
     /// Tables with a party at them, for "They're already here".
     pub sitting: Vec<SeatOptionView>,
+    /// Taken by what the till knows: their own table, or every taken one when
+    /// none is free.
+    pub taken: Vec<SeatTakenView>,
 }
 
 impl MadarBridge {
@@ -220,15 +235,17 @@ impl MadarBridge {
     /// Seat a booked party at these tables (two when pushed together; empty:
     /// the ones booked). A table that is not free is refused with the code
     /// `BOOKED_TABLE_BUSY`. `already_here`: the people sitting there are this
-    /// party. Optimistic-local + queued.
+    /// party. `they_left`: nobody is there any more; an unpaid bill comes off
+    /// the table and stays open. Optimistic-local + queued.
     pub async fn seat_booking_at(
         &self,
         booking_id: String,
         table_ids: Vec<String>,
         already_here: bool,
+        they_left: bool,
     ) -> Result<(), MadarError> {
         self.inner
-            .seat_booking_at(booking_id, table_ids, already_here)
+            .seat_booking_at(booking_id, table_ids, already_here, they_left)
             .await
             .map_err(MadarError::from)
     }

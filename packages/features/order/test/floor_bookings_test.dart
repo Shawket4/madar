@@ -105,6 +105,56 @@ void main() {
       expect(fake.parties, [('b-t6', 't6', true)]);
     });
 
+    testWidgets("nobody is really there: they've left, seat here", (
+      tester,
+    ) async {
+      final owed = floorWord('tables.they_left_owed');
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake(busy: _busy)..owed = owed,
+      );
+      await openArrivals(tester);
+      await tester.tap(find.text('Omar').last);
+      await settle(tester);
+      expect(find.text(owed), findsOneWidget, reason: 'said before the tap');
+      await shot(tester, 'till-en-they-left');
+      await _tap(tester, 'seat.left.t6');
+      expect(fake.left, ['t6']);
+      expect(fake.parties, isEmpty);
+      expect(find.byKey(const ValueKey('seat.sheet')), findsNothing);
+    });
+
+    testWidgets('a full room offers every table a party may have left', (
+      tester,
+    ) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake(busy: _busy)..full = true,
+      );
+      await openArrivals(tester);
+      await tester.tap(find.text('Omar').last);
+      await settle(tester);
+      await _tap(tester, 'seat.left.t9');
+      expect(fake.left, ['t9']);
+    });
+
+    testWidgets('seated with no table: flagged on the floor, and given one', (
+      tester,
+    ) async {
+      final fake = await mountFloor(
+        tester,
+        fake: FloorFake()..omarNowhere = true,
+      );
+      await _tap(tester, 'floor.no_table');
+      expect(find.text(floorWord('tables.no_table_hint')), findsOneWidget);
+      expect(find.byKey(const ValueKey('arrival.move.b-t6')), findsNothing);
+      await shot(tester, 'till-en-no-table');
+      await _tap(tester, 'arrival.pick_table.b-t6');
+      expect(find.byKey(const ValueKey('seat.move_booking')), findsNothing);
+      await _tap(tester, 'seat.option.t9');
+      expect(fake.parties, [('b-t6', 't9', false)]);
+    });
+
     testWidgets('a full room still has a way on', (tester) async {
       final fake = FloorFake(busy: _busy)..options = const [];
       await mountFloor(tester, fake: fake);
@@ -366,7 +416,9 @@ void main() {
     await mountFloor(
       tester,
       size: phoneSize,
-      fake: FloorFake(arabic: true, busy: 'يجلس أحد على T6.'),
+      fake: FloorFake(arabic: true, busy: 'يجلس أحد على T6.')
+        ..owed = floorWord('tables.they_left_owed', arabic: true)
+        ..full = true,
     );
     await openArrivals(tester);
     await shot(tester, 'phone-ar-arrivals-actions');

@@ -85,13 +85,19 @@ class SeatAt extends SeatChoice {
   final bool alreadyHere;
 }
 
+/// Seat them at a [table] the system still calls taken: the party there left.
+class SeatWhereTheyLeft extends SeatChoice {
+  const SeatWhereTheyLeft(this.table);
+  final SeatTakenView table;
+}
+
 /// Move the booking instead.
 class MoveInstead extends SeatChoice {
   const MoveInstead();
 }
 
-/// "Seat at another table": why their own cannot be used, the free tables best
-/// fit first, the tables with people at them for a party that already sat
+/// "Seat at another table": why their own cannot be used, "they've left" when
+/// nobody is really there, the free tables best fit first, the tables with people at them for a party that already sat
 /// down, and moving the booking. Null when nothing was chosen.
 Future<SeatChoice?> showSeatOptions(
   BuildContext context, {
@@ -112,6 +118,13 @@ Future<SeatChoice?> showSeatOptions(
             tooSmall: false,
           )
         : null;
+    // Theirs is a button under the reason; the rest of a full room is a list.
+    final theirs = o.busy != null && o.tableIds.isNotEmpty
+        ? o.taken.firstOrNull
+        : null;
+    final others = o.taken.where((t) => t != theirs).toList();
+    void left(SeatTakenView t) =>
+        MadarSheet.close<SeatChoice>(sheet, SeatWhereTheyLeft(t));
     Widget row(
       SeatOptionView t, {
       bool best = false,
@@ -172,6 +185,25 @@ Future<SeatChoice?> showSeatOptions(
               text: why,
               icon: 'calendar',
             ),
+          if (theirs != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.xs,
+              children: [
+                MadarButton(
+                  key: ValueKey('seat.left.${theirs.tableIds.join('+')}'),
+                  label: theirs.action,
+                  onTap: () => left(theirs),
+                ),
+                if (theirs.note case final n?)
+                  Text(
+                    n,
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
           if (own == null && o.options.isEmpty)
             Text(
               word('tables.nothing_free'),
@@ -183,6 +215,24 @@ Future<SeatChoice?> showSeatOptions(
               for (final (i, t) in o.options.indexed)
                 row(t, best: i == 0 && !t.tooSmall && t.note == null),
             ]),
+          if (others.isNotEmpty)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm,
+              children: [
+                MadarSectionHeader(text: word('tables.any_left')),
+                list([
+                  for (final t in others)
+                    MadarRow(
+                      key: ValueKey('seat.left.${t.tableIds.join('+')}'),
+                      title: t.label,
+                      subtitle: [t.action, ?t.note].join(' · '),
+                      subtitleLines: 3,
+                      onTap: () => left(t),
+                    ),
+                ]),
+              ],
+            ),
           if (o.sitting.isNotEmpty)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
