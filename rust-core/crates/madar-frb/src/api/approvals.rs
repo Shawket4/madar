@@ -230,10 +230,14 @@ impl MadarBridge {
     }
 
     /// Allowed / needs a manager / refused for voiding a bill or one of its
-    /// lines (`tickets.void`). Offline.
+    /// lines (`tickets.void`), judged on that bill's figures. Offline.
     #[frb(sync)]
-    pub fn decide_ticket_void(&self) -> ActDecisionView {
-        self.inner.decide_ticket_void()
+    pub fn decide_ticket_void(
+        &self,
+        ticket_id: String,
+        item_id: Option<String>,
+    ) -> ActDecisionView {
+        self.inner.decide_ticket_void(ticket_id, item_id)
     }
 
     /// A manager approves voiding a bill (`item_id` none) or one of its

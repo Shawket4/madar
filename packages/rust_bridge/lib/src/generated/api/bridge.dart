@@ -767,8 +767,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// Allowed / needs a manager / refused for voiding a bill or one of its
-  /// lines (`tickets.void`). Offline.
-  ActDecisionView decideTicketVoid();
+  /// lines (`tickets.void`), judged on that bill's figures. Offline.
+  ActDecisionView decideTicketVoid({required String ticketId, String? itemId});
 
   /// Advance one step in the lifecycle from `current` (received→confirmed→…→
   /// delivered). Errors if there's no further forward step.

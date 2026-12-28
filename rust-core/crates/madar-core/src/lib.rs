@@ -13040,9 +13040,20 @@ impl MadarCore {
     }
 
     /// Allowed, needs a manager, or refused: may the signed-in person void a
-    /// bill or one of its lines (`tickets.void`, TILL-6)? Offline.
-    pub fn decide_ticket_void(&self) -> approvals::ActDecisionView {
-        self.decide_act(TICKETS_VOID.to_string(), None, None, None)
+    /// bill, or one of its lines (`tickets.void`, TILL-6)? Offline. A waiter
+    /// needs a manager in every shop (owner, 2026-12-28).
+    pub fn decide_ticket_void(
+        &self,
+        ticket_id: String,
+        item_id: Option<String>,
+    ) -> approvals::ActDecisionView {
+        let item_id = item_id.filter(|i| !i.is_empty());
+        let ask = self.ticket_void_ask(&ticket_id, item_id.as_deref());
+        let mut d = self.decide_request(&ask.request());
+        if d.outcome == "needs_approval" {
+            d.reason = i18n::tr(&self.current_locale(), "approval.why_ticket_void");
+        }
+        d
     }
 
     /// `tickets.void` held, or a manager's approval for it: else refused and
@@ -13051,9 +13062,11 @@ impl MadarCore {
     /// person did not hold it — the bill came off on one tablet only.
     fn ticket_void_allowed(
         &self,
+        ticket_id: &str,
+        item_id: Option<&str>,
         approval: Option<&approvals::ApprovalView>,
     ) -> Result<(), CoreError> {
-        let d = self.decide_ticket_void();
+        let d = self.decide_ticket_void(ticket_id.to_string(), item_id.map(str::to_string));
         if d.outcome == "allow" {
             return Ok(());
         }
@@ -13077,7 +13090,7 @@ impl MadarCore {
         reason: Option<String>,
         approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
-        self.ticket_void_allowed(approval.as_ref())?;
+        self.ticket_void_allowed(&ticket_id, None, approval.as_ref())?;
         let ticket_id = self.queued_bill_id(&ticket_id, "void")?;
         let mut request = madar_api::models::VoidOpenTicketRequest::new();
         // The wire takes the backend's enum now; the host's friendlier keys go
@@ -13146,7 +13159,7 @@ impl MadarCore {
         reason: Option<String>,
         approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
-        self.ticket_void_allowed(approval.as_ref())?;
+        self.ticket_void_allowed(&ticket_id, Some(&item_id), approval.as_ref())?;
         // A dish still on its way has no id at the server to be taken off by.
         if item_id.trim().is_empty() {
             return Err(CoreError::Validation {
