@@ -83,3 +83,72 @@ class BookingView {
           needsTable == other.needsTable &&
           source == other.source;
 }
+
+/// Before a walk-in sits at a table booked soon: who, when, how long it is
+/// free, and whether it already reads Reserved.
+class WalkInWarningView {
+  final String tableId;
+  final String bookingId;
+  final String guestName;
+
+  /// RFC3339 instant (UTC).
+  final String startsAt;
+
+  /// Whole minutes free before they come; 0 once they are due.
+  final int freeMinutes;
+
+  /// Already Reserved for them: seating someone else needs a confirm.
+  final bool reserved;
+
+  /// "Booked at 08:00 PM for Nadine." in the till's language.
+  final String headline;
+
+  /// "Free for 30 min." or "Due now."
+  final String detail;
+
+  /// The guest's own words and phone, as typed; only with `bookings.read`.
+  final String? notes;
+  final String? guestPhone;
+
+  const WalkInWarningView({
+    required this.tableId,
+    required this.bookingId,
+    required this.guestName,
+    required this.startsAt,
+    required this.freeMinutes,
+    required this.reserved,
+    required this.headline,
+    required this.detail,
+    this.notes,
+    this.guestPhone,
+  });
+
+  @override
+  int get hashCode =>
+      tableId.hashCode ^
+      bookingId.hashCode ^
+      guestName.hashCode ^
+      startsAt.hashCode ^
+      freeMinutes.hashCode ^
+      reserved.hashCode ^
+      headline.hashCode ^
+      detail.hashCode ^
+      notes.hashCode ^
+      guestPhone.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WalkInWarningView &&
+          runtimeType == other.runtimeType &&
+          tableId == other.tableId &&
+          bookingId == other.bookingId &&
+          guestName == other.guestName &&
+          startsAt == other.startsAt &&
+          freeMinutes == other.freeMinutes &&
+          reserved == other.reserved &&
+          headline == other.headline &&
+          detail == other.detail &&
+          notes == other.notes &&
+          guestPhone == other.guestPhone;
+}

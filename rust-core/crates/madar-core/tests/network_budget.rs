@@ -156,7 +156,12 @@ async fn walk_screens(core: &MadarCore) {
     let _ = core.refresh_till().await;
     let _ = core.list_till_orders().await;
     let _ = core.list_open_tickets().await;
-    let _ = core.floor_layout();
+    // The floor, and the walk-in check its seat button asks first.
+    if let Ok(floor) = core.floor_layout() {
+        for t in &floor.tables {
+            let _ = core.walk_in_check(t.id.clone());
+        }
+    }
     let _ = core.refresh_floor().await;
     let _ = core.kitchen_routing_mode().await;
     let _ = core.loyalty_settings().await;

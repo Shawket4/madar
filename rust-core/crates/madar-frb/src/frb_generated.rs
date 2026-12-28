@@ -23664,6 +23664,56 @@ fn wire__crate__api__bridge__MadarBridge_void_ticket_line_impl(
         },
     )
 }
+fn wire__crate__api__bridge__MadarBridge_walk_in_check_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_walk_in_check",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_table_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::walk_in_check(
+                    &*api_that_guard,
+                    api_table_id,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -24991,6 +25041,8 @@ const _: fn() = || {
         let _: Option<String> = FloorTableStateView.booking_starts_at;
         let _: Option<String> = FloorTableStateView.booking_held_from;
         let _: Option<String> = FloorTableStateView.booking_status;
+        let _: Option<String> = FloorTableStateView.booking_notes;
+        let _: Option<String> = FloorTableStateView.booking_phone;
         let _: Option<String> = FloorTableStateView.seated_at;
         let _: Option<i32> = FloorTableStateView.covers;
     }
@@ -26443,6 +26495,19 @@ const _: fn() = || {
         let _: Option<String> = UpdateStatusView.last_result_detail;
         let _: Option<String> = UpdateStatusView.last_checked_at;
         let _: bool = UpdateStatusView.beta;
+    }
+    {
+        let WalkInWarningView = None::<crate::api::bookings::WalkInWarningView>.unwrap();
+        let _: String = WalkInWarningView.table_id;
+        let _: String = WalkInWarningView.booking_id;
+        let _: String = WalkInWarningView.guest_name;
+        let _: String = WalkInWarningView.starts_at;
+        let _: i32 = WalkInWarningView.free_minutes;
+        let _: bool = WalkInWarningView.reserved;
+        let _: String = WalkInWarningView.headline;
+        let _: String = WalkInWarningView.detail;
+        let _: Option<String> = WalkInWarningView.notes;
+        let _: Option<String> = WalkInWarningView.guest_phone;
     }
     {
         let WasteIngredientView = None::<crate::api::waste::WasteIngredientView>.unwrap();
@@ -28411,6 +28476,8 @@ impl SseDecode for crate::api::floor::FloorTableStateView {
         let mut var_bookingStartsAt = <Option<String>>::sse_decode(deserializer);
         let mut var_bookingHeldFrom = <Option<String>>::sse_decode(deserializer);
         let mut var_bookingStatus = <Option<String>>::sse_decode(deserializer);
+        let mut var_bookingNotes = <Option<String>>::sse_decode(deserializer);
+        let mut var_bookingPhone = <Option<String>>::sse_decode(deserializer);
         let mut var_seatedAt = <Option<String>>::sse_decode(deserializer);
         let mut var_covers = <Option<i32>>::sse_decode(deserializer);
         return crate::api::floor::FloorTableStateView {
@@ -28435,6 +28502,8 @@ impl SseDecode for crate::api::floor::FloorTableStateView {
             booking_starts_at: var_bookingStartsAt,
             booking_held_from: var_bookingHeldFrom,
             booking_status: var_bookingStatus,
+            booking_notes: var_bookingNotes,
+            booking_phone: var_bookingPhone,
             seated_at: var_seatedAt,
             covers: var_covers,
         };
@@ -31944,6 +32013,19 @@ impl SseDecode for Option<u64> {
     }
 }
 
+impl SseDecode for Option<crate::api::bookings::WalkInWarningView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::bookings::WalkInWarningView>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<Vec<String>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -34366,6 +34448,34 @@ impl SseDecode for usize {
     }
 }
 
+impl SseDecode for crate::api::bookings::WalkInWarningView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_tableId = <String>::sse_decode(deserializer);
+        let mut var_bookingId = <String>::sse_decode(deserializer);
+        let mut var_guestName = <String>::sse_decode(deserializer);
+        let mut var_startsAt = <String>::sse_decode(deserializer);
+        let mut var_freeMinutes = <i32>::sse_decode(deserializer);
+        let mut var_reserved = <bool>::sse_decode(deserializer);
+        let mut var_headline = <String>::sse_decode(deserializer);
+        let mut var_detail = <String>::sse_decode(deserializer);
+        let mut var_notes = <Option<String>>::sse_decode(deserializer);
+        let mut var_guestPhone = <Option<String>>::sse_decode(deserializer);
+        return crate::api::bookings::WalkInWarningView {
+            table_id: var_tableId,
+            booking_id: var_bookingId,
+            guest_name: var_guestName,
+            starts_at: var_startsAt,
+            free_minutes: var_freeMinutes,
+            reserved: var_reserved,
+            headline: var_headline,
+            detail: var_detail,
+            notes: var_notes,
+            guest_phone: var_guestPhone,
+        };
+    }
+}
+
 impl SseDecode for crate::api::waste::WasteIngredientView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -36525,6 +36635,9 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__bridge__MadarBridge_update_status_impl(ptr, rust_vec_len, data_len)
         }
         425 => wire__crate__api__bridge__MadarBridge_version_impl(ptr, rust_vec_len, data_len),
+        429 => {
+            wire__crate__api__bridge__MadarBridge_walk_in_check_impl(ptr, rust_vec_len, data_len)
+        }
         430 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
             ptr,
             rust_vec_len,
@@ -38763,6 +38876,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::floor::FloorTableS
             self.0.booking_starts_at.into_into_dart().into_dart(),
             self.0.booking_held_from.into_into_dart().into_dart(),
             self.0.booking_status.into_into_dart().into_dart(),
+            self.0.booking_notes.into_into_dart().into_dart(),
+            self.0.booking_phone.into_into_dart().into_dart(),
             self.0.seated_at.into_into_dart().into_dart(),
             self.0.covers.into_into_dart().into_dart(),
         ]
@@ -43022,6 +43137,35 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::usb_printer::UsbSendResult>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::bookings::WalkInWarningView> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.table_id.into_into_dart().into_dart(),
+            self.0.booking_id.into_into_dart().into_dart(),
+            self.0.guest_name.into_into_dart().into_dart(),
+            self.0.starts_at.into_into_dart().into_dart(),
+            self.0.free_minutes.into_into_dart().into_dart(),
+            self.0.reserved.into_into_dart().into_dart(),
+            self.0.headline.into_into_dart().into_dart(),
+            self.0.detail.into_into_dart().into_dart(),
+            self.0.notes.into_into_dart().into_dart(),
+            self.0.guest_phone.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<crate::api::bookings::WalkInWarningView>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::bookings::WalkInWarningView>>
+    for crate::api::bookings::WalkInWarningView
+{
+    fn into_into_dart(self) -> FrbWrapper<crate::api::bookings::WalkInWarningView> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::waste::WasteIngredientView> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -44374,6 +44518,8 @@ impl SseEncode for crate::api::floor::FloorTableStateView {
         <Option<String>>::sse_encode(self.booking_starts_at, serializer);
         <Option<String>>::sse_encode(self.booking_held_from, serializer);
         <Option<String>>::sse_encode(self.booking_status, serializer);
+        <Option<String>>::sse_encode(self.booking_notes, serializer);
+        <Option<String>>::sse_encode(self.booking_phone, serializer);
         <Option<String>>::sse_encode(self.seated_at, serializer);
         <Option<i32>>::sse_encode(self.covers, serializer);
     }
@@ -46884,6 +47030,16 @@ impl SseEncode for Option<u64> {
     }
 }
 
+impl SseEncode for Option<crate::api::bookings::WalkInWarningView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::bookings::WalkInWarningView>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<Vec<String>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -48364,6 +48520,22 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
+    }
+}
+
+impl SseEncode for crate::api::bookings::WalkInWarningView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.table_id, serializer);
+        <String>::sse_encode(self.booking_id, serializer);
+        <String>::sse_encode(self.guest_name, serializer);
+        <String>::sse_encode(self.starts_at, serializer);
+        <i32>::sse_encode(self.free_minutes, serializer);
+        <bool>::sse_encode(self.reserved, serializer);
+        <String>::sse_encode(self.headline, serializer);
+        <String>::sse_encode(self.detail, serializer);
+        <Option<String>>::sse_encode(self.notes, serializer);
+        <Option<String>>::sse_encode(self.guest_phone, serializer);
     }
 }
 

@@ -101,6 +101,8 @@ pub const COUNTED: &[(&str, &str)] = &[
     ("customers.found", "count"),
     // How many orders a rider has, is sent with, or gives back.
     ("riders.n_orders", "count"),
+    // How long a table booked soon is free for a walk-in.
+    ("tables.free_for", "minutes"),
 ];
 
 /// The words for `key` before `args` fill them: in the form its count takes
@@ -1417,6 +1419,16 @@ fn en(key: &str) -> Option<&'static str> {
         "tables.booking_seated" => "Party seated — fire their order",
         "tables.booking_no_show" => "Marked as no-show",
         "tables.walk_in_anyway" => "Seat a walk-in anyway",
+        // Before a walk-in takes a table booked soon (the core fills these).
+        "tables.booked_for" => "Booked at {time} for {name}.",
+        "tables.free_for" => "Free for {minutes} min.",
+        "tables.free_for_one" => "Free for 1 min.",
+        "tables.due_now" => "Due now.",
+        "tables.seat_anyway" => "Seat anyway",
+        "tables.pick_another" => "Pick another table",
+        // A booked guest's own words and number, shown as they typed them.
+        "tables.booking_notes" => "Guest's notes",
+        "tables.guest_phone" => "Guest's phone",
         "tables.guests" => "guests",
         // A table's own history: what it has done and what it earns. The
         // figures count SETTLED bills only — an open bill has not finished
@@ -4449,6 +4461,17 @@ fn ar(key: &str) -> Option<&'static str> {
         "tables.booking_seated" => "تم إجلاس المجموعة — أرسل طلبهم",
         "tables.booking_no_show" => "تم تسجيل عدم الحضور",
         "tables.walk_in_anyway" => "إجلاس زبون عابر رغم ذلك",
+        "tables.booked_for" => "محجوزة الساعة {time} باسم {name}.",
+        "tables.free_for" => "متاحة لمدة {minutes} دقيقة.",
+        "tables.free_for_one" => "متاحة لمدة دقيقة واحدة.",
+        "tables.free_for_two" => "متاحة لمدة دقيقتين.",
+        "tables.free_for_few" => "متاحة لمدة {minutes} دقائق.",
+        "tables.free_for_many" => "متاحة لمدة {minutes} دقيقة.",
+        "tables.due_now" => "موعدهم الآن.",
+        "tables.seat_anyway" => "إجلاس رغم ذلك",
+        "tables.pick_another" => "اختيار طاولة أخرى",
+        "tables.booking_notes" => "ملاحظات الضيف",
+        "tables.guest_phone" => "هاتف الضيف",
         "tables.guests" => "أشخاص",
         "tables.history" => "سجل الطاولة",
         "tables.history_hint" => "آخر ٣٠ يومًا",

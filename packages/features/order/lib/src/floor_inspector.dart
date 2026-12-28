@@ -9,6 +9,8 @@
 import 'package:design_system/design_system.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/table_glyph.dart';
+import 'package:feature_order/src/tables_screen.dart' show tableBookingSeated;
+import 'package:feature_order/src/walk_in_warning.dart';
 import 'package:flutter/material.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -186,6 +188,8 @@ class FloorTableDetail extends StatefulWidget {
     this.timeOf,
     this.onClose,
     this.scrollable = true,
+    this.walkIn,
+    this.showGuest = false,
     super.key,
   });
 
@@ -208,6 +212,13 @@ class FloorTableDetail extends StatefulWidget {
   final String Function(String rfc3339)? timeOf;
   final VoidCallback? onClose;
   final bool scrollable;
+
+  /// The table is booked soon (the core's `walkInCheck`): said on a table
+  /// being seated, before anyone taps Seat. Null on most tables.
+  final WalkInWarningView? walkIn;
+
+  /// The person may read a booked guest's notes and phone (`bookings.read`).
+  final bool showGuest;
 
   /// `covers` is the party size on [FloorAction.seat]; `takeOrder` goes
   /// straight to the order after seating.
@@ -328,8 +339,24 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
       ],
     );
 
+    // The booked guest's own words, before anyone seats them or takes their
+    // order: on a table kept for them, and once they sit.
+    final guestNote =
+        w.showGuest &&
+        (state == TableGlyphState.reserved || tableBookingSeated(t)) &&
+        GuestNote.hasAny(t.bookingNotes, t.bookingPhone);
     final children = <Widget>[
       header,
+      if (guestNote) ...[
+        const SizedBox(height: Space.lg),
+        GuestNoteCard(
+          key: const ValueKey('floor.guest_notes'),
+          title: w.word('tables.booking_notes'),
+          phoneLabel: w.word('tables.guest_phone'),
+          notes: t.bookingNotes,
+          phone: t.bookingPhone,
+        ),
+      ],
       if (w.ticket != null) ...[
         const SizedBox(height: Space.lg),
         _BillPreview(
@@ -418,6 +445,11 @@ extension on _FloorTableDetailState {
 
     switch (state) {
       case TableGlyphState.free || TableGlyphState.held:
+        if (w.walkIn case final warning?) {
+          out
+            ..add(WalkInNotice(warning: warning))
+            ..add(const SizedBox(height: Space.lg));
+        }
         out
           ..add(MadarSectionHeader(text: word('floor.party_size')))
           ..add(const SizedBox(height: Space.sm))
