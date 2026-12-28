@@ -10,6 +10,8 @@
 /// its header, or Cmd+R (Ctrl+R off Apple).
 library;
 
+import 'dart:async';
+
 import 'package:dashboard_core/src/authz/gates.dart' show errorMessage;
 import 'package:dashboard_core/src/data/query_cache.dart';
 import 'package:dashboard_core/src/gateways/realtime.dart';
@@ -17,6 +19,7 @@ import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/providers.dart';
 import 'package:dashboard_core/src/scope/period.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
+import 'package:dashboard_core/src/session/session.dart' show clockProvider;
 import 'package:dashboard_core/src/shell/command_palette.dart';
 import 'package:dashboard_core/src/shell/footer.dart';
 import 'package:dashboard_core/src/shell/header.dart';
@@ -167,6 +170,7 @@ class _DashShellState extends ConsumerState<DashShell> {
       child: Stack(
         children: [
           const _LiveUpdates(),
+          const _DayTurn(),
           Positioned.fill(
             child: phone ? _phone(context, path) : _wide(context, path),
           ),
@@ -425,6 +429,50 @@ class _LiveUpdatesState extends ConsumerState<_LiveUpdates> {
   @override
   void dispose() {
     _rt?.release();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// Moves a named period (Today, Last 7 days, ...) to the new day once the
+/// zone's midnight passes while the frame is up: the period is worked out
+/// from the clock once, and the web works it out again on every render.
+/// Checked every minute rather than timed to midnight, so a laptop that
+/// slept through it catches up as it wakes.
+class _DayTurn extends ConsumerStatefulWidget {
+  const _DayTurn();
+
+  @override
+  ConsumerState<_DayTurn> createState() => _DayTurnState();
+}
+
+class _DayTurnState extends ConsumerState<_DayTurn> {
+  late String _today;
+  late final Timer _tick;
+
+  String _todayFrom() => rangeForPreset(
+    ScopePreset.today,
+    ref.read(activeTimezoneProvider),
+    ref.read(clockProvider)(),
+  ).from;
+
+  @override
+  void initState() {
+    super.initState();
+    _today = _todayFrom();
+    _tick = Timer.periodic(const Duration(minutes: 1), (_) {
+      final today = _todayFrom();
+      if (today == _today) return;
+      _today = today;
+      ref.invalidate(periodRangeProvider);
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
     super.dispose();
   }
 
