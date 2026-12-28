@@ -52,6 +52,52 @@ void main() {
     expect(_card(tester, 'items').top, greaterThan(_card(tester, 'rev').top));
   });
 
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets('a figure is whole at the phone text size $scale', (
+      tester,
+    ) async {
+      await pumpDashApp(
+        tester,
+        Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: DashLedgerStrip(
+                items: [
+                  for (final key in ['rev', 'tax'])
+                    DashLedgerItem(
+                      key: key,
+                      label: 'Revenue',
+                      value: 123456789,
+                      format: DashStatFormat.money,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        size: DashSize.phone,
+      );
+      await tester.pumpAndSettle();
+      final figure = find.descendant(
+        of: find.byKey(const ValueKey('rev')),
+        matching: find.byType(DashAnimatedNumber),
+      );
+      final p = tester.renderObject<RenderParagraph>(
+        find.descendant(of: figure, matching: find.byType(RichText)),
+      );
+      final need = p.getMaxIntrinsicWidth(double.infinity);
+      expect(need, lessThanOrEqualTo(p.size.width + 0.5));
+      if (scale < 2) {
+        // It took a shorter form or a smaller size that fits as it is.
+        final slot = find.ancestor(of: figure, matching: find.byType(FittedBox));
+        expect(need, lessThanOrEqualTo(tester.getSize(slot).width + 0.5));
+      }
+    });
+  }
+
   testWidgets('six figures beside the sidebar on a tablet sit three across', (
     tester,
   ) async {

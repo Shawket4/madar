@@ -103,6 +103,7 @@ double _textWidth(BuildContext context, String s, TextStyle style) {
   final tp = TextPainter(
     text: TextSpan(text: s, style: style),
     textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
     maxLines: 1,
   )..layout();
   final w = tp.width;
