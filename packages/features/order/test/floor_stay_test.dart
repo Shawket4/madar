@@ -672,7 +672,7 @@ void main() {
     expect(fake.sent, isEmpty, reason: 'they said no');
     await _tap(tester, _key('clash.b-omar'));
     await _tap(tester, _key('clash.ask_then_move_booking'));
-    await _tap(tester, find.text('Ask them, then give them T9').last);
+    await _tap(tester, find.text('Give them T9'));
     expect(fake.sent, ['b-omar gets t9']);
   });
 

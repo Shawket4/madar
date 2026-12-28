@@ -21,6 +21,11 @@ class BookingView {
     required this.locale,
     required this.needsTable,
     this.noShowAt,
+    this.arrivedAt,
+    this.expectedAt,
+    this.noShowUndoneAt,
+    this.onTheWayAt,
+    this.tableChosen,
     this.notes,
     this.openTicketId,
     required this.partySize,
@@ -57,6 +62,17 @@ class BookingView {
     locale: decString(json['locale'], 'BookingView.locale'),
     needsTable: decBool(json['needs_table'], 'BookingView.needs_table'),
     noShowAt: decDateTimeN(json['no_show_at'], 'BookingView.no_show_at'),
+    arrivedAt: decDateTimeN(json['arrived_at'], 'BookingView.arrived_at'),
+    expectedAt: decDateTimeN(json['expected_at'], 'BookingView.expected_at'),
+    noShowUndoneAt: decDateTimeN(
+      json['no_show_undone_at'],
+      'BookingView.no_show_undone_at',
+    ),
+    onTheWayAt: decDateTimeN(
+      json['on_the_way_at'],
+      'BookingView.on_the_way_at',
+    ),
+    tableChosen: decBoolN(json['table_chosen'], 'BookingView.table_chosen'),
     notes: decStringN(json['notes'], 'BookingView.notes'),
     openTicketId: decStringN(
       json['open_ticket_id'],
@@ -127,6 +143,21 @@ class BookingView {
 
   final DateTime? noShowAt;
 
+  /// Staff said the guest is here, waiting to be seated.
+  final DateTime? arrivedAt;
+
+  /// When they are due, for a drive that is known.
+  final DateTime? expectedAt;
+
+  /// It was a no-show until a seating from before that arrived.
+  final DateTime? noShowUndoneAt;
+
+  /// The guest said "On my way".
+  final DateTime? onTheWayAt;
+
+  /// The guest picked this table themselves: ask before giving them another.
+  final bool? tableChosen;
+
   final String? notes;
 
   /// The ticket this party is (or was) eating on. DERIVED from
@@ -186,6 +217,16 @@ class BookingView {
     'needs_table': needsTable,
     if (noShowAt != null || explicitNulls.contains('no_show_at'))
       'no_show_at': encDateTimeN(noShowAt),
+    if (arrivedAt != null || explicitNulls.contains('arrived_at'))
+      'arrived_at': encDateTimeN(arrivedAt),
+    if (expectedAt != null || explicitNulls.contains('expected_at'))
+      'expected_at': encDateTimeN(expectedAt),
+    if (noShowUndoneAt != null || explicitNulls.contains('no_show_undone_at'))
+      'no_show_undone_at': encDateTimeN(noShowUndoneAt),
+    if (onTheWayAt != null || explicitNulls.contains('on_the_way_at'))
+      'on_the_way_at': encDateTimeN(onTheWayAt),
+    if (tableChosen != null || explicitNulls.contains('table_chosen'))
+      'table_chosen': tableChosen,
     if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
     if (openTicketId != null || explicitNulls.contains('open_ticket_id'))
       'open_ticket_id': openTicketId,

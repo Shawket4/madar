@@ -4533,7 +4533,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "tables.here" => "وصلوا",
         "tables.waiting_here" => "وصلوا وينتظرون",
         "tables.taken_now" => "أُخذت هذه الطاولة الآن. اختر غيرها.",
-        "bookings.chose_table" => "اختار هذه الطاولة",
+        "bookings.chose_table" => "الطاولة من اختياره",
         "bookings.on_the_way" => "في الطريق",
         "bookings.on_the_way_about" => "في الطريق، حوالي {time}",
         "bookings.not_waiting" => "لم يعد هذا الحجز في الانتظار.",

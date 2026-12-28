@@ -187,7 +187,22 @@ bool isHeldBooking(BookingView b, DateTime now) =>
 
 /// The party is late (`isLate`): confirmed and its start has passed.
 bool isLateBooking(BookingView b, DateTime now) =>
-    b.status == 'confirmed' && b.startsAt.isBefore(now);
+    b.status == 'confirmed' && b.arrivedAt == null && b.startsAt.isBefore(now);
+
+/// What the status leaves out (`bookingStory`).
+enum BookingStory { chosen, here, onTheWay, cameAfterAll }
+
+/// The guest picked their table (ask before moving them), they are here
+/// waiting or on the way, or they were a no-show and came.
+List<BookingStory> bookingStory(BookingView b) => [
+  if ((b.tableChosen ?? false) && !b.needsTable) BookingStory.chosen,
+  if (b.status == 'confirmed')
+    if (b.arrivedAt != null)
+      BookingStory.here
+    else if (b.onTheWayAt != null)
+      BookingStory.onTheWay,
+  if (b.noShowUndoneAt != null) BookingStory.cameAfterAll,
+];
 
 /// The list's status filter: `active`, `all`, or one status.
 const List<String> bookingFilters = [
