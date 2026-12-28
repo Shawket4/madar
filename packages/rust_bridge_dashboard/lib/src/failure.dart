@@ -9,8 +9,7 @@ extension MadarErrorMessage on MadarBridge {
     return switch (e) {
       // A firewall or WAF answering in the server's place (`net::BLOCKED_UPSTREAM`).
       MadarError_Offline(
-        detail:
-            'blocked before reaching the Madar server (403 without a Madar answer)',
+        detail: 'blocked before reaching the Madar server (403 without a Madar answer)',
       ) =>
         tr(key: 'err.blocked_upstream'),
       // The dashboard has no offline sign-in: no connection is just that.
