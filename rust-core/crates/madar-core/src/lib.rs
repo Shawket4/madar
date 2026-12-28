@@ -12950,6 +12950,13 @@ impl MadarCore {
             });
         }
         let items = checkout::lines_to_wire_items(&lines)?;
+        // The round's number as the server will give it, read before this
+        // round joins the bill: an added round is never the first.
+        let round_number = self
+            .cached_ticket(&ticket_id)
+            .and_then(|(_, bill)| bill.lines.iter().map(|l| l.round_number).max())
+            .map_or(2, |r| r + 1)
+            .max(2);
         let round_id = uuid::Uuid::new_v4();
         let note = cart::note(&self.store, table_id.as_deref())?;
         let request = tickets::build_round_request(items, round_id, note);
@@ -12987,7 +12994,7 @@ impl MadarCore {
             &round_id.to_string(),
             &lines,
             held::table_label(&self.store, table_id.as_deref()),
-            0,
+            round_number,
             self.corrected_now().rfc3339(),
             &self.projection_routing(),
         );

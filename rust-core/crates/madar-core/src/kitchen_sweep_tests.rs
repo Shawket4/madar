@@ -600,6 +600,35 @@ async fn a_fired_round_reaches_the_lan_routed_and_with_its_table() {
     );
 }
 
+/// A round added while the internet is down reaches the kitchen screens
+/// under the number the server will give it, so the cook sees an addition.
+#[tokio::test]
+async fn an_added_round_reaches_the_lan_under_its_number() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_kitchen(&core, "kds");
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = core
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap()
+        .ticket_id;
+    for _ in 0..2 {
+        core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        core.add_ticket_round(None, bill.clone()).await.unwrap();
+    }
+    let rounds: Vec<i32> = logged(&core, "kitchen.fired")
+        .iter()
+        .map(|e| {
+            serde_json::from_str::<kds::KdsTicketView>(&e.data)
+                .unwrap()
+                .round_number
+        })
+        .collect();
+    assert_eq!(rounds, vec![1, 2, 3]);
+}
+
 // ── APPS-U1: a counter sale on the kitchen ──────────────────────────────────
 
 /// A counter sale never reached a kitchen screen: the server skipped replayed
