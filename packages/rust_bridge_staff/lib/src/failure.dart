@@ -17,14 +17,14 @@ String staffErrorText(MadarError e, String Function(String key) words) {
   String or(String detail) =>
       detail.trim().isEmpty ? words('err.generic') : detail;
   return switch (e) {
-    // Dawam has no offline sign-in to set up (that is the POS teller's
-    // sentence, E2E clocking C1): offline, an action that needs the server
-    // says so.
     // A firewall or WAF answering in the server's place
     // (`net::BLOCKED_UPSTREAM`): the phone is online, the network blocks us.
     MadarError_Offline(detail: blockedUpstreamDetail) => words(
       'err.blocked_upstream',
     ),
+    // Dawam has no offline sign-in to set up (that is the POS teller's
+    // sentence, E2E clocking C1): offline, an action that needs the server
+    // says so.
     MadarError_Offline() => words('staff.needs_connection'),
     MadarError_Unauthenticated(:final detail) => or(detail),
     // Keep the FIELD in the message: bare details read as "is required" with
