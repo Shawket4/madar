@@ -121,6 +121,10 @@ pub(crate) struct TableWire {
     pub rotation: f64,
     #[serde(default = "default_true")]
     pub is_active: bool,
+    /// The tables this one can be pushed together with, as the branch lists
+    /// them on its floor plan. Absent from an older server: no list.
+    #[serde(default)]
+    pub joins_with: Vec<String>,
     /// The next active booking claiming this table (server-derived; see the
     /// backend's `TableBookingHint`). `None` for a free evening.
     #[serde(default)]

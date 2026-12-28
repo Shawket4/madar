@@ -239,6 +239,18 @@ void main() {
       expect(fake.booked.single.tableIds, ['t4']);
     });
 
+    testWidgets('a pair nobody confirmed is said before it is promised', (
+      tester,
+    ) async {
+      final note = floorWord('tables.check_pair');
+      await mountFloor(tester, fake: FloorFake()..timeNote = note);
+      await _tap(tester, 'floor.new_booking');
+      await _tap(tester, 'bookings.time.2099-12-28T18:00:00Z');
+      expect(find.text(note), findsOneWidget);
+      await _tap(tester, 'bookings.table.t4');
+      expect(find.text(note), findsNothing, reason: 'one table is no pair');
+    });
+
     testWidgets('no connection: said, nothing taken, and saving again is the '
         'same booking', (tester) async {
       final fake = await mountFloor(tester);

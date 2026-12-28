@@ -186,6 +186,9 @@ class FloorFake implements MadarBridge {
     SeatOptionView(tableIds: ['t2'], label: 'T2', seats: 2, tooSmall: true),
   ];
 
+  /// What is said of the 06:00 PM pick.
+  String? timeNote;
+
   /// Bookings seated: the tables, and "they're already here".
   final List<(String, String, bool)> parties = [];
   final List<NewBookingInput> booked = [];
@@ -270,6 +273,7 @@ class FloorFake implements MadarBridge {
                 available: open,
                 tableIds: open ? const ['t9'] : const [],
                 tableLabel: open ? 'T9' : '',
+                note: h == 18 ? timeNote : null,
               ),
           ],
         ),

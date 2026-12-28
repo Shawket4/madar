@@ -11,6 +11,7 @@ use std::collections::HashSet;
 
 use madar_api::apis::bookings_api as api;
 use madar_api::models;
+use madar_seating::Joins;
 use madar_time::ext::*;
 use madar_time::Duration;
 
@@ -57,6 +58,8 @@ pub struct BookingTimeView {
     /// The best fit, as the server would pick it.
     pub table_ids: Vec<String>,
     pub table_label: String,
+    /// Two tables nobody has said can be pushed together: look first.
+    pub note: Option<String>,
 }
 
 /// A day's times for a party, as the server offers them.
@@ -76,7 +79,8 @@ pub struct SeatOptionView {
     pub seats: i32,
     /// Fewer seats than the party: allowed, and said.
     pub too_small: bool,
-    /// "Booked at 08:00 PM for Omar.", when someone else has it soon.
+    /// "Booked at 08:00 PM for Omar.", when someone else has it soon, or that
+    /// nobody has said these two can be pushed together.
     pub note: Option<String>,
 }
 
@@ -129,6 +133,7 @@ impl MadarCore {
         .map_err(|e| self.booking_refusal(e, "bookings.no_times", party_size))?;
         let tables = held::load_tables(&self.store)?;
         let loc = self.current_locale();
+        let joins = joins_of(&tables);
         Ok(BookingDayView {
             date: day.date,
             times: day
@@ -146,6 +151,8 @@ impl MadarCore {
                         starts_at: s.starts_at,
                         available: s.available,
                         table_label: label_of(&tables, &ids),
+                        note: (ids.len() > 1 && joins == Joins::SameSection)
+                            .then(|| self.tr("tables.check_pair".into())),
                         table_ids: ids,
                     }
                 })
@@ -277,12 +284,7 @@ impl MadarCore {
                     note: note(t),
                 });
             } else if !own.contains(t.id.as_str()) && self.table_busy(t).is_none() {
-                let seat = madar_seating::Table {
-                    id: t.id.clone(),
-                    label: t.label.clone(),
-                    seats: t.seats,
-                    section_id: t.section_id.clone(),
-                };
+                let seat = seat_of(t);
                 if note(t).is_some() {
                     noted.push(seat);
                 } else {
@@ -291,9 +293,10 @@ impl MadarCore {
             }
         }
         let section = b.section_id.as_ref();
+        let joins = joins_of(&tables);
         let list = |free: &[madar_seating::Table<String>]| -> Vec<SeatOptionView> {
             let free: Vec<&madar_seating::Table<String>> = free.iter().collect();
-            madar_seating::options(&free, b.party_size, section)
+            madar_seating::options(&free, b.party_size, section, joins)
                 .into_iter()
                 .map(|f| SeatOptionView {
                     label: label_of(&tables, &f.tables),
@@ -302,7 +305,8 @@ impl MadarCore {
                     note: tables
                         .iter()
                         .filter(|t| f.tables.contains(&t.id))
-                        .find_map(note),
+                        .find_map(note)
+                        .or_else(|| f.unconfirmed.then(|| self.tr("tables.check_pair".into()))),
                     table_ids: f.tables,
                 })
                 .collect()
@@ -505,6 +509,22 @@ struct BookingRow {
     section_id: Option<String>,
     #[serde(default)]
     table_ids: Vec<String>,
+}
+
+fn seat_of(t: &TableWire) -> madar_seating::Table<String> {
+    madar_seating::Table {
+        id: t.id.clone(),
+        label: t.label.clone(),
+        seats: t.seats,
+        section_id: t.section_id.clone(),
+        joins_with: t.joins_with.clone(),
+    }
+}
+
+/// The branch's own pairs, or any two in one section until it lists some.
+fn joins_of(tables: &[TableWire]) -> Joins {
+    let active: Vec<_> = tables.iter().filter(|t| t.is_active).map(seat_of).collect();
+    Joins::of(&active)
 }
 
 fn label_of(tables: &[TableWire], ids: &[String]) -> String {

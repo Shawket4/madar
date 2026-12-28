@@ -238,6 +238,41 @@ async fn a_big_party_is_offered_a_pair_and_takes_both() {
     assert_eq!(status_of(&core, T6), "seated");
 }
 
+/// Nobody has said which tables can be pushed together: the pair is offered as
+/// it always was, and the host is told to look. Once the branch lists its
+/// pairs, only those are offered, and nothing needs checking.
+#[tokio::test]
+async fn a_pair_nobody_confirmed_says_so_and_a_list_ends_the_guessing() {
+    let core = nadine("http://127.0.0.1:1", "seated").await;
+    let now = core.corrected_now();
+    seed(
+        &core,
+        &[row(NADINE, "Nadine", 8, &[T4], "confirmed", &now.rfc3339())],
+    );
+    let check = core.tr("tables.check_pair".into());
+    let o = core.seat_options(NADINE.into()).unwrap();
+    assert_eq!(o.options[0].note.as_deref(), Some(check.as_str()));
+    // One table alone has nothing to push together.
+    assert!(o.options[1..].iter().all(|t| t.note.is_none()));
+
+    let listed = |id: &str, label: &str, with: &[&str]| {
+        let mut t = table(id, label, 4, "free", None);
+        t["joins_with"] = json!(with);
+        t
+    };
+    floor(
+        &core,
+        &[
+            listed(T2, "T2", &[T5]),
+            listed(T5, "T5", &[T2]),
+            listed(T6, "T6", &[]),
+        ],
+    );
+    let o = core.seat_options(NADINE.into()).unwrap();
+    assert_eq!(labels(&o.options), ["T2 + T5", "T2", "T5", "T6"]);
+    assert_eq!(o.options[0].note, None);
+}
+
 /// A free table that another party has booked soon is offered last, saying so.
 #[tokio::test]
 async fn a_table_booked_soon_by_someone_else_is_last_and_says_so() {

@@ -606,7 +606,7 @@ class _BookingSheetState extends ConsumerState<BookingSheet> {
       orderProvider.select((s) => s.floorLayout?.tables ?? const []),
     );
     final best = _time?.tableLabel ?? '';
-    return Wrap(
+    final chips = Wrap(
       spacing: Space.sm,
       runSpacing: Space.sm,
       children: [
@@ -626,6 +626,16 @@ class _BookingSheetState extends ConsumerState<BookingSheet> {
             enabled: t.seats >= _party || _mayForce,
             onTap: () => setState(() => _tableId = t.id),
           ),
+      ],
+    );
+    final note = _tableId == null ? _time?.note : null;
+    if (note == null) return chips;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.sm,
+      children: [
+        chips,
+        NoticeBanner(key: const ValueKey('bookings.table.note'), text: note),
       ],
     );
   }

@@ -221,12 +221,16 @@ class BookingTimeView {
   final List<String> tableIds;
   final String tableLabel;
 
+  /// Two tables nobody has said can be pushed together: look first.
+  final String? note;
+
   const BookingTimeView({
     required this.startsAt,
     required this.label,
     required this.available,
     required this.tableIds,
     required this.tableLabel,
+    this.note,
   });
 
   @override
@@ -235,7 +239,8 @@ class BookingTimeView {
       label.hashCode ^
       available.hashCode ^
       tableIds.hashCode ^
-      tableLabel.hashCode;
+      tableLabel.hashCode ^
+      note.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -246,7 +251,8 @@ class BookingTimeView {
           label == other.label &&
           available == other.available &&
           tableIds == other.tableIds &&
-          tableLabel == other.tableLabel;
+          tableLabel == other.tableLabel &&
+          note == other.note;
 }
 
 /// A day's times for a party, as the server offers them.

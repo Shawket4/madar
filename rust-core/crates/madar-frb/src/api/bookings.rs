@@ -82,6 +82,8 @@ pub struct _BookingTimeView {
     /// The best fit, as the server would pick it.
     pub table_ids: Vec<String>,
     pub table_label: String,
+    /// Two tables nobody has said can be pushed together: look first.
+    pub note: Option<String>,
 }
 
 /// A day's times for a party, as the server offers them.
