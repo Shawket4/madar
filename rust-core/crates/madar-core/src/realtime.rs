@@ -124,6 +124,8 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
         // A table got reserved / a booked party is due: the floor's new work.
         "booking.created" => "notif.new_booking",
         "booking.arriving" => "notif.booking_arriving",
+        // Past their time and still on the way.
+        "booking.late" => "notif.booking_late",
         _ => return None,
     };
     let v: serde_json::Value = serde_json::from_str(data).ok()?;
@@ -1121,6 +1123,13 @@ mod tests {
         .is_some());
         // A plain change (edit / cancel / seated) refreshes the board silently.
         assert!(alert_for("booking.changed", r#"{"id":"b1"}"#, "en", "Africa/Cairo").is_none());
+        let a = alert_for(
+            "booking.late",
+            r#"{"id":"b1","guest_name":"A"}"#,
+            "en",
+            "Africa/Cairo",
+        );
+        assert_eq!(a.unwrap().tag, "booking.late:b1");
         // Waiters hear bookings; the kitchen never does.
         assert!(role_wants_alert("booking.created", "waiter"));
         assert!(role_wants_alert("booking.arriving", "teller"));

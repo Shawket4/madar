@@ -776,16 +776,45 @@ impl MadarCore {
         // The branch's day on the server-corrected clock, not the device's.
         let today = madar_time::today_in(tz, self.corrected_now());
         let (from, to) = crate::timefmt::local_day_bounds(tz, today);
+        // What newer servers add to a booking's row.
+        #[derive(serde::Deserialize, Default)]
+        struct Guest {
+            #[serde(default)]
+            table_chosen: bool,
+            #[serde(default)]
+            arrived_at: Option<String>,
+            #[serde(default)]
+            on_the_way_at: Option<String>,
+            #[serde(default)]
+            expected_at: Option<String>,
+        }
+        let loc = self.current_locale();
+        let here = self.queued_arrivals();
         let mut list: Vec<bookings::BookingView> =
             sync_pull::rows_of_type(&self.store, &branch, "booking")
                 .into_iter()
-                .filter_map(|v| serde_json::from_value::<madar_api::models::BookingView>(v).ok())
-                .filter(|b| {
+                .filter_map(|v| {
+                    let b = serde_json::from_value(v.clone()).ok()?;
+                    Some((b, serde_json::from_value(v).unwrap_or_default()))
+                })
+                .filter(|(b, _): &(madar_api::models::BookingView, Guest)| {
                     let at = |s: &str| crate::time_compat::api_instant(s);
                     at(&b.starts_at).is_some_and(|s| s < to)
                         && at(&b.ends_at).is_some_and(|e| e > from)
                 })
-                .map(bookings::BookingView::from)
+                .map(|(b, guest)| {
+                    let mut view = bookings::BookingView::from(b);
+                    view.chosen = guest
+                        .table_chosen
+                        .then(|| crate::i18n::tr(&loc, "bookings.chose_table"));
+                    view.arrived_at = guest.arrived_at.or_else(|| here.get(&view.id).cloned());
+                    view.on_the_way = guest.on_the_way_at.map(|_| match &guest.expected_at {
+                        Some(due) => crate::i18n::tr(&loc, "bookings.on_the_way_about")
+                            .replace("{time}", &self.wall_time(due)),
+                        None => crate::i18n::tr(&loc, "bookings.on_the_way"),
+                    });
+                    view
+                })
                 .collect();
         for (id, status) in self.queued_booking_answers() {
             if let Some(b) = list.iter_mut().find(|b| b.id == id) {

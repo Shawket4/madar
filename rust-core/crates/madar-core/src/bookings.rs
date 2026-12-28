@@ -30,6 +30,12 @@ pub struct BookingView {
     pub needs_table: bool,
     /// `public` (booked online) | `host`.
     pub source: String,
+    /// "Chose this table", when the guest did: ask them before moving them.
+    pub chosen: Option<String>,
+    /// RFC3339: when staff said the guest is here, still to be seated.
+    pub arrived_at: Option<String>,
+    /// "On the way, about 08:10 PM", when the guest said so.
+    pub on_the_way: Option<String>,
 }
 
 impl From<madar_api::models::BookingView> for BookingView {
@@ -48,6 +54,9 @@ impl From<madar_api::models::BookingView> for BookingView {
             table_labels: b.table_labels,
             needs_table: b.needs_table,
             source: b.source,
+            chosen: None,
+            arrived_at: None,
+            on_the_way: None,
         }
     }
 }

@@ -242,6 +242,10 @@ mod walk_in_tests;
 pub mod stay;
 #[cfg(test)]
 mod stay_tests;
+/// A booked table that is not free: alerts, ways out, and "They're here".
+pub mod clash;
+#[cfg(test)]
+mod clash_tests;
 pub mod waste;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
@@ -2763,11 +2767,25 @@ impl MadarCore {
                     Idem::Yes(&[]),
                 )
             }
+            clash::ARRIVED_OP => {
+                let mut cmd: bookings::SeatBookingCommand =
+                    match serde_json::from_str(&item.payload) {
+                        Ok(c) => c,
+                        Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                    };
+                rebase_json(&mut cmd.request, &["arrived_at"], delta);
+                (
+                    serde_json::json!({ "op": "booking_arrived", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request }),
+                    Idem::Yes(&[]),
+                )
+            }
             "seat_booking" => {
-                let cmd: bookings::SeatBookingCommand = match serde_json::from_str(&item.payload) {
-                    Ok(c) => c,
-                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
-                };
+                let mut cmd: bookings::SeatBookingCommand =
+                    match serde_json::from_str(&item.payload) {
+                        Ok(c) => c,
+                        Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                    };
+                rebase_json(&mut cmd.request, &["seated_at"], delta);
                 (
                     serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request }),
                     Idem::Yes(&[]),
@@ -17374,6 +17392,10 @@ mod lifecycle_tests {
                 "seat_booking",
                 json!({ "booking_id": u(14), "request": {} }),
             ),
+            (
+                "booking_arrived",
+                json!({ "booking_id": u(14), "request": { "arrived_at": "2026-09-24T09:00:00Z" } }),
+            ),
             ("no_show_booking", json!({ "booking_id": u(14) })),
         ]
     }
@@ -17391,7 +17413,7 @@ mod lifecycle_tests {
             "fulfill_table_transfer" => "TRANSFER_CANCELLED",
             "clear_table" => "TABLE_OCCUPIED",
             "hold_table" => "TABLE_HELD",
-            "seat_booking" => "BOOKING_NOT_ACTIVE",
+            "seat_booking" | "booking_arrived" => "BOOKING_NOT_ACTIVE",
             "no_show_booking" => "BOOKING_SEATED",
             _ => return None,
         })
@@ -20091,7 +20113,16 @@ mod lifecycle_tests {
                 "seat_booking",
                 ser(&bookings::SeatBookingCommand {
                     booking_id: u(25),
-                    request: serde_json::json!({ "table_ids": [u(22)] }),
+                    request: serde_json::json!({
+                        "table_ids": [u(22)], "seated_at": "2026-09-24T09:00:00Z"
+                    }),
+                }),
+            ),
+            (
+                "booking_arrived",
+                ser(&bookings::SeatBookingCommand {
+                    booking_id: u(25),
+                    request: serde_json::json!({ "arrived_at": "2026-09-24T09:00:00Z" }),
                 }),
             ),
             (
@@ -21106,10 +21137,12 @@ impl MadarCore {
                 held::set_table_covers_local(&self.store, t, n)?;
             }
         }
-        let request = match table_id {
-            Some(t) => serde_json::json!({ "table_ids": [t] }),
-            None => serde_json::json!({}),
-        };
+        // Its own time goes along: seated before the server wrote them off as a
+        // no-show, they came.
+        let mut request = serde_json::json!({ "seated_at": self.corrected_now().rfc3339() });
+        if let Some(t) = table_id {
+            request["table_ids"] = serde_json::json!([t]);
+        }
         let cmd = bookings::SeatBookingCommand {
             booking_id: booking_id.clone(),
             request,

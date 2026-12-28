@@ -20,6 +20,7 @@ available_payment_methods
 base_url
 bill_discount
 bill_with_rewards
+booking_arrived
 branch_open_tills
 branch_people
 branch_timezone
@@ -62,6 +63,8 @@ category_row
 category_style
 check_till_elsewhere
 checkout
+clash_alerts
+clash_wait
 clear_device
 clear_logs
 clear_table
@@ -110,6 +113,7 @@ format_stamp
 format_time
 fulfill_transfer
 get_ticket
+give_booking_table
 has_permission
 hold_cart
 hold_cart_on_table

@@ -6,6 +6,7 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
 pub use madar_core::bookings::{BookingView, WalkInWarningView};
+pub use madar_core::clash::{ClashAlertView, ClashChoiceView};
 
 /// One of today's bookings, as the floor staff see it.
 #[frb(mirror(BookingView))]
@@ -28,6 +29,44 @@ pub struct _BookingView {
     pub needs_table: bool,
     /// `public` | `host`.
     pub source: String,
+    /// "Chose this table", when the guest did: ask them before moving them.
+    pub chosen: Option<String>,
+    /// RFC3339: when staff said the guest is here, still to be seated.
+    pub arrived_at: Option<String>,
+    /// "On the way, about 08:10 PM", when the guest said so.
+    pub on_the_way: Option<String>,
+}
+
+/// One way out of a clash, ready to press.
+#[frb(mirror(ClashChoiceView))]
+pub struct _ClashChoiceView {
+    /// `move_booking` | `move_party` | `ask_then_move_booking` | `wait`.
+    pub kind: String,
+    /// In the till's language.
+    pub label: String,
+    /// The table it leads to; `None` for `wait`.
+    pub table_id: Option<String>,
+    pub table_label: Option<String>,
+}
+
+/// A booking whose table is not free for it.
+#[frb(mirror(ClashAlertView))]
+pub struct _ClashAlertView {
+    pub booking_id: String,
+    pub guest_name: String,
+    pub party_size: i32,
+    pub table_id: String,
+    pub table_label: String,
+    /// The guest is here. Else their time is near.
+    pub urgent: bool,
+    pub headline: String,
+    pub detail: String,
+    /// "Chose this table", when the guest did.
+    pub chosen: Option<String>,
+    /// Staff picked "Wait" on this device: say it quietly.
+    pub waiting: bool,
+    /// Best first; the last is always `wait`.
+    pub choices: Vec<ClashChoiceView>,
 }
 
 /// Before a walk-in sits at a table booked soon: who, when, how long it is
@@ -76,6 +115,40 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn walk_in_check(&self, table_id: String) -> Option<WalkInWarningView> {
         self.inner.walk_in_check(table_id)
+    }
+
+    /// The bookings whose table is not free for them, guests who are here
+    /// first. A local read; it never touches the network.
+    #[frb(sync)]
+    pub fn clash_alerts(&self) -> Vec<ClashAlertView> {
+        self.inner.clash_alerts()
+    }
+
+    /// "Wait": kept on this device, and said again when the guest is here.
+    #[frb(sync)]
+    pub fn clash_wait(&self, booking_id: String) -> Result<(), MadarError> {
+        self.inner.clash_wait(booking_id).map_err(MadarError::from)
+    }
+
+    /// Give a booking this table instead of its own: a guest who is here is
+    /// seated at it (offline too), one still to come is moved by the server.
+    pub async fn give_booking_table(
+        &self,
+        booking_id: String,
+        table_id: String,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .give_booking_table(booking_id, table_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// "They're here", still to be seated. Shown at once and queued.
+    pub async fn booking_arrived(&self, booking_id: String) -> Result<(), MadarError> {
+        self.inner
+            .booking_arrived(booking_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Pull today's active bookings into the offline cache (best-effort; a

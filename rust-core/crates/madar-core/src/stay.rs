@@ -27,7 +27,7 @@ fn ms_of(text: &str) -> Option<i64> {
     api_instant(text).map(ms)
 }
 
-fn text(at: i64) -> String {
+pub(crate) fn text(at: i64) -> String {
     madar_time::wire::from_unix_millis(at)
         .map(|t| t.rfc3339())
         .unwrap_or_default()
@@ -110,6 +110,10 @@ pub(crate) struct NextUp {
     pub ends_at: Option<OffsetDateTime>,
     pub held_from: Option<OffsetDateTime>,
     pub table_ids: Vec<String>,
+    /// Staff said the guest is here.
+    pub arrived: bool,
+    /// The guest picked the table themselves.
+    pub chosen: bool,
 }
 
 impl NextUp {
@@ -291,6 +295,10 @@ impl MadarCore {
             held_from: String,
             #[serde(default)]
             table_ids: Vec<String>,
+            #[serde(default)]
+            arrived_at: Option<String>,
+            #[serde(default)]
+            table_chosen: bool,
         }
         let rows: Vec<Row> = self
             .session_branch_id()
@@ -312,8 +320,11 @@ impl MadarCore {
                 ends_at: h.ends_at,
                 held_from: h.held_from,
                 table_ids: vec![t.id.clone()],
+                arrived_at: None,
+                table_chosen: false,
             })
             .collect();
+        let here = self.queued_arrivals();
         let answered = self.queued_booking_answers();
         let mut next: Vec<NextUp> = rows
             .into_iter()
@@ -324,6 +335,8 @@ impl MadarCore {
                     starts_at: api_instant(&r.starts_at)?,
                     ends_at: api_instant(&r.ends_at),
                     held_from: api_instant(&r.held_from),
+                    arrived: r.arrived_at.is_some() || here.contains_key(&r.id),
+                    chosen: r.table_chosen,
                     id: r.id,
                     guest_name: r.guest_name,
                     party_size: r.party_size,

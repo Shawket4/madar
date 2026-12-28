@@ -66,7 +66,7 @@ async fn a_guest_who_chose_the_table_is_asked_first() {
     let a = core.clash_alerts().remove(0);
     assert_eq!(kinds(&a), ["move_party", "ask_then_move_booking", "wait"]);
     assert!(a.chosen.is_some());
-    core.set_locale("ar".into()).unwrap();
+    core.set_locale("ar".into());
     let ar = core.clash_alerts().remove(0);
     assert_ne!(ar.headline, a.headline);
     assert_ne!(ar.chosen, a.chosen);

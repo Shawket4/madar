@@ -279,6 +279,13 @@ impl World {
                 self.put("booking", &id, b.clone());
                 (200, b)
             }
+            "booking_arrived" => {
+                let id = env["booking_id"].as_str().unwrap().to_string();
+                let mut b = self.get("booking", &id).unwrap();
+                b["arrived_at"] = req["arrived_at"].clone();
+                self.put("booking", &id, b.clone());
+                (200, b)
+            }
             "release_table" => {
                 self.table_is(env["table_id"].as_str().unwrap(), "free");
                 (200, json!({ "ok": true }))
