@@ -362,9 +362,14 @@ class _FakeBridge implements MadarBridge {
     this.refunded = true,
     this.blind = false,
     this.refundLines = false,
+    this.receiptKept = true,
   });
 
   final bool online;
+
+  /// Off, the queued sale is a table's bill paid offline: the till printed no
+  /// receipt of its own for it, so none can be read until it is sent.
+  final bool receiptKept;
 
   /// `refundableLines` answers one Latte line (two units, EGP 65.00 each);
   /// off, the sheet reads no lines (a money-only refund).
@@ -666,6 +671,11 @@ class _FakeBridge implements MadarBridge {
     // What the receipt sheet draws around the lines.
     if (name == #receiptFooter) return 'Thank you!';
     if (name == #orderReceiptView) {
+      if (!receiptKept) {
+        return Future<ReceiptView>.error(
+          const MadarError.offline(detail: 'no route'),
+        );
+      }
       // The RECEIPT is a local read: the core keeps the one it printed on the
       // sale's own ledger row, so it answers with no network at all.
       return Future<ReceiptView>.value(receipt);
@@ -1318,6 +1328,26 @@ void main() {
     // The sheet opened and drew the receipt — offline, from the device's own
     // ledger, through the same projection the printer is handed.
     expect(find.byType(ReceiptPaper), findsOneWidget);
+  });
+
+  testWidgets('a table bill paid offline hides Preview until it is sent', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(online: false, receiptKept: false),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-queued-bill-no-preview',
+      then: (t) async {
+        await t.tap(find.text('Queued'));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+      },
+    );
+    expect(find.text('Preview'), findsNothing);
+    expect(find.text('Reprint'), findsNothing);
   });
 
   // Reprint prints on a tap and PREVIEWS on a long press. Its label is now a

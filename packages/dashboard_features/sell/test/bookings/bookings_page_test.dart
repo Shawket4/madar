@@ -784,6 +784,31 @@ void main() {
     );
   });
 
+  testWidgets('New booking follows the right to create bookings', (
+    tester,
+  ) async {
+    final manager = await pumpBookings(
+      tester,
+      persona: Persona.manager,
+      branchId: SeedIds.zamalek,
+    );
+    expect(pageText('New booking'), findsWidgets);
+    await manager.flushTimers();
+  });
+
+  testWidgets('a cashier, who may not make bookings, has no New booking', (
+    tester,
+  ) async {
+    final h = await pumpBookings(
+      tester,
+      persona: Persona.voider,
+      branchId: SeedIds.zamalek,
+    );
+    expect(find.byType(Restricted), findsNothing);
+    expect(pageText('New booking'), findsNothing);
+    await h.flushTimers();
+  });
+
   testWidgets('SELL-BKG-004 coming back to the app reads the day again', (
     tester,
   ) async {
