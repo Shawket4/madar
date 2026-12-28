@@ -9,14 +9,14 @@ use crate::held::{self, FloorTableStateView};
 use crate::testkit;
 use crate::MadarCore;
 
-const T2: &str = "00000000-0000-0000-0000-00000000a002";
-const T4: &str = "00000000-0000-0000-0000-00000000a004";
-const T5: &str = "00000000-0000-0000-0000-00000000a005";
-const NADINE: &str = "00000000-0000-0000-0000-0000000000c1";
-const OMAR: &str = "00000000-0000-0000-0000-0000000000c2";
+pub(crate) const T2: &str = "00000000-0000-0000-0000-00000000a002";
+pub(crate) const T4: &str = "00000000-0000-0000-0000-00000000a004";
+pub(crate) const T5: &str = "00000000-0000-0000-0000-00000000a005";
+pub(crate) const NADINE: &str = "00000000-0000-0000-0000-0000000000c1";
+pub(crate) const OMAR: &str = "00000000-0000-0000-0000-0000000000c2";
 const PARTY: &str = "00000000-0000-0000-0000-0000000000d1";
 
-fn put(core: &MadarCore, ty: &str, v: &Value) {
+pub(crate) fn put(core: &MadarCore, ty: &str, v: &Value) {
     core.store
         .with_conn(|c| {
             c.execute(
@@ -28,7 +28,7 @@ fn put(core: &MadarCore, ty: &str, v: &Value) {
         .unwrap();
 }
 
-fn booking(id: &str, name: &str, starts: OffsetDateTime, tables: &[&str], status: &str) -> Value {
+pub(crate) fn booking(id: &str, name: &str, starts: OffsetDateTime, tables: &[&str], status: &str) -> Value {
     json!({
         "id": id, "branch_id": testkit::BRANCH, "status": status, "party_size": 2,
         "starts_at": starts.rfc3339(), "ends_at": (starts + Duration::minutes(90)).rfc3339(),
@@ -41,7 +41,7 @@ fn booking(id: &str, name: &str, starts: OffsetDateTime, tables: &[&str], status
 }
 
 /// A table as the feed sends it; `seated` = minutes ago.
-fn table(core: &MadarCore, id: &str, label: &str, seated: Option<i64>, more: Value) -> Value {
+pub(crate) fn table(core: &MadarCore, id: &str, label: &str, seated: Option<i64>, more: Value) -> Value {
     let mut t = json!({ "id": id, "label": label, "seats": 4, "status": "free" });
     if let Some(m) = seated {
         t["status"] = json!("seated");
@@ -54,16 +54,16 @@ fn table(core: &MadarCore, id: &str, label: &str, seated: Option<i64>, more: Val
     t
 }
 
-fn floor(core: &MadarCore, tables: &[Value]) {
+pub(crate) fn floor(core: &MadarCore, tables: &[Value]) {
     held::save_floor(&core.store, "[]", &json!(tables).to_string()).unwrap();
 }
 
-fn view(core: &MadarCore, id: &str) -> FloorTableStateView {
+pub(crate) fn view(core: &MadarCore, id: &str) -> FloorTableStateView {
     let f = core.floor_layout().unwrap();
     f.tables.into_iter().find(|t| t.id == id).unwrap()
 }
 
-async fn core() -> std::sync::Arc<MadarCore> {
+pub(crate) async fn core() -> std::sync::Arc<MadarCore> {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     core.store
         .kv_put(crate::checkout::KEY_BRANCH_TZ, "UTC")
