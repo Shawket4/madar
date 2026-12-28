@@ -1,4 +1,5 @@
 import 'package:app_core/app_core.dart';
+import 'package:feature_checkout/src/kitchen_papers.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -39,7 +40,6 @@ Future<AutoChitCapture?> captureAutoChitCart(
   required bool dineIn,
   String? tableLabel,
 }) async {
-  if (kEdition) return null;
   try {
     if (bridge.kitchenChitOverride() == 'never') return null;
     final lines = await bridge.cartLines(tableId: tableId);
@@ -75,7 +75,6 @@ Future<List<CartLineChit>> buildAutoKitchenChits(
   String? soldBy,
   bool reprint = false,
 }) async {
-  if (kEdition) return const [];
   try {
     return await bridge.autoKitchenChits(
       lines: reprint ? capture.lines : capture.unsentLines,
@@ -147,16 +146,22 @@ Future<int> printKitchenChits(
 /// reprint sends: EVERY kitchen line of the sale, headed as a reprint (also
 /// when "Send to kitchen" had sent them all, so nothing printed by itself);
 /// empty when the rule is off or nothing is kitchen-bound. Never throws.
+///
+/// [sale]: what was sold. Its papers are written down as it lands, before the
+/// receipt, so an app closed in between leaves them to be offered; every chit
+/// carries its number, which a cancelled slip names later.
 Future<List<CartLineChit>> runAutoKitchenChits({
   required MadarBridge bridge,
   required PrinterService printer,
   required AutoChitCapture capture,
+  required ReceiptView sale,
   required void Function(String message) onFailure,
   Future<PrintState>? receiptJob,
   String? soldBy,
   Duration timeout = kPrintTimeout,
 }) async {
   try {
+    await _keepPapers(bridge, capture, sale, soldBy);
     if (receiptJob != null) {
       try {
         await receiptJob;
@@ -166,15 +171,8 @@ Future<List<CartLineChit>> runAutoKitchenChits({
         // The receipt's own failure stays on the Done card.
       }
     }
-    final chits = await buildAutoKitchenChits(bridge, capture, soldBy: soldBy);
-    if (chits.isNotEmpty) {
-      await printKitchenChits(
-        bridge,
-        printer,
-        chits,
-        onFailure: onFailure,
-        timeout: timeout,
-      );
+    for (final lost in await printOwnKitchenPapers(bridge, printer)) {
+      onFailure(chitFailureText(bridge, lost.chit));
     }
     return await buildAutoKitchenChits(
       bridge,
@@ -187,4 +185,28 @@ Future<List<CartLineChit>> runAutoKitchenChits({
   } catch (_) {
     return const [];
   }
+}
+
+/// A sale's papers that cannot be written down never touch the sale.
+Future<void> _keepPapers(
+  MadarBridge bridge,
+  AutoChitCapture capture,
+  ReceiptView sale,
+  String? soldBy,
+) async {
+  try {
+    await bridge.keepSalePapers(
+      orderId: sale.localOrderId,
+      orderRef: sale.orderRef ?? sale.displayNumber,
+      lines: capture.lines,
+      unsent: capture.unsentLines,
+      tableLabel: capture.tableLabel,
+      dineIn: capture.dineIn,
+      orderNote: capture.orderNote,
+      kitchenNote: capture.kitchenNote,
+      soldBy: soldBy,
+    );
+    // Any failure: printing never gates the sale.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {}
 }

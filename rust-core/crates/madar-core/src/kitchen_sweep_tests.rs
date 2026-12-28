@@ -2165,3 +2165,88 @@ async fn a_combos_dishes_each_print_at_their_own_station() {
         ]
     );
 }
+
+/// "Allergy: nuts", written for the whole order, is on every dish of every
+/// screen: the copy the shop's network carries, the copy a screen makes later
+/// from the envelope, and what the server is sent to word its own from. A
+/// section's screen shows only its own dishes, so once on the card is not enough.
+#[tokio::test]
+async fn the_orders_notes_are_on_every_dish_a_screen_shows() {
+    let core = kitchen_branch_core("kds", true).await;
+    let ring = || {
+        for (d, name) in [("burger", "Burger"), ("cola", "Cola")] {
+            core.cart_add(None, uid(d), name.into(), 5_000).unwrap();
+        }
+        core.cart_set_note(None, Some("Allergy: nuts".into()))
+            .unwrap();
+        core.cart_set_kitchen_note(None, Some("Together".into()))
+            .unwrap();
+        let cola = core.cart_lines(None).unwrap()[1].key.clone();
+        core.cart_set_line_kitchen_note(None, cola, Some("No ice".into()))
+            .unwrap();
+    };
+    let on = |t: &kds::KdsTicketView| -> Vec<String> {
+        t.items
+            .iter()
+            .map(|l| l.notes.clone().unwrap_or_default())
+            .collect()
+    };
+    let want = [
+        "Allergy: nuts — Together",
+        "Allergy: nuts — Together — No ice",
+    ];
+
+    // A bill's first round, and one added to it.
+    ring();
+    let bill = core
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap()
+        .ticket_id;
+    ring();
+    core.add_ticket_round(None, bill).await.unwrap();
+    let fired = logged(&core, "kitchen.fired");
+    assert_eq!(fired.len(), 2);
+    for e in fired {
+        assert_eq!(on(&serde_json::from_str(&e.data).unwrap()), want);
+        let env: serde_json::Value = serde_json::from_str(&e.replay_op.unwrap()).unwrap();
+        assert_eq!(
+            env["request"]["kitchen_notes"],
+            serde_json::json!(["Together", "Together — No ice"])
+        );
+        let later = kds::projection_from_envelope(
+            &env,
+            &Default::default(),
+            "now",
+            &kds::ProjectionRouting::default(),
+        )
+        .unwrap();
+        assert_eq!(on(&later), want, "made later from the envelope");
+        // The kitchen's words are never the bill's.
+        assert_eq!(env["request"]["notes"], "Allergy: nuts");
+    }
+
+    // A counter cart sent ahead, then sold: the same words both times.
+    ring();
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let sent = cart_sends(&core).remove(0);
+    assert_eq!(sent["lines"][0]["notes"], want[0]);
+    assert_eq!(sent["lines"][1]["notes"], want[1]);
+    core.checkout(None, checkout_input()).await.unwrap();
+    let fired = logged(&core, "kitchen.fired");
+    assert_eq!(fired.len(), 4);
+    for e in &fired[2..] {
+        assert_eq!(on(&serde_json::from_str(&e.data).unwrap()), want);
+    }
+
+    // Nothing written: the request is the one it always was.
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let env = logged(&core, "kitchen.fired").pop().unwrap();
+    assert!(!env.replay_op.unwrap().contains("kitchen_notes"));
+    let t: kds::KdsTicketView = serde_json::from_str(&env.data).unwrap();
+    assert_eq!(t.items[0].notes, None);
+}

@@ -48,7 +48,11 @@ export function nativeBackend(): Backend {
         pending: s.pending,
       };
     },
-    activate: (code) => call(() => core.activate(code)),
+    activate: (code, stays) =>
+      call(() => {
+        core.setStaysInShop(stays);
+        return core.activate(code);
+      }),
     ensureSession: () => call(() => core.ensureSession()),
     setPushToken: (token, locale, platform) => call(() => core.setPushToken(token, locale, platform)),
     stations: () => call(() => core.stations()),

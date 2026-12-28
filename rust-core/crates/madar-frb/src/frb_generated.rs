@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -70840103;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1585161356;
 
 // Section: executor
 
@@ -7144,8 +7144,6 @@ fn wire__crate__api__bridge__MadarBridge_decide_ticket_void_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
             >>::sse_decode(&mut deserializer);
-            let api_ticket_id = <String>::sse_decode(&mut deserializer);
-            let api_item_id = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let mut api_that_guard = None;
@@ -7164,8 +7162,6 @@ fn wire__crate__api__bridge__MadarBridge_decide_ticket_void_impl(
                 let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::decide_ticket_void(
                     &*api_that_guard,
-                    api_ticket_id,
-                    api_item_id,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -36032,14 +36028,14 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        434 => wire__crate__api__bridge__MadarBridge_watch_tables_impl(
+        433 => wire__crate__api__bridge__MadarBridge_watch_tables_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        440 => wire__crate__api__diag__diag_seal_impl(port, ptr, rust_vec_len, data_len),
-        441 => wire__crate__api__diag__diag_send_impl(port, ptr, rust_vec_len, data_len),
+        439 => wire__crate__api__diag__diag_seal_impl(port, ptr, rust_vec_len, data_len),
+        440 => wire__crate__api__diag__diag_send_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -36639,26 +36635,26 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__bridge__MadarBridge_update_status_impl(ptr, rust_vec_len, data_len)
         }
         425 => wire__crate__api__bridge__MadarBridge_version_impl(ptr, rust_vec_len, data_len),
-        430 => {
+        429 => {
             wire__crate__api__bridge__MadarBridge_walk_in_check_impl(ptr, rust_vec_len, data_len)
         }
-        431 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
+        430 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        432 => wire__crate__api__bridge__MadarBridge_waste_items_impl(ptr, rust_vec_len, data_len),
-        433 => {
+        431 => wire__crate__api__bridge__MadarBridge_waste_items_impl(ptr, rust_vec_len, data_len),
+        432 => {
             wire__crate__api__bridge__MadarBridge_waste_reasons_impl(ptr, rust_vec_len, data_len)
         }
-        435 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
-        436 => wire__crate__api__diag__diag_available_impl(ptr, rust_vec_len, data_len),
-        437 => wire__crate__api__diag__diag_boot_begin_impl(ptr, rust_vec_len, data_len),
-        438 => wire__crate__api__diag__diag_boot_finished_impl(ptr, rust_vec_len, data_len),
-        439 => wire__crate__api__diag__diag_crash_loop_impl(ptr, rust_vec_len, data_len),
-        442 => wire__crate__api__diag__diag_tr_impl(ptr, rust_vec_len, data_len),
-        443 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
-        444 => wire__crate__api__bridge__greet_impl(ptr, rust_vec_len, data_len),
+        434 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
+        435 => wire__crate__api__diag__diag_available_impl(ptr, rust_vec_len, data_len),
+        436 => wire__crate__api__diag__diag_boot_begin_impl(ptr, rust_vec_len, data_len),
+        437 => wire__crate__api__diag__diag_boot_finished_impl(ptr, rust_vec_len, data_len),
+        438 => wire__crate__api__diag__diag_crash_loop_impl(ptr, rust_vec_len, data_len),
+        441 => wire__crate__api__diag__diag_tr_impl(ptr, rust_vec_len, data_len),
+        442 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
+        443 => wire__crate__api__bridge__greet_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

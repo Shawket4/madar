@@ -7,6 +7,7 @@ import { useKitchen } from "@/data/store";
 import { backend } from "@/data/backend";
 import { radius, space } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
+import { Segmented } from "@/components/ui/button";
 import { Txt } from "@/components/ui/text";
 import { DeviceFrame } from "@/components/app/device-frame";
 
@@ -22,6 +23,7 @@ export function SetupScreen() {
   const c = useColors();
   const activate = useKitchen((s) => s.activate);
   const [code, setCode] = useState("");
+  const [stays, setStays] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shake = useRef(new Animated.Value(0)).current;
@@ -29,7 +31,7 @@ export function SetupScreen() {
   const submit = async (value: string) => {
     setBusy(true);
     try {
-      await activate(value);
+      await activate(value, stays);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setCode("");
@@ -52,6 +54,10 @@ export function SetupScreen() {
   return (
     <DeviceFrame title={t("setup.title")} subtitle={t("setup.subtitle")} width={460}>
       <View style={{ gap: space.md }}>
+        {/* Before the code: the eighth digit sends both. */}
+        <Txt size={14} weight="semibold">{t("setup.stays")}</Txt>
+        <Segmented value={stays ? "yes" : "no"} onChange={(v) => setStays(v === "yes")} options={[{ value: "yes", label: t("setup.staysYes") }, { value: "no", label: t("setup.staysNo") }]} />
+        <Txt size={13} muted>{t("setup.staysHint")}</Txt>
         <Txt size={14} weight="semibold">{t("setup.code")}</Txt>
         <Animated.View style={{ flexDirection: "row", justifyContent: "center", gap: 10, transform: [{ translateX: shake }], direction: "ltr" }}>
           {Array.from({ length: LEN }, (_, i) => (

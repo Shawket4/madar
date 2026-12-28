@@ -1,4 +1,5 @@
-// A fired round's automatic chits go to each dish's station printer, else the
+// The papers the core wrote down for a round are printed by the device that
+// sent it, each once. A fired round's automatic chits go to each dish's station printer, else the
 // till's own (sweep 2026-12, TILL-U2; owner, 2026-12-12). They used to go to
 // the till printer for every dish, and nowhere when the till had none.
 
@@ -11,23 +12,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-const _burger = CartLineView(
-  dealCutMinor: 0,
-  kind: 'item',
-  parts: [],
-  key: 'burger||',
-  itemId: 'burger',
-  name: 'Burger',
-  addons: [],
-  optionals: [],
-  unitPriceMinor: 5000,
-  qty: 1,
-  lineTotalMinor: 5000,
-);
-
 CartLineChit _chit(String? host, int byte) => CartLineChit(
   // The slip carries its marker in `at`, so the fake can render it again.
-  chit: KitchenSlip(at: '$byte', topNotes: const [], items: const []),
+  chit: KitchenSlip(
+    at: '$byte',
+    topNotes: const ['Allergy: nuts'],
+    items: const [],
+  ),
   preview: const [],
   bytes: Uint8List.fromList([byte]),
   target: ChitPrinterTarget(host: host, port: host == null ? null : 9100),
@@ -36,7 +27,14 @@ CartLineChit _chit(String? host, int byte) => CartLineChit(
 class _Fake implements MadarBridge {
   /// What the core routes each dish of the line to.
   List<CartLineChit> chits = [_chit('10.0.0.50', 1), _chit(null, 2)];
+  bool hadPrinter = false;
   final List<(String, List<int>)> sentToStation = [];
+
+  /// The papers the core was told came out, by their place in [chits].
+  final List<String> printed = [];
+
+  /// The notes on each slip drawn again for another printer.
+  final List<List<String>> renderedNotes = [];
 
   /// Station printers that are off.
   Set<String> down = {};
@@ -51,8 +49,22 @@ class _Fake implements MadarBridge {
     if (name == #deviceConfig) {
       return const DeviceConfigView(reconfiguring: false, configured: true);
     }
-    if (name == #kitchenRoundChits) return chits;
+    if (name == #kitchenPapersToPrint) {
+      hadPrinter = a[#hasPrinter] as bool;
+      final now = [
+        for (final (i, chit) in chits.indexed)
+          if (hadPrinter || chit.target.host != null)
+            KitchenPaperView(id: '$i', chit: chit),
+      ];
+      chits = [];
+      return now;
+    }
+    if (name == #kitchenPaperPrinted) {
+      printed.add(a[#id] as String);
+      return null;
+    }
     if (name == #renderKitchenSlip) {
+      renderedNotes.add((a[#slip] as KitchenSlip).topNotes);
       return Uint8List.fromList([int.parse((a[#slip] as KitchenSlip).at)]);
     }
     if (name == #sendToPrinter) {
@@ -108,23 +120,32 @@ void main() {
     final bridge = _Fake();
     final till = _TillPrinter(bridge);
     final c = _container(bridge, till);
-    await c.read(orderProvider.notifier).printRound(const [
-      _burger,
-    ], tableLabel: 'T4');
+    await c.read(orderProvider.notifier).printKitchenWork();
     expect(bridge.sentToStation.map((s) => s.$1), ['10.0.0.50']);
     expect(bridge.sentToStation.single.$2, [1]);
     expect(till.sent, [
       [2],
     ]);
+    expect(bridge.printed, ['0', '1'], reason: 'the core hears each came out');
+    await c.read(orderProvider.notifier).printKitchenWork();
+    expect(till.sent, hasLength(1), reason: 'asked again, nothing twice');
+  });
+
+  // It stays the core's to offer, twenty seconds later.
+  test('a paper that printed nowhere is not called printed', () async {
+    final bridge = _Fake()..down = {'10.0.0.50'};
+    final c = _container(bridge, _TillPrinter(bridge, present: false));
+    await c.read(orderProvider.notifier).printKitchenWork();
+    expect(bridge.hadPrinter, isFalse);
+    expect(bridge.printed, isEmpty);
+    expect(c.read(appToastProvider), isNotNull);
   });
 
   test('a station printer still prints when the till has none', () async {
     final bridge = _Fake();
     final till = _TillPrinter(bridge, present: false);
     final c = _container(bridge, till);
-    await c.read(orderProvider.notifier).printRound(const [
-      _burger,
-    ], tableLabel: 'T4');
+    await c.read(orderProvider.notifier).printKitchenWork();
     expect(bridge.sentToStation.map((s) => s.$1), ['10.0.0.50']);
     expect(till.sent, isEmpty);
   });
@@ -138,20 +159,17 @@ void main() {
         ..down = {'10.0.0.50'};
       final till = _TillPrinter(bridge);
       final c = _container(bridge, till);
-      await c.read(orderProvider.notifier).printRound(const [
-        _burger,
-        _burger,
-      ], tableLabel: 'T4');
+      await c.read(orderProvider.notifier).printKitchenWork();
       expect(bridge.sentToStation.map((s) => s.$1), [
         '10.0.0.51',
-        '10.0.0.51',
-      ], reason: 'the bar printer still gets both lines');
+      ], reason: 'the bar printer still gets its dish');
       expect(till.sent, [
         [1],
         [3],
-        [1],
-        [3],
       ], reason: 'the grill dishes fall back to the till printer');
+      expect(bridge.renderedNotes, [
+        ['Allergy: nuts'],
+      ], reason: 'and keep the order notes');
     },
   );
 }

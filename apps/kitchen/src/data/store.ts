@@ -40,7 +40,7 @@ interface KitchenState {
   /** Backgrounded: close the live stream so the server falls back to push. */
   pause(): void;
   /** The one-time setup: the activation code from the dashboard's branch plan. */
-  activate(code: string): Promise<void>;
+  activate(code: string, staysInShop: boolean): Promise<void>;
   chooseSections(mode: DeviceMode, ids: string[]): void;
   changeSections(): void;
   resetDevice(): void;
@@ -238,8 +238,8 @@ export const useKitchen = create<KitchenState>((set, get) => {
       set({ connected: false });
     },
 
-    async activate(code) {
-      await backend().activate(code);
+    async activate(code, staysInShop) {
+      await backend().activate(code, staysInShop);
       set({ error: null });
       await get().boot();
     },

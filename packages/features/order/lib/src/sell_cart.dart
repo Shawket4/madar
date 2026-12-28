@@ -1039,12 +1039,10 @@ class _CartNotes extends ConsumerWidget {
         .watch(_cartNoteProvider((tableId, lineCount)))
         .value
         ?.trim();
-    final kitchen = kEdition
-        ? null
-        : ref
-              .watch(_cartKitchenNoteProvider((tableId, lineCount)))
-              .value
-              ?.trim();
+    final kitchen = ref
+        .watch(_cartKitchenNoteProvider((tableId, lineCount)))
+        .value
+        ?.trim();
     final hasOrder = order != null && order.isNotEmpty;
     final hasKitchen = kitchen != null && kitchen.isNotEmpty;
     if (!hasOrder && !hasKitchen) return const SizedBox.shrink();
@@ -1121,7 +1119,7 @@ class _CartNotes extends ConsumerWidget {
               text: order,
               onTap: () => unawaited(editCartNote(context, ref, tableId)),
             ),
-          if (!kEdition && hasKitchen)
+          if (hasKitchen)
             note(
               key: const ValueKey('cart-note-kitchen-text'),
               glyph: MadarGlyph.chef,
@@ -1320,8 +1318,7 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
               ),
             ],
           ),
-        if (line.kitchenNote case final k?
-            when !kEdition && k.trim().isNotEmpty)
+        if (line.kitchenNote case final k? when k.trim().isNotEmpty)
           MadarClippedText(
             '${orderWord(bridge, 'sell.kitchen_note')}: ${k.trim()}',
             maxLines: 2,
@@ -1367,14 +1364,12 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
         context,
         size: SheetSize.hug,
         maxWidth: Responsive.sheetCompactMaxWidth,
-        builder: (_) => kEdition
-            ? const SizedBox.shrink()
-            : _RowKitchenSheet(
-                tableId: tableId,
-                line: line,
-                tableLabel: tableLabel,
-                ticketRef: ticketRef,
-              ),
+        builder: (_) => _RowKitchenSheet(
+          tableId: tableId,
+          line: line,
+          tableLabel: tableLabel,
+          ticketRef: ticketRef,
+        ),
       ),
     );
     bool printing(String what) => ref.watch(
@@ -1438,12 +1433,12 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
     // row make it look polished not like it overflowed".
     final controls = LayoutBuilder(
       builder: (context, box) {
-        final prints = !kEdition && widget.printsEarly;
+        final prints = widget.printsEarly;
         final toolCount = (prints ? 1 : 0) + (staff ? 1 : 0) + (recipe ? 1 : 0);
         final oneRow =
             Metrics.stepperDenseWidth +
             (toolCount + fate.length) * (Metrics.glyphTileDense + Space.xs);
-        if (kEdition || oneRow <= box.maxWidth) {
+        if (oneRow <= box.maxWidth) {
           return Row(
             spacing: Space.xs,
             children: [
@@ -1462,7 +1457,7 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
                     // Its long press is its own (the dish's sheet, titled
                     // with the item), so its word shows on a resting mouse
                     // only.
-                    if (!kEdition && prints)
+                    if (prints)
                       MadarGlyphTile(
                         key: ValueKey('kitchen-${line.key}'),
                         glyph: MadarGlyph.printer,
@@ -1894,9 +1889,9 @@ class _CartFooter extends ConsumerWidget {
       cartProvider(tableId).select((c) => c.startedAt),
     );
     final itemsWord = bridge.tr(key: 'waiter.items');
-    final kitchenNote = kEdition
-        ? null
-        : ref.watch(_cartKitchenNoteProvider((tableId, lineCount))).value;
+    final kitchenNote = ref
+        .watch(_cartKitchenNoteProvider((tableId, lineCount)))
+        .value;
     final orderNote = ref.watch(_cartNoteProvider((tableId, lineCount))).value;
     // The footer is the case that used to eat a short screen alive: every
     // control here is worth its height, and together they left the cart
@@ -1966,51 +1961,47 @@ class _CartFooter extends ConsumerWidget {
     // prints now, long press previews first — the same contract as every
     // other print button in the app.
     final icons = density == CartDensity.icons;
-    final kitchenWord = kEdition
-        ? ''
-        : orderWord(bridge, 'sell.kitchen_cart_button');
-    final kitchenButton = kEdition
-        ? null
-        : MadarButton(
-            key: const ValueKey('print-cart-kitchen'),
-            size: MadarButtonSize.tool,
-            // Under 320 the glyph and the count; the words are its tooltip and
-            // what a screen reader says.
-            label: icons ? '' : kitchenWord,
-            trailing: Text(
-              '$lineCount',
-              textDirection: TextDirection.ltr,
-              style: (icons ? MadarType.numMd : MadarType.num).copyWith(
-                color: colors.textPrimary.withValues(alpha: icons ? 1 : 0.7),
-              ),
-            ),
-            tooltip: icons ? '$kitchenWord ($lineCount)' : null,
-            glyph: MadarGlyph.printer,
-            variant: MadarButtonVariant.secondary,
-            loading: ref.watch(
-              kitchenPrintingProvider.select(
-                (jobs) => jobs.contains(kitchenPrintJob('cart', tableId)),
-              ),
-            ),
-            onTap: () => unawaited(
-              _printWholeCartToKitchen(
-                context,
-                ref,
-                tableId: tableId,
-                tableLabel: tableLabel,
-                ticketRef: ticketRef,
-              ),
-            ),
-            onLongPress: () => unawaited(
-              _previewWholeCartKitchenChit(
-                context,
-                ref,
-                tableId: tableId,
-                tableLabel: tableLabel,
-                ticketRef: ticketRef,
-              ),
-            ),
-          );
+    final kitchenWord = orderWord(bridge, 'sell.kitchen_cart_button');
+    final kitchenButton = MadarButton(
+      key: const ValueKey('print-cart-kitchen'),
+      size: MadarButtonSize.tool,
+      // Under 320 the glyph and the count; the words are its tooltip and
+      // what a screen reader says.
+      label: icons ? '' : kitchenWord,
+      trailing: Text(
+        '$lineCount',
+        textDirection: TextDirection.ltr,
+        style: (icons ? MadarType.numMd : MadarType.num).copyWith(
+          color: colors.textPrimary.withValues(alpha: icons ? 1 : 0.7),
+        ),
+      ),
+      tooltip: icons ? '$kitchenWord ($lineCount)' : null,
+      glyph: MadarGlyph.printer,
+      variant: MadarButtonVariant.secondary,
+      loading: ref.watch(
+        kitchenPrintingProvider.select(
+          (jobs) => jobs.contains(kitchenPrintJob('cart', tableId)),
+        ),
+      ),
+      onTap: () => unawaited(
+        _printWholeCartToKitchen(
+          context,
+          ref,
+          tableId: tableId,
+          tableLabel: tableLabel,
+          ticketRef: ticketRef,
+        ),
+      ),
+      onLongPress: () => unawaited(
+        _previewWholeCartKitchenChit(
+          context,
+          ref,
+          tableId: tableId,
+          tableLabel: tableLabel,
+          ticketRef: ticketRef,
+        ),
+      ),
+    );
     final parkWord = bridge.tr(key: 'drafts.hold');
     final discount = totals.discountMinor > 0
         ? ref
@@ -2067,23 +2058,20 @@ class _CartFooter extends ConsumerWidget {
                     onTap: () => unawaited(editCartNote(context, ref, tableId)),
                   ),
                   kitchen: kitchenButton,
-                  kitchenNote: kEdition
-                      ? null
-                      : _NoteTile(
-                          key: const ValueKey('cart-kitchen-note'),
-                          wide: cta.placesOrder,
-                          label: orderWord(
-                            bridge,
-                            cta.placesOrder
-                                ? 'sell.kitchen_note'
-                                : 'sell.kitchen_cart_note_field',
-                          ),
-                          glyph: MadarGlyph.chef,
-                          note: hasKitchenNote ? kitchenNote : null,
-                          onTap: () => unawaited(
-                            editCartKitchenNote(context, ref, tableId),
-                          ),
-                        ),
+                  kitchenNote: _NoteTile(
+                    key: const ValueKey('cart-kitchen-note'),
+                    wide: cta.placesOrder,
+                    label: orderWord(
+                      bridge,
+                      cta.placesOrder
+                          ? 'sell.kitchen_note'
+                          : 'sell.kitchen_cart_note_field',
+                    ),
+                    glyph: MadarGlyph.chef,
+                    note: hasKitchenNote ? kitchenNote : null,
+                    onTap: () =>
+                        unawaited(editCartKitchenNote(context, ref, tableId)),
+                  ),
                 ),
                 if (cta.sendsToKitchen) ...[
                   _FigureRow(

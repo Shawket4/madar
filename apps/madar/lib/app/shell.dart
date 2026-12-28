@@ -2,6 +2,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_auth/feature_auth.dart';
+import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -128,7 +129,12 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
       // must not remount for it.
       child: KeyedSubtree(key: ValueKey(screen.runtimeType), child: screen),
     );
-    return kEdition ? surface : TapQuestionHost(child: surface);
+    // What the kitchen did not get on paper is said to whoever is signed in.
+    final told = switch (route) {
+      AppRoute.deviceSetup || AppRoute.login => surface,
+      _ => KitchenPapersHost(child: surface),
+    };
+    return kEdition ? told : TapQuestionHost(child: told);
   }
 
   /// The route → surface mapping. Screens are paramless per the contract —
@@ -148,9 +154,7 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
       // offered a way out. Everyone else gets the login screen, which embeds
       // the manager device-setup form when the device is unbound.
       AppRoute.deviceSetup =>
-        !kEdition && _kitchenOnly(ref)
-            ? const KitchenAccountScreen()
-            : const LoginScreen(),
+        _kitchenOnly(ref) ? const KitchenAccountScreen() : const LoginScreen(),
       AppRoute.login => const LoginScreen(),
       // Signed in: the person's shell decides the tabs from the role. A
       // teller with no till is not walled off — the shell opens on Till,

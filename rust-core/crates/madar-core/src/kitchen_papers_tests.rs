@@ -1,0 +1,643 @@
+//! Kitchen paper: printed by the device that sent it and by no other, offered
+//! when it did not come out, called off when its dish is.
+
+use super::*;
+use crate::testkit;
+use std::sync::Arc;
+
+const EPSON: PrinterBrand = PrinterBrand::Epson;
+const GRILL: &str = "10.0.0.50";
+
+fn uid(label: &str) -> String {
+    uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, label.as_bytes()).to_string()
+}
+
+fn station(id: &str, name: &str, default: bool, printer: Option<&str>) -> serde_json::Value {
+    serde_json::json!({ "id": uid(id), "org_id": testkit::ORG, "branch_id": testkit::BRANCH, "name": name,
+        "is_default": default, "is_active": true, "sort_order": 0, "printer_ip": printer, "name_translations": {},
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z" })
+}
+
+/// A device in a branch whose kitchen works by `mode`: burgers print on the
+/// grill's printer, everything else on the till's.
+async fn device(mode: &str) -> Arc<MadarCore> {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let row = serde_json::json!({ "id": testkit::BRANCH, "kitchen_routing_effective": mode,
+        "kitchen_stations": [station("grill", "Grill", false, Some(GRILL)), station("bar", "Bar", true, None)],
+        "kitchen_chit_print": kds::CHIT_AUTO,
+        "kitchen_routes": { "items": [{ "menu_item_id": uid("burger"), "station_id": uid("grill") }], "categories": [] } });
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES('branch_settings',?1,?1,1,?2)",
+                rusqlite::params![testkit::BRANCH, row.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    core
+}
+
+async fn send(core: &MadarCore, dishes: &[&str]) -> String {
+    for d in dishes {
+        core.cart_add(None, uid(d), (*d).to_string(), 5_000)
+            .unwrap();
+    }
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap()
+        .ticket_id
+}
+
+/// Where each paper to print now goes, with its mark.
+fn now(core: &MadarCore, printer: bool) -> Vec<(String, Option<String>, Option<String>)> {
+    said(&core.kitchen_papers_to_print(42, EPSON, printer))
+}
+
+fn said(papers: &[KitchenPaperView]) -> Vec<(String, Option<String>, Option<String>)> {
+    papers
+        .iter()
+        .map(|p| {
+            (
+                p.chit
+                    .chit
+                    .items
+                    .iter()
+                    .map(|i| i.item.as_str())
+                    .collect::<Vec<_>>()
+                    .join("+"),
+                p.chit.target.host.clone(),
+                p.chit.chit.mark.clone(),
+            )
+        })
+        .collect()
+}
+
+/// Make every paper as old as if it had been sent `ms` ago.
+fn age(core: &MadarCore, ms: i64) {
+    for mut p in read(&core.store) {
+        p.made -= ms;
+        p.tried = (p.tried - ms).max(0);
+        put(&core.store, K_PAPER, &p.id, &p);
+    }
+}
+
+fn due(core: &MadarCore, printer: bool) -> Vec<KitchenPapersDueView> {
+    core.kitchen_papers_due(printer).papers
+}
+
+/// What `from` said on the shop's network, heard by `to`; last said first when
+/// `backwards`.
+fn over_the_network(from: &MadarCore, to: &MadarCore, backwards: bool) {
+    let mut events: Vec<(String, String)> = from
+        .store
+        .with_conn(|c| {
+            let mut st = c.prepare(
+                "SELECT event_type, data FROM lan_log WHERE event_type LIKE 'paper.%' ORDER BY rowid",
+            )?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .unwrap();
+    if backwards {
+        events.reverse();
+    }
+    for (e, d) in events {
+        assert!(hear(&to.store, &e, &d, to.corrected_now_ms()));
+    }
+}
+
+fn some(s: &str) -> Option<String> {
+    Some(s.to_string())
+}
+
+#[tokio::test]
+async fn a_round_is_printed_by_the_device_that_sent_it_and_by_no_other() {
+    let (waiter, till) = (device("till").await, device("till").await);
+    send(&waiter, &["burger", "cola"]).await;
+    over_the_network(&waiter, &till, false);
+    assert_eq!(
+        now(&till, true),
+        [],
+        "the till never prints another's round"
+    );
+    assert_eq!(
+        now(&waiter, true),
+        [
+            ("burger".into(), some(GRILL), None),
+            ("cola".into(), None, None)
+        ]
+    );
+    assert_eq!(now(&waiter, true), [], "asked twice, printed once");
+}
+
+#[tokio::test]
+async fn a_round_that_did_not_print_is_offered_after_twenty_seconds_and_not_before() {
+    let core = device("till").await;
+    send(&core, &["burger", "cola"]).await;
+    let papers = core.kitchen_papers_to_print(42, EPSON, true);
+    core.kitchen_paper_printed(papers[0].id.clone());
+    age(&core, WAIT_MS - 1_000);
+    assert_eq!(due(&core, true), []);
+    let next = core.kitchen_papers_due(true).next_ms.unwrap();
+    assert!((1..=1_000).contains(&next), "look again in {next} ms");
+    age(&core, 1_000);
+    let offered = due(&core, true);
+    assert_eq!(offered.len(), 1);
+    assert_eq!(offered[0].count, 1, "the grill's came out");
+    assert_eq!(now(&core, true), [], "and nothing prints by itself again");
+
+    let again = core.kitchen_papers_print_here(offered[0].act.clone(), 42, EPSON, true);
+    assert_eq!(again.len(), 1);
+    let mark = again[0].chit.chit.mark.clone().unwrap();
+    assert!(mark.starts_with("REPRINT "), "{mark}");
+    assert_eq!(due(&core, true), [], "being printed: no question now");
+    core.kitchen_paper_printed(again[0].id.clone());
+    age(&core, WAIT_MS);
+    assert_eq!(due(&core, true), []);
+    assert!(core
+        .kitchen_papers_print_here(offered[0].act.clone(), 42, EPSON, true)
+        .is_empty());
+}
+
+/// The app closed between saving the round and printing it: opened again, it
+/// offers the paper. Nobody knows of a print, so it does not say REPRINT; it may
+/// still be a copy.
+#[tokio::test]
+async fn an_app_opened_again_offers_what_it_never_printed() {
+    let core = device("till").await;
+    send(&core, &["cola"]).await;
+    age(&core, 5 * 60_000);
+    assert_eq!(now(&core, true), []);
+    let offered = due(&core, true);
+    let here = core.kitchen_papers_print_here(offered[0].act.clone(), 42, EPSON, true);
+    assert_eq!(here[0].chit.chit.items[0].item, "cola");
+    let mark = here[0].chit.chit.mark.clone().unwrap();
+    assert!(mark.starts_with("MAY BE A COPY "), "{mark}");
+}
+
+/// Two people press Print here on two tills in the same second, neither having
+/// heard of the other: both papers say so, whichever the cook picks up first.
+#[tokio::test]
+async fn two_tills_printing_at_once_are_never_two_plain_papers() {
+    let (waiter, one, two) = (
+        device("till").await,
+        device("till").await,
+        device("till").await,
+    );
+    send(&waiter, &["cola"]).await;
+    for till in [&one, &two] {
+        over_the_network(&waiter, till, false);
+        age(till, WAIT_MS);
+    }
+    let act = due(&one, true)[0].act.clone();
+    assert_eq!(due(&two, true)[0].act, act);
+    for till in [&one, &two] {
+        let p = till.kitchen_papers_print_here(act.clone(), 42, EPSON, true);
+        assert_eq!(p.len(), 1);
+        let mark = p[0].chit.chit.mark.clone().unwrap();
+        assert!(mark.starts_with("MAY BE A COPY "), "{mark}");
+        till.kitchen_paper_printed(p[0].id.clone());
+    }
+    // And the first to be heard of ends the offer on the other.
+    let third = device("till").await;
+    over_the_network(&waiter, &third, false);
+    age(&third, WAIT_MS);
+    assert_eq!(due(&third, true).len(), 1);
+    over_the_network(&one, &third, false);
+    assert_eq!(due(&third, true), []);
+}
+
+/// The app asks twice in the same moment, from two threads: one paper.
+#[tokio::test]
+async fn asked_twice_at_the_same_moment_prints_once() {
+    let core = device("till").await;
+    send(&core, &["cola"]).await;
+    let n: usize = std::thread::scope(|s| {
+        let asked: Vec<_> = (0..8)
+            .map(|_| s.spawn(|| core.kitchen_papers_to_print(42, EPSON, true).len()))
+            .collect();
+        asked.into_iter().map(|t| t.join().unwrap()).sum()
+    });
+    assert_eq!(n, 1);
+}
+
+/// This device's clock was put back three hours after the round: it is offered
+/// now, not three hours from now.
+#[tokio::test]
+async fn a_clock_put_back_does_not_hide_a_paper() {
+    let core = device("till").await;
+    send(&core, &["cola"]).await;
+    age(&core, -3 * 3_600_000);
+    assert_eq!(now(&core, true), []);
+    assert_eq!(due(&core, true).len(), 1);
+}
+
+#[tokio::test]
+async fn a_round_whose_device_died_before_printing_is_offered_on_every_till() {
+    let (waiter, till, phone) = (
+        device("till").await,
+        device("till").await,
+        device("till").await,
+    );
+    send(&waiter, &["burger", "cola"]).await;
+    over_the_network(&waiter, &till, false);
+    over_the_network(&waiter, &phone, true);
+    age(&till, WAIT_MS);
+    age(&phone, WAIT_MS);
+    assert_eq!(due(&till, true)[0].count, 2);
+    assert_eq!(
+        due(&phone, false)[0].count,
+        1,
+        "no printer: the grill's only"
+    );
+    let act = due(&till, true)[0].act.clone();
+    for p in till.kitchen_papers_print_here(act, 42, EPSON, true) {
+        assert_eq!(p.chit.target.host, None, "here is here");
+        till.kitchen_paper_printed(p.id);
+    }
+    // The phone hears it, in whatever order the words come.
+    over_the_network(&till, &phone, true);
+    assert_eq!(due(&phone, false), []);
+}
+
+/// An allergy is on every dish's paper, whoever prints it, though sending the
+/// round emptied the cart the notes were written on.
+#[tokio::test]
+async fn every_paper_of_a_round_carries_the_orders_notes() {
+    let (waiter, till) = (device("till").await, device("till").await);
+    waiter.cart_set_note(None, some("Allergy: nuts")).unwrap();
+    waiter
+        .cart_set_kitchen_note(None, some("Together"))
+        .unwrap();
+    send(&waiter, &["burger", "cola"]).await;
+    assert_eq!(waiter.cart_note(None).unwrap(), None, "the cart is empty");
+    over_the_network(&waiter, &till, false);
+    age(&till, WAIT_MS);
+    let act = due(&till, true)[0].act.clone();
+    for papers in [
+        waiter.kitchen_papers_to_print(42, EPSON, true),
+        till.kitchen_papers_print_here(act, 42, EPSON, true),
+    ] {
+        assert_eq!(papers.len(), 2);
+        for p in papers {
+            assert_eq!(p.chit.chit.top_notes, ["Allergy: nuts", "Together"]);
+        }
+    }
+}
+
+/// The note the caller passes in wins over the cart's, as it does on the bill,
+/// and an added round's papers carry its own.
+#[tokio::test]
+async fn a_note_passed_in_and_an_added_rounds_note_are_on_its_papers() {
+    let core = device("till").await;
+    let notes = |core: &MadarCore| -> Vec<Vec<String>> {
+        core.kitchen_papers_to_print(42, EPSON, true)
+            .into_iter()
+            .map(|p| p.chit.chit.top_notes)
+            .collect()
+    };
+    core.cart_set_note(None, some("old")).unwrap();
+    core.cart_add(None, uid("cola"), "cola".into(), 5_000)
+        .unwrap();
+    let bill = core
+        .fire_ticket(None, None, some("Allergy: milk"), None, None, None)
+        .await
+        .unwrap()
+        .ticket_id;
+    assert_eq!(notes(&core), [["Allergy: milk"]]);
+
+    for d in ["burger", "cola"] {
+        core.cart_add(None, uid(d), d.into(), 5_000).unwrap();
+    }
+    core.cart_set_note(None, some("Allergy: nuts")).unwrap();
+    core.add_ticket_round(None, bill).await.unwrap();
+    assert_eq!(notes(&core), [["Allergy: nuts"], ["Allergy: nuts"]]);
+}
+
+/// "Printed" may arrive before the paper it is about.
+#[tokio::test]
+async fn news_of_a_paper_waits_for_the_paper() {
+    let (waiter, till) = (device("till").await, device("till").await);
+    send(&waiter, &["cola"]).await;
+    let id = waiter.kitchen_papers_to_print(42, EPSON, true)[0]
+        .id
+        .clone();
+    waiter.kitchen_paper_printed(id);
+    over_the_network(&waiter, &till, true);
+    age(&till, WAIT_MS);
+    assert_eq!(due(&till, true), []);
+}
+
+#[tokio::test]
+async fn a_paper_let_go_is_asked_about_no_more() {
+    let core = device("till").await;
+    send(&core, &["cola"]).await;
+    age(&core, WAIT_MS);
+    let act = due(&core, true)[0].act.clone();
+    assert!(core.kitchen_papers_let_go(act.clone()));
+    assert!(!core.kitchen_papers_let_go(act), "twice changes nothing");
+    assert_eq!(due(&core, true), []);
+}
+
+#[tokio::test]
+async fn where_screens_take_the_work_nobody_is_asked_about_the_tills_copy() {
+    for (mode, asked) in [("kds", 1), ("both", 2), ("till", 2)] {
+        let core = device(mode).await;
+        send(&core, &["burger", "cola"]).await;
+        age(&core, WAIT_MS);
+        let n: u32 = due(&core, true).iter().map(|d| d.count).sum();
+        assert_eq!(n, asked, "{mode}: the grill has a printer of its own");
+    }
+}
+
+/// "Screens take the work" was chosen and no screen was ever set up: a waiter's
+/// phone sends a round nobody would see. The tills are asked, and a void says so.
+#[tokio::test]
+async fn a_kitchen_whose_screen_was_never_set_up_gets_paper() {
+    for (screen, asked, called_off) in [(false, 2, 2), (true, 1, 0)] {
+        let core = device("kds").await;
+        let mut rows = vec![("till-1", "pos")];
+        if screen {
+            rows.push(("screen-1", "kds"));
+        }
+        for (id, kind) in rows {
+            let row = serde_json::json!({ "id": uid(id), "code": "X1", "kind": kind });
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('device',?1,?2,1,?3)",
+                        rusqlite::params![uid(id), testkit::BRANCH, row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let bill = send(&core, &["burger", "cola"]).await;
+        age(&core, WAIT_MS);
+        let offered = due(&core, true);
+        let n: u32 = offered.iter().map(|d| d.count).sum();
+        assert_eq!(n, asked, "screen: {screen}");
+        for p in core.kitchen_papers_print_here(offered[0].act.clone(), 42, EPSON, true) {
+            core.kitchen_paper_printed(p.id);
+        }
+        core.void_ticket(bill, Some("customer_request".into()), None)
+            .await
+            .unwrap();
+        assert_eq!(now(&core, true).len(), called_off, "screen: {screen}");
+    }
+}
+
+#[tokio::test]
+async fn nobody_is_asked_about_yesterdays_paper() {
+    let core = device("till").await;
+    send(&core, &["cola"]).await;
+    age(&core, OFFER_FOR_MS);
+    assert_eq!(due(&core, true), []);
+}
+
+fn print_all(core: &MadarCore) {
+    for p in core.kitchen_papers_to_print(42, EPSON, true) {
+        core.kitchen_paper_printed(p.id);
+    }
+}
+
+#[tokio::test]
+async fn a_voided_bill_prints_cancelled_for_what_is_on_paper() {
+    let core = device("till").await;
+    let bill = send(&core, &["burger", "cola"]).await;
+    print_all(&core);
+    core.void_ticket(bill.clone(), Some("customer_request".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        now(&core, true),
+        [
+            ("burger".into(), some(GRILL), some("CANCELLED")),
+            ("cola".into(), None, some("CANCELLED"))
+        ]
+    );
+    // Pressed again: the kitchen is not told twice.
+    let _ = core
+        .void_ticket(bill, Some("customer_request".into()), None)
+        .await;
+    assert_eq!(now(&core, true), []);
+}
+
+/// Nothing had printed: nothing to call off, and it never prints.
+#[tokio::test]
+async fn a_bill_voided_before_it_printed_prints_nothing() {
+    let core = device("till").await;
+    let bill = send(&core, &["cola"]).await;
+    core.void_ticket(bill, Some("customer_request".into()), None)
+        .await
+        .unwrap();
+    assert_eq!(now(&core, true), []);
+    age(&core, WAIT_MS);
+    assert_eq!(due(&core, true), []);
+}
+
+#[tokio::test]
+async fn a_kitchen_with_screens_gets_no_cancelled_slip() {
+    for mode in ["kds", "both", "off"] {
+        let core = device(mode).await;
+        let bill = send(&core, &["burger"]).await;
+        print_all(&core);
+        core.void_ticket(bill, Some("customer_request".into()), None)
+            .await
+            .unwrap();
+        assert_eq!(now(&core, true), [], "{mode}");
+    }
+}
+
+fn bill_line(id: &str, name: &str, round: i32, voided: bool) -> tickets::TicketLineView {
+    tickets::TicketLineView {
+        id: id.into(),
+        menu_item_id: Some(uid(name)),
+        name: name.into(),
+        qty: 1,
+        size_label: None,
+        modifiers: vec!["No onion".into()],
+        line_total_minor: 5_000,
+        voided,
+        round_number: round,
+        round_fired_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
+        is_combo: false,
+        note: None,
+    }
+}
+
+/// The bill as this device reads it, with server-named lines.
+fn bill(core: &MadarCore, id: &str, lines: Vec<tickets::TicketLineView>) -> tickets::TicketView {
+    let (_, mut b) = core.cached_ticket(id).expect("the queued bill");
+    b.lines = lines;
+    b
+}
+
+/// One of two equal dishes is called off: one slip, for one dish, and the
+/// other one stays the kitchen's.
+#[tokio::test]
+async fn one_dish_called_off_is_one_slip() {
+    let core = device("till").await;
+    let id = send(&core, &["burger", "cola"]).await;
+    print_all(&core);
+    let both = vec![
+        bill_line("l1", "burger", 1, false),
+        bill_line("l2", "cola", 1, false),
+    ];
+    let b = bill(&core, &id, both);
+    core.cancel_bill_papers(Some(&b), &id, Some("l2"));
+    assert_eq!(now(&core, true), [("cola".into(), None, some("CANCELLED"))]);
+    // The same line again, now read as taken off.
+    let b = bill(
+        &core,
+        &id,
+        vec![
+            bill_line("l1", "burger", 1, false),
+            bill_line("l2", "cola", 1, true),
+        ],
+    );
+    core.cancel_bill_papers(Some(&b), &id, Some("l2"));
+    assert_eq!(now(&core, true), []);
+    // Then the rest of the bill: only the burger is news.
+    core.cancel_bill_papers(Some(&b), &id, None);
+    assert_eq!(
+        now(&core, true),
+        [("burger".into(), some(GRILL), some("CANCELLED"))]
+    );
+}
+
+/// Another device sent the round before this one was on the network: the
+/// kitchen has it on paper all the same.
+#[tokio::test]
+async fn a_dish_this_device_knows_no_paper_of_is_called_off_too() {
+    let core = device("till").await;
+    let id = send(&core, &["cola"]).await;
+    print_all(&core);
+    let b = bill(
+        &core,
+        &id,
+        vec![
+            bill_line("l1", "cola", 1, false),
+            bill_line("l9", "burger", 2, false),
+        ],
+    );
+    core.cancel_bill_papers(Some(&b), &id, Some("l9"));
+    let papers = core.kitchen_papers_to_print(42, EPSON, true);
+    assert_eq!(
+        said(&papers),
+        [("burger".into(), some(GRILL), some("CANCELLED"))]
+    );
+    assert_eq!(papers[0].chit.chit.items[0].modifiers, ["No onion"]);
+
+    // The same bill, closed off at the end of the night: that dish was eaten.
+    let mut late = bill_line("l8", "burger", 3, false);
+    late.round_fired_at =
+        (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::hours(3)).rfc3339();
+    let b = bill(&core, &id, vec![late]);
+    core.cancel_bill_papers(Some(&b), &id, Some("l8"));
+    assert_eq!(now(&core, true), []);
+}
+
+#[tokio::test]
+async fn a_cancelled_slip_that_did_not_print_is_offered_too() {
+    let core = device("till").await;
+    let id = send(&core, &["cola"]).await;
+    print_all(&core);
+    core.void_ticket(id, Some("customer_request".into()), None)
+        .await
+        .unwrap();
+    age(&core, WAIT_MS);
+    let offered = due(&core, true);
+    assert_eq!(offered.len(), 1);
+    assert!(
+        offered[0].words.to_lowercase().contains("cancelled"),
+        "{offered:?}"
+    );
+    core.set_locale("ar".into());
+    let here = core.kitchen_papers_print_here(offered[0].act.clone(), 42, EPSON, true);
+    let mark = here[0].chit.chit.mark.clone().unwrap();
+    assert!(mark.starts_with("ملغي · قد تكون نسخة "), "{mark}");
+}
+
+fn sale(core: &MadarCore, dishes: &[&str]) -> Vec<cart::CartLineView> {
+    for d in dishes {
+        core.cart_add(None, uid(d), (*d).to_string(), 5_000)
+            .unwrap();
+    }
+    core.cart_lines(None).unwrap()
+}
+
+/// A paid sale voided while it is being made; one voided hours later was eaten.
+#[tokio::test]
+async fn a_voided_sale_calls_off_what_the_kitchen_was_given() {
+    let core = device("till").await;
+    let lines = sale(&core, &["burger", "cola"]);
+    let unsent = vec![lines[1].clone()];
+    let keep = |id: &str| {
+        core.keep_sale_papers(
+            id.into(),
+            some("36B-12"),
+            lines.clone(),
+            unsent.clone(),
+            None,
+            false,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+    };
+    keep("sale-1");
+    assert_eq!(
+        now(&core, true),
+        [("cola".into(), None, None)],
+        "the burger was sent ahead"
+    );
+    core.cancel_sale_papers("sale-1");
+    assert_eq!(now(&core, true).len(), 2, "both are called off");
+    core.cancel_sale_papers("sale-1");
+    assert_eq!(now(&core, true), []);
+    // Rung where nothing prints, its own device says so.
+    keep("sale-3");
+    age(&core, WAIT_MS);
+    let told = due(&core, false);
+    assert_eq!((told.len(), told[0].can_print), (1, false));
+    core.kitchen_papers_let_go(told[0].act.clone());
+
+    keep("sale-2");
+    print_all(&core);
+    age(&core, SALE_VOID_MS);
+    core.cancel_sale_papers("sale-2");
+    assert_eq!(now(&core, true), []);
+}
+
+/// A void slip is read across a pass: its word is the largest thing on it.
+#[test]
+fn the_mark_is_large_and_over_the_table() {
+    let slip = KitchenSlip {
+        table_label: some("5"),
+        ticket_ref: None,
+        at: "19:05".into(),
+        teller: None,
+        top_notes: vec![],
+        items: vec![],
+        service_mode: None,
+        mark: some("CANCELLED"),
+    };
+    let json = serde_json::to_value(&slip).unwrap();
+    assert_eq!(serde_json::from_value::<KitchenSlip>(json).unwrap(), slip);
+    let labels = receipt::KitchenChitLabels {
+        heading: "KITCHEN".into(),
+        table: "Table".into(),
+        note: "NOTE:".into(),
+        recipe: String::new(),
+        steps: String::new(),
+        pickup: String::new(),
+        dine_in: String::new(),
+    };
+    let lines = receipt::kitchen_slip_preview(&slip, &labels, 32);
+    assert_eq!(lines[1].text, "CANCELLED");
+    assert!(lines[1].large && lines[1].bold && lines[1].centered);
+    assert_eq!(lines[2].text, "Table 5");
+}

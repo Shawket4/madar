@@ -210,7 +210,7 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
           loading: _print == PrintState.printing,
           onTap: () => unawaited(_reprint()),
         ),
-      if (!kEdition && _kitchenChits.isNotEmpty)
+      if (_kitchenChits.isNotEmpty)
         MadarButton(
           label: tr('printing.reprint_kitchen'),
           glyph: MadarGlyph.printer,

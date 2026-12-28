@@ -251,7 +251,7 @@ fn line_view(it: &models::KitchenTicketItemView) -> KdsLineView {
 /// Where a kitchen chit for one item goes: its station's printer, or — when the
 /// item has no station with a printer — the device's own till printer.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChitPrinterTarget {
     /// The station the item routes to, when that station has a printer.
     pub station_id: Option<String>,
@@ -616,6 +616,51 @@ fn dish_modifiers(
         .collect()
 }
 
+/// What a request says for the kitchen only, one entry per line (blank for
+/// none): the cart's kitchen note, then the line's own. Empty when nothing was
+/// written, so an ordinary request is the one it always was.
+pub(crate) fn kitchen_notes(
+    lines: &[crate::cart::CartLineView],
+    cart_kitchen_note: Option<&str>,
+) -> Vec<String> {
+    let notes: Vec<String> = lines
+        .iter()
+        .map(|l| {
+            crate::receipt::joined_notes(cart_kitchen_note, l.kitchen_note.as_deref())
+                .unwrap_or_default()
+        })
+        .collect();
+    if notes.iter().all(String::is_empty) {
+        return vec![];
+    }
+    notes
+}
+
+/// The lines as a kitchen SCREEN reads them. A board's card has no place of its
+/// own for the order's note, and each section sees only its dishes: so what was
+/// written for the whole order ("Allergy: nuts") is on every dish, as it is on
+/// every paper. The server words its own copy the same (`fire_round`).
+pub(crate) fn noted(
+    lines: &[crate::cart::CartLineView],
+    order_note: Option<&str>,
+    kitchen_notes: &[String],
+) -> Vec<crate::cart::CartLineView> {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let mut l = l.clone();
+            let whole = note_for_line(order_note, kitchen_notes.get(i).map(String::as_str));
+            l.notes = crate::receipt::joined_notes(whole.as_deref(), l.notes.as_deref());
+            l
+        })
+        .collect()
+}
+
+fn note_for_line(order_note: Option<&str>, kitchen_note: Option<&str>) -> Option<String> {
+    crate::receipt::joined_notes(order_note, kitchen_note)
+}
+
 /// A fire's dishes in the order the server numbers kitchen lines (a combo is
 /// never fired itself: each of its items goes, tagged with it, C12), each with
 /// its derived id, and each dish's menu item (what routes it). Unrouted: the
@@ -796,6 +841,15 @@ pub(crate) fn projection_from_envelope(
         .and_then(|v| v.as_str())?;
     let kt = derive_kitchen_ticket_id(round_idem)?;
     let name_of = |id: &str| names.get(id).cloned().unwrap_or_else(|| "Item".into());
+    // A line's note with the order's in front, as [`noted`] words it.
+    let notes_of = |li: usize, own: Option<&serde_json::Value>| {
+        let whole = note_for_line(
+            req.get("notes").and_then(|n| n.as_str()),
+            req.pointer(&format!("/kitchen_notes/{li}"))
+                .and_then(|n| n.as_str()),
+        );
+        crate::receipt::joined_notes(whole.as_deref(), own.and_then(|x| x.as_str()))
+    };
     let items = req
         .get("items")
         .and_then(|v| v.as_array())
@@ -835,7 +889,7 @@ pub(crate) fn projection_from_envelope(
                                 modifiers: Vec::new(),
                                 notes: crate::receipt::joined_notes(
                                     p.get("notes").and_then(|x| x.as_str()),
-                                    it.get("notes").and_then(|x| x.as_str()),
+                                    notes_of(li, it.get("notes")).as_deref(),
                                 ),
                                 station_id: None,
                                 station_name: None,
@@ -854,7 +908,7 @@ pub(crate) fn projection_from_envelope(
                                 .map(str::to_string),
                         ),
                         modifiers: Vec::new(),
-                        notes: it.get("notes").and_then(|x| x.as_str()).map(str::to_string),
+                        notes: notes_of(li, it.get("notes")),
                         station_id: None,
                         station_name: None,
                         bumped: false,

@@ -107,6 +107,86 @@ impl MadarBridge {
         self.inner.render_kitchen_slip(slip, brand)
     }
 
+    /// The kitchen papers this device prints now, by itself: its own rounds,
+    /// sales and cancelled slips, each once. Asking takes them.
+    #[frb(sync)]
+    pub fn kitchen_papers_to_print(
+        &self,
+        width: u32,
+        till_brand: PrinterBrand,
+        has_printer: bool,
+    ) -> Vec<KitchenPaperView> {
+        self.inner
+            .kitchen_papers_to_print(width, till_brand, has_printer)
+    }
+
+    /// Print here: what did not print of `act`, on this device's printer (the
+    /// section's own when it has none). One tried before says REPRINT.
+    #[frb(sync)]
+    pub fn kitchen_papers_print_here(
+        &self,
+        act: String,
+        width: u32,
+        till_brand: PrinterBrand,
+        has_printer: bool,
+    ) -> Vec<KitchenPaperView> {
+        self.inner
+            .kitchen_papers_print_here(act, width, till_brand, has_printer)
+    }
+
+    /// A printer took this paper: no device asks about it any more.
+    #[frb(sync)]
+    pub fn kitchen_paper_printed(&self, id: String) {
+        self.inner.kitchen_paper_printed(id);
+    }
+
+    /// Not needed: nobody is asked about `act` again. `false`: nothing waited.
+    #[frb(sync)]
+    pub fn kitchen_papers_let_go(&self, act: String) -> bool {
+        self.inner.kitchen_papers_let_go(act)
+    }
+
+    /// What has not printed twenty seconds after it was sent, on this device
+    /// or another of the shop, and when to ask again.
+    #[frb(sync)]
+    pub fn kitchen_papers_due(&self, has_printer: bool) -> KitchenPapersNotice {
+        self.inner.kitchen_papers_due(has_printer)
+    }
+
+    /// Remember a counter sale's kitchen papers, once it has landed: the ones
+    /// in `unsent` wait to be printed, the rest the kitchen already has.
+    /// Nothing when this till prints none by itself.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a bridge signature: changing it means regenerating the bindings"
+    )]
+    pub fn keep_sale_papers(
+        &self,
+        order_id: String,
+        order_ref: Option<String>,
+        lines: Vec<crate::api::cart::CartLineView>,
+        unsent: Vec<crate::api::cart::CartLineView>,
+        table_label: Option<String>,
+        dine_in: bool,
+        order_note: Option<String>,
+        kitchen_note: Option<String>,
+        sold_by: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .keep_sale_papers(
+                order_id,
+                order_ref,
+                lines,
+                unsent,
+                table_label,
+                dine_in,
+                order_note,
+                kitchen_note,
+                sold_by,
+            )
+            .map_err(MadarError::from)
+    }
+
     /// ONE cart line as a kitchen chit, sent early from the cart (the per-line
     /// print button). Renders the chit with the kitchen chit renderer and
     /// routes it like a fired round: the item's station printer, else the
@@ -349,6 +429,32 @@ pub struct _KitchenChit {
     pub service_mode: Option<String>,
 }
 
+/// Mirrors `madar_core::kitchen_papers::KitchenPaperView`: one kitchen paper
+/// to print now. Say it printed with `kitchen_paper_printed(id)`.
+#[frb(mirror(KitchenPaperView))]
+pub struct _KitchenPaperView {
+    pub id: String,
+    pub chit: CartLineChit,
+}
+
+/// Mirrors `madar_core::kitchen_papers::KitchenPapersDueView`: papers of one
+/// round, sale or void that did not print, already worded.
+#[frb(mirror(KitchenPapersDueView))]
+pub struct _KitchenPapersDueView {
+    pub act: String,
+    pub words: String,
+    pub count: u32,
+    /// This device can print some of it.
+    pub can_print: bool,
+}
+
+/// Mirrors `madar_core::kitchen_papers::KitchenPapersNotice`.
+#[frb(mirror(KitchenPapersNotice))]
+pub struct _KitchenPapersNotice {
+    pub papers: Vec<KitchenPapersDueView>,
+    pub next_ms: Option<i64>,
+}
+
 /// Mirrors `madar_core::receipt::ChitLineView` — one printed chit line for the
 /// preview sheet.
 #[frb(mirror(ChitLineView))]
@@ -420,4 +526,6 @@ pub struct _KitchenSlip {
     pub items: Vec<KitchenSlipItem>,
     /// `takeaway` | `dine_in`, printed under the table; `None` prints nothing.
     pub service_mode: Option<String>,
+    /// "CANCELLED", "REPRINT 19:05": large, over everything. `None`: neither.
+    pub mark: Option<String>,
 }

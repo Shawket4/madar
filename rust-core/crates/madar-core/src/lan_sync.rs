@@ -22,6 +22,12 @@
 //!   are UNCONFIRMED: stored with seq 0 (every cloud write wins) and the seq the
 //!   peer claimed; a cloud pull past that seq that did not confirm them removes
 //!   them. Never over a row a local op holds.
+//! * **Privacy** (owner, 2026-12-28) — a guest's phone and notes and a
+//!   customer's phone never go on the LAN, in a row or in a relayed cloud
+//!   booking event ([`PEER_PRIVATE_FIELDS`], [`lan_copy`]); a peer's copy never
+//!   supplies them, and each device gets them from the cloud. Ops (a customer
+//!   added at a till, with their phone) still travel whole: the sale needs
+//!   them, and A2's encrypted hub connection closes that.
 //!
 //! Everything is scoped to the frame's branch (the relay verifies the branch HMAC
 //! and branch id before anything here runs) and bounded: the log by age and count,
@@ -101,6 +107,89 @@ pub(crate) const PEER_STRIPPED_FIELDS: &[(&str, &str)] = &[
     ("customer", "track_balances"),
 ];
 
+/// How a private field is left out of a LAN copy ([`PEER_PRIVATE_FIELDS`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Blank {
+    /// The key goes.
+    Drop,
+    /// The key stays, empty: every till's booking reader requires it (the
+    /// model's `guest_phone`), and a row a till cannot read is a booking its
+    /// Arrivals never shows.
+    Empty,
+}
+
+/// What a guest or a customer can be reached by, and the guest's own words
+/// (owner, answer 6, 2026-12-28): never in a LAN copy. LAN frames are signed,
+/// not encrypted, so anyone on the shop's Wi-Fi reads them; A2's encrypted hub
+/// connection is how these may travel later. Each device gets them from the
+/// cloud: [`lan_copy`] leaves them out of what this device sends, and
+/// [`apply_peer_row`] never takes them from a peer.
+///
+/// A booking's `notes` hold allergies too (the guest types them there, and
+/// the edition's chat writes them there). `allergies` is the separate line
+/// the owner asked for (answer 2): no server sends it yet; the phase that adds
+/// it checks the name here.
+pub(crate) const PEER_PRIVATE_FIELDS: &[(&str, &str, Blank)] = &[
+    ("booking", "guest_phone", Blank::Empty),
+    ("booking", "notes", Blank::Drop),
+    ("booking", "allergies", Blank::Drop),
+    ("customer", "phone", Blank::Drop),
+    ("customer", "phone_key", Blank::Drop),
+];
+
+/// Leave [`PEER_PRIVATE_FIELDS`] out of a `ty` row, in place. `true` when
+/// anything changed (a field already blank is left as it is).
+fn strip_private(ty: &str, v: &mut Value) -> bool {
+    let Some(o) = v.as_object_mut() else {
+        return false;
+    };
+    let mut changed = false;
+    for (_, f, blank) in PEER_PRIVATE_FIELDS.iter().filter(|(t, _, _)| *t == ty) {
+        match blank {
+            Blank::Drop => changed |= o.remove(*f).is_some(),
+            Blank::Empty => {
+                if o.get(*f).is_some_and(|x| x.as_str() != Some("")) {
+                    o.insert((*f).to_string(), Value::String(String::new()));
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed
+}
+
+/// The copy of a synced `ty` row that goes on the LAN: the row without
+/// [`PEER_PRIVATE_FIELDS`]. The one place a row or a relayed cloud event is
+/// made fit for the Wi-Fi ([`rows_page`], [`lan_event_data`]). The same bytes
+/// when there is nothing to leave out, so a copy made here twice is the same
+/// copy ([`cloud_key`] relies on it).
+pub(crate) fn lan_copy(ty: &str, data: &str) -> String {
+    if !PEER_PRIVATE_FIELDS.iter().any(|(t, _, _)| *t == ty) {
+        return data.to_string();
+    }
+    let Ok(mut v) = serde_json::from_str::<Value>(data) else {
+        return data.to_string();
+    };
+    if strip_private(ty, &mut v) {
+        v.to_string()
+    } else {
+        data.to_string()
+    }
+}
+
+/// A relayed cloud event's payload as it goes on the LAN. A booking event is
+/// the whole booking (the server's `publish_booking`), so it leaves as a
+/// booking row does ([`lan_copy`]). A delivery event keeps its phone and
+/// address: the "not delivered" alert dials it (an open question for the
+/// owner, 2026-12-28).
+pub(crate) fn lan_event_data(event_type: &str, data: &str) -> String {
+    if event_type.starts_with("booking.") {
+        lan_copy("booking", data)
+    } else {
+        data.to_string()
+    }
+}
+
 /// How far ahead of a just-caught-up cursor a peer row may claim to be before
 /// it is taken for forged (sweep CORE-U3).
 pub(crate) const FORGED_SEQ_SLACK: i64 = 10_000;
@@ -120,7 +209,12 @@ pub(crate) fn fresh_enough(sent_at_ms: i64, now_ms: i64) -> bool {
 /// a new event could arrive under the key an old one already holds and be
 /// dropped as "seen" (sweep CORE-W2-5). Two tills relaying one SSE frame relay
 /// identical bytes, so they still agree on the key.
+///
+/// Taken over the event's LAN copy ([`lan_event_data`]): a booking event an
+/// old till relays in full and the copy a new till relays without the guest's
+/// phone and notes are one event here (privacy step, 2026-12-28).
 pub(crate) fn cloud_key(branch: &str, event_type: &str, data: &str) -> String {
+    let data = lan_event_data(event_type, data);
     let d = Sha256::digest(format!("{event_type}\0{data}").as_bytes());
     let hex: String = d.iter().take(16).map(|b| format!("{b:02x}")).collect();
     format!("cloud:{branch}:h{hex}")
@@ -145,6 +239,12 @@ pub(crate) fn accept(
     if !is_cloud_relay(&e.key, e.replay_op.as_deref()) {
         return Ok(log_insert(conn, branch, e, now_ms)?.then(|| e.clone()));
     }
+    // Kept, processed and offered on as its LAN copy: an old till's full
+    // booking event leaves no guest's phone or notes here.
+    let e = &LogEntry {
+        data: lan_event_data(&e.event_type, &e.data),
+        ..e.clone()
+    };
     let content = cloud_key(branch, &e.event_type, &e.data);
     if content != e.key {
         log_insert(conn, branch, e, now_ms)?;
@@ -493,7 +593,13 @@ fn entries_for(
             })
             .optional()?
         {
-            out.push(e);
+            // One logged before this release is offered as its LAN copy too.
+            let data = if is_cloud_relay(&e.key, e.replay_op.as_deref()) {
+                lan_event_data(&e.event_type, &e.data)
+            } else {
+                e.data
+            };
+            out.push(LogEntry { data, ..e });
         }
     }
     Ok(out)
@@ -685,6 +791,8 @@ pub(crate) fn rows_page(
             } else {
                 id
             };
+            // What a peer gets: never a guest's or a customer's phone or notes.
+            let data = lan_copy(&ty, &data);
             rows.push(PeerRow { ty, id, seq, data });
         } else {
             tombs.push(Tombstone { ty, id, seq });
@@ -930,11 +1038,32 @@ pub(crate) fn apply_peer_row(
     }
     let mut data = v;
     if let Some(o) = data.as_object_mut() {
+        let mine = |f: &str| local_v.as_ref().and_then(|l| l.get(f)).cloned();
         for (_, f) in PEER_STRIPPED_FIELDS.iter().filter(|(ty, _)| *ty == row.ty) {
             o.remove(*f);
             // Never the peer's balance: the one this device holds stays.
-            if let Some(mine) = local_v.as_ref().and_then(|l| l.get(*f)) {
-                o.insert((*f).to_string(), mine.clone());
+            if let Some(mine) = mine(f) {
+                o.insert((*f).to_string(), mine);
+            }
+        }
+        // Never a peer's phone or notes, whatever its release: a peer of this
+        // release sends none (left out means unknown here, never empty), and
+        // an old peer's are only its copy. The ones this device holds stay;
+        // with none, the row is kept without them until this device's own
+        // cloud pull brings them (a cloud write always wins over seq 0).
+        for (_, f, blank) in PEER_PRIVATE_FIELDS
+            .iter()
+            .filter(|(ty, _, _)| *ty == row.ty)
+        {
+            o.remove(*f);
+            match mine(f) {
+                Some(mine) => {
+                    o.insert((*f).to_string(), mine);
+                }
+                None if *blank == Blank::Empty => {
+                    o.insert((*f).to_string(), Value::String(String::new()));
+                }
+                None => {}
             }
         }
     }
@@ -1487,12 +1616,13 @@ mod customer_tests {
             })
             .unwrap();
         let held = crate::sync_pull::rows_of_type(&caught_up, "B", "customer");
-        assert_eq!(held, vec![mona]);
-        // …and it is FOUND there, by the phone typed the other way round.
-        assert_eq!(
-            crate::customers::search_rows(&held, "+20 100 123 4567").len(),
-            1
-        );
+        // …without the phone (privacy step, 2026-12-28: the till's own cloud
+        // pull brings it, `lan_privacy_tests`), and it is FOUND there by name.
+        let mut mona_on_the_lan = mona.clone();
+        mona_on_the_lan.as_object_mut().unwrap().remove("phone");
+        mona_on_the_lan.as_object_mut().unwrap().remove("phone_key");
+        assert_eq!(held, vec![mona_on_the_lan]);
+        assert_eq!(crate::customers::search_rows(&held, "Mona").len(), 1);
 
         // The customer erased (or merged away) upstream leaves the peer too.
         let gone = Tombstone {
