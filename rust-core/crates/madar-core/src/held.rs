@@ -354,6 +354,9 @@ pub struct FloorTableStateView {
 pub struct FloorLayoutView {
     pub sections: Vec<FloorSectionInfo>,
     pub tables: Vec<FloorTableStateView>,
+    /// Bookings whose table is not free for them, the guests who are here
+    /// first; `None` when there are none.
+    pub clashes: Option<Vec<crate::clash::ClashAlertView>>,
 }
 
 /// One entry of the transfer waitlist, display-ready (labels resolved).
@@ -1376,6 +1379,7 @@ pub(crate) fn layout(store: &Store, my_device: &str) -> CoreResult<FloorLayoutVi
         })
         .collect();
     Ok(FloorLayoutView {
+        clashes: None,
         sections: sections
             .into_iter()
             .map(|s| FloorSectionInfo {

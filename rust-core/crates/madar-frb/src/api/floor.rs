@@ -9,6 +9,7 @@ pub use madar_core::held::{
     FloorLayoutView, FloorSectionInfo, FloorTableStateView, TransferQueueView,
 };
 pub use madar_core::reservations::{FloorSectionView, FloorTableView};
+pub use madar_core::clash::ClashAlertView;
 pub use madar_core::stay::StayTimeView;
 
 use crate::api::bridge::MadarBridge;
@@ -272,6 +273,9 @@ pub struct _StayTimeView {
 pub struct _FloorLayoutView {
     pub sections: Vec<FloorSectionInfo>,
     pub tables: Vec<FloorTableStateView>,
+    /// Bookings whose table is not free for them, the guests who are here
+    /// first; `None` when there are none.
+    pub clashes: Option<Vec<ClashAlertView>>,
 }
 
 /// One entry of the transfer waitlist, display-ready.

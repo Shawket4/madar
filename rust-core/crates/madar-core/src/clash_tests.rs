@@ -10,6 +10,10 @@ use crate::held;
 use crate::stay_tests::{booking, core, floor, put, table, view, NADINE, OMAR, T2, T4, T5};
 use crate::MadarCore;
 
+fn alerts(core: &MadarCore) -> Vec<ClashAlertView> {
+    core.floor_layout().unwrap().clashes.unwrap_or_default()
+}
+
 fn kinds(a: &ClashAlertView) -> Vec<&str> {
     a.choices.iter().map(|c| c.kind.as_str()).collect()
 }
@@ -46,11 +50,11 @@ async fn clashing(starts_in: i64, more: Value) -> std::sync::Arc<MadarCore> {
 
 #[tokio::test]
 async fn staff_are_told_a_quarter_hour_before_and_offered_what_fits() {
-    assert!(clashing(16, json!({})).await.clash_alerts().is_empty());
+    assert!(alerts(&*clashing(16, json!({})).await).is_empty());
     let core = clashing(14, json!({})).await;
-    let alerts = core.clash_alerts();
-    assert_eq!(alerts.len(), 1);
-    let a = &alerts[0];
+    let told = alerts(&core);
+    assert_eq!(told.len(), 1);
+    let a = &told[0];
     assert!(!a.urgent && !a.waiting);
     assert_eq!((a.table_id.as_str(), a.guest_name.as_str()), (T4, "Nadine"));
     assert_eq!(kinds(a), ["move_booking", "move_party", "wait"]);
@@ -63,11 +67,11 @@ async fn staff_are_told_a_quarter_hour_before_and_offered_what_fits() {
 #[tokio::test]
 async fn a_guest_who_chose_the_table_is_asked_first() {
     let core = clashing(14, json!({ "table_chosen": true })).await;
-    let a = core.clash_alerts().remove(0);
+    let a = alerts(&core).remove(0);
     assert_eq!(kinds(&a), ["move_party", "ask_then_move_booking", "wait"]);
     assert!(a.chosen.is_some());
     core.set_locale("ar".into());
-    let ar = core.clash_alerts().remove(0);
+    let ar = alerts(&core).remove(0);
     assert_ne!(ar.headline, a.headline);
     assert_ne!(ar.chosen, a.chosen);
 }
@@ -83,20 +87,20 @@ async fn a_full_room_leaves_waiting() {
         "booking",
         &booking(OMAR, "Omar", soon, &[T2, T5], "confirmed"),
     );
-    let a = core.clash_alerts().remove(0);
+    let a = alerts(&core).remove(0);
     assert_eq!(kinds(&a), ["wait"]);
     // Said once and seen; not again until it is worse.
     core.clash_wait(NADINE.into()).unwrap();
-    assert!(core.clash_alerts()[0].waiting);
+    assert!(alerts(&core)[0].waiting);
     core.booking_arrived(NADINE.into()).await.unwrap();
-    let a = core.clash_alerts().remove(0);
+    let a = alerts(&core).remove(0);
     assert!(a.urgent && !a.waiting, "they are here now");
     core.clash_wait(NADINE.into()).unwrap();
-    assert!(core.clash_alerts()[0].waiting);
+    assert!(alerts(&core)[0].waiting);
     // Said for a booking with no alert, or none at all: nothing happens.
     core.clash_wait(OMAR.into()).unwrap();
     core.clash_wait("nobody".into()).unwrap();
-    assert_eq!(core.clash_alerts().len(), 1);
+    assert_eq!(alerts(&core).len(), 1);
 }
 
 /// "They're here" shows at once, is queued once, and is not an answer: they
@@ -104,7 +108,7 @@ async fn a_full_room_leaves_waiting() {
 #[tokio::test]
 async fn an_arrived_guest_stays_on_the_list() {
     let core = clashing(60, json!({})).await;
-    assert!(core.clash_alerts().is_empty());
+    assert!(alerts(&core).is_empty());
     for _ in 0..2 {
         core.booking_arrived(NADINE.into()).await.unwrap();
     }
@@ -114,13 +118,13 @@ async fn an_arrived_guest_stays_on_the_list() {
     let b = core.list_arrivals().unwrap().remove(0);
     assert_eq!(b.status, "confirmed");
     assert!(b.arrived_at.is_some());
-    assert!(core.clash_alerts()[0].urgent, "somebody is at their table");
+    assert!(alerts(&core)[0].urgent, "somebody is at their table");
 
     // Seated: no alert, and the word again changes nothing.
     core.give_booking_table(NADINE.into(), T2.into())
         .await
         .unwrap();
-    assert!(core.clash_alerts().is_empty());
+    assert!(alerts(&core).is_empty());
     assert_eq!(view(&core, T2).status, "seated");
     let seat = ops(&core, "seat_booking").remove(0);
     assert_eq!(seat["request"]["table_ids"], json!([T2]));
@@ -163,7 +167,7 @@ async fn plates_are_not_a_party() {
             table(&core, T5, "T5", None, json!({})),
         ],
     );
-    let a = core.clash_alerts().remove(0);
+    let a = alerts(&core).remove(0);
     assert_eq!(kinds(&a), ["move_booking", "wait"]);
 }
 

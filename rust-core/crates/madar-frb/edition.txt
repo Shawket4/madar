@@ -63,7 +63,6 @@ category_row
 category_style
 check_till_elsewhere
 checkout
-clash_alerts
 clash_wait
 clear_device
 clear_logs

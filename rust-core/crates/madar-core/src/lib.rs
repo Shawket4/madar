@@ -8487,7 +8487,10 @@ impl MadarCore {
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
         let mut view = held::layout(&self.store, &self.lan_device_id())?;
         held::attach_guests(&mut view, &self.booking_guests());
-        stay::attach(self, &mut view, &self.room()?);
+        let room = self.room()?;
+        stay::attach(self, &mut view, &room);
+        let clashes = self.clashes(&room);
+        view.clashes = (!clashes.is_empty()).then_some(clashes);
         Ok(view)
     }
 

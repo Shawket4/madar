@@ -165,22 +165,10 @@ impl MadarCore {
             .collect()
     }
 
-    fn clash_said(&self, key: &str, table: &str) -> CoreError {
-        CoreError::Validation {
-            field: String::new(),
-            detail: i18n::tr(&self.current_locale(), key).replace("{table}", table),
-        }
-    }
-}
-
-#[cfg_attr(feature = "uniffi-ffi", uniffi::export(async_runtime = "tokio"))]
-impl MadarCore {
     /// The bookings whose table is not free for them, the guests who are here
-    /// first, then by time. A local read on the corrected clock; offline too.
-    pub fn clash_alerts(&self) -> Vec<ClashAlertView> {
-        let Ok(room) = self.room() else {
-            return Vec::new();
-        };
+    /// first, then by time. A local read on the corrected clock; the floor view
+    /// carries it.
+    pub(crate) fn clashes(&self, room: &Room) -> Vec<ClashAlertView> {
         let loc = self.current_locale();
         let waiting = self.waiting();
         let mut out: Vec<ClashAlertView> = Vec::new();
@@ -254,6 +242,16 @@ impl MadarCore {
         out
     }
 
+    fn clash_said(&self, key: &str, table: &str) -> CoreError {
+        CoreError::Validation {
+            field: String::new(),
+            detail: i18n::tr(&self.current_locale(), key).replace("{table}", table),
+        }
+    }
+}
+
+#[cfg_attr(feature = "uniffi-ffi", uniffi::export(async_runtime = "tokio"))]
+impl MadarCore {
     /// "Wait": staff know, the guest waits for the table. Kept on this device;
     /// it is said again when the guest is here.
     pub fn clash_wait(&self, booking_id: String) -> Result<(), CoreError> {

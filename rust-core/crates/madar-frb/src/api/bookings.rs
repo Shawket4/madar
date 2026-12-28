@@ -117,13 +117,6 @@ impl MadarBridge {
         self.inner.walk_in_check(table_id)
     }
 
-    /// The bookings whose table is not free for them, guests who are here
-    /// first. A local read; it never touches the network.
-    #[frb(sync)]
-    pub fn clash_alerts(&self) -> Vec<ClashAlertView> {
-        self.inner.clash_alerts()
-    }
-
     /// "Wait": kept on this device, and said again when the guest is here.
     #[frb(sync)]
     pub fn clash_wait(&self, booking_id: String) -> Result<(), MadarError> {
