@@ -139,7 +139,13 @@ class _Header extends ConsumerWidget {
     final bridge = ref.bridge;
     final colors = context.madarColors;
     final fg = tone.color(colors);
-    final label = ticket.tableLabel ?? ticket.kitchenRef;
+    // An order goes by the short number its receipt prints, not its long ref.
+    final label =
+        ticket.tableLabel ??
+        bridge.kdsDisplayRef(
+          kitchenRef: ticket.kitchenRef,
+          sourceType: ticket.sourceType,
+        );
     final roundWord = bridge.trMaybe(KdsKeys.round);
     final fromWaiter = ticket.sourceType == 'open_ticket';
     return Container(

@@ -174,6 +174,7 @@ export function mockBackend(): Backend & { tools: MockTools } {
         sourceType: t.online ? "online" : t.table ? "open_ticket" : "order",
         status: t.lines.every((l) => l.bumped) ? "ready" : "firing",
         createdAt: new Date(t.at).toISOString(),
+        firedAtWall: new Date(t.at).toISOString().slice(0, 19),
         finishedAt: t.doneAt === undefined ? undefined : new Date(t.doneAt).toISOString(),
         items: t.lines.map((l): Line => {
           const d = DISHES[l.dish];

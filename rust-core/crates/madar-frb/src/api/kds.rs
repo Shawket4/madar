@@ -79,6 +79,18 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// The short number a person reads for a kitchen ticket (`36B-12`,
+    /// `T-10`), as its receipt and the kitchen app show it; `None` when it has
+    /// no reference yet.
+    #[frb(sync)]
+    pub fn kds_display_ref(
+        &self,
+        kitchen_ref: Option<String>,
+        source_type: String,
+    ) -> Option<String> {
+        madar_core::kds::display_ref(kitchen_ref.as_deref(), &source_type)
+    }
+
     /// The counter cart's "Send to kitchen": puts it on the kitchen screens
     /// now, and on the server, when the branch has a screen. `false` when
     /// nothing went.
