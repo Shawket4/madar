@@ -253,7 +253,7 @@ class _StudioRecipeGridState extends ConsumerState<StudioRecipeGrid> {
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final locked = !ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     final readOnly = widget.followsName != null || locked;
     final hasRecipes = planHasFeature(
@@ -1087,7 +1087,7 @@ class StudioBasePicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     final sizes = [for (final b in blocks) (id: b.key, baseId: b.baseId)];
     final value = switch (baseValueOf(sizes)) {
@@ -1169,7 +1169,7 @@ class StudioRecipeLinkBar extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     final glyph = DashIcon('link-2', size: IconSize.sm, color: c.textSecondary);
     final style = DashType.body.copyWith(color: c.textPrimary);

@@ -153,7 +153,13 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   List<PricingCol> get _cols => editableCols(_branchId);
 
-  bool get _canEdit => ref.read(authzProvider).can(Cap.menuItemsEdit);
+  /// All branches edits what every branch sells by: the right at every branch.
+  bool get _canEdit {
+    final a = ref.read(authzProvider);
+    return _branchId == null
+        ? a.canEverywhere(Cap.menuItemsEdit)
+        : a.can(Cap.menuItemsEdit);
+  }
 
   bool _anyDirty(Iterable<PricingTarget> targets) => targets.any(
     (t) => _cols.any((c) => _drafts.containsKey(pricingCellKey(c, t.targetId))),
@@ -355,7 +361,11 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
     final scope = ref.watch(currentScopeProvider);
     final org = scope.orgId;
     final branchId = scope.branchId;
-    ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsEdit)));
+    ref.watch(
+      authzProvider.select(
+        (a) => (a.can(Cap.menuItemsEdit), a.canEverywhere(Cap.menuItemsEdit)),
+      ),
+    );
     // Another branch is another set of rows: what was typed was for the last.
     ref.listen(
       currentScopeProvider.select((s) => s.branchId),

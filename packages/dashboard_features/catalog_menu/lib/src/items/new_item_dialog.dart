@@ -143,7 +143,7 @@ class _NewItemDialogState extends ConsumerState<NewItemDialog> {
     final t = ref.watch(tProvider);
     final f = ref.watch(formatProvider);
     final canAdd = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuCategoriesCreate)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuCategoriesCreate)),
     );
     final categories =
         ref.watch(menuCategoriesProvider(widget.orgId)).value ??

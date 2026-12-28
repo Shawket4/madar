@@ -91,7 +91,7 @@ class _CategoriesTabState extends ConsumerState<CategoriesTab>
         categories: shown,
         // A search shows some of them, so it cannot say where one goes among
         // all.
-        canMove: !searching && authz.can(Cap.menuCategoriesEdit),
+        canMove: !searching && authz.canEverywhere(Cap.menuCategoriesEdit),
       );
     }
 
@@ -99,7 +99,7 @@ class _CategoriesTabState extends ConsumerState<CategoriesTab>
       title: t('nav.items'),
       description: t('menu.categoriesSubtitle'),
       tabs: widget.tabs,
-      primary: authz.can(Cap.menuCategoriesCreate)
+      primary: authz.canEverywhere(Cap.menuCategoriesCreate)
           ? DashButton(
               label: t('menu.newCategory'),
               icon: 'plus',
@@ -231,8 +231,8 @@ class _CategoryListState extends ConsumerState<CategoryList> {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final authz = ref.watch(authzProvider);
-    final canEdit = authz.can(Cap.menuCategoriesEdit);
-    final canDelete = authz.can(Cap.menuCategoriesDelete);
+    final canEdit = authz.canEverywhere(Cap.menuCategoriesEdit);
+    final canDelete = authz.canEverywhere(Cap.menuCategoriesDelete);
 
     Widget row(int i, Category cat) {
       final name = _name(cat);

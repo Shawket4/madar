@@ -449,7 +449,9 @@ class _EditorBody extends ConsumerWidget {
     // Selling it makes a menu item, then writes its size and recipe.
     final canSell = ref.watch(
       authzProvider.select(
-        (a) => a.can(Cap.menuItemsCreate) && a.can(Cap.menuItemsEdit),
+        (a) =>
+            a.canEverywhere(Cap.menuItemsCreate) &&
+            a.canEverywhere(Cap.menuItemsEdit),
       ),
     );
     final key = (
