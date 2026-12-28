@@ -94,9 +94,6 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
     });
     final api = ref.read(apiProvider);
     final invalidate = ref.menuInvalidate;
-    final translations = _nameAr.isEmpty
-        ? null
-        : <String, Object?>{'ar': _nameAr};
     try {
       final c = widget.category;
       final Category saved;
@@ -106,7 +103,7 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
           body: CreateCategoryRequest(
             orgId: widget.orgId,
             name: _name,
-            nameTranslations: translations,
+            nameTranslations: _nameAr.isEmpty ? null : {'ar': _nameAr},
           ),
         );
       } else {
@@ -114,7 +111,8 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
           id: c.id,
           body: UpdateCategoryRequest(
             name: _name,
-            nameTranslations: translations,
+            // An emptied Arabic name is sent empty: that clears it.
+            nameTranslations: {'ar': _nameAr},
             isActive: _active,
           ),
         );
