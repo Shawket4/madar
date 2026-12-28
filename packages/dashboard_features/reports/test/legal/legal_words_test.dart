@@ -83,6 +83,12 @@ void main() {
       expect(auditReasonText(en, _r('x', 'manual_percent')), 'Percent by hand');
     });
 
+    test('the refund reasons the server sends without a code', () {
+      expect(auditReasonText(en, _r('customer_request')), 'Customer request');
+      expect(auditReasonText(en, _r('overcharged')), 'Overcharged');
+      expect(auditReasonText(ar, _r('goodwill')), isNot(contains('goodwill')));
+    });
+
     test('the deduction-override types the server sends without a code', () {
       expect(auditReasonText(ar, _r('waived')), isNot(contains('waived')));
       expect(

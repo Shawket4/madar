@@ -101,6 +101,10 @@ String cantWorkWords(String name, int w) =>
 
 String dayMonth(DateTime d) => '${d.day} ${tr('staff.month_${d.month}')}';
 String dayLabel(DateTime d) => '${weekday(d.weekday)} ${dayMonth(d)}';
+
+/// The arrow from a start to an end, the way the language reads: the start
+/// sits on the right in Arabic, so its arrow points left.
+String get rangeArrow => isAr ? '←' : '→';
 String mins(int m) => m >= 60
     ? tr('staff.hours_minutes', {
         'h': m ~/ 60,

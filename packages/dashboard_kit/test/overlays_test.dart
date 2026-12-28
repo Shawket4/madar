@@ -226,6 +226,23 @@ void main() {
         lessThanOrEqualTo(DashSize.phone.size.height - 300),
       );
     });
+
+    testWidgets('a phone side panel rises over the keyboard', (tester) async {
+      await pumpDashApp(
+        tester,
+        _opener((c) => showDashSidePanel<void>(c, builder: surface)),
+        size: DashSize.phone,
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 2);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.text('Save')).bottom,
+        lessThanOrEqualTo(DashSize.phone.size.height - 300),
+      );
+    });
   });
 
   group('toasts', () {

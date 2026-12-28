@@ -89,6 +89,9 @@ const Set<String> _uncodedServerWords = {
   'customer_request',
   'wrong_order',
   'quality_issue',
+  'overcharged',
+  'late_or_undelivered',
+  'goodwill',
   'other',
 };
 

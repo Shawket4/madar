@@ -8,6 +8,7 @@ import 'foundation/l10n.dart';
 import 'foundation/popover.dart';
 import 'foundation/press.dart';
 import 'foundation/tokens.dart';
+import 'time.dart';
 
 /// One choice in a select, combobox or multi-select.
 @immutable
@@ -37,9 +38,11 @@ class DashOption<T> {
   final bool enabled;
 
   bool matches(String query) {
-    final q = query.trim().toLowerCase();
+    final q = DashTime.latinDigits(query).trim().toLowerCase();
     if (q.isEmpty) return true;
-    return '$label ${keywords ?? ''} ${hint ?? ''}'.toLowerCase().contains(q);
+    return DashTime.latinDigits(
+      '$label ${keywords ?? ''} ${hint ?? ''}',
+    ).toLowerCase().contains(q);
   }
 }
 

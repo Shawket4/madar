@@ -161,6 +161,24 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
     }
     String? blank(String k) => _s(k).trim().isEmpty ? null : _s(k).trim();
     final left = _s('employment_status') == 'terminated';
+    // Set back after leaving: only a yes leaves the days away unpaid.
+    bool? away;
+    if (e.employmentStatus == 'terminated' &&
+        !left &&
+        e.terminationDate != null) {
+      final fmt = ref.read(formatProvider);
+      away = await dashConfirm(
+        context,
+        title: t(
+          'dawam.awayWhileLeftTitle',
+          args: {'name': e.name, 'date': fmt.fmtDate(e.terminationDate)},
+        ),
+        text: t('dawam.awayWhileLeftHint'),
+        verb: t('dawam.awayWhileLeftYes'),
+        cancelLabel: t('dawam.awayWhileLeftNo'),
+      );
+      if (!mounted) return;
+    }
     setState(() {
       _busy = true;
       _failed = null;
@@ -185,6 +203,7 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
           'pay_account': _s('pay_method') == 'cash'
               ? null
               : blank('pay_account'),
+          'away_while_left': ?away,
         }),
       );
       invalidatePeople(bus);
@@ -422,7 +441,8 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
                   ],
                   onChanged: (v) => _set('pay_method', v),
                 ),
-                if (_s('pay_method') == 'cash')
+                // The account is hidden with the salary; saving keeps it.
+                if (_s('pay_method') == 'cash' || pay == SalaryState.hidden)
                   const SizedBox.shrink()
                 else
                   text(

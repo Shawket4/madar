@@ -9,6 +9,7 @@ part of '../models.dart';
 class PutEmployeeRequest {
   const PutEmployeeRequest({
     this.appAccess,
+    this.awayWhileLeft,
     this.baseSalaryPiastres,
     this.branchIds,
     this.departmentId,
@@ -35,6 +36,10 @@ class PutEmployeeRequest {
     Map<String, Object?> json,
   ) => PutEmployeeRequest(
     appAccess: decBoolN(json['app_access'], 'PutEmployeeRequest.app_access'),
+    awayWhileLeft: decBoolN(
+      json['away_while_left'],
+      'PutEmployeeRequest.away_while_left',
+    ),
     baseSalaryPiastres: decIntN(
       json['base_salary_piastres'],
       'PutEmployeeRequest.base_salary_piastres',
@@ -89,6 +94,11 @@ class PutEmployeeRequest {
 
   /// Turning it off signs the phone out.
   final bool? appAccess;
+
+  /// Someone who left, set back: were they away since their last day?
+  /// `true` leaves the days from then to yesterday unpaid; omitted or
+  /// `false` pays them.
+  final bool? awayWhileLeft;
 
   /// Piastres. Ignored unless the caller has `hr.payroll.edit` for every
   /// branch — a branch manager editing a job title must not award a raise.
@@ -148,6 +158,8 @@ class PutEmployeeRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (appAccess != null || explicitNulls.contains('app_access'))
       'app_access': appAccess,
+    if (awayWhileLeft != null || explicitNulls.contains('away_while_left'))
+      'away_while_left': awayWhileLeft,
     if (baseSalaryPiastres != null ||
         explicitNulls.contains('base_salary_piastres'))
       'base_salary_piastres': baseSalaryPiastres,

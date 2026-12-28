@@ -118,6 +118,10 @@ class HomePage extends ConsumerWidget {
     final canSeeTills = ref.watch(
       authzProvider.select((a) => a.can(Cap.tillRead)),
     );
+    // Margins are made from what each item costs: "See recipes and costs".
+    final canSeeCosts = ref.watch(
+      authzProvider.select((a) => a.can(Cap.recipesRead)),
+    );
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
     final trend = HomeRevenueTrendCard(scope: scope);
     final payments = _WithHomeData(
@@ -174,7 +178,7 @@ class HomePage extends ConsumerWidget {
                   builder: (data) => HomeBranchPerformanceCard(data: data),
                 ),
               ),
-            if (has('inventory'))
+            if (has('inventory') && canSeeCosts)
               DashDeferred(frames: 2, child: HomeMarginWatchCard(scope: scope)),
             if (has('online'))
               DashDeferred(frames: 3, child: HomeDeliverySection(scope: scope)),

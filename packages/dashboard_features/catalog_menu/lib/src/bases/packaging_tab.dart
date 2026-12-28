@@ -187,7 +187,7 @@ class _PackagingTabState extends ConsumerState<PackagingTab> {
     final f = ref.watch(formatProvider);
     final orgId = widget.orgId;
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     // What the dialog's ingredient picker reads, with the page.
     ref.watch(ingredientCatalogProvider(orgId));

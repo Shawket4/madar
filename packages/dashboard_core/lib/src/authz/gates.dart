@@ -43,14 +43,18 @@ const Set<String> staleRefusalCodes = {
   'NO_CLAIM_WAITING', 'NO_SWAP_WAITING', 'NO_SWAP_TO_CANCEL',
   'OPEN_SHIFT_CLOSED', 'NO_COVER_WAITING', 'NO_OVERTIME_WAITING',
   'PAYSLIP_ALREADY_PAID',
-  // A stock transfer moved on under this person (another side acted first).
-  'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN',
+  // A stock transfer moved on under this person (another side acted first),
+  // or a difference settled meanwhile.
+  'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN', 'DIFFERENCE_RESOLVED',
   // A pay-out somebody else fixed first, or whose till has closed since.
   'CASH_ALREADY_CORRECTED', 'PAYOUT_TILL_CLOSED',
   // They were clocked in or out meanwhile, by themselves or by this press.
   'PUNCH_DIRECTION_CHANGED',
-  // A production order a colleague started, finished or cancelled first.
-  'PRODUCTION_WRONG_STATUS',
+  // A production order, purchase order, supplier bill or payment a colleague
+  // moved on first.
+  'PRODUCTION_WRONG_STATUS', 'PO_NOT_EDITABLE', 'PO_NOT_TO_APPROVE',
+  'PO_NOT_SENDABLE', 'PO_NOT_PARTIAL', 'DOC_NOT_DRAFT', 'DOC_NOT_POSTED',
+  'PAYMENT_NOT_DRAFT', 'PAYMENT_NOT_POSTED',
 };
 
 /// Whether [error] is a stale refusal (`isStaleRefusal`).

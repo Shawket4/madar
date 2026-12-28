@@ -54,6 +54,7 @@ PushTarget pushTarget(String? key) {
     'advance_rejected' ||
     'bonus_added' ||
     'deduction_added' ||
+    'deduction_taken_back' ||
     'adjustment_approved' ||
     'adjustment_rejected' ||
     'paid' => (manage: false, tab: 'pay'),

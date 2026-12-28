@@ -117,9 +117,10 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
 
 /// Every detail a replay path writes that we have words for, with its tone:
 /// the staff drink's, a dose rung offline outside what its size is allowed
-/// today (the sale is kept as dialled), and a sale queued by someone whose
-/// account was deleted or switched off before the till sent it (accepted
-/// and recorded under that person).
+/// today (the sale is kept as dialled), a sale a till voided after its drawer
+/// was counted (the drawer stays as counted), and a sale queued by someone
+/// whose account was deleted or switched off before the till sent it
+/// (accepted and recorded under that person).
 const Map<String, Map<String, DashTone>> _details = {
   'orders.staff_drink.record': {
     'comp_mismatch': DashTone.warning,
@@ -133,6 +134,7 @@ const Map<String, Map<String, DashTone>> _details = {
   },
   'orders.dose': {'outside_range': DashTone.warning},
   'orders.create': {'amount_over_cap': DashTone.warning},
+  'orders.void': {'after_count': DashTone.warning},
   'pos.sign_in': {
     'author_deleted': DashTone.warning,
     'author_inactive': DashTone.warning,

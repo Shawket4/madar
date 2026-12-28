@@ -10,8 +10,9 @@
   verifies, downloads and hands off; the new build's helper swaps and the new
   exe must start. Writes `verdict=<v>` to $env:GITHUB_OUTPUT:
     passed          - the update worked: publish it;
-    skipped-pre-ota - the previous stable has no updater (the first OTA
-                      release): nothing installed can take it, publish;
+    skipped-pre-ota - there is no previous stable (a 404) or it has no
+                      updater (the first OTA release): nothing installed can
+                      take it, publish;
     skipped-same    - the previous stable IS this build (a re-run): publish
                       nothing new;
     failed          - refuse to publish (exit 1).
@@ -45,10 +46,17 @@ if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $prevZip = Join-Path $work 'previous.zip'
 try {
-  Invoke-WebRequest -UseBasicParsing -Uri "$Downloads/files/$App/latest/$Base-latest-windows.zip" -OutFile $prevZip
+  Invoke-WebRequest -UseBasicParsing -MaximumRetryCount 3 -RetryIntervalSec 10 `
+    -Uri "$Downloads/files/$App/latest/$Base-latest-windows.zip" -OutFile $prevZip
 } catch {
-  Write-Host "::notice::no previous stable Windows build to update from ($($_.Exception.Message))"
-  Verdict 'skipped-pre-ota'; exit 0
+  # Only a missing latest link means there is no previous build; a timeout, a
+  # 5xx or a 403 says nothing about the tills, so the update is held back.
+  if ([int]$_.Exception.Response.StatusCode -eq 404) {
+    Write-Host "::notice::no previous stable Windows build to update from ($($_.Exception.Message))"
+    Verdict 'skipped-pre-ota'; exit 0
+  }
+  Write-Host "::error::could not download the previous stable Windows build: the update is NOT published, re-run this job. $($_.Exception.Message)"
+  Verdict 'failed'; exit 1
 }
 $prevDir = Join-Path $work 'previous'
 Expand-Archive -Path $prevZip -DestinationPath $prevDir

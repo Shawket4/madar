@@ -600,6 +600,35 @@ async fn a_fired_round_reaches_the_lan_routed_and_with_its_table() {
     );
 }
 
+/// A round added while the internet is down reaches the kitchen screens
+/// under the number the server will give it, so the cook sees an addition.
+#[tokio::test]
+async fn an_added_round_reaches_the_lan_under_its_number() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_kitchen(&core, "kds");
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = core
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap()
+        .ticket_id;
+    for _ in 0..2 {
+        core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        core.add_ticket_round(None, bill.clone()).await.unwrap();
+    }
+    let rounds: Vec<i32> = logged(&core, "kitchen.fired")
+        .iter()
+        .map(|e| {
+            serde_json::from_str::<kds::KdsTicketView>(&e.data)
+                .unwrap()
+                .round_number
+        })
+        .collect();
+    assert_eq!(rounds, vec![1, 2, 3]);
+}
+
 // ── APPS-U1: a counter sale on the kitchen ──────────────────────────────────
 
 /// A counter sale never reached a kitchen screen: the server skipped replayed
@@ -1012,6 +1041,43 @@ async fn a_counter_sale_is_withdrawn_only_when_refused_outright() {
         assert_eq!(logged(&till, "kitchen.fired").len(), 1);
         drain_to_the_end(&till, &receipt.local_order_id, status >= 500).await;
         assert_eq!(withdrawn(&till).len(), expect, "status {status}");
+    }
+}
+
+/// A counter sale voided while the internet is down leaves the kitchen
+/// screens that heard it over the shop's network at once, as a voided bill
+/// does; a sale that stands stays to be cooked.
+#[tokio::test]
+async fn a_sale_voided_offline_leaves_the_kitchen_screens() {
+    for voided in [false, true] {
+        let till = testkit::offline_core("http://127.0.0.1:1", "").await;
+        seed_methods(&till);
+        seed_kitchen(&till, "kds");
+        seed_kitchen_screen(&till);
+        till.open_till(0, None).await.unwrap();
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        let receipt = till.checkout(None, cash_sale()).await.unwrap();
+        if voided {
+            till.void_order_approved(
+                receipt.local_order_id.clone(),
+                "mistake".into(),
+                None,
+                true,
+                Some(crate::trust_tests::approval("orders.void")),
+            )
+            .await
+            .unwrap();
+        }
+        let kitchen = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let b = bridge(&kitchen, Arc::new(Heard::default()));
+        lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.fired")));
+        lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.retracted")));
+        assert_eq!(
+            board_ids(&kitchen).await.is_empty(),
+            voided,
+            "voided={voided}"
+        );
     }
 }
 

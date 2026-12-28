@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TellerStats {
-    /// Average bill as rung up — a refund does not shrink what was ordered.
+    /// Average bill after refunds: `revenue / orders`.
     #[serde(rename = "avg_order_value")]
     pub avg_order_value: i64,
     #[serde(rename = "orders")]

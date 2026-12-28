@@ -136,6 +136,7 @@ class PoActions {
       if (context.mounted) DashToast.success(context, done(r));
       return true;
     } on Object catch (e) {
+      if (isStaleRefusal(e)) bus.invalidate(inventoryPathFamilies);
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
       return false;
     } finally {

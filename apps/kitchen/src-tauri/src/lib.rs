@@ -132,6 +132,7 @@ struct Ticket {
     source_type: String,
     status: String,
     created_at: String,
+    fired_at_wall: Option<String>,
     items: Vec<Line>,
     finished_at: Option<String>,
 }
@@ -227,6 +228,7 @@ async fn kitchen_tickets(k: State<'_, Kitchen>) -> Answer<Vec<Ticket>> {
             source_type: t.source_type,
             status: t.status,
             created_at: t.created_at,
+            fired_at_wall: t.fired_at_wall,
             items: t
                 .items
                 .into_iter()

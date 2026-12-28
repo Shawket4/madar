@@ -314,7 +314,8 @@ Future<T?> showDashDialog<T>(
 
 /// Shows [builder]'s [DashSurface] as a panel on the end side (the web's
 /// `Sheet side="right"` — record detail, edit forms), on a phone too, as the
-/// web slides it in from the side there.
+/// web slides it in from the side there; its body and footer rise over the
+/// keyboard.
 Future<T?> showDashSidePanel<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -344,10 +345,15 @@ Future<T?> showDashSidePanel<T>(
               ),
               boxShadow: DashShadows.modal(ctx),
             ),
-            child: SafeArea(
-              child: DashSurfaceScope(
-                mode: DashSurfaceMode.panel,
-                child: Builder(builder: builder),
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: SafeArea(
+                child: DashSurfaceScope(
+                  mode: DashSurfaceMode.panel,
+                  child: Builder(builder: builder),
+                ),
               ),
             ),
           ),

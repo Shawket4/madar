@@ -220,6 +220,7 @@ fn deal_lines(
                 size_label: c.size_label.clone(),
                 unit_price: c.unit_price_minor,
                 quantity: free,
+                ordered_at: None,
             })
         })
         .collect()

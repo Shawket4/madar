@@ -470,7 +470,9 @@ Class | Method | HTTP request | Description
 *OrdersApi* | [**preview_recipe**](docs/OrdersApi.md#preview_recipe) | **POST** /orders/preview-recipe | 
 *OrdersApi* | [**void_order**](docs/OrdersApi.md#void_order) | **POST** /orders/{order_id}/void | 
 *OrgsApi* | [**complete_onboarding**](docs/OrgsApi.md#complete_onboarding) | **POST** /orgs/{id}/onboarding/complete | 
+*OrgsApi* | [**create_dawam_login**](docs/OrgsApi.md#create_dawam_login) | **POST** /orgs/{id}/dawam-logins | 
 *OrgsApi* | [**create_org**](docs/OrgsApi.md#create_org) | **POST** /orgs | 
+*OrgsApi* | [**delete_dawam_login**](docs/OrgsApi.md#delete_dawam_login) | **DELETE** /orgs/{id}/dawam-logins/{login_id} | 
 *OrgsApi* | [**delete_org**](docs/OrgsApi.md#delete_org) | **DELETE** /orgs/{id} | 
 *OrgsApi* | [**end_org_addon**](docs/OrgsApi.md#end_org_addon) | **DELETE** /orgs/{id}/addons/{feature} | End an add-on (super admin). The row is kept, ended; a member's points, passes and history stay, the features just switch off.
 *OrgsApi* | [**get_links_page**](docs/OrgsApi.md#get_links_page) | **GET** /orgs/{id}/links-page | The links page, as the editor sees it.
@@ -480,6 +482,7 @@ Class | Method | HTTP request | Description
 *OrgsApi* | [**get_org_modules**](docs/OrgsApi.md#get_org_modules) | **GET** /orgs/{id}/modules | The org's modules, for anyone who works there: the dashboard routes by the server's answer (PS-3), and a branch manager cannot read the org itself (`orgs:read` is the owner's). Switching them is `PATCH /orgs/{id}`, a super admin's alone (SA-1).
 *OrgsApi* | [**get_org_plan**](docs/OrgsApi.md#get_org_plan) | **GET** /orgs/{id}/plan | The org's plan, what it allows, and each branch's tills.
 *OrgsApi* | [**get_readiness**](docs/OrgsApi.md#get_readiness) | **GET** /orgs/{id}/readiness | 
+*OrgsApi* | [**list_dawam_logins**](docs/OrgsApi.md#list_dawam_logins) | **GET** /orgs/{id}/dawam-logins | 
 *OrgsApi* | [**list_orgs**](docs/OrgsApi.md#list_orgs) | **GET** /orgs | 
 *OrgsApi* | [**list_templates**](docs/OrgsApi.md#list_templates) | **GET** /orgs/templates | 
 *OrgsApi* | [**offline_auth_bundle**](docs/OrgsApi.md#offline_auth_bundle) | **GET** /orgs/{id}/offline-auth-bundle | 
@@ -493,6 +496,7 @@ Class | Method | HTTP request | Description
 *OrgsApi* | [**put_links_page**](docs/OrgsApi.md#put_links_page) | **PUT** /orgs/{id}/links-page | Save the links page.
 *OrgsApi* | [**put_menu_display**](docs/OrgsApi.md#put_menu_display) | **PUT** /orgs/{id}/links-page/menu-display | Save the menu-without-prices settings. Writes ONLY its own columns: a shop's links page (and a Free shop's lack of one) is left exactly as it was.
 *OrgsApi* | [**put_org_addon**](docs/OrgsApi.md#put_org_addon) | **PUT** /orgs/{id}/addons/{feature} | Switch an add-on on for an org (super admin). Loyalty on a Free org is Rewards by Madar: the loyalty programme, its card and the teller page, without the paid plan. On a paid org it changes nothing (paid has every feature) and is refused, so no row claims a sale that was not made. Repeating it keeps the first start date.
+*OrgsApi* | [**update_dawam_login**](docs/OrgsApi.md#update_dawam_login) | **PATCH** /orgs/{id}/dawam-logins/{login_id} | 
 *OrgsApi* | [**update_org**](docs/OrgsApi.md#update_org) | **PATCH** /orgs/{id} | Super admin only, except a body carrying nothing but `social_links` and/or `logo_url: null`: the org's own people with `org.settings.edit` may save that for their own org.
 *OrgsApi* | [**upload_org_card_image**](docs/OrgsApi.md#upload_org_card_image) | **PUT** /orgs/{id}/card-image | The photograph across the loyalty card — Apple's strip, Google's hero image.
 *OrgsApi* | [**upload_org_logo**](docs/OrgsApi.md#upload_org_logo) | **PUT** /orgs/{id}/logo | 
@@ -1179,6 +1183,7 @@ Class | Method | HTTP request | Description
  - [CreateCombinedCategoryRequest](docs/CreateCombinedCategoryRequest.md)
  - [CreateCredentialRequest](docs/CreateCredentialRequest.md)
  - [CreateCustomerRequest](docs/CreateCustomerRequest.md)
+ - [CreateDawamLogin](docs/CreateDawamLogin.md)
  - [CreateDecisionRequest](docs/CreateDecisionRequest.md)
  - [CreateDiscountRequest](docs/CreateDiscountRequest.md)
  - [CreateDocumentRequest](docs/CreateDocumentRequest.md)
@@ -1228,6 +1233,7 @@ Class | Method | HTTP request | Description
  - [CustomerOrder](docs/CustomerOrder.md)
  - [DatasetInfo](docs/DatasetInfo.md)
  - [DateSet](docs/DateSet.md)
+ - [DawamLogin](docs/DawamLogin.md)
  - [DayBlock](docs/DayBlock.md)
  - [DayTime](docs/DayTime.md)
  - [DayView](docs/DayView.md)
@@ -2172,6 +2178,7 @@ Class | Method | HTTP request | Description
  - [UpdateCategoryRequest](docs/UpdateCategoryRequest.md)
  - [UpdateCombinedCategoryRequest](docs/UpdateCombinedCategoryRequest.md)
  - [UpdateCustomerRequest](docs/UpdateCustomerRequest.md)
+ - [UpdateDawamLogin](docs/UpdateDawamLogin.md)
  - [UpdateDeviceRequest](docs/UpdateDeviceRequest.md)
  - [UpdateDiscountRequest](docs/UpdateDiscountRequest.md)
  - [UpdateFloorTableRequest](docs/UpdateFloorTableRequest.md)

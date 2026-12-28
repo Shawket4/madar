@@ -24,6 +24,10 @@ const CartTotals _emptyTotals = CartTotals(
   totalMinor: 0,
 );
 
+/// What a waiter does with a round not sent yet when another bill is about
+/// to take the counter's cart.
+enum RoundInHand { send, keep, discard }
+
 /// A table left needing a bus by a checkout, waiting on the teller's answer.
 ///
 /// The pair is carried (not just the id) so the prompt can name the table even
@@ -1019,6 +1023,45 @@ class OrderNotifier extends Notifier<OrderState> {
     _roundFor = ticketId;
     cart.selectTicket(ticketId);
     return true;
+  }
+
+  /// A waiter's round still in the counter's cart, not sent, when bill
+  /// [ticketId] (null = a new one) is about to take the cart. The waiter is
+  /// asked what becomes of it first ([settleRoundInHand]): parked unseen, it
+  /// waited for a cashier to find it.
+  Future<bool> roundInHand(String? ticketId) async {
+    if (!state.isWaiter) return false;
+    if (ticketId != null && _roundFor == ticketId) return false;
+    await cartOf(null).load();
+    return ref.read(cartProvider(null)).lines.isNotEmpty;
+  }
+
+  /// Do what the waiter picked for the round in hand. False when it is still
+  /// in the cart: its bill is gone, or the send or the park was refused (said).
+  Future<bool> settleRoundInHand(RoundInHand choice) async {
+    final cart = cartOf(null);
+    switch (choice) {
+      case RoundInHand.send:
+        final bill = _roundFor;
+        // A bill closed meanwhile would take the round as a new bill.
+        if (bill != null && !state.openTickets.any((t) => t.id == bill)) {
+          showToast(
+            _tr('bill.gone'),
+            tone: ChipTone.warning,
+            icon: 'xmark.circle',
+          );
+          return false;
+        }
+        cart.selectTicket(bill);
+        final sent = await cart.fireOrAddRound();
+        if (!sent) cart.selectTicket(null);
+        return sent;
+      case RoundInHand.keep:
+        return await cart.parkForNext();
+      case RoundInHand.discard:
+        await cart.clear();
+        return true;
+    }
   }
 
   /// The bill's screen has the counter's cart no more. What was not fired is

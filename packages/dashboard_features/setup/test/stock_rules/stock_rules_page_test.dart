@@ -82,6 +82,24 @@ void main() {
     });
   });
 
+  testWidgets('an order limit that is no amount is refused, never saved as '
+      'no limit', (tester) async {
+    final b = stockBackend();
+    final h = await pumpStockRules(tester, b, tab: 'purchasing');
+    await h.enterText(_input('po-limit'), '2000 EGP');
+    await h.tap(saveButton);
+    await h.expectToast(h.t('inputs.unreadable'));
+    expect(b.server.callsTo(purchasingPath, method: 'PUT'), isEmpty);
+    await h.enterText(_input('po-limit'), '2000');
+    await h.tap(saveButton);
+    await h.expectToast('Saved');
+    expect(
+      (b.server.callsTo(purchasingPath, method: 'PUT').single.body!
+          as Map)['po_approve_over'],
+      200000,
+    );
+  });
+
   testWidgets('unsaved rules ask before another tab', (tester) async {
     final b = stockBackend();
     final h = await pumpStockRules(tester, b);

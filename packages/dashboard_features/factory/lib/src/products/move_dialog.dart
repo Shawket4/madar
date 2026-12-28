@@ -175,7 +175,7 @@ class MoveDialog extends ConsumerWidget {
     final s = ref.watch(moveFormProvider(place.orgId));
     final cell = ref.read(moveFormProvider(place.orgId).notifier);
     final canReplace = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     final items =
         ref.watch(factoryMenuItemsProvider(place.orgId)).value ?? const [];

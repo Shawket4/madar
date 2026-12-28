@@ -82,7 +82,7 @@ void main() {
       expect(visibleLeaves(h), {
         '/', '/orders', '/tills', '/customers', //
         '/menu/items', '/menu/groups', '/offers', '/menu/recipe-setup',
-        '/reports/sales', '/reports/profit', '/reports/people', '/basira',
+        '/reports/sales', '/reports/people', '/basira',
         '/settings', '/branches',
       });
       expect(text('Floor'), findsNothing);

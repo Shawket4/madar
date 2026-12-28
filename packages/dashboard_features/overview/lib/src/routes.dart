@@ -48,7 +48,8 @@ void _prefetchHome(DashPrefetcher warm, Scope s) {
     warm(homeTimeseriesProvider(s.series));
     warm(homeComparisonProvider(s.orgRange));
     final features = warm.read(planFeaturesProvider);
-    if (features?.contains('inventory') ?? true) {
+    if ((features?.contains('inventory') ?? true) &&
+        warm.read(authzProvider).can(Cap.recipesRead)) {
       warm(homeMarginWatchProvider(s.scopeRange));
     }
     if (features?.contains('online') ?? true) {

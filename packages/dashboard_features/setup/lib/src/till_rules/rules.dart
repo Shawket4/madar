@@ -117,6 +117,24 @@ class TillRuleEdits {
           id: {...?branches[id], rule: value},
         },
       );
+
+  /// What is still to save once [sent] went through: an edit made or
+  /// changed while it was out stays.
+  TillRuleEdits without(TillRuleEdits sent) {
+    TillRules left(TillRules now, TillRules? out) => {
+      for (final MapEntry(:key, :value) in now.entries)
+        if (out == null || !out.containsKey(key) || out[key] != value)
+          key: value,
+    };
+    return TillRuleEdits(
+      org: left(org, sent.org),
+      branches: {
+        for (final MapEntry(:key, :value) in branches.entries)
+          if (left(value, sent.branches[key]) case final l when l.isNotEmpty)
+            key: l,
+      },
+    );
+  }
 }
 
 typedef BranchSave = ({String id, String name, UpdateBranchRequest patch});

@@ -1443,15 +1443,21 @@ async fn a_combo_outside_its_window_is_hidden_on_the_branchs_clock() {
     clock_at(&core, "Africa/Cairo", "2026-10-01", "23:00");
     assert!(!hidden(&core));
 
-    // A window for another branch does not apply here; one for this branch does.
+    // Hours at another branch only: it is sold there alone, so it is off
+    // here; beside an all-branch window, that one serves this branch.
     seed_with(
         &core,
         windows(json!([{ "branch_id": OTHER_BRANCH, "starts_at": "06:00", "ends_at": "07:00" }])),
     );
-    assert!(
-        !hidden(&core),
-        "no window applies to this branch: always on sale"
+    assert!(hidden(&core), "its hours are another branch's only");
+    seed_with(
+        &core,
+        windows(json!([
+            { "branch_id": OTHER_BRANCH, "starts_at": "06:00", "ends_at": "07:00" },
+            { "starts_at": "22:00", "ends_at": "23:30" },
+        ])),
     );
+    assert!(!hidden(&core), "the all-branch window covers 23:00");
     seed_with(
         &core,
         windows(

@@ -64,27 +64,33 @@ class _MappingTabState extends ConsumerState<MappingTab> {
     edits: _edits,
   );
 
-  Future<void> _save(List<MappingRow> rows) => saveRules(
-    ref,
-    busy: (v) => setState(() => _busy = v),
-    send: (api) => api.accounting.putAccountMapping(
-      orgId: widget.orgId,
-      body: PutAccountMapping(
-        rows: [
-          for (final c in _changed(rows))
-            PutMappingRow(
-              role: Role.fromJson(c.role),
-              ref: c.ref.isEmpty ? null : c.ref,
-              accountId: c.accountId,
-              explicitNulls: {if (c.accountId == null) 'account_id'},
-            ),
-        ],
+  Future<void> _save(List<MappingRow> rows) {
+    final sent = _edits;
+    return saveRules(
+      ref,
+      busy: (v) => setState(() => _busy = v),
+      send: (api) => api.accounting.putAccountMapping(
+        orgId: widget.orgId,
+        body: PutAccountMapping(
+          rows: [
+            for (final c in _changed(rows))
+              PutMappingRow(
+                role: Role.fromJson(c.role),
+                ref: c.ref.isEmpty ? null : c.ref,
+                accountId: c.accountId,
+                explicitNulls: {if (c.accountId == null) 'account_id'},
+              ),
+          ],
+        ),
       ),
-    ),
-    paths: accountingPaths,
-    read: accountingMappingProvider(widget.orgId).future,
-    saved: () => setState(() => _edits = const {}),
-  );
+      paths: accountingPaths,
+      read: accountingMappingProvider(widget.orgId).future,
+      // A pick made while it was out stays to be saved.
+      saved: () => setState(() {
+        if (identical(_edits, sent)) _edits = const {};
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => RulesRead<AccountMappingRead>(

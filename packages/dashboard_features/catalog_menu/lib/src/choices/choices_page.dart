@@ -258,7 +258,7 @@ class _ChoicesPageState extends ConsumerState<ChoicesPage>
 
   Widget _page(Translator t, String orgId) {
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     final provider = modifierGroupsProvider(_key(orgId));
     final q = ref.watch(provider);

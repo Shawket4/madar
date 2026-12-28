@@ -76,11 +76,18 @@ class StepPrices extends ConsumerWidget {
           DashMoneyField(
             key: const ValueKey('choice-price-per-unit'),
             label: t('choices.prices.pricePerUnit', args: {'unit': unit}),
-            value: a.pricePerUnit,
-            onChanged: (v) => ctl.edit(
-              (x) =>
-                  x.copyWith(amount: x.amount?.copyWith(pricePerUnit: v ?? 0)),
-            ),
+            value: s.unread.contains(ChoiceEditorController.perUnitBox)
+                ? null
+                : a.pricePerUnit,
+            onChanged: (v) {
+              ctl.unread(ChoiceEditorController.perUnitBox, v == null);
+              if (v != null) {
+                ctl.edit(
+                  (x) =>
+                      x.copyWith(amount: x.amount?.copyWith(pricePerUnit: v)),
+                );
+              }
+            },
           ),
           Text(
             '${costs(a.start)}  ·  ${costs(a.max)}',
@@ -101,8 +108,11 @@ class StepPrices extends ConsumerWidget {
                 DashMoneyField(
                   key: ValueKey('choice-price-$i'),
                   label: o.name.trim().isEmpty ? '#${i + 1}' : o.name,
-                  value: o.price,
-                  onChanged: (v) => setOption(i, v ?? 0),
+                  value: s.unread.contains(o.id) ? null : o.price,
+                  onChanged: (v) {
+                    ctl.unread(o.id, v == null);
+                    if (v != null) setOption(i, v);
+                  },
                 ),
                 StepProblems(
                   editorKey: editorKey,

@@ -145,7 +145,6 @@ BookingSettings mockDefaultBookingSettings(String branchId) => BookingSettings(
   horizonDays: 30,
   holdMinutes: 15,
   autoNoShowMinutes: 30,
-  reminderLeadMinutes: 120,
   requireOtp: true,
   blackoutDates: const [],
 );

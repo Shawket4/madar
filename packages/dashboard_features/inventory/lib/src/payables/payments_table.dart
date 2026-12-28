@@ -170,6 +170,7 @@ class _PaymentActionsState extends ConsumerState<_PaymentActions> {
       if (mounted) DashToast.success(context, t(doneKey));
       return true;
     } on Object catch (e) {
+      if (isStaleRefusal(e)) bus.invalidate(payablesPathFamilies);
       if (mounted) DashToast.error(context, errorMessage(e, t));
       return false;
     } finally {
