@@ -1334,13 +1334,13 @@ pub(crate) struct GuestDetails {
 }
 
 impl GuestDetails {
-    /// Blank is nothing; anything else is kept exactly as typed (never
-    /// trimmed, never translated).
+    /// Blank is nothing. The notes are kept exactly as typed (never trimmed,
+    /// never translated); the phone reads `+20 100 123 4567`.
     pub(crate) fn new(notes: Option<String>, phone: Option<String>) -> Self {
         let kept = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
         Self {
             notes: kept(notes),
-            phone: kept(phone),
+            phone: kept(phone).map(|p| madar_ids::phone::display(&p)),
         }
     }
 }
@@ -1488,6 +1488,28 @@ pub(crate) fn set_booking_status_local(
     }
     store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&tables)?)?;
     Ok(())
+}
+
+/// A booking moved by this till: the tables it no longer has, or no longer has
+/// at that time, stop reading as booked for it before the feed says so.
+pub(crate) fn forget_moved_booking(
+    store: &Store,
+    booking_id: &str,
+    now: &crate::bookings::BookingView,
+) -> CoreResult<()> {
+    let mut tables = load_tables(store)?;
+    for t in tables.iter_mut() {
+        let stale = t.next_booking.as_ref().is_some_and(|b| {
+            b.booking_id == booking_id
+                && (!now.table_ids.contains(&t.id)
+                    || crate::time_compat::api_instant(&b.starts_at)
+                        != crate::time_compat::api_instant(&now.starts_at))
+        });
+        if stale {
+            t.next_booking = None;
+        }
+    }
+    store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&tables)?)
 }
 
 /// Merge a `GET /floor/transfers` pull. A `full` pull (no cursor) rebuilds the

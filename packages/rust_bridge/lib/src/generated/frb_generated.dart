@@ -37,11 +37,14 @@ import 'api/types.dart';
 import 'api/updates.dart';
 import 'api/usb_printer.dart';
 import 'api/waste.dart';
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// Main entrypoint of the Rust API
@@ -40520,6 +40523,38 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
 
 @sealed
 class MadarBridgeImpl extends RustOpaque implements MadarBridge {
+  // HAND STUBS (lane 2, B2): replaced when the bridge is generated again.
+  @override
+  Future<void> seatBookingAt({
+    required String bookingId,
+    required List<String> tableIds,
+    required bool alreadyHere,
+  }) => throw UnimplementedError('regenerate the bridge');
+
+  @override
+  Future<SeatOptionsView> seatOptions({required String bookingId}) =>
+      throw UnimplementedError('regenerate the bridge');
+
+  @override
+  Future<BookingView> moveBooking({
+    required String bookingId,
+    String? startsAt,
+    int? partySize,
+    required List<String> tableIds,
+    required bool force,
+  }) => throw UnimplementedError('regenerate the bridge');
+
+  @override
+  Future<BookingView> createBooking({required NewBookingInput input}) =>
+      throw UnimplementedError('regenerate the bridge');
+
+  @override
+  Future<BookingDayView> bookingTimes({
+    String? date,
+    required int partySize,
+    String? moving,
+  }) => throw UnimplementedError('regenerate the bridge');
+
   // Not to be used by end users
   MadarBridgeImpl.frbInternalDcoDecode(List<dynamic> wire)
     : super.frbInternalDcoDecode(wire, _kStaticData);

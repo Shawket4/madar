@@ -295,7 +295,9 @@ fn input() -> NewBookingInput {
     }
 }
 
-async fn desk(answer: fn(&testkit::SeenRequest) -> StubResponse) -> (Stub, std::sync::Arc<MadarCore>) {
+async fn desk(
+    answer: fn(&testkit::SeenRequest) -> StubResponse,
+) -> (Stub, std::sync::Arc<MadarCore>) {
     let stub = Stub::start(move |r| r.path.starts_with("/bookings").then(|| answer(r))).await;
     let core = nadine(&stub.base, "free").await;
     core.api.set_bearer(Some("test-token".into()));
@@ -320,7 +322,10 @@ async fn a_booking_is_asked_of_the_cloud_and_never_queued() {
     assert_eq!(sent["client_ref"], KEY);
     assert_eq!(sent["guest_name"], "Laila");
     assert_eq!(sent["force"], false);
-    assert!(sent.get("table_ids").is_none(), "the server picks the best fit");
+    assert!(
+        sent.get("table_ids").is_none(),
+        "the server picks the best fit"
+    );
     assert!(core.store.pending().unwrap().is_empty());
     let mut picked = input();
     picked.table_ids = vec![T5.into()];
@@ -343,7 +348,13 @@ async fn offline_says_so_and_takes_no_booking() {
         assert_eq!(field, "");
         assert_eq!(detail, words(&core, "bookings.not_taken"));
         let e = core
-            .move_booking(NADINE.into(), Some("2026-12-29T18:00:00Z".into()), None, vec![], false)
+            .move_booking(
+                NADINE.into(),
+                Some("2026-12-29T18:00:00Z".into()),
+                None,
+                vec![],
+                false,
+            )
             .await
             .unwrap_err();
         let CoreError::Validation { detail, .. } = e else {
@@ -423,7 +434,9 @@ async fn the_free_times_are_the_servers() {
     assert_eq!(day.times[0].label, "06:00 PM");
     assert!(day.times[0].available && !day.times[1].available);
     let path = &stub.requests("/bookings/availability")[0].path;
-    assert!(path.contains("party_size=8") && path.contains(&format!("exclude_booking_id={NADINE}")));
+    assert!(
+        path.contains("party_size=8") && path.contains(&format!("exclude_booking_id={NADINE}"))
+    );
 }
 
 /// A move shows on this till at once, from the server's own answer.
@@ -432,27 +445,52 @@ async fn a_moved_booking_reads_moved_here_at_once() {
     let (stub, core) = desk(|_| {
         StubResponse::json(
             200,
-            row(NADINE, "Nadine", 4, &[T6], "confirmed", "2026-12-31T18:00:00Z"),
+            row(
+                NADINE,
+                "Nadine",
+                4,
+                &[T6],
+                "confirmed",
+                "2026-12-31T18:00:00Z",
+            ),
         )
     })
     .await;
-    core.move_booking(NADINE.into(), Some("2026-12-31T18:00:00Z".into()), None, vec![T6.into()], false)
-        .await
-        .unwrap();
+    core.move_booking(
+        NADINE.into(),
+        Some("2026-12-31T18:00:00Z".into()),
+        None,
+        vec![T6.into()],
+        false,
+    )
+    .await
+    .unwrap();
     let sent = stub.requests("/bookings").pop().unwrap();
     assert_eq!(sent.method, "PATCH");
     assert_eq!(
         sent.json(),
         json!({ "starts_at": "2026-12-31T18:00:00Z", "table_ids": [T6], "force": false })
     );
-    assert_eq!(core.seat_options(NADINE.into()).unwrap().table_ids, vec![T6.to_string()]);
+    assert_eq!(
+        core.seat_options(NADINE.into()).unwrap().table_ids,
+        vec![T6.to_string()]
+    );
 }
 
 /// The number reads the same everywhere on the till.
 #[tokio::test]
 async fn a_guests_phone_reads_with_its_country_code() {
     let core = nadine("http://127.0.0.1:1", "free").await;
-    assert_eq!(core.list_arrivals().unwrap()[0].guest_phone, "+20 100 123 4567");
-    let t4 = core.floor_layout().unwrap().tables.into_iter().find(|t| t.id == T4).unwrap();
+    assert_eq!(
+        core.list_arrivals().unwrap()[0].guest_phone,
+        "+20 100 123 4567"
+    );
+    let t4 = core
+        .floor_layout()
+        .unwrap()
+        .tables
+        .into_iter()
+        .find(|t| t.id == T4)
+        .unwrap();
     assert_eq!(t4.booking_phone.as_deref(), Some("+20 100 123 4567"));
 }

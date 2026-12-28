@@ -757,15 +757,7 @@ impl MadarCore {
         )?;
         let loc = self.current_locale();
         let starts_at = clash.starts_at.rfc3339();
-        let time = crate::timefmt::format(
-            &self.store,
-            &starts_at,
-            crate::timefmt::TimeStyle::Time,
-            &loc,
-        );
-        let headline = crate::i18n::tr(&loc, "tables.booked_for")
-            .replace("{time}", &time)
-            .replace("{name}", &clash.guest_name);
+        let headline = self.booked_words(&clash);
         let detail = if clash.free_minutes == 0 {
             crate::i18n::tr(&loc, "tables.due_now")
         } else {

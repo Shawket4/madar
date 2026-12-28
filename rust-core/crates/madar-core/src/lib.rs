@@ -43,10 +43,11 @@ pub(crate) mod api_compat;
 pub mod api_raw;
 pub mod assets;
 /// Cart — client-only in-progress order state, priced via `pricing`.
+pub mod bookings;
+/// Taking, moving and seating a booking at the till.
 pub mod booking_desk;
 #[cfg(test)]
 mod booking_desk_tests;
-pub mod bookings;
 mod branch_reads;
 pub mod cart;
 pub(crate) mod catalog_pricing;
@@ -17661,9 +17662,11 @@ mod lifecycle_tests {
         let sent = core.store.list_active_of_types(&["hold_table"]).unwrap();
         assert!(sent.is_empty(), "acked, not waiting");
 
-        core.seat_booking(
+        // They are the party already sitting at A.
+        core.seat_booking_at(
             "00000000-0000-0000-0000-0000000000d1".into(),
-            Some(TA.into()),
+            vec![TA.into()],
+            true,
         )
         .await
         .unwrap();
@@ -21020,55 +21023,15 @@ impl MadarCore {
 
     /// The party arrived: mark the booking seated (optionally on another
     /// table). Optimistic-local + queued; the ticket the waiter fires next
-    /// carries the booking id and links itself server-side.
+    /// carries the booking id and links itself server-side. A table that is
+    /// not free is refused ([`Self::seat_booking_at`]).
     pub async fn seat_booking(
         &self,
         booking_id: String,
         table_id: Option<String>,
     ) -> Result<(), CoreError> {
-        // Seated already, at another table: the server moves nobody for a second
-        // seating, so say so before the floor here shows one.
-        if let Some(t) = table_id.as_deref() {
-            let elsewhere = self.list_arrivals()?.iter().any(|b| {
-                b.id == booking_id && b.status == "seated" && !b.table_ids.iter().any(|x| x == t)
-            });
-            if elsewhere {
-                return Err(CoreError::Validation {
-                    field: String::new(),
-                    detail: i18n::tr(&self.current_locale(), "sync.err_booking_seated_elsewhere"),
-                });
-            }
-        }
-        held::set_booking_status_local(&self.store, &booking_id, "seated")?;
-        // The booked party is AT the table now: the canvas reads it seated,
-        // with the booking's count as its covers, before the server confirms.
-        if let Some(t) = table_id.as_deref() {
-            let now = self.corrected_now().rfc3339();
-            held::set_table_state_local(&self.store, t, Some("seated"), None, false, Some(&now))?;
-            let party = self
-                .list_arrivals()
-                .ok()
-                .and_then(|l| l.into_iter().find(|b| b.id == booking_id))
-                .map(|b| b.party_size);
-            if let Some(n) = party {
-                held::set_table_covers_local(&self.store, t, n)?;
-            }
-        }
-        let request = match table_id {
-            Some(t) => serde_json::json!({ "table_ids": [t] }),
-            None => serde_json::json!({}),
-        };
-        let cmd = bookings::SeatBookingCommand {
-            booking_id: booking_id.clone(),
-            request,
-        };
-        self.enqueue_held_op(
-            "seat_booking",
-            format!("booking-seat:{booking_id}"),
-            &serde_json::to_string(&cmd)?,
-        )?;
-        self.send_in_background(Vec::new());
-        Ok(())
+        self.seat_booking_at(booking_id, table_id.into_iter().collect(), false)
+            .await
     }
 
     /// The party never came: release the table. Optimistic-local + queued.

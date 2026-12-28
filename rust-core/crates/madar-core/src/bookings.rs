@@ -22,6 +22,7 @@ pub struct BookingView {
     /// From here the table reads as reserved.
     pub held_from: String,
     pub guest_name: String,
+    /// `+20 100 123 4567`.
     pub guest_phone: String,
     pub notes: Option<String>,
     pub table_ids: Vec<String>,
@@ -42,7 +43,7 @@ impl From<madar_api::models::BookingView> for BookingView {
             ends_at: b.ends_at.rfc3339_own(),
             held_from: b.held_from.rfc3339_own(),
             guest_name: b.guest_name,
-            guest_phone: b.guest_phone,
+            guest_phone: madar_ids::phone::display(&b.guest_phone),
             notes: b.notes.flatten(),
             table_ids: b.table_ids.into_iter().map(|u| u.to_string()).collect(),
             table_labels: b.table_labels,

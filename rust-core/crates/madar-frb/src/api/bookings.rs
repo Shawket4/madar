@@ -5,6 +5,9 @@ use flutter_rust_bridge::frb;
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
+pub use madar_core::booking_desk::{
+    BookingDayView, BookingTimeView, NewBookingInput, SeatOptionView, SeatOptionsView,
+};
 pub use madar_core::bookings::{BookingView, WalkInWarningView};
 
 /// One of today's bookings, as the floor staff see it.
@@ -52,6 +55,73 @@ pub struct _WalkInWarningView {
     pub guest_phone: Option<String>,
 }
 
+/// What was typed for a new booking.
+#[frb(mirror(NewBookingInput))]
+pub struct _NewBookingInput {
+    /// A uuid made once per booking: saved twice, it is one.
+    pub client_ref: String,
+    pub guest_name: String,
+    pub guest_phone: String,
+    pub party_size: i32,
+    /// A time from [`BookingDayView`].
+    pub starts_at: String,
+    /// Empty: the server picks the best fit.
+    pub table_ids: Vec<String>,
+    pub notes: Option<String>,
+    /// "Book anyway" when no table fits (`bookings.force`).
+    pub force: bool,
+}
+
+/// One time of the day.
+#[frb(mirror(BookingTimeView))]
+pub struct _BookingTimeView {
+    pub starts_at: String,
+    /// "06:00 PM", in the branch's zone and the till's language.
+    pub label: String,
+    pub available: bool,
+    /// The best fit, as the server would pick it.
+    pub table_ids: Vec<String>,
+    pub table_label: String,
+}
+
+/// A day's times for a party, as the server offers them.
+#[frb(mirror(BookingDayView))]
+pub struct _BookingDayView {
+    /// `YYYY-MM-DD`, the branch's day.
+    pub date: String,
+    pub times: Vec<BookingTimeView>,
+}
+
+/// A table (or two pushed together) a party could have.
+#[frb(mirror(SeatOptionView))]
+pub struct _SeatOptionView {
+    pub table_ids: Vec<String>,
+    /// "T5", or "T2 + T6".
+    pub label: String,
+    pub seats: i32,
+    /// Fewer seats than the party: allowed, and said.
+    pub too_small: bool,
+    /// "Booked at 08:00 PM for Omar.", when someone else has it soon.
+    pub note: Option<String>,
+}
+
+/// Where a booked party can sit, from what this device holds.
+#[frb(mirror(SeatOptionsView))]
+pub struct _SeatOptionsView {
+    pub booking_id: String,
+    pub guest_name: String,
+    pub party_size: i32,
+    /// The tables booked for them; empty when none was.
+    pub table_ids: Vec<String>,
+    pub table_label: String,
+    /// Why their own table cannot be used now; `None` when it is free.
+    pub busy: Option<String>,
+    /// Every other free table, best fit first.
+    pub options: Vec<SeatOptionView>,
+    /// Tables with a party at them, for "They're already here".
+    pub sitting: Vec<SeatOptionView>,
+}
+
 impl MadarBridge {
     /// Seating a walk-in at `table_id` now: the table's next booking when it
     /// starts within 90 minutes, else `None`. A local read on the corrected
@@ -77,7 +147,8 @@ impl MadarBridge {
 
     /// The party arrived: mark the booking seated (optionally on another
     /// table). Optimistic-local + queued. Fire their ticket with `booking_id`
-    /// to link it.
+    /// to link it. A table that is not free is refused
+    /// (`BOOKED_TABLE_BUSY`).
     pub async fn seat_booking(
         &self,
         booking_id: String,
@@ -93,6 +164,70 @@ impl MadarBridge {
     pub fn no_show_booking(&self, booking_id: String) -> Result<(), MadarError> {
         self.inner
             .no_show_booking(booking_id)
+            .map_err(MadarError::from)
+    }
+
+    /// The times a day (today when `None`) offers a party, with the table each
+    /// would get. Asks the server; offline it says so.
+    pub async fn booking_times(
+        &self,
+        date: Option<String>,
+        party_size: i32,
+        moving: Option<String>,
+    ) -> Result<BookingDayView, MadarError> {
+        self.inner
+            .booking_times(date, party_size, moving)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Take a booking. Asks the server and never queues: with no answer no
+    /// booking is taken.
+    pub async fn create_booking(&self, input: NewBookingInput) -> Result<BookingView, MadarError> {
+        self.inner
+            .create_booking(input)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Move a booking to another time, table or party size. An empty
+    /// `table_ids` keeps the table when it still fits. Asks the server.
+    pub async fn move_booking(
+        &self,
+        booking_id: String,
+        starts_at: Option<String>,
+        party_size: Option<i32>,
+        table_ids: Vec<String>,
+        force: bool,
+    ) -> Result<BookingView, MadarError> {
+        self.inner
+            .move_booking(booking_id, starts_at, party_size, table_ids, force)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Where a booked party can sit now: why their own table cannot be used,
+    /// the free ones best fit first, and the tables with people at them. A
+    /// local read.
+    pub fn seat_options(&self, booking_id: String) -> Result<SeatOptionsView, MadarError> {
+        self.inner
+            .seat_options(booking_id)
+            .map_err(MadarError::from)
+    }
+
+    /// Seat a booked party at these tables (two when pushed together; empty:
+    /// the ones booked). A table that is not free is refused with the code
+    /// `BOOKED_TABLE_BUSY`. `already_here`: the people sitting there are this
+    /// party. Optimistic-local + queued.
+    pub async fn seat_booking_at(
+        &self,
+        booking_id: String,
+        table_ids: Vec<String>,
+        already_here: bool,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .seat_booking_at(booking_id, table_ids, already_here)
+            .await
             .map_err(MadarError::from)
     }
 }
