@@ -693,6 +693,7 @@ class _FloorBodyState extends ConsumerState<_FloorBody>
       children: [
         FloorInspector(
           tables: selected,
+          all: all,
           sections: sections,
           editable: _editable,
           geoOf: _geometry.geoOf,

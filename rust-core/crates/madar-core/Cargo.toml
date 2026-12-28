@@ -40,6 +40,8 @@ madar-till = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0"
 # Inventory units and conversion, the server's rule (a waste is converted and
 # judged with it), same tag.
 madar-units = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+# Which free tables a party gets: the server books by it, the till suggests by it.
+madar-seating = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
 # The canonical phone, order-ref formats and the member card token, the
 # server's, same tag.
 madar-ids = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }

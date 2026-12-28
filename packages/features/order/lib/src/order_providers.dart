@@ -259,6 +259,9 @@ final kitchenPrintingProvider = NotifierProvider<KitchenPrinting, Set<String>>(
 /// provider spine. Screens call methods via
 /// `ref.read(orderProvider.notifier)`; rendered state flows from
 /// [orderProvider] (narrow `select`s on hot paths).
+/// How seating a booked party went.
+enum SeatOutcome { seated, busy, failed }
+
 class OrderNotifier extends Notifier<OrderState> {
   MadarBridge get _bridge => ref.read(bridgeProvider);
 
@@ -1115,65 +1118,50 @@ class OrderNotifier extends Notifier<OrderState> {
     _refreshShell();
   }
 
-  Future<void> seatBooking(FloorTableStateView t) async {
-    final id = t.bookingId;
-    if (id == null) return;
-    await _seatBooking(
-      id,
-      tableId: t.id,
-      tableLabel: t.label,
-      guest: t.bookingGuest,
-    );
-  }
-
-  /// Seat from the arrivals list (the booking's own table, if it has one).
-  Future<void> seatArrival(BookingView b) async {
-    final tableId = b.tableIds.isEmpty ? null : b.tableIds.first;
-    final label = b.tableLabels.isEmpty ? null : b.tableLabels.first;
-    await _seatBooking(
-      b.id,
-      tableId: tableId,
-      tableLabel: label,
-      guest: b.guestName,
-    );
-  }
-
-  /// Seat a booked party on a table of the floor's choosing — the free-table
-  /// sheet's "Seat a booking here". The party size on the booking becomes the
-  /// covers the first round will carry.
-  Future<void> seatArrivalAt(BookingView b, FloorTableStateView t) async {
-    if (b.partySize > 0) setPendingCovers(t.id, b.partySize);
-    await _seatBooking(
-      b.id,
-      tableId: t.id,
-      tableLabel: t.label,
-      guest: b.guestName,
-    );
-  }
-
-  Future<void> _seatBooking(
+  /// Seat a booked party at [tableIds] (two when they are pushed together,
+  /// none for a booking without a table). The party size becomes the covers
+  /// the first round will carry. [alreadyHere]: the people sitting there are
+  /// this party. [theyLeft]: nobody is there any more, and an unpaid bill stays
+  /// open at no table. A table somebody else has is [SeatOutcome.busy], for the
+  /// caller to offer another; any other refusal is said here.
+  Future<SeatOutcome> seatBookingAt(
     String bookingId, {
-    required String? tableId,
+    required List<String> tableIds,
     required String? tableLabel,
     required String? guest,
-    String? givenTable,
+    int? partySize,
+    bool alreadyHere = false,
+    bool theyLeft = false,
   }) async {
     try {
-      if (givenTable != null) {
-        await _bridge.giveBookingTable(
-          bookingId: bookingId,
-          tableId: givenTable,
-        );
-      } else {
-        await _bridge.seatBooking(bookingId: bookingId, tableId: tableId);
-      }
+      await _bridge.seatBookingAt(
+        bookingId: bookingId,
+        tableIds: tableIds,
+        alreadyHere: alreadyHere,
+        theyLeft: theyLeft,
+      );
     } on MadarError catch (e) {
+      if (e is MadarError_Server && e.code == 'BOOKED_TABLE_BUSY') {
+        return SeatOutcome.busy;
+      }
       showToast(
         _bridge.humanMessage(e),
         tone: ChipTone.danger,
         icon: 'xmark.circle',
       );
-      return;
+      return SeatOutcome.failed;
+    }
+    if (theyLeft) {
+      // The core parked what the last party had rung up; the screens' copies
+      // follow.
+      for (final t in tableIds) {
+        await cartOf(t).load();
+      }
+      await loadDrafts();
+    }
+    final tableId = tableIds.firstOrNull;
+    if (tableId != null && !alreadyHere && (partySize ?? 0) > 0) {
+      setPendingCovers(tableId, partySize!);
     }
     final guestName = (guest?.trim().isNotEmpty ?? false)
         ? guest!.trim()
@@ -1186,7 +1174,9 @@ class OrderNotifier extends Notifier<OrderState> {
         bookingId: bookingId,
         guestName: guestName,
         name: guestName ?? m.name,
-        tableLabel: tableLabel ?? m.tableLabel,
+        tableLabel: (tableLabel?.isNotEmpty ?? false)
+            ? tableLabel
+            : m.tableLabel,
       ),
     );
     showToast(
@@ -1196,6 +1186,67 @@ class OrderNotifier extends Notifier<OrderState> {
     );
     await loadFloor();
     _refreshShell();
+    return SeatOutcome.seated;
+  }
+
+  /// Whichever cart this booking was seating forgets it.
+  Future<void> _forgetBooking(String bookingId) async {
+    final tables = state.floorLayout?.tables ?? const <FloorTableStateView>[];
+    for (final table in <String?>[
+      null,
+      ...tables.where((t) => t.bookingId == bookingId).map((t) => t.id),
+    ]) {
+      final cart = ref.read(cartProvider(table));
+      if (cart.meta.bookingId == bookingId) {
+        await cartOf(table).updateMeta((m) => cartMetaWith(m, bookingId: null));
+      }
+    }
+  }
+
+  /// "Not here yet": the party was seated by mistake, so the booking waits
+  /// again (optimistic + queued). [keepTable]: others sit there, and the table
+  /// and all that is on it are theirs. False when the booking came back with no
+  /// table; null when it was refused, which is said here.
+  Future<bool?> unseatBooking(
+    String bookingId, {
+    required bool keepTable,
+  }) async {
+    final at = [
+      for (final t
+          in state.floorLayout?.tables ?? const <FloorTableStateView>[])
+        if (t.bookingId == bookingId) t.id,
+    ];
+    final bool hasTable;
+    try {
+      hasTable = await _bridge.unseatBooking(
+        bookingId: bookingId,
+        keepTable: keepTable,
+      );
+    } on MadarError catch (e) {
+      showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+      return null;
+    }
+    await _forgetBooking(bookingId);
+    if (!keepTable) {
+      // The core parked what was being rung up; the screens' copies follow.
+      for (final t in at) {
+        await cartOf(t).load();
+        _dropPendingCovers(t);
+      }
+      await loadDrafts();
+    }
+    showToast(
+      _tr(hasTable ? 'tables.not_here_done' : 'tables.not_here_no_table'),
+      tone: hasTable ? ChipTone.success : ChipTone.warning,
+      icon: 'calendar',
+    );
+    await loadFloor();
+    _refreshShell();
+    return hasTable;
   }
 
   /// Give a clashing booking another table. A guest who is here sits down at it;
@@ -1207,14 +1258,22 @@ class OrderNotifier extends Notifier<OrderState> {
     String? tableLabel,
   ) async {
     if (b?.arrivedAt != null) {
-      if (a.partySize > 0) setPendingCovers(tableId, a.partySize);
-      return await _seatBooking(
+      final went = await seatBookingAt(
         a.bookingId,
-        tableId: tableId,
+        tableIds: [tableId],
         tableLabel: tableLabel,
         guest: a.guestName,
-        givenTable: tableId,
+        partySize: a.partySize,
       );
+      if (went == SeatOutcome.busy) {
+        showToast(
+          _tr('tables.taken_now').replaceAll('{table}', tableLabel ?? ''),
+          tone: ChipTone.warning,
+          icon: 'xmark.circle',
+        );
+        await loadFloor();
+      }
+      return;
     }
     try {
       await _bridge.giveBookingTable(bookingId: a.bookingId, tableId: tableId);
@@ -1261,17 +1320,7 @@ class OrderNotifier extends Notifier<OrderState> {
       );
       return;
     }
-    // Whichever cart this booking was seating forgets it.
-    final tables = state.floorLayout?.tables ?? const <FloorTableStateView>[];
-    for (final table in <String?>[
-      null,
-      ...tables.where((t) => t.bookingId == bookingId).map((t) => t.id),
-    ]) {
-      final cart = ref.read(cartProvider(table));
-      if (cart.meta.bookingId == bookingId) {
-        await cartOf(table).updateMeta((m) => cartMetaWith(m, bookingId: null));
-      }
-    }
+    await _forgetBooking(bookingId);
     showToast(
       _tr('tables.booking_no_show'),
       tone: ChipTone.warning,

@@ -21,7 +21,9 @@ import 'loyalty.dart';
 import 'metrics.dart';
 import 'order_flow.dart';
 import 'orders.dart';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
 import 'phone_order.dart';
 import 'plan.dart';
 import 'printing.dart';
@@ -1827,6 +1829,49 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// table). Optimistic-local + queued. Fire their ticket with `booking_id`
   /// to link it.
   Future<void> seatBooking({required String bookingId, String? tableId});
+
+  /// Seat a booked party at these tables; `alreadyHere`: the people sitting
+  /// there are this party. `theyLeft`: nobody is there any more; an unpaid
+  /// bill comes off the table and stays open.
+  Future<void> seatBookingAt({
+    required String bookingId,
+    required List<String> tableIds,
+    required bool alreadyHere,
+    required bool theyLeft,
+  });
+
+  /// Where a booked party can sit now (a local read).
+  Future<SeatOptionsView> seatOptions({required String bookingId});
+
+  /// "Not here yet": seated by mistake, so the booking waits again. `false`
+  /// when its table was taken meanwhile. `keep_table`: somebody else sits
+  /// there and keeps the table and the bill. Optimistic-local + queued.
+  Future<bool> unseatBooking({
+    required String bookingId,
+    required bool keepTable,
+  });
+
+  /// What "Not here yet" finds at the party's table. A local read.
+  Future<UnseatView> unseatCheck({required String bookingId});
+
+  /// Move a booking (asks the server).
+  Future<BookingView> moveBooking({
+    required String bookingId,
+    String? startsAt,
+    int? partySize,
+    required List<String> tableIds,
+    required bool force,
+  });
+
+  /// Take a booking (asks the server, never queued).
+  Future<BookingView> createBooking({required NewBookingInput input});
+
+  /// The times a day offers a party (asks the server).
+  Future<BookingDayView> bookingTimes({
+    String? date,
+    required int partySize,
+    String? moving,
+  });
 
   /// SEAT a party: take the table, and nothing else.
   ///

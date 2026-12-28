@@ -22,6 +22,7 @@ pub struct BookingView {
     /// From here the table reads as reserved.
     pub held_from: String,
     pub guest_name: String,
+    /// `+20 100 123 4567`.
     pub guest_phone: String,
     pub notes: Option<String>,
     pub table_ids: Vec<String>,
@@ -48,7 +49,7 @@ impl From<madar_api::models::BookingView> for BookingView {
             ends_at: b.ends_at.rfc3339_own(),
             held_from: b.held_from.rfc3339_own(),
             guest_name: b.guest_name,
-            guest_phone: b.guest_phone,
+            guest_phone: madar_ids::phone::display(&b.guest_phone),
             notes: b.notes.flatten(),
             table_ids: b.table_ids.into_iter().map(|u| u.to_string()).collect(),
             table_labels: b.table_labels,
@@ -96,6 +97,28 @@ pub struct WalkInWarningView {
 pub(crate) struct SeatBookingCommand {
     pub booking_id: String,
     pub request: serde_json::Value,
+    /// "They've left": the bills that were on the tables, by id. Read here only
+    /// ([`crate::MadarCore::overlay_bills`]); the server takes its own off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone_bills: Vec<String>,
+}
+
+/// "Not here yet": a seating made by mistake is taken back.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub(crate) struct UnseatBookingCommand {
+    pub booking_id: String,
+    /// `{}` or `{"keep_table": true}`: the only part the server is sent. It
+    /// decides the rest itself; what follows is this device's read until then.
+    pub request: serde_json::Value,
+    /// The tables freed.
+    #[serde(default)]
+    pub freed: Vec<String>,
+    /// The tables the booking waits for again; empty when they were taken.
+    #[serde(default)]
+    pub back_to: Vec<String>,
+    /// The bills that were on the freed tables: open, at no table.
+    #[serde(default)]
+    pub gone_bills: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

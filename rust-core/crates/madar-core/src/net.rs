@@ -1155,6 +1155,10 @@ const WORDED_CODES: &[&str] = &[
     "PUSH_TOKEN_MOVED",
     // A till code typed in Madar Kitchen, or the other way round.
     "ACTIVATION_CODE_OTHER_APP",
+    // A booking with no table for it: the till offers the way out.
+    crate::booking_desk::BOOKING_NO_TABLE,
+    crate::booking_desk::BOOKING_TABLE_TAKEN,
+    crate::booking_desk::BOOKING_SEATED,
 ];
 
 pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {

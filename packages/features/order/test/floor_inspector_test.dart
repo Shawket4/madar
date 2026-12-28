@@ -160,6 +160,7 @@ void main() {
       await _pumpDetail(tester, table: _table(booking: 'Omar'));
       expect(_actionKeys(tester), [
         'floor.action.seatBooking',
+        'floor.action.seatElsewhere',
         'floor.action.noShow',
         'floor.action.walkIn',
       ]);

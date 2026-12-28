@@ -44,6 +44,10 @@ pub mod api_raw;
 pub mod assets;
 /// Cart — client-only in-progress order state, priced via `pricing`.
 pub mod bookings;
+/// Taking, moving and seating a booking at the till.
+pub mod booking_desk;
+#[cfg(test)]
+mod booking_desk_tests;
 mod branch_reads;
 pub mod cart;
 pub(crate) mod catalog_pricing;
@@ -2793,7 +2797,21 @@ impl MadarCore {
                     };
                 rebase_json(&mut cmd.request, &["seated_at"], delta);
                 (
-                    serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request }),
+                    // `occurred_at` (additive): "they've left" is said of whoever
+                    // was there then, not of a party that sat since.
+                    serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request, "occurred_at": occurred_at(&item.event_at, delta) }),
+                    Idem::Yes(&[]),
+                )
+            }
+            "unseat_booking" => {
+                let cmd: bookings::UnseatBookingCommand = match serde_json::from_str(&item.payload)
+                {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                (
+                    // `occurred_at`: a party seated again since stays seated.
+                    serde_json::json!({ "op": "unseat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request, "occurred_at": occurred_at(&item.event_at, delta) }),
                     Idem::Yes(&[]),
                 )
             }
@@ -3192,6 +3210,14 @@ impl MadarCore {
                     }
                     "swap_tables" => {
                         self.note_moved_bills(item);
+                        SendOutcome::Acked(None)
+                    }
+                    "seat_booking" => {
+                        self.note_seated_booking(item, obj);
+                        SendOutcome::Acked(None)
+                    }
+                    "unseat_booking" => {
+                        self.note_unseated_booking(item, obj);
                         SendOutcome::Acked(None)
                     }
                     // The units the tap moved, as the server folded them: put
@@ -10951,9 +10977,8 @@ impl MadarCore {
     /// floor mirror, so a pull never flickers the room back to what the server
     /// knew before them.
     pub(crate) fn reapply_pending_floor_ops(&self) {
-        // A queued seat / no-show keeps its optimistic state on the
-        // canvas until it drains.
-        self.reapply_pending_booking_ops();
+        // A queued seat / "Not here yet" / no-show keeps its optimistic state
+        // on the canvas until it drains, in its place among the rest.
         // Re-apply a QUEUED local clear on top of the fresh pull, so a
         // table the teller just bussed does not flicker back to dirty
         // between this pull and its drain.
@@ -10963,12 +10988,14 @@ impl MadarCore {
         // between the park and its drain, or the canvas invites the
         // teller to seat somebody on top of their own draft.
         if let Ok(items) = self.store.pending() {
-            for i in items.iter().filter(|i| {
-                matches!(
+            for i in &items {
+                if !matches!(
                     i.op_type.as_str(),
                     "clear_table" | "hold_table" | "release_table" | stay::OP
-                )
-            }) {
+                ) {
+                    self.reapply_booking_op(i);
+                    continue;
+                }
                 let Ok(cmd) = serde_json::from_str::<held::TableStateCommand>(&i.payload) else {
                     continue;
                 };
@@ -11023,16 +11050,38 @@ impl MadarCore {
         Ok(())
     }
 
-    /// Re-apply queued booking ops (seat / no-show) on top of a fresh pull, so
-    /// the arrivals list and the canvas keep the teller's answer until the
-    /// cloud confirms it.
-    fn reapply_pending_booking_ops(&self) {
-        for (id, status) in self.queued_booking_answers() {
-            // "They're here" is not an answer the floor's hint has to show.
-            if status != "confirmed" {
-                let _ = held::set_booking_status_local(&self.store, &id, status);
+    /// Re-apply one queued booking op (seat, "Not here yet", no-show) on top of
+    /// a fresh pull, so the arrivals list and the canvas keep the teller's
+    /// answer until the cloud confirms it.
+    fn reapply_booking_op(&self, i: &store::OutboxItem) {
+        let (id, status) = match i.op_type.as_str() {
+            "seat_booking" => {
+                match serde_json::from_str::<bookings::SeatBookingCommand>(&i.payload) {
+                    Ok(c) => {
+                        self.show_seated(&c, &i.event_at);
+                        (c.booking_id, "seated")
+                    }
+                    Err(_) => return,
+                }
             }
-        }
+            "unseat_booking" => {
+                match serde_json::from_str::<bookings::UnseatBookingCommand>(&i.payload) {
+                    Ok(c) => {
+                        self.show_waiting(&c);
+                        (c.booking_id, "confirmed")
+                    }
+                    Err(_) => return,
+                }
+            }
+            "no_show_booking" => {
+                match serde_json::from_str::<bookings::NoShowBookingCommand>(&i.payload) {
+                    Ok(c) => (c.booking_id, "no_show"),
+                    Err(_) => return,
+                }
+            }
+            _ => return,
+        };
+        let _ = held::set_booking_status_local(&self.store, &id, status);
     }
 
     /// Transfer ids with a queued-but-unacked local op — their mirror entries
@@ -17478,6 +17527,10 @@ mod lifecycle_tests {
                 "booking_arrived",
                 json!({ "booking_id": u(14), "request": { "arrived_at": "2026-09-24T09:00:00Z" } }),
             ),
+            (
+                "unseat_booking",
+                json!({ "booking_id": u(14), "request": {} }),
+            ),
             ("no_show_booking", json!({ "booking_id": u(14) })),
         ]
     }
@@ -17808,9 +17861,12 @@ mod lifecycle_tests {
         let sent = core.store.list_active_of_types(&["hold_table"]).unwrap();
         assert!(sent.is_empty(), "acked, not waiting");
 
-        core.seat_booking(
+        // They are the party already sitting at A.
+        core.seat_booking_at(
             "00000000-0000-0000-0000-0000000000d1".into(),
-            Some(TA.into()),
+            vec![TA.into()],
+            true,
+            false,
         )
         .await
         .unwrap();
@@ -20198,6 +20254,17 @@ mod lifecycle_tests {
                     request: serde_json::json!({
                         "table_ids": [u(22)], "seated_at": "2026-09-24T09:00:00Z"
                     }),
+                    gone_bills: Vec::new(),
+                }),
+            ),
+            (
+                "unseat_booking",
+                ser(&bookings::UnseatBookingCommand {
+                    booking_id: u(25),
+                    request: serde_json::json!({ "keep_table": true }),
+                    freed: Vec::new(),
+                    back_to: vec![u(22)],
+                    gone_bills: Vec::new(),
                 }),
             ),
             (
@@ -20205,6 +20272,7 @@ mod lifecycle_tests {
                 ser(&bookings::SeatBookingCommand {
                     booking_id: u(25),
                     request: serde_json::json!({ "arrived_at": "2026-09-24T09:00:00Z" }),
+                    gone_bills: Vec::new(),
                 }),
             ),
             (
@@ -21185,56 +21253,15 @@ impl MadarCore {
 
     /// The party arrived: mark the booking seated (optionally on another
     /// table). Optimistic-local + queued; the ticket the waiter fires next
-    /// carries the booking id and links itself server-side.
+    /// carries the booking id and links itself server-side. A table that is
+    /// not free is refused ([`Self::seat_booking_at`]).
     pub async fn seat_booking(
         &self,
         booking_id: String,
         table_id: Option<String>,
     ) -> Result<(), CoreError> {
-        // Seated already, at another table: the server moves nobody for a second
-        // seating, so say so before the floor here shows one.
-        if let Some(t) = table_id.as_deref() {
-            let elsewhere = self.list_arrivals()?.iter().any(|b| {
-                b.id == booking_id && b.status == "seated" && !b.table_ids.iter().any(|x| x == t)
-            });
-            if elsewhere {
-                return Err(CoreError::Validation {
-                    field: String::new(),
-                    detail: i18n::tr(&self.current_locale(), "sync.err_booking_seated_elsewhere"),
-                });
-            }
-        }
-        held::set_booking_status_local(&self.store, &booking_id, "seated")?;
-        // The booked party is AT the table now: the canvas reads it seated,
-        // with the booking's count as its covers, before the server confirms.
-        if let Some(t) = table_id.as_deref() {
-            let now = self.corrected_now().rfc3339();
-            held::set_table_state_local(&self.store, t, Some("seated"), None, false, Some(&now))?;
-            let party = self
-                .list_arrivals()
-                .ok()
-                .and_then(|l| l.into_iter().find(|b| b.id == booking_id))
-                .map(|b| b.party_size);
-            if let Some(n) = party {
-                held::set_table_covers_local(&self.store, t, n)?;
-            }
-        }
-        // Its own time goes along: how long the table is taken counts from it.
-        let mut request = serde_json::json!({ "seated_at": self.corrected_now().rfc3339() });
-        if let Some(t) = table_id {
-            request["table_ids"] = serde_json::json!([t]);
-        }
-        let cmd = bookings::SeatBookingCommand {
-            booking_id: booking_id.clone(),
-            request,
-        };
-        self.enqueue_held_op(
-            "seat_booking",
-            format!("booking-seat:{booking_id}"),
-            &serde_json::to_string(&cmd)?,
-        )?;
-        self.send_in_background(Vec::new());
-        Ok(())
+        self.seat_booking_at(booking_id, table_id.into_iter().collect(), false, false)
+            .await
     }
 
     /// The party never came: release the table. Optimistic-local + queued.

@@ -10,6 +10,7 @@ use madar_stay::{Outlook, Party, StaffEnd, StayRules, TableNow};
 use madar_time::ext::*;
 use madar_time::{Duration, OffsetDateTime};
 
+use crate::booking_desk::seat_of;
 use crate::error::{CoreError, CoreResult};
 use crate::feed_reads::status_now;
 use crate::held::{self, TableWire};
@@ -210,14 +211,34 @@ impl Room {
             .first()
             .and_then(|id| self.table(id))
             .and_then(|t| t.section_id.as_deref());
-        self.tables
-            .iter()
-            .filter(|t| {
-                t.is_active && t.status == "free" && t.seats >= size && !not.contains(&t.id)
+        self.best(
+            self.tables
+                .iter()
+                .filter(|t| t.is_active && t.status == "free" && !not.contains(&t.id))
+                .filter(|t| self.walk_in(&t.id, own).is_none()),
+            size,
+            section,
+        )
+    }
+
+    /// The shared best fit among `free`, one table only: these answers name one.
+    pub(crate) fn best<'a>(
+        &'a self,
+        free: impl Iterator<Item = &'a TableWire>,
+        size: i32,
+        section: Option<&str>,
+    ) -> Option<&'a TableWire> {
+        let free: Vec<_> = free
+            .map(|t| madar_seating::Table {
+                joins_with: Vec::new(),
+                ..seat_of(t)
             })
-            .filter(|t| self.walk_in(&t.id, own).is_none())
-            // The order of `madar_seating::best_fit`, one table only.
-            .min_by_key(|t| (t.section_id.as_deref() != section, t.seats, t.label.clone()))
+            .collect();
+        let free: Vec<_> = free.iter().collect();
+        let section = section.map(str::to_string);
+        let fit =
+            madar_seating::best_fit(&free, size, section.as_ref(), madar_seating::Joins::Listed)?;
+        self.table(fit.tables.first()?)
     }
 }
 
@@ -337,13 +358,17 @@ impl MadarCore {
             })
             .collect();
         let here = self.queued_arrivals();
+        let back = self.queued_back_to();
         let answered = self.queued_booking_answers();
         let mut next: Vec<NextUp> = rows
             .into_iter()
             .chain(hints)
             .filter(|r| status_now(&r.status, answered.get(&r.id)) == "confirmed")
             .filter_map(|r| {
-                let said = here.get(&r.id).cloned().or(r.arrived_at);
+                let said = match here.get(&r.id) {
+                    Some(said) => said.clone(),
+                    None => r.arrived_at,
+                };
                 Some(NextUp {
                     starts_at: api_instant(&r.starts_at)?,
                     ends_at: api_instant(&r.ends_at),
@@ -353,7 +378,7 @@ impl MadarCore {
                     id: r.id,
                     guest_name: r.guest_name,
                     party_size: r.party_size,
-                    table_ids: r.table_ids,
+                    table_ids: back.get(&r.id).cloned().unwrap_or(r.table_ids),
                 })
             })
             .filter(|b| b.stands(now))
@@ -529,9 +554,7 @@ impl MadarCore {
         let (next, w) = room.walk_in(&table_id, own)?;
         let loc = self.current_locale();
         let starts_at = next.starts_at.rfc3339();
-        let headline = i18n::tr(&loc, "tables.booked_for")
-            .replace("{time}", &self.wall_time(&starts_at))
-            .replace("{name}", &next.guest_name);
+        let headline = self.booked_words(next);
         let detail = if w.free_minutes == 0 {
             i18n::tr(&loc, "tables.due_now")
         } else {

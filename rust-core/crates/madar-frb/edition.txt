@@ -22,6 +22,7 @@ base_url
 bill_discount
 bill_with_rewards
 booking_arrived
+booking_times
 branch_open_tills
 branch_people
 branch_timezone
@@ -85,6 +86,7 @@ close_till
 close_till_preview
 complete_draft
 core_version
+create_booking
 create_customer
 create_transfer
 currency_label
@@ -179,6 +181,7 @@ locale
 login
 logout
 mirror_table_status
+move_booking
 new
 no_show_booking
 offline_sign_in_needs_manager
@@ -241,6 +244,8 @@ sale_tax_inclusive
 search_customers
 search_orders
 seat_booking
+seat_booking_at
+seat_options
 seat_table
 seating_check
 send_to_printer
@@ -299,6 +304,8 @@ till_stats_checked
 tr
 tr_count
 unlock_offline
+unseat_booking
+unseat_check
 unseat_table
 unsubscribe_realtime
 update_customer

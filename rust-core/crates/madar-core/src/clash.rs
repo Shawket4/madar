@@ -6,15 +6,12 @@
 
 use std::collections::BTreeMap;
 
-use madar_api::apis::bookings_api as api;
 use madar_stay::{Alert, Bookable, Choice, Span, TableNow};
 use madar_time::ext::*;
 
 use crate::error::CoreError;
 use crate::feed_reads::status_now;
 use crate::held::TableWire;
-use crate::ledger_ops::within;
-use crate::reservations::parse_uuid;
 use crate::stay::{ms, text, NextUp, Room};
 use crate::time_compat::api_instant;
 use crate::{bookings, i18n, sync_pull, MadarCore};
@@ -103,9 +100,10 @@ impl Room {
             .first()
             .and_then(|id| self.table(id))
             .and_then(|t| t.section_id.as_deref());
-        self.tables
+        let could = self
+            .tables
             .iter()
-            .filter(|t| t.is_active && t.seats >= b.party_size && !b.table_ids.contains(&t.id))
+            .filter(|t| t.is_active && !b.table_ids.contains(&t.id))
             .filter(|t| {
                 let now = self.now_at(t);
                 let free = matches!(now, TableNow::Free) && t.status == "free";
@@ -118,16 +116,11 @@ impl Room {
                         ends,
                         &self.booked(&t.id, &b.id),
                     ) == Bookable::Yes
-            })
-            // The order of `madar_seating::best_fit`, one table only.
-            .min_by_key(|t| {
-                (
-                    t.status != "free",
-                    t.section_id.as_deref() != section,
-                    t.seats,
-                    t.label.clone(),
-                )
-            })
+            });
+        // One free this minute before one that will be.
+        let (free, later): (Vec<_>, Vec<_>) = could.partition(|t| t.status == "free");
+        self.best(free.into_iter(), b.party_size, section)
+            .or_else(|| self.best(later.into_iter(), b.party_size, section))
     }
 
     /// The other bookings on a table.
@@ -171,18 +164,34 @@ impl MadarCore {
     }
 
     /// Bookings this till said "They're here" for and has not sent yet, with
-    /// when it was said.
-    pub(crate) fn queued_arrivals(&self) -> BTreeMap<String, String> {
+    /// when it was said. `None`: "Not here yet" was said since, so an earlier
+    /// "here" does not count, the row's neither.
+    pub(crate) fn queued_arrivals(&self) -> BTreeMap<String, Option<String>> {
+        let mut here = BTreeMap::new();
+        for i in self.store.pending().unwrap_or_default() {
+            if i.op_type == ARRIVED_OP {
+                if let Ok(c) = serde_json::from_str::<bookings::SeatBookingCommand>(&i.payload) {
+                    let at = c.request["arrived_at"].as_str().map(str::to_string);
+                    here.insert(c.booking_id, at);
+                }
+            } else if i.op_type == "unseat_booking" {
+                if let Ok(c) = serde_json::from_str::<bookings::UnseatBookingCommand>(&i.payload) {
+                    here.insert(c.booking_id, None);
+                }
+            }
+        }
+        here
+    }
+
+    /// The tables a party this till put back waits for, until the server says.
+    pub(crate) fn queued_back_to(&self) -> BTreeMap<String, Vec<String>> {
         self.store
             .pending()
             .unwrap_or_default()
             .iter()
-            .filter(|i| i.op_type == ARRIVED_OP)
-            .filter_map(|i| serde_json::from_str::<bookings::SeatBookingCommand>(&i.payload).ok())
-            .map(|c| {
-                let at = c.request["arrived_at"].as_str().unwrap_or_default();
-                (c.booking_id, at.to_string())
-            })
+            .filter(|i| i.op_type == "unseat_booking")
+            .filter_map(|i| serde_json::from_str::<bookings::UnseatBookingCommand>(&i.payload).ok())
+            .map(|c| (c.booking_id, c.back_to))
             .collect()
     }
 
@@ -347,7 +356,7 @@ impl MadarCore {
         booking_id: String,
         table_id: String,
     ) -> Result<(), CoreError> {
-        let (arrived, label) = {
+        let arrived = {
             let room = self.room()?;
             let b = room
                 .next
@@ -361,32 +370,19 @@ impl MadarCore {
             if b.table_ids.contains(&t.id) || (b.arrived() && t.status != "free") {
                 return Err(self.clash_said("tables.taken_now", &t.label));
             }
-            (b.arrived(), t.label.clone())
+            b.arrived()
         };
         if arrived {
-            return self.seat_booking(booking_id, Some(table_id)).await;
+            return self
+                .seat_booking_at(booking_id, vec![table_id], false, false)
+                .await;
         }
-        let mut body = madar_api::models::UpdateBookingRequest::new();
-        body.table_ids = Some(Some(vec![parse_uuid("table_id", &table_id)?]));
-        let config = self.api.config();
-        let moved = within(api::update_booking(
-            &config,
-            api::UpdateBookingParams {
-                id: booking_id.clone(),
-                update_booking_request: body,
-            },
-        ))
-        .await
-        .map_err(|e| match e {
-            CoreError::Offline { .. } => self.clash_said("bookings.move_needs_net", &label),
-            other => other,
-        })?;
-        // On this till's screens now, not when the feed brings it.
-        let mut answer = serde_json::to_value(&moved)?;
-        answer["table_chosen"] = false.into();
+        self.move_booking(booking_id.clone(), None, None, vec![table_id], false)
+            .await?;
+        // Not the table they chose any more.
         let branch = self.signed_in_branch()?;
-        sync_pull::fold_answer(&self.store, &branch, "booking", &booking_id, &answer)?;
-        self.nudge_sync();
+        let moved = serde_json::json!({ "table_chosen": false });
+        sync_pull::fold_answer(&self.store, &branch, "booking", &booking_id, &moved)?;
         Ok(())
     }
 
@@ -420,6 +416,7 @@ impl MadarCore {
         let cmd = bookings::SeatBookingCommand {
             booking_id: booking_id.clone(),
             request: serde_json::json!({ "arrived_at": at }),
+            gone_bills: Vec::new(),
         };
         self.enqueue_held_op(
             ARRIVED_OP,

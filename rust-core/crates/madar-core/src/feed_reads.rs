@@ -57,13 +57,14 @@ pub(crate) fn delivery_rows(
 }
 
 /// A queued "They're here", among [`MadarCore::queued_booking_answers`].
-const HERE: &str = "confirmed";
+const HERE: &str = "here";
 
 /// How a booking stands: its row, with what this till said last on top. "They're
 /// here" brings back a no-show, and changes nothing for a party seated since.
 pub(crate) fn status_now<'a>(row: &'a str, said: Option<&&'static str>) -> &'a str {
     match said {
-        Some(&HERE) if row != "no_show" => row,
+        Some(&HERE) if row == "no_show" => "confirmed",
+        Some(&HERE) => row,
         Some(&said) => said,
         None => row,
     }
@@ -233,8 +234,32 @@ impl MadarCore {
     /// Moves still on their way: the bills each one carried, on the table it
     /// gave them. Laid over the read and never written into the synced rows, so
     /// a move the server refuses leaves every bill where the server has it.
+    /// A party that left without paying ("They've left"), or was never there
+    /// ("Not here yet"), keeps its bill, at no table.
     fn overlay_moves(&self, pending: &[crate::store::OutboxItem], out: &mut [tickets::TicketView]) {
-        for item in pending.iter().filter(|i| i.op_type == "swap_tables") {
+        for item in pending {
+            let gone = match item.op_type.as_str() {
+                "seat_booking" => {
+                    serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                        .map(|c| c.gone_bills)
+                }
+                "unseat_booking" => {
+                    serde_json::from_str::<bookings::UnseatBookingCommand>(&item.payload)
+                        .map(|c| c.gone_bills)
+                }
+                _ => Ok(Vec::new()),
+            };
+            if let Ok(gone) = gone {
+                for bill in gone {
+                    let landed = self.server_ticket_id(&bill);
+                    if let Some(t) = out.iter_mut().find(|t| t.id == bill || t.id == landed) {
+                        t.table_id = None;
+                    }
+                }
+            }
+            if item.op_type != "swap_tables" {
+                continue;
+            }
             let Ok(cmd) = serde_json::from_str::<crate::held::SwapCommand>(&item.payload) else {
                 continue;
             };
@@ -757,35 +782,61 @@ impl MadarCore {
             .collect()
     }
 
-    /// The seat / no-show answers this till has given that the server has not
-    /// confirmed, oldest first: `(booking id, status)`.
+    /// What this till has said of its bookings and the server has not confirmed,
+    /// folded in the order it was said: `booking id -> status`, for
+    /// [`status_now`].
     pub(crate) fn queued_booking_answers(&self) -> BTreeMap<String, &'static str> {
-        let answer = |item: &crate::store::OutboxItem| match item.op_type.as_str() {
-            "seat_booking" => {
-                serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
-                    .ok()
-                    .map(|c| (c.booking_id, "seated"))
+        let mut said: BTreeMap<String, &'static str> = BTreeMap::new();
+        for item in self.store.pending().unwrap_or_default() {
+            match item.op_type.as_str() {
+                "seat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    {
+                        said.insert(c.booking_id, "seated");
+                    }
+                }
+                "unseat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::UnseatBookingCommand>(&item.payload)
+                    {
+                        said.insert(c.booking_id, "confirmed");
+                    }
+                }
+                "no_show_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload)
+                    {
+                        said.insert(c.booking_id, "no_show");
+                    }
+                }
+                // Here after all: it takes back a no-show said before it.
+                crate::clash::ARRIVED_OP => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    {
+                        let now = match said.get(&c.booking_id) {
+                            None => HERE,
+                            Some(&"no_show") => "confirmed",
+                            Some(&before) => before,
+                        };
+                        said.insert(c.booking_id, now);
+                    }
+                }
+                // A bill fired for the booking seats the party.
+                "open_ticket" => {
+                    if let Some(b) =
+                        serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                            .ok()
+                            .and_then(|c| c.request.booking_id.flatten())
+                    {
+                        said.insert(b.to_string(), "seated");
+                    }
+                }
+                _ => {}
             }
-            "no_show_booking" => {
-                serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload)
-                    .ok()
-                    .map(|c| (c.booking_id, "no_show"))
-            }
-            // Here after all: it takes back a no-show said before it.
-            crate::clash::ARRIVED_OP => {
-                serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
-                    .ok()
-                    .map(|c| (c.booking_id, HERE))
-            }
-            // A bill fired for the booking seats the party.
-            "open_ticket" => serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
-                .ok()
-                .and_then(|c| c.request.booking_id.flatten())
-                .map(|b| (b.to_string(), "seated")),
-            _ => None,
-        };
-        let pending = self.store.pending().unwrap_or_default();
-        pending.iter().filter_map(answer).collect()
+        }
+        said
     }
 
     /// Today's active bookings (earliest first), with this device's queued seat /
@@ -831,7 +882,10 @@ impl MadarCore {
                         .table_chosen
                         .then(|| crate::i18n::tr(&loc, "bookings.chose_table"));
                     // Brought back from a no-show: waiting since then.
-                    view.arrived_at = here.get(&view.id).cloned().or(guest.arrived_at);
+                    view.arrived_at = match here.get(&view.id) {
+                        Some(said) => said.clone(),
+                        None => guest.arrived_at,
+                    };
                     view.on_the_way = guest.on_the_way_at.map(|_| match &guest.expected_at {
                         Some(due) => crate::i18n::tr(&loc, "bookings.on_the_way_about")
                             .replace("{time}", &self.wall_time(due)),
@@ -840,12 +894,74 @@ impl MadarCore {
                     view
                 })
                 .collect();
-        // The edition lists only who may still come, a no-show among them: a
-        // seated party can no longer be one.
-        list.retain(|b| {
-            matches!(b.status.as_str(), "confirmed" | "no_show")
-                || (!cfg!(feature = "edition") && b.status == "seated")
-        });
+        // Bookings with a bill, sent or not. Their table freed means they paid.
+        let mut billed: std::collections::HashSet<String> = self
+            .bill_source()
+            .into_iter()
+            .filter_map(|t| t.booking_id.flatten())
+            .map(|b| b.to_string())
+            .collect();
+        // Where this device put a party, until the server says.
+        let put = |list: &mut Vec<bookings::BookingView>, id: &str, at: Vec<String>| {
+            if let Some(b) = list.iter_mut().find(|b| b.id == id) {
+                b.needs_table = at.is_empty();
+                b.table_labels = at
+                    .iter()
+                    .filter_map(|t| crate::held::table_label(&self.store, Some(t.as_str())))
+                    .collect();
+                b.table_ids = at;
+            }
+        };
+        for item in self.store.pending()? {
+            match item.op_type.as_str() {
+                "unseat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::UnseatBookingCommand>(&item.payload)
+                    {
+                        put(&mut list, &c.booking_id, c.back_to);
+                        // A bill rung under the mistake is not theirs.
+                        billed.remove(&c.booking_id);
+                    }
+                }
+                "seat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    {
+                        let at: Option<Vec<String>> = c
+                            .request
+                            .get("table_ids")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok());
+                        if let Some(at) = at {
+                            put(&mut list, &c.booking_id, at);
+                        }
+                    }
+                }
+                "open_ticket" => {
+                    if let Some(b) =
+                        serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                            .ok()
+                            .and_then(|c| c.request.booking_id.flatten())
+                    {
+                        billed.insert(b.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        // Seated by mistake and the table freed since, with nothing ordered:
+        // still here to be given the right one.
+        if list.iter().any(|b| b.status == "seated" && !b.needs_table) {
+            let taken = self.occupied_tables()?;
+            for b in list.iter_mut().filter(|b| b.status == "seated") {
+                b.needs_table |= !b.table_ids.is_empty()
+                    && !billed.contains(&b.id)
+                    && !b.table_ids.iter().any(|t| taken.contains(t));
+            }
+        }
+        // Whoever may still come, a no-show among them; and in every edition the
+        // seated, since one seated by mistake is put back to waiting from here
+        // ("Not here yet").
+        list.retain(|b| matches!(b.status.as_str(), "confirmed" | "seated" | "no_show"));
         if !self.can("bookings.read".into()) {
             for b in list.iter_mut() {
                 b.guest_phone.clear();

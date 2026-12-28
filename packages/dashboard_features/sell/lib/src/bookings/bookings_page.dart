@@ -781,6 +781,16 @@ class _BookingsList extends ConsumerWidget {
                               color: c.textSecondary,
                             ),
                           ),
+                        if ((b.tablesUnconfirmed ?? false) &&
+                            b.status == 'confirmed')
+                          MadarClippedText(
+                            t('bookings.checkPair'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashType.meta.copyWith(
+                              color: DashTone.warning.foreground(c),
+                            ),
+                          ),
                       ],
                     ),
             ),

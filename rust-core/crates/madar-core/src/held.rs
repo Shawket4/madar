@@ -121,6 +121,10 @@ pub(crate) struct TableWire {
     pub rotation: f64,
     #[serde(default = "default_true")]
     pub is_active: bool,
+    /// The tables this one can be pushed together with, as the branch lists
+    /// them on its floor plan. Absent from an older server: no list.
+    #[serde(default)]
+    pub joins_with: Vec<String>,
     /// The next active booking claiming this table (server-derived; see the
     /// backend's `TableBookingHint`). `None` for a free evening.
     #[serde(default)]
@@ -1402,13 +1406,13 @@ pub(crate) struct GuestDetails {
 }
 
 impl GuestDetails {
-    /// Blank is nothing; anything else is kept exactly as typed (never
-    /// trimmed, never translated).
+    /// Blank is nothing. The notes are kept exactly as typed (never trimmed,
+    /// never translated); the phone reads `+20 100 123 4567`.
     pub(crate) fn new(notes: Option<String>, phone: Option<String>) -> Self {
         let kept = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
         Self {
             notes: kept(notes),
-            phone: kept(phone),
+            phone: kept(phone).map(|p| madar_ids::phone::display(&p)),
         }
     }
 }
@@ -1505,6 +1509,51 @@ pub(crate) fn set_booking_status_local(
     }
     store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&tables)?)?;
     Ok(())
+}
+
+/// The booking `hint` is at `tables` now, and at no other. Another booking's
+/// hint gives way only to one that starts sooner: a table shows its next.
+pub(crate) fn set_booking_tables_local(
+    store: &Store,
+    hint: &BookingHintWire,
+    tables: &[String],
+) -> CoreResult<()> {
+    let starts = |b: &BookingHintWire| crate::time_compat::api_instant(&b.starts_at);
+    let mut all = load_tables(store)?;
+    for t in all.iter_mut() {
+        let next = t.next_booking.as_ref();
+        let ours = next.is_some_and(|b| b.booking_id == hint.booking_id);
+        if tables.contains(&t.id) {
+            if ours || next.is_none_or(|b| starts(b) > starts(hint)) {
+                t.next_booking = Some(hint.clone());
+            }
+        } else if ours {
+            t.next_booking = None;
+        }
+    }
+    store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&all)?)
+}
+
+/// A booking moved by this till: the tables it no longer has, or no longer has
+/// at that time, stop reading as booked for it before the feed says so.
+pub(crate) fn forget_moved_booking(
+    store: &Store,
+    booking_id: &str,
+    now: &crate::bookings::BookingView,
+) -> CoreResult<()> {
+    let mut tables = load_tables(store)?;
+    for t in tables.iter_mut() {
+        let stale = t.next_booking.as_ref().is_some_and(|b| {
+            b.booking_id == booking_id
+                && (!now.table_ids.contains(&t.id)
+                    || crate::time_compat::api_instant(&b.starts_at)
+                        != crate::time_compat::api_instant(&now.starts_at))
+        });
+        if stale {
+            t.next_booking = None;
+        }
+    }
+    store.kv_put(K_FLOOR_TABLES, &serde_json::to_string(&tables)?)
 }
 
 /// Merge a `GET /floor/transfers` pull. A `full` pull (no cursor) rebuilds the

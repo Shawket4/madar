@@ -191,6 +191,8 @@ class FloorTableDetail extends StatefulWidget {
     this.scrollable = true,
     this.walkIn,
     this.showGuest = false,
+    this.canMoveBooking = false,
+    this.canCall = false,
     super.key,
   });
 
@@ -220,6 +222,12 @@ class FloorTableDetail extends StatefulWidget {
 
   /// The person may read a booked guest's notes and phone (`bookings.read`).
   final bool showGuest;
+
+  /// The person may move a booking (`bookings.edit`).
+  final bool canMoveBooking;
+
+  /// This device dials, and there is a number to dial.
+  final bool canCall;
 
   /// `covers` is the party size on [FloorAction.seat]; `takeOrder` goes
   /// straight to the order after seating.
@@ -452,6 +460,17 @@ extension on _FloorTableDetailState {
     );
     final acts = model.actions(canCharge: w.canCharge);
     final out = <Widget>[];
+    // A booked party marked seated by mistake: it waits again.
+    final notHereYet = [
+      if (tableBookingSeated(w.table)) ...[
+        const SizedBox(height: Space.sm),
+        button(
+          FloorAction.notHereYet,
+          word('tables.not_here'),
+          glyph: MadarGlyph.calendar,
+        ),
+      ],
+    ];
 
     switch (state) {
       case TableGlyphState.free || TableGlyphState.held:
@@ -540,15 +559,34 @@ extension on _FloorTableDetailState {
           )
           ..add(const SizedBox(height: Space.sm))
           ..add(
-            pair(
-              button(FloorAction.noShow, word('tables.no_show')),
-              button(
-                FloorAction.walkIn,
-                word('floor.walk_in_here'),
-                variant: MadarButtonVariant.ghost,
-              ),
-            ),
+            button(FloorAction.seatElsewhere, word('tables.seat_elsewhere')),
+          )
+          ..add(const SizedBox(height: Space.sm));
+        if (w.canMoveBooking || w.canCall) {
+          final move = button(FloorAction.moveBooking, word('bookings.move'));
+          final call = button(
+            FloorAction.callGuest,
+            word('bookings.call'),
+            glyph: MadarGlyph.phone,
           );
+          out
+            ..add(
+              w.canMoveBooking && w.canCall
+                  ? pair(move, call)
+                  : (w.canCall ? call : move),
+            )
+            ..add(const SizedBox(height: Space.sm));
+        }
+        out.add(
+          pair(
+            button(FloorAction.noShow, word('tables.no_show')),
+            button(
+              FloorAction.walkIn,
+              word('floor.walk_in_here'),
+              variant: MadarButtonVariant.ghost,
+            ),
+          ),
+        );
       case TableGlyphState.seated:
         out
           ..add(
@@ -567,6 +605,7 @@ extension on _FloorTableDetailState {
               glyph: MadarGlyph.move,
             ),
           )
+          ..addAll(notHereYet)
           ..add(const SizedBox(height: Space.sm))
           ..add(
             pair(
@@ -620,6 +659,7 @@ extension on _FloorTableDetailState {
               ),
             ),
           )
+          ..addAll(notHereYet)
           ..add(const SizedBox(height: Space.sm))
           ..add(
             pair(
