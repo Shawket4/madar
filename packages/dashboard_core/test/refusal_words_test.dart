@@ -46,6 +46,27 @@ void main() {
     expect(said(500, 'Database error: x', ar), ar('errors.server'));
   });
 
+  test('an accounting refusal reads its money in pounds and its date as the '
+      'shop writes it', () {
+    String coded(String code, Map<String, Object?> vars) => wordRefusal(
+      ApiException(
+        status: 409,
+        code: code,
+        message: 'x',
+        details: {'error': 'x', 'code': code, 'vars': vars},
+      ),
+      en,
+    ).message;
+    expect(
+      coded('ACC_UNBALANCED', {'debit': 150000, 'credit': 100000}),
+      'Debits (EGP 1,500.00) and credits (EGP 1,000.00) must be equal.',
+    );
+    expect(
+      coded('ACC_DATE_LOCKED', {'lock_date': '2026-12-18'}),
+      'The books are locked up to 18 Dec 2026. Pick a later date.',
+    );
+  });
+
   test('a coded refusal reads the app\'s errors.codes.*; an unknown code '
       'falls through to the rules', () {
     for (final t in [en, ar]) {
