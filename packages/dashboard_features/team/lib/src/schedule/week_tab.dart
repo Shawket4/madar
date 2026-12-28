@@ -764,7 +764,8 @@ class _Suggestions extends ConsumerWidget {
                 icon: 'sparkles',
                 title: g.fromEmployeeName != null
                     ? '${g.employeeName} ↔ ${g.fromEmployeeName}'
-                    : '${g.employeeName} ${readArrow(t)} ${g.shiftName}',
+                    : '\u2068${g.employeeName}\u2069 ${readArrow(t)} '
+                          '\u2068${g.shiftName}\u2069',
                 meta: [
                   f.fmtDate(g.date),
                   why,

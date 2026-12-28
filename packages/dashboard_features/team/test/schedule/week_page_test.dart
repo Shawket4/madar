@@ -721,7 +721,9 @@ void main() {
   testWidgets('TEAM-SCH-031 a suggestion row: who and what, when and why, '
       'confidence, Accept / Reject', (tester) async {
     await pumpSchedule(tester);
-    final row = inSuggestions(find.text('Mariam Fathy → Evening'));
+    final row = inSuggestions(
+      find.text('\u2068Mariam Fathy\u2069 → \u2068Evening\u2069'),
+    );
     expect(row, findsOneWidget);
     expect(
       inSuggestions(
@@ -741,7 +743,9 @@ void main() {
       'toast', (tester) async {
     final h = await pumpSchedule(tester);
     final row = find.ancestor(
-      of: inSuggestions(find.text('Mariam Fathy → Evening')),
+      of: inSuggestions(
+        find.text('\u2068Mariam Fathy\u2069 → \u2068Evening\u2069'),
+      ),
       matching: find.byType(ScheduleListRow),
     );
     await h.tap(find.descendant(of: row, matching: find.text('Accept')));
@@ -757,7 +761,12 @@ void main() {
       'accept': true,
     });
     await h.expectToast('Suggestion accepted');
-    expect(inSuggestions(find.text('Mariam Fathy → Evening')), findsNothing);
+    expect(
+      inSuggestions(
+        find.text('\u2068Mariam Fathy\u2069 → \u2068Evening\u2069'),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('TEAM-SCH-032 reject: no confirm, accept false, toast', (
@@ -765,7 +774,9 @@ void main() {
   ) async {
     final h = await pumpSchedule(tester);
     final row = find.ancestor(
-      of: inSuggestions(find.text('Mariam Fathy → Evening')),
+      of: inSuggestions(
+        find.text('\u2068Mariam Fathy\u2069 → \u2068Evening\u2069'),
+      ),
       matching: find.byType(ScheduleListRow),
     );
     await h.tap(find.descendant(of: row, matching: find.text('Reject')));
