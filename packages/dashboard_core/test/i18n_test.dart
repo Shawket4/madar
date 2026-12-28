@@ -239,10 +239,15 @@ void main() {
     });
 
     test('an Arabic text short of a plural form stays Arabic', () {
-      final s = _synced();
+      // Every real Arabic plural now has all six forms, so the case is made
+      // up: a text with only _one and _other answers in Arabic at every count.
+      final s = Strings({
+        'en': {'x.sizes_one': '1 size', 'x.sizes_other': '{{count}} sizes'},
+        'ar': {'x.sizes_one': 'حجم واحد', 'x.sizes_other': '{{count}} حجم'},
+      });
       for (final n in [2, 3, 11, 26, 100]) {
-        final said = s.translate('ar', 'modeling.bases.deleteReach', count: n);
-        expect(said, contains('حجم'), reason: '$n: $said');
+        final said = s.translate('ar', 'x.sizes', count: n);
+        expect(said, '$n حجم', reason: '$n: $said');
       }
     });
 
