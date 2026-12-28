@@ -279,7 +279,7 @@ pub(crate) fn hear(store: &store::Store, event: &str, data: &str, now: i64) -> b
 }
 
 impl MadarCore {
-    fn paper_mode(&self) -> Option<String> {
+    fn kitchen_paper_mode(&self) -> Option<String> {
         self.branch_field::<String>(branch_reads::F_ROUTING)
             .ok()
             .and_then(|s| s.value())
@@ -312,7 +312,7 @@ impl MadarCore {
         ticket_ref: Option<String>,
         notes: Vec<String>,
     ) -> Vec<Paper> {
-        let mode = self.paper_mode();
+        let mode = self.kitchen_paper_mode();
         let needed =
             kds::till_shows_kitchen(mode.as_deref()) || self.screens_are_missing(mode.as_deref());
         let (now, by) = (self.corrected_now_ms(), self.lan_device_id());
@@ -685,7 +685,7 @@ impl MadarCore {
         ticket_ref: Option<String>,
         dishes: Vec<(ChitPrinterTarget, Vec<KitchenSlipItem>)>,
     ) {
-        let mode = self.paper_mode();
+        let mode = self.kitchen_paper_mode();
         let on_paper = mode.as_deref() == Some("till") || self.screens_are_missing(mode.as_deref());
         if dishes.is_empty() || !on_paper {
             return;

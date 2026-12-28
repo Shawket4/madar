@@ -375,10 +375,10 @@ impl MadarCore {
                     held_from: api_instant(&r.held_from),
                     arrived_at: said.as_deref().and_then(api_instant),
                     chosen: r.table_chosen,
+                    table_ids: back.get(&r.id).cloned().unwrap_or(r.table_ids),
                     id: r.id,
                     guest_name: r.guest_name,
                     party_size: r.party_size,
-                    table_ids: back.get(&r.id).cloned().unwrap_or(r.table_ids),
                 })
             })
             .filter(|b| b.stands(now))

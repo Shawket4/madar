@@ -344,3 +344,41 @@ async fn waiting_for_one_table_does_not_hush_another() {
     assert_eq!(a.table_id, T5);
     assert!(!a.waiting);
 }
+
+/// Seated by mistake and put back: they are waited for again, so the word that
+/// they had come goes with the seating. Said after it, it counts; and each word
+/// and each seating is its own op, or the outbox would drop the second.
+#[tokio::test]
+async fn an_arrival_from_before_a_mistaken_seating_is_not_kept() {
+    let core = clashing(60, json!({})).await;
+    let arrived = || core.list_arrivals().unwrap().remove(0).arrived_at;
+    core.booking_arrived(NADINE.into()).await.unwrap();
+    assert!(arrived().is_some());
+    core.give_booking_table(NADINE.into(), T2.into())
+        .await
+        .unwrap();
+    core.unseat_booking(NADINE.into(), false).await.unwrap();
+    assert_eq!(arrived(), None, "nobody has come");
+    assert!(alerts(&core).is_empty(), "and nobody is at the door");
+
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    core.booking_arrived(NADINE.into()).await.unwrap();
+    assert!(arrived().is_some());
+    assert!(alerts(&core)[0].urgent);
+    core.give_booking_table(NADINE.into(), T2.into())
+        .await
+        .unwrap();
+    assert_eq!(view(&core, T2).status, "seated");
+    let mut ids: Vec<String> = core
+        .store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .filter(|i| ["booking_arrived", "seat_booking"].contains(&i.op_type.as_str()))
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(ids.len(), 4);
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 4, "one id each");
+}

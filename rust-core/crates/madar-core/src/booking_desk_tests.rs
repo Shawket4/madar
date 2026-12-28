@@ -555,6 +555,65 @@ async fn a_party_seated_by_mistake_waits_again() {
     assert_eq!(queued(&core).len(), 2);
 }
 
+/// A server released before the undo does not know the op, nor the arrival. It
+/// is kept and shown among the refused, never dropped, and what was queued
+/// behind it goes: the sale, and the party seated again.
+#[tokio::test]
+async fn an_older_server_loses_nothing_and_blocks_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let up = std::sync::Arc::new(AtomicBool::new(false));
+    let link = up.clone();
+    let stub = Stub::start(move |r| {
+        if !link.load(Ordering::SeqCst) {
+            return Some(StubResponse::hangup());
+        }
+        if !r.path.starts_with("/sync/replay") {
+            return None;
+        }
+        let op = r.json()["op"].as_str().unwrap_or("").to_string();
+        Some(match op.as_str() {
+            "unseat_booking" | "booking_arrived" => StubResponse::text(
+                400,
+                &format!(r#"{{"error":"Bad request: Json deserialize error: unknown variant `{op}`, expected one of `open_till`, `create_order`"}}"#),
+            ),
+            _ => StubResponse::json(200, json!({ "id": uuid::Uuid::new_v4().to_string() })),
+        })
+    })
+    .await;
+    let core = nadine(&stub.base, "free").await;
+    core.api.set_bearer(Some("test-token".into()));
+    crate::offline_b_tests::seed_methods(&core);
+    core.open_till(1_000, None).await.unwrap();
+    core.booking_arrived(NADINE.into()).await.unwrap();
+    core.seat_booking(NADINE.into(), Some(T5.into()))
+        .await
+        .unwrap();
+    core.unseat_booking(NADINE.into(), false).await.unwrap();
+    core.seat_booking(NADINE.into(), None).await.unwrap();
+    crate::offline_b_tests::ring(&core, 1_000, "00000000-0000-0000-0000-0000000000e1", 1_000).await;
+    up.store(true, Ordering::SeqCst);
+    core.set_online(true);
+    for _ in 0..8 {
+        let _ = core.store.clear_network_backoff();
+        let _ = core.drain_outbox().await;
+    }
+    let sent: Vec<String> = stub
+        .requests("/sync/replay")
+        .iter()
+        .map(|r| r.json()["op"].as_str().unwrap().to_string())
+        .collect();
+    let times = |op: &str| sent.iter().filter(|o| *o == op).count();
+    assert_eq!(times("seat_booking"), 2, "{sent:?}");
+    assert_eq!(times("create_order"), 1, "{sent:?}");
+    assert_eq!(times("unseat_booking"), 1, "asked once: {sent:?}");
+    let s = core.sync_status();
+    assert_eq!(
+        (s.pending_outbox, s.dead_outbox),
+        (0, 2),
+        "nothing waits, and both are kept to be sent again"
+    );
+}
+
 /// The table has a bill and a cart by now. It is said first; then either
 /// nobody is there (the bill stays open, the cart is parked) or somebody else
 /// is, and they keep the table and all that is on it.
