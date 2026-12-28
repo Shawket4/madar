@@ -57,6 +57,14 @@ void main() {
     expect(_tabs(Report.sales, _as(['pos'], [Cap.reportsRead])), ['speed']);
   });
 
+  test('Profit per item needs "See recipes and costs" beside the orders', () {
+    expect(_tabs(Report.profit, _as(['pos'], [Cap.ordersRead])), isEmpty);
+    expect(
+      _tabs(Report.profit, _as(['pos'], [Cap.ordersRead, Cap.recipesRead])),
+      ['profitability', 'repricing', 'decisions'],
+    );
+  });
+
   test("Tills and its pay-outs need till.read.branch: till.read alone is a "
       "teller's own drawer", () {
     expect(_tabs(Report.tills, _as(['pos'], [Cap.tillRead])), isEmpty);

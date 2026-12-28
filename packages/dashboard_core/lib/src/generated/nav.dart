@@ -612,26 +612,26 @@ const List<NavGroup> dashNav = <NavGroup>[
         fallback: 'Profit',
         icon: 'chart.pie',
         lucide: 'file-bar-chart',
-        caps: <String>['orders.read', 'inventory.read'],
+        caps: <String>['recipes.read', 'inventory.read'],
         module: 'pos',
         tabs: <NavTab>[
           NavTab(
             value: 'profitability',
             labelKey: 'nav.reportsProfitability',
             fallback: 'Menu profitability',
-            caps: <String>['orders.read'],
+            caps: <String>['recipes.read'],
           ),
           NavTab(
             value: 'repricing',
             labelKey: 'nav.reportsRepricing',
             fallback: 'Repricing',
-            caps: <String>['orders.read'],
+            caps: <String>['recipes.read'],
           ),
           NavTab(
             value: 'decisions',
             labelKey: 'nav.reportsDecisions',
             fallback: 'Menu decisions',
-            caps: <String>['orders.read'],
+            caps: <String>['recipes.read'],
           ),
           NavTab(
             value: 'valuation',
