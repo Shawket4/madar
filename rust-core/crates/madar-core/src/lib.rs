@@ -118,6 +118,8 @@ mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
 /// registry; the second delivery path beside the cloud bus. Outbox stays the truth.
 pub mod lan;
+#[cfg(test)]
+mod lan_privacy_tests;
 pub(crate) mod lan_sync;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
 pub mod last_config;
@@ -236,6 +238,8 @@ pub mod timefmt;
 mod trust_tests;
 /// Windows over-the-air updates (check, verify, download, stage, hand-off).
 pub mod updates;
+#[cfg(test)]
+mod walk_in_tests;
 pub mod waste;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
@@ -4543,6 +4547,11 @@ impl MadarCore {
         }
         if realtime::is_cloud_only(&event.event_type) {
             if let Ok(branch) = self.session_branch_id() {
+                // Its LAN copy, as `LanCloudRelay::relay` sends it.
+                let event = realtime::RealtimeEvent {
+                    data: lan_sync::lan_event_data(&event.event_type, &event.data),
+                    ..event
+                };
                 let at = madar_time::OffsetDateTime::now_utc().unix_millis();
                 let msg_id = format!("cloud:{branch}:{event_id}");
                 log_cloud_relay(
@@ -4633,6 +4642,12 @@ fn log_cloud_relay(
 
 impl realtime::CloudRelay for LanCloudRelay {
     fn relay(&self, _event_id: &str, event: &realtime::RealtimeEvent) {
+        // Relayed, logged and offered as its LAN copy: a booking event leaves
+        // without the guest's phone and notes (privacy step, 2026-12-28).
+        let event = &realtime::RealtimeEvent {
+            event_type: event.event_type.clone(),
+            data: lan_sync::lan_event_data(&event.event_type, &event.data),
+        };
         // Keyed by the event's content, never the SSE id: that id restarts at
         // 1 with every backend process (sweep CORE-W2-5).
         let msg_id = lan_sync::cloud_key(&self.branch_id, &event.event_type, &event.data);
@@ -8447,7 +8462,9 @@ impl MadarCore {
     /// The branch floor: sections + tables + held-order occupancy, fully
     /// offline. EMPTY when the branch has no layout — the host's feature gate.
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
-        held::layout(&self.store, &self.lan_device_id())
+        let mut view = held::layout(&self.store, &self.lan_device_id())?;
+        held::attach_guests(&mut view, &self.booking_guests());
+        Ok(view)
     }
 
     /// The transfer waitlist (waiting entries, FIFO, display-ready).

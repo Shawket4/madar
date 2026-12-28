@@ -85,6 +85,11 @@ impl LanMessage {
         }
         let mut next = self.clone();
         next.hop += 1;
+        // A cloud booking event an old till relayed in full goes on as its LAN
+        // copy, without the guest's phone and notes (privacy step, 2026-12-28).
+        if crate::lan_sync::is_cloud_relay(&next.msg_id, next.replay_op.as_deref()) {
+            next.data = crate::lan_sync::lan_event_data(&next.event_type, &next.data);
+        }
         Some(next)
     }
 }

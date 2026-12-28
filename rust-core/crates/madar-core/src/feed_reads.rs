@@ -715,8 +715,84 @@ impl MadarCore {
         Ok(new)
     }
 
+    /// The branch's booked guests' notes and phone, by booking id, from the
+    /// synced rows. Empty for a person without `bookings.read` (owner,
+    /// 2026-12-28): their words and number are not everyone's to read.
+    pub(crate) fn booking_guests(
+        &self,
+    ) -> std::collections::HashMap<String, crate::held::GuestDetails> {
+        #[derive(serde::Deserialize)]
+        struct Row {
+            id: String,
+            #[serde(default)]
+            guest_phone: Option<String>,
+            #[serde(default)]
+            notes: Option<String>,
+        }
+        if !self.can("bookings.read".into()) {
+            return Default::default();
+        }
+        let Ok(branch) = self.signed_in_branch() else {
+            return Default::default();
+        };
+        sync_pull::rows_of_type(&self.store, &branch, "booking")
+            .into_iter()
+            .filter_map(|v| serde_json::from_value::<Row>(v).ok())
+            .map(|r| (r.id, crate::held::GuestDetails::new(r.notes, r.guest_phone)))
+            .collect()
+    }
+
+    /// Seating a walk-in at `table_id` now: the table's next booking, when it
+    /// starts within the next 90 minutes (or the table already reads Reserved
+    /// for it). `None` when nothing is booked soon, which is most tables. A
+    /// local read on the corrected clock: never the device's clock, never the
+    /// network.
+    pub fn walk_in_check(&self, table_id: String) -> Option<bookings::WalkInWarningView> {
+        let tables = crate::held::load_tables(&self.store).ok()?;
+        let table = tables.into_iter().find(|t| t.id == table_id)?;
+        let clash = crate::held::walk_in_clash(
+            table.next_booking.as_ref(),
+            self.corrected_now(),
+            madar_time::Duration::minutes(crate::held::WALK_IN_WINDOW_MINUTES),
+        )?;
+        let loc = self.current_locale();
+        let starts_at = clash.starts_at.rfc3339();
+        let time = crate::timefmt::format(
+            &self.store,
+            &starts_at,
+            crate::timefmt::TimeStyle::Time,
+            &loc,
+        );
+        let headline = crate::i18n::tr(&loc, "tables.booked_for")
+            .replace("{time}", &time)
+            .replace("{name}", &clash.guest_name);
+        let detail = if clash.free_minutes == 0 {
+            crate::i18n::tr(&loc, "tables.due_now")
+        } else {
+            crate::i18n::tr_count(&loc, "tables.free_for", clash.free_minutes)
+                .replace("{minutes}", &clash.free_minutes.to_string())
+        };
+        let guest = self
+            .booking_guests()
+            .remove(&clash.booking_id)
+            .unwrap_or_default();
+        Some(bookings::WalkInWarningView {
+            table_id: table.id,
+            booking_id: clash.booking_id,
+            guest_name: clash.guest_name,
+            starts_at,
+            free_minutes: i32::try_from(clash.free_minutes).unwrap_or(i32::MAX),
+            reserved: clash.reserved,
+            headline,
+            detail,
+            notes: guest.notes,
+            guest_phone: guest.phone,
+        })
+    }
+
     /// Today's active bookings (earliest first), with this device's queued seat /
-    /// no-show answers applied.
+    /// no-show answers applied. A guest's phone and notes only reach a person
+    /// with `bookings.read`.
     pub fn list_arrivals(&self) -> Result<Vec<bookings::BookingView>, CoreError> {
         let branch = self.signed_in_branch()?;
         let tz = crate::timefmt::branch_tz(&self.store);
@@ -769,6 +845,12 @@ impl MadarCore {
         list.retain(|b| {
             b.status == "confirmed" || (!cfg!(feature = "edition") && b.status == "seated")
         });
+        if !self.can("bookings.read".into()) {
+            for b in list.iter_mut() {
+                b.guest_phone.clear();
+                b.notes = None;
+            }
+        }
         list.sort_by(|a, b| a.starts_at.cmp(&b.starts_at));
         Ok(list)
     }
