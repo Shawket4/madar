@@ -199,7 +199,11 @@ class _ReqRow extends ConsumerWidget {
         r.status == ReqStatus.awaitingPeer ||
         (r.status == ReqStatus.approved &&
             r.kind == ReqKind.leave &&
-            r.monthOpen);
+            r.monthOpen &&
+            // An unpaid day off that has begun is a manager's to cancel.
+            !(r.paid == false &&
+                r.from != null &&
+                !r.from!.isAfter(store.today)));
     return MadarListRow.bill(
       title: kindLabel(r.kind),
       meta: reqMeta(r, store.me, (id) {
