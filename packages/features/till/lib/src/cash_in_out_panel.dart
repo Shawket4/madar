@@ -263,14 +263,40 @@ class PayoutItemPicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
-    return MadarRow(
-      title: bridge.tr(key: 'cash.payout_item'),
-      subtitle: bridge.tr(key: 'cash.payout_item_hint'),
-      glyph: MadarGlyph.bag,
-      value: Text(name ?? bridge.tr(key: 'cash.payout_item_none')),
-      onTap: () => unawaited(_pick(context)),
+    return LayoutBuilder(
+      builder: (context, box) => MadarRow(
+        title: bridge.tr(key: 'cash.payout_item'),
+        subtitle: bridge.tr(key: 'cash.payout_item_hint'),
+        glyph: MadarGlyph.bag,
+        value: _PickedName(
+          name ?? bridge.tr(key: 'cash.payout_item_none'),
+          rowWidth: box.maxWidth,
+        ),
+        onTap: () => unawaited(_pick(context)),
+      ),
     );
   }
+}
+
+/// A picked name at a row's end. A row's figure takes the width it needs,
+/// so a long name is held to part of the row, on two lines, and cut with
+/// its hint: the row's label and chevron keep their room.
+class _PickedName extends StatelessWidget {
+  const _PickedName(this.name, {required this.rowWidth});
+
+  final String name;
+  final double rowWidth;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: rowWidth * 0.4),
+    child: MadarClippedText(
+      name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.end,
+    ),
+  );
 }
 
 /// The inventory items to pick from, searchable (the branch feed's rows, so
@@ -399,12 +425,17 @@ class _AdvanceToPicker extends ConsumerWidget {
     final name = ref.watch(
       cashMovementsProvider.select((s) => s.advanceToName),
     );
-    return MadarRow(
-      title: bridge.tr(key: 'cash.expense_advance'),
-      subtitle: bridge.tr(key: 'cash.expense_advance_hint'),
-      glyph: MadarGlyph.user,
-      value: Text(name ?? bridge.tr(key: 'cash.expense_advance_none')),
-      onTap: () => unawaited(_pick(context, ref)),
+    return LayoutBuilder(
+      builder: (context, box) => MadarRow(
+        title: bridge.tr(key: 'cash.expense_advance'),
+        subtitle: bridge.tr(key: 'cash.expense_advance_hint'),
+        glyph: MadarGlyph.user,
+        value: _PickedName(
+          name ?? bridge.tr(key: 'cash.expense_advance_none'),
+          rowWidth: box.maxWidth,
+        ),
+        onTap: () => unawaited(_pick(context, ref)),
+      ),
     );
   }
 }
