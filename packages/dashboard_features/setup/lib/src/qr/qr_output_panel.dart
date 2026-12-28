@@ -107,7 +107,10 @@ class _QrOutputPanelState extends ConsumerState<QrOutputPanel> {
     final code = key.code;
     // Not asked for until the links page read has settled: the code it is
     // depends on the answer.
-    final live = _hold.view(decided ? ref.watch(qrCodeProvider(key)) : null);
+    final live = _hold.view(
+      decided ? ref.watch(qrCodeProvider(key)) : null,
+      code: code,
+    );
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
 
     final words = Column(
