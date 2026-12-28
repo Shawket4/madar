@@ -37,6 +37,7 @@ import 'package:feature_order/src/tables_screen.dart'
         tableIsReserved;
 import 'package:feature_order/src/ticket_void_gate.dart';
 import 'package:feature_order/src/waiter_sheets.dart';
+import 'package:feature_order/src/walk_in_warning.dart';
 import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
@@ -88,6 +89,9 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
   MadarBridge get _bridge => ref.read(bridgeProvider);
   String _w(String key) => orderWord(_bridge, key);
   String _tr(String key) => _bridge.tr(key: key);
+
+  /// A booked guest's notes and phone are for people who may read bookings.
+  bool get _mayReadGuests => _bridge.can(cap: Cap.bookingsRead);
 
   @override
   void initState() {
@@ -229,6 +233,8 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       pendingCovers: s.pendingCovers[t.id],
       hasArrivals: s.arrivals.isNotEmpty,
       timeOf: (iso) => _bridge.formatTime(rfc3339: iso, style: TimeStyle.time),
+      walkIn: _bridge.walkInCheck(tableId: t.id),
+      showGuest: _mayReadGuests,
       onClose: onClose,
       onAction: onAction,
     );
@@ -259,6 +265,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     final ticket = _ticketOn(ref.read(orderProvider).openTickets, t.id);
     switch (a) {
       case FloorAction.seat:
+        if (!await _walkInMaySit(t)) return;
         if (_walkInId == t.id) setState(() => _walkInId = null);
         // Takes the table on every device.
         await _notifier.seatTable(t, covers: covers ?? t.seats);
@@ -306,6 +313,29 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       case FloorAction.history:
         await showTableHistory(context, tableId: t.id, label: t.label);
     }
+  }
+
+  /// Seating someone at [t] who did not book it: when the table's next
+  /// booking is soon, say so and let the teller choose. "Pick another table"
+  /// lets go of this one so they can point at another; no answer seats
+  /// nobody. A table with nothing booked soon is not asked about.
+  Future<bool> _walkInMaySit(FloorTableStateView t) async {
+    final warning = _bridge.walkInCheck(tableId: t.id);
+    if (warning == null) return true;
+    final answer = await showWalkInWarning(
+      context,
+      warning: warning,
+      word: _tr,
+      showGuest: _mayReadGuests,
+    );
+    if (!mounted) return false;
+    if (answer == WalkInAnswer.pickAnother) {
+      setState(() {
+        if (_selectedId == t.id) _selectedId = null;
+        _walkInId = null;
+      });
+    }
+    return answer == WalkInAnswer.seatAnyway;
   }
 
   /// Void the whole bill, with the reason the bill screen asks for.
@@ -423,6 +453,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
 
   /// Today's arrivals; tapping one seats it on [at] (or on its own table).
   Future<void> _pickArrivalFor(FloorTableStateView? at) async {
+    final mayRead = _mayReadGuests;
     await showMadarSheet<void>(
       context,
       size: SheetSize.hug,
@@ -459,6 +490,16 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                             ?arrivalSource(sheetRef, b.id),
                           ].join(' · '),
                           subtitleLines: arrivalLines,
+                          // The guest's own words and number, as typed.
+                          below:
+                              mayRead && GuestNote.hasAny(b.notes, b.guestPhone)
+                              ? GuestNote(
+                                  key: ValueKey('floor.arrival_note.${b.id}'),
+                                  notes: b.notes,
+                                  phone: b.guestPhone,
+                                  phoneLabel: _tr('tables.guest_phone'),
+                                )
+                              : null,
                           value: arrivalPill(sheetRef, b.id),
                           glyph: MadarGlyph.calendar,
                           // Already sitting: nobody to seat again, and no

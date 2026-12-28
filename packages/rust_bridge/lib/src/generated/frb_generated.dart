@@ -98,7 +98,7 @@ class RustBridge
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1585161356;
+  int get rustContentHash => -70840103;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -2461,6 +2461,11 @@ abstract class RustBridgeApi extends BaseApi {
     required String itemId,
     String? reason,
     ApprovalView? approval,
+  });
+
+  WalkInWarningView? crateApiBridgeMadarBridgeWalkInCheck({
+    required MadarBridge that,
+    required String tableId,
   });
 
   List<WasteIngredientView> crateApiBridgeMadarBridgeWasteIngredients({
@@ -19588,6 +19593,43 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  WalkInWarningView? crateApiBridgeMadarBridgeWalkInCheck({
+    required MadarBridge that,
+    required String tableId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(tableId, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 430,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_walk_in_warning_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeWalkInCheckConstMeta,
+        argValues: [that, tableId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeWalkInCheckConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_walk_in_check",
+        argNames: ["that", "tableId"],
+      );
+
+  @override
   List<WasteIngredientView> crateApiBridgeMadarBridgeWasteIngredients({
     required MadarBridge that,
     required String query,
@@ -19604,7 +19646,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 430,
+            funcId: 431,
           )!;
         },
         codec: SseCodec(
@@ -19641,7 +19683,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 431,
+            funcId: 432,
           )!;
         },
         codec: SseCodec(
@@ -19676,7 +19718,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 432,
+            funcId: 433,
           )!;
         },
         codec: SseCodec(
@@ -19714,7 +19756,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 433,
+              funcId: 434,
               port: port_,
             );
           },
@@ -19746,7 +19788,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 434,
+            funcId: 435,
           )!;
         },
         codec: SseCodec(
@@ -19772,7 +19814,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 435,
+            funcId: 436,
           )!;
         },
         codec: SseCodec(
@@ -19799,7 +19841,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 436,
+            funcId: 437,
           )!;
         },
         codec: SseCodec(
@@ -19826,7 +19868,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 437,
+            funcId: 438,
           )!;
         },
         codec: SseCodec(
@@ -19855,7 +19897,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 438,
+            funcId: 439,
           )!;
         },
         codec: SseCodec(
@@ -19890,7 +19932,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 439,
+            funcId: 440,
             port: port_,
           );
         },
@@ -19930,7 +19972,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 440,
+            funcId: 441,
             port: port_,
           );
         },
@@ -19961,7 +20003,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 441,
+            funcId: 442,
           )!;
         },
         codec: SseCodec(
@@ -19987,7 +20029,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 442,
+            funcId: 443,
           )!;
         },
         codec: SseCodec(
@@ -20014,7 +20056,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 443,
+            funcId: 444,
           )!;
         },
         codec: SseCodec(
@@ -20649,6 +20691,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_u_64(raw);
+  }
+
+  @protected
+  WalkInWarningView dco_decode_box_autoadd_walk_in_warning_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_walk_in_warning_view(raw);
   }
 
   @protected
@@ -21860,8 +21908,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   FloorTableStateView dco_decode_floor_table_state_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 23)
-      throw Exception('unexpected arr length: expect 23 but see ${arr.length}');
+    if (arr.length != 25)
+      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
     return FloorTableStateView(
       id: dco_decode_String(arr[0]),
       sectionId: dco_decode_opt_String(arr[1]),
@@ -21884,8 +21932,10 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       bookingStartsAt: dco_decode_opt_String(arr[18]),
       bookingHeldFrom: dco_decode_opt_String(arr[19]),
       bookingStatus: dco_decode_opt_String(arr[20]),
-      seatedAt: dco_decode_opt_String(arr[21]),
-      covers: dco_decode_opt_box_autoadd_i_32(arr[22]),
+      bookingNotes: dco_decode_opt_String(arr[21]),
+      bookingPhone: dco_decode_opt_String(arr[22]),
+      seatedAt: dco_decode_opt_String(arr[23]),
+      covers: dco_decode_opt_box_autoadd_i_32(arr[24]),
     );
   }
 
@@ -23958,6 +24008,16 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  WalkInWarningView? dco_decode_opt_box_autoadd_walk_in_warning_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_walk_in_warning_view(raw);
+  }
+
+  @protected
   List<String>? dco_decode_opt_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_String(raw);
@@ -25789,6 +25849,26 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  WalkInWarningView dco_decode_walk_in_warning_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return WalkInWarningView(
+      tableId: dco_decode_String(arr[0]),
+      bookingId: dco_decode_String(arr[1]),
+      guestName: dco_decode_String(arr[2]),
+      startsAt: dco_decode_String(arr[3]),
+      freeMinutes: dco_decode_i_32(arr[4]),
+      reserved: dco_decode_bool(arr[5]),
+      headline: dco_decode_String(arr[6]),
+      detail: dco_decode_String(arr[7]),
+      notes: dco_decode_opt_String(arr[8]),
+      guestPhone: dco_decode_opt_String(arr[9]),
+    );
+  }
+
+  @protected
   WasteIngredientView dco_decode_waste_ingredient_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -26611,6 +26691,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  WalkInWarningView sse_decode_box_autoadd_walk_in_warning_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_walk_in_warning_view(deserializer));
   }
 
   @protected
@@ -28120,6 +28208,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_bookingStartsAt = sse_decode_opt_String(deserializer);
     var var_bookingHeldFrom = sse_decode_opt_String(deserializer);
     var var_bookingStatus = sse_decode_opt_String(deserializer);
+    var var_bookingNotes = sse_decode_opt_String(deserializer);
+    var var_bookingPhone = sse_decode_opt_String(deserializer);
     var var_seatedAt = sse_decode_opt_String(deserializer);
     var var_covers = sse_decode_opt_box_autoadd_i_32(deserializer);
     return FloorTableStateView(
@@ -28144,6 +28234,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       bookingStartsAt: var_bookingStartsAt,
       bookingHeldFrom: var_bookingHeldFrom,
       bookingStatus: var_bookingStatus,
+      bookingNotes: var_bookingNotes,
+      bookingPhone: var_bookingPhone,
       seatedAt: var_seatedAt,
       covers: var_covers,
     );
@@ -31644,6 +31736,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  WalkInWarningView? sse_decode_opt_box_autoadd_walk_in_warning_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_walk_in_warning_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -33897,6 +34002,35 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  WalkInWarningView sse_decode_walk_in_warning_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_tableId = sse_decode_String(deserializer);
+    var var_bookingId = sse_decode_String(deserializer);
+    var var_guestName = sse_decode_String(deserializer);
+    var var_startsAt = sse_decode_String(deserializer);
+    var var_freeMinutes = sse_decode_i_32(deserializer);
+    var var_reserved = sse_decode_bool(deserializer);
+    var var_headline = sse_decode_String(deserializer);
+    var var_detail = sse_decode_String(deserializer);
+    var var_notes = sse_decode_opt_String(deserializer);
+    var var_guestPhone = sse_decode_opt_String(deserializer);
+    return WalkInWarningView(
+      tableId: var_tableId,
+      bookingId: var_bookingId,
+      guestName: var_guestName,
+      startsAt: var_startsAt,
+      freeMinutes: var_freeMinutes,
+      reserved: var_reserved,
+      headline: var_headline,
+      detail: var_detail,
+      notes: var_notes,
+      guestPhone: var_guestPhone,
+    );
+  }
+
+  @protected
   WasteIngredientView sse_decode_waste_ingredient_view(
     SseDeserializer deserializer,
   ) {
@@ -34757,6 +34891,15 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_walk_in_warning_view(
+    WalkInWarningView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_walk_in_warning_view(self, serializer);
   }
 
   @protected
@@ -35774,6 +35917,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.bookingStartsAt, serializer);
     sse_encode_opt_String(self.bookingHeldFrom, serializer);
     sse_encode_opt_String(self.bookingStatus, serializer);
+    sse_encode_opt_String(self.bookingNotes, serializer);
+    sse_encode_opt_String(self.bookingPhone, serializer);
     sse_encode_opt_String(self.seatedAt, serializer);
     sse_encode_opt_box_autoadd_i_32(self.covers, serializer);
   }
@@ -38692,6 +38837,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_walk_in_warning_view(
+    WalkInWarningView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_walk_in_warning_view(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_String(
     List<String>? self,
     SseSerializer serializer,
@@ -40258,6 +40416,24 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_walk_in_warning_view(
+    WalkInWarningView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.tableId, serializer);
+    sse_encode_String(self.bookingId, serializer);
+    sse_encode_String(self.guestName, serializer);
+    sse_encode_String(self.startsAt, serializer);
+    sse_encode_i_32(self.freeMinutes, serializer);
+    sse_encode_bool(self.reserved, serializer);
+    sse_encode_String(self.headline, serializer);
+    sse_encode_String(self.detail, serializer);
+    sse_encode_opt_String(self.notes, serializer);
+    sse_encode_opt_String(self.guestPhone, serializer);
   }
 
   @protected
@@ -44135,6 +44311,14 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     reason: reason,
     approval: approval,
   );
+
+  /// Seating a walk-in at `table_id` now: the table's next booking when it
+  /// starts within 90 minutes, else `None`. A local read on the corrected
+  /// clock; it never touches the network.
+  WalkInWarningView? walkInCheck({required String tableId}) => RustBridge
+      .instance
+      .api
+      .crateApiBridgeMadarBridgeWalkInCheck(that: this, tableId: tableId);
 
   /// Catalog ingredients matching a name. Offline.
   List<WasteIngredientView> wasteIngredients({required String query}) =>
