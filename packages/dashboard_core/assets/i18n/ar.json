@@ -5135,6 +5135,7 @@
  "access.review.details.orders_create.payment_method_inactive": "بيع سُجّل دون اتصال ودُفع بطريقة دفع موقوفة. تم الإبقاء عليه كما سُجّل.",
  "access.review.details.orders_create.paid_after_void": "دُفعت فاتورة على جهاز بعد أن ألغاها جهاز آخر. تم الإبقاء على الدفع والرجوع عن الإلغاء.",
  "access.review.details.orders_create.paid_after_lines_voided": "دُفعت فاتورة على جهاز بعد أن حُذف آخر صنف فيها على جهاز آخر. تم الإبقاء على الدفع.",
+ "access.review.details.orders_void.after_count": "أُلغي بيع على الكاشير بعد جرد نقد الخزنة. بقيت أرقام الخزنة كما جُردت.",
  "access.review.details.pos_sign_in.author_deleted": "سُجّلت أثناء عمله على الكاشير، وحُذف حسابه قبل أن يرسلها الكاشير",
  "access.review.details.pos_sign_in.author_inactive": "سُجّلت أثناء عمله على الكاشير، وعُطّل حسابه قبل أن يرسلها الكاشير",
  "access.review.details.pos_sign_in.author_moved": "سُجّلت أثناء عمله على الكاشير، ونُقل إلى فرع أو دور آخر قبل أن يرسلها الكاشير",
