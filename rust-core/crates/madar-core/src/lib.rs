@@ -118,6 +118,8 @@ mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
 /// registry; the second delivery path beside the cloud bus. Outbox stays the truth.
 pub mod lan;
+#[cfg(test)]
+mod lan_privacy_tests;
 pub(crate) mod lan_sync;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
 pub mod last_config;
