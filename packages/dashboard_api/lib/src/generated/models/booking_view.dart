@@ -33,6 +33,7 @@ class BookingView {
     required this.status,
     required this.tableIds,
     required this.tableLabels,
+    this.tablesUnconfirmed,
     required this.updatedAt,
     this.explicitNulls = const {},
   });
@@ -85,6 +86,10 @@ class BookingView {
       json['table_labels'],
       'BookingView.table_labels',
       (e) => decString(e, 'BookingView.table_labels[]'),
+    ),
+    tablesUnconfirmed: decBoolN(
+      json['tables_unconfirmed'],
+      'BookingView.tables_unconfirmed',
     ),
     updatedAt: decDateTime(json['updated_at'], 'BookingView.updated_at'),
   );
@@ -156,6 +161,10 @@ class BookingView {
 
   final List<String> tableLabels;
 
+  /// Two tables the branch never said can be pushed together: look before
+  /// the party arrives. Not on the till's feed, which knows the lists.
+  final bool? tablesUnconfirmed;
+
   final DateTime updatedAt;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -202,6 +211,9 @@ class BookingView {
     'status': status,
     'table_ids': tableIds,
     'table_labels': tableLabels,
+    if (tablesUnconfirmed != null ||
+        explicitNulls.contains('tables_unconfirmed'))
+      'tables_unconfirmed': tablesUnconfirmed,
     'updated_at': encDateTime(updatedAt),
   };
 

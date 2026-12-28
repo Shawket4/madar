@@ -463,6 +463,34 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
               ),
           ],
         ),
+        if ((selected?.tablesUnconfirmed ?? false) && !_manualTables)
+          Row(
+            spacing: Space.xs + DashMetrics.hair,
+            children: [
+              DashIcon(
+                'alert-triangle',
+                size: IconSize.xs,
+                color: DashTone.warning.foreground(c),
+              ),
+              Expanded(
+                child: Text(
+                  t(
+                    'bookings.pairUnconfirmed',
+                    args: {
+                      'tables': [
+                        for (final id in selected!.tableIds)
+                          for (final x in tables)
+                            if (x.id == id) x.label,
+                      ].join(' + '),
+                    },
+                  ),
+                  style: DashType.meta.copyWith(
+                    color: DashTone.warning.foreground(c),
+                  ),
+                ),
+              ),
+            ],
+          ),
         if (selected != null && !selected.available && !_manualTables)
           Row(
             spacing: Space.xs + DashMetrics.hair,

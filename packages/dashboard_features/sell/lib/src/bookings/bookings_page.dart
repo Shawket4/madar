@@ -762,11 +762,27 @@ class _BookingsList extends ConsumerWidget {
                       tone: DashTone.warning,
                       small: true,
                     )
-                  : MadarClippedText(
-                      bookingTablesText(t, b),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashType.body.copyWith(color: c.textPrimary),
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MadarClippedText(
+                          bookingTablesText(t, b),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashType.body.copyWith(color: c.textPrimary),
+                        ),
+                        if ((b.tablesUnconfirmed ?? false) &&
+                            b.status == 'confirmed')
+                          MadarClippedText(
+                            t('bookings.checkPair'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashType.meta.copyWith(
+                              color: DashTone.warning.foreground(c),
+                            ),
+                          ),
+                      ],
                     ),
             ),
             DashColumn<BookingView>(

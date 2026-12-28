@@ -796,8 +796,7 @@ void main() {
     await manager.flushTimers();
   });
 
-  // Cashiers take bookings since 2026-12-28 (owner); a person the right was
-  // taken from still has no button.
+  // Cashiers take bookings since 2026-12-28 (owner).
   testWidgets('a cashier takes bookings', (tester) async {
     final h = await pumpBookings(
       tester,

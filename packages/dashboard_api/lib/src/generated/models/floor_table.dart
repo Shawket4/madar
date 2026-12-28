@@ -10,6 +10,7 @@ class FloorTable {
     required this.height,
     required this.id,
     required this.isActive,
+    this.joinsWith,
     required this.label,
     this.nextBooking,
     required this.orgId,
@@ -33,6 +34,11 @@ class FloorTable {
     height: decDouble(json['height'], 'FloorTable.height'),
     id: decString(json['id'], 'FloorTable.id'),
     isActive: decBool(json['is_active'], 'FloorTable.is_active'),
+    joinsWith: decListN<String>(
+      json['joins_with'],
+      'FloorTable.joins_with',
+      (e) => decString(e, 'FloorTable.joins_with[]'),
+    ),
     label: decString(json['label'], 'FloorTable.label'),
     nextBooking: decObjectN(
       json['next_booking'],
@@ -62,6 +68,10 @@ class FloorTable {
   final String id;
 
   final bool isActive;
+
+  /// The tables this one can be pushed together with for a big party. Until
+  /// some table of the branch lists one, any two in one section are.
+  final List<String>? joinsWith;
 
   final String label;
 
@@ -106,6 +116,8 @@ class FloorTable {
     'height': height,
     'id': id,
     'is_active': isActive,
+    if (joinsWith != null || explicitNulls.contains('joins_with'))
+      'joins_with': joinsWith,
     'label': label,
     if (nextBooking != null || explicitNulls.contains('next_booking'))
       'next_booking': nextBooking?.toJson(),
