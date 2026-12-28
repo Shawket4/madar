@@ -597,7 +597,7 @@ class _FakeBridge implements MadarBridge {
           invocation.namedArguments[#meta]! as CartMeta;
       return Future<void>.value();
     }
-    if (name == #seatBooking || name == #completeDraft) {
+    if (name == #seatBookingAt || name == #completeDraft) {
       return Future<void>.value();
     }
     if (name == #mirrorTableStatus) {
@@ -1567,15 +1567,11 @@ void _cartContextTests() {
       await settle(tester);
       await c
           .read(orderProvider.notifier)
-          .seatBooking(
-            _table(
-              id: 't6',
-              label: 'T6',
-              x: 0,
-              y: 0,
-              bookingId: 'bk-1',
-              bookingGuest: 'Nour',
-            ),
+          .seatBookingAt(
+            'bk-1',
+            tableIds: ['t6'],
+            tableLabel: 'T6',
+            guest: 'Nour',
           );
       expect(c.read(cartProvider('t6')).bookingId, 'bk-1');
       expect(c.read(cartProvider('t6')).meta.guestName, 'Nour');

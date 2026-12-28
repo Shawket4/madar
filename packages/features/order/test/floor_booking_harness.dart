@@ -187,7 +187,7 @@ class FloorFake implements MadarBridge {
   ];
 
   /// Bookings seated: the tables, and "they're already here".
-  final List<(String, List<String>, bool)> parties = [];
+  final List<(String, String, bool)> parties = [];
   final List<NewBookingInput> booked = [];
   final List<Map<Symbol, dynamic>> moved = [];
   final List<Uri> dialled = [];
@@ -244,14 +244,16 @@ class FloorFake implements MadarBridge {
       }
       parties.add((
         a[#bookingId]! as String,
-        a[#tableIds]! as List<String>,
+        (a[#tableIds]! as List<String>).join('+'),
         a[#alreadyHere]! as bool,
       ));
       return Future<void>.value();
     }
     if (n == #bookingTimes || n == #createBooking || n == #moveBooking) {
       if (refuse case final e?) {
-        if (n == #bookingTimes) return Future<BookingDayView>.error(e);
+        if (n == #bookingTimes) {
+          return Future<BookingDayView>.error(e);
+        }
         return Future<BookingView>.error(e);
       }
     }
@@ -315,8 +317,9 @@ class FloorFake implements MadarBridge {
     }
     if (n == #floorLayout) return Future<FloorLayoutView>.value(bookedFloor());
     if (n == #listOpenTickets) return Future<List<TicketView>>.value([]);
-    if (n == #listArrivals)
+    if (n == #listArrivals) {
       return Future<List<BookingView>>.value(bookedArrivals);
+    }
     if (n == #listTransferQueue) {
       return Future<List<TransferQueueView>>.value([]);
     }

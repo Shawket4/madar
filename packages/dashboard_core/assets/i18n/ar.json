@@ -4390,6 +4390,7 @@
  "bookings.useTime": "استخدم هذا الوقت",
  "bookings.chosen": "المختار: {{time}}",
  "bookings.offGrid": "خارج فترات الحجز",
+ "bookings.slotFullNoForce": "لا توجد طاولة تتسع لهذا العدد حينها. اختر وقتًا آخر.",
  "bookings.slotFullHint": "لا توجد طاولة تتسع لهذا العدد حينها. اختر الطاولات بنفسك، أو افرض الحجز وخصّص لاحقًا.",
  "bookings.guestName": "اسم الضيف",
  "bookings.phone": "الهاتف",

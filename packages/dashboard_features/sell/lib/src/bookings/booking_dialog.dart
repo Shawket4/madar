@@ -136,6 +136,10 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
 
   bool get _editing => _b != null;
 
+  /// Booking over the rules is its own permission: without it there is no
+  /// switch, and nothing saved asks for it.
+  bool get _mayForce => ref.read(authzProvider).can(Cap.bookingsForce);
+
   /// The availability the form asks for with [sectionId]; null = none (the
   /// web's `enabled`).
   BookingAvailabilityKey? _availKey(String? sectionId) =>
@@ -234,7 +238,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
             notes: _notes,
             sectionId: _sectionId,
             tableIds: tableIds,
-            force: _force,
+            force: _mayForce && _force,
             explicitNulls: {
               if (duration == null) 'duration_minutes',
               if (_sectionId == null) 'section_id',
@@ -253,7 +257,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
           'notes': _notes,
           'section': _sectionId,
           'tables': tableIds,
-          'force': _force,
+          'force': _mayForce && _force,
           'confirm': _sendConfirmation,
         };
         await api.createBooking(
@@ -268,7 +272,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
             notes: _notes.isEmpty ? null : _notes,
             sectionId: _sectionId,
             tableIds: tableIds,
-            force: _force,
+            force: _mayForce && _force,
             sendConfirmation: _sendConfirmation,
             explicitNulls: {
               if (duration == null) 'duration_minutes',
@@ -470,7 +474,11 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
               ),
               Expanded(
                 child: Text(
-                  t('bookings.slotFullHint'),
+                  t(
+                    _mayForce
+                        ? 'bookings.slotFullHint'
+                        : 'bookings.slotFullNoForce',
+                  ),
                   style: DashType.small.copyWith(
                     color: DashTone.warning.foreground(c),
                   ),
@@ -543,12 +551,13 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
                   ),
               ],
             ),
-          switchRow(
-            t('bookings.force'),
-            t('bookings.forceHint'),
-            _force,
-            (v) => setState(() => _force = v),
-          ),
+          if (_mayForce)
+            switchRow(
+              t('bookings.force'),
+              t('bookings.forceHint'),
+              _force,
+              (v) => setState(() => _force = v),
+            ),
           if (!_editing)
             switchRow(
               t('bookings.sendConfirmation'),

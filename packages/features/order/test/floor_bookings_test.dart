@@ -7,8 +7,8 @@
 // takes no booking.
 //
 // `--dart-define=MADAR_SHOTS=<dir>` also writes each scene as a PNG there.
+import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_order/feature_order.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -45,9 +45,7 @@ void main() {
       await openArrivals(tester);
       await tester.tap(find.text('Omar').last);
       await settle(tester);
-      expect(fake.parties, [
-        ('b-t6', ['t6'], false),
-      ]);
+      expect(fake.parties, [('b-t6', 't6', false)]);
     });
 
     testWidgets('at a taken table: never on top, the free ones instead', (
@@ -62,13 +60,15 @@ void main() {
       final t9 = find.byKey(const ValueKey('seat.option.t9'));
       final t2 = find.byKey(const ValueKey('seat.option.t2'));
       expect(tester.getTopLeft(t9).dy, lessThan(tester.getTopLeft(t2).dy));
-      expect(find.text(floorWord('tables.best_fit')), findsOneWidget);
+      expect(
+        find.descendant(of: t9, matching: find.byType(MadarTag)),
+        findsOneWidget,
+        reason: 'marked as the best fit',
+      );
       await shot(tester, 'till-en-seat-elsewhere');
       await tester.tap(t9);
       await settle(tester);
-      expect(fake.parties, [
-        ('b-t6', ['t9'], false),
-      ]);
+      expect(fake.parties, [('b-t6', 't9', false)]);
     });
 
     testWidgets('a reserved table whose party cannot sit offers the same', (
@@ -91,7 +91,7 @@ void main() {
       await settle(tester);
       expect(fake.parties, isEmpty);
       await _tap(tester, 'seat.option.t9');
-      expect(fake.parties.single.$2, ['t9']);
+      expect(fake.parties.single.$2, 't9');
     });
 
     testWidgets("they're already sitting there: joined, not refused", (
@@ -102,9 +102,7 @@ void main() {
       await tester.tap(find.text('Omar').last);
       await settle(tester);
       await _tap(tester, 'seat.here.t6');
-      expect(fake.parties, [
-        ('b-t6', ['t6'], true),
-      ]);
+      expect(fake.parties, [('b-t6', 't6', true)]);
     });
 
     testWidgets('a full room still has a way on', (tester) async {
@@ -134,7 +132,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('T2 + T9'));
       await settle(tester);
-      expect(fake.parties.single.$2, ['t2', 't9']);
+      expect(fake.parties.single.$2, 't2+t9');
     });
   });
 
@@ -153,7 +151,7 @@ void main() {
       await _tap(tester, 'arrival.elsewhere.b-t6');
       expect(find.byKey(const ValueKey('seat.option.t6')), findsOneWidget);
       await _tap(tester, 'seat.option.t9');
-      expect(fake.parties.single.$2, ['t9']);
+      expect(fake.parties.single.$2, 't9');
     });
 
     testWidgets("so does a reserved table's card", (tester) async {

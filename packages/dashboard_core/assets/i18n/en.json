@@ -4253,6 +4253,7 @@
  "bookings.useTime": "Use this time",
  "bookings.chosen": "Chosen: {{time}}",
  "bookings.offGrid": "outside the booking slots",
+ "bookings.slotFullNoForce": "No table fits this party then. Pick another time.",
  "bookings.slotFullHint": "No table fits this party then. Choose tables yourself, or force the booking and assign later.",
  "bookings.guestName": "Guest name",
  "bookings.phone": "Phone",

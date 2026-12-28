@@ -20,6 +20,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_order/src/arrival_extras.dart';
 import 'package:feature_order/src/bill_screen.dart';
+import 'package:feature_order/src/booking_sheets.dart';
 import 'package:feature_order/src/floor_inspector.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_providers.dart';
@@ -92,6 +93,13 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
 
   /// A booked guest's notes and phone are for people who may read bookings.
   bool get _mayReadGuests => _bridge.can(cap: Cap.bookingsRead);
+  bool get _mayMoveBookings => _bridge.can(cap: Cap.bookingsEdit);
+
+  /// A phone dials the guest; a till shows the number.
+  bool _mayCall(String? phone) =>
+      _mayReadGuests &&
+      MadarLayout.of(context).isPhone &&
+      (phone?.trim().isNotEmpty ?? false);
 
   @override
   void initState() {
@@ -235,6 +243,8 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       timeOf: (iso) => _bridge.formatTime(rfc3339: iso, style: TimeStyle.time),
       walkIn: _bridge.walkInCheck(tableId: t.id),
       showGuest: _mayReadGuests,
+      canMoveBooking: _mayMoveBookings,
+      canCall: _mayCall(t.bookingPhone),
       onClose: onClose,
       onAction: onAction,
     );
@@ -277,13 +287,16 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
               t,
               now: serverNow(ref.read(tillConnectionProvider)),
             )) {
-          if (t.bookingParty case final n? when n > 0) {
-            _notifier.setPendingCovers(t.id, n);
-          }
-          await _notifier.seatBooking(t);
+          await _seatParty(t.bookingId!);
         } else {
           await _pickArrivalFor(t);
         }
+      case FloorAction.seatElsewhere:
+        if (t.bookingId case final id?) await _seatElsewhere(id);
+      case FloorAction.moveBooking:
+        if (t.bookingId case final id?) await _moveBooking(id);
+      case FloorAction.callGuest:
+        if (t.bookingPhone case final p?) callGuest(ref, p);
       case FloorAction.noShow:
         final id = t.bookingId;
         if (id != null) await _notifier.noShowBooking(id);
@@ -313,6 +326,87 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       case FloorAction.history:
         await showTableHistory(context, tableId: t.id, label: t.label);
     }
+  }
+
+  /// Where a booked party can sit, or null when the core cannot say (said).
+  Future<SeatOptionsView?> _optionsFor(String bookingId) async {
+    try {
+      return await _bridge.seatOptions(bookingId: bookingId);
+    } on MadarError catch (e) {
+      _notifier.showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+      return null;
+    }
+  }
+
+  /// The party is here: at [at] when staff pointed at a table, else at their
+  /// own. Theirs is taken, not cleared, or was never picked: the free tables
+  /// open instead, and nobody is seated on top of anybody.
+  Future<void> _seatParty(String bookingId, {FloorTableStateView? at}) async {
+    final o = await _optionsFor(bookingId);
+    if (o == null || !mounted) return;
+    final ids = at == null ? o.tableIds : [at.id];
+    if (ids.isEmpty || (at == null && o.busy != null)) {
+      return await _seatElsewhere(bookingId);
+    }
+    final went = await _notifier.seatBookingAt(
+      bookingId,
+      tableIds: ids,
+      tableLabel: at?.label ?? o.tableLabel,
+      guest: o.guestName,
+      partySize: o.partySize,
+    );
+    if (went == SeatOutcome.busy) await _seatElsewhere(bookingId);
+  }
+
+  /// "Seat at another table". Asked again when the table picked was taken in
+  /// the meantime.
+  Future<void> _seatElsewhere(String bookingId) async {
+    while (mounted) {
+      final o = await _optionsFor(bookingId);
+      if (o == null || !mounted) return;
+      final choice = await showSeatOptions(
+        context,
+        options: o,
+        word: _tr,
+        canMove: _mayMoveBookings,
+      );
+      switch (choice) {
+        case null:
+          return;
+        case MoveInstead():
+          return await _moveBooking(bookingId);
+        case SeatAt(:final option, :final alreadyHere):
+          final went = await _notifier.seatBookingAt(
+            bookingId,
+            tableIds: option.tableIds,
+            tableLabel: option.label,
+            guest: o.guestName,
+            partySize: o.partySize,
+            alreadyHere: alreadyHere,
+          );
+          if (went != SeatOutcome.busy) return;
+      }
+    }
+  }
+
+  Future<void> _moveBooking(String bookingId) async {
+    final b = ref
+        .read(orderProvider)
+        .arrivals
+        .where((b) => b.id == bookingId)
+        .firstOrNull;
+    if (b == null) {
+      return _notifier.showToast(
+        _tr('bookings.unknown'),
+        tone: ChipTone.warning,
+        icon: 'calendar',
+      );
+    }
+    await showBookingSheet(context, moving: b);
   }
 
   /// Seating someone at [t] who did not book it: when the table's next
@@ -453,7 +547,6 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
 
   /// Today's arrivals; tapping one seats it on [at] (or on its own table).
   Future<void> _pickArrivalFor(FloorTableStateView? at) async {
-    final mayRead = _mayReadGuests;
     await showMadarSheet<void>(
       context,
       size: SheetSize.hug,
@@ -492,7 +585,8 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                           subtitleLines: arrivalLines,
                           // The guest's own words and number, as typed.
                           below:
-                              mayRead && GuestNote.hasAny(b.notes, b.guestPhone)
+                              _mayReadGuests &&
+                                  GuestNote.hasAny(b.notes, b.guestPhone)
                               ? GuestNote(
                                   key: ValueKey('floor.arrival_note.${b.id}'),
                                   notes: b.notes,
@@ -517,13 +611,10 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                               ? null
                               : () {
                                   MadarSheet.close<void>(sheetContext);
-                                  unawaited(
-                                    at == null
-                                        ? _notifier.seatArrival(b)
-                                        : _notifier.seatArrivalAt(b, at),
-                                  );
+                                  unawaited(_seatParty(b.id, at: at));
                                 },
                         ),
+                        if (b.status != 'seated') _waysOn(sheetContext, b),
                       ],
                     ],
                   ),
@@ -531,6 +622,36 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Under an arrival, whatever state the room is in: another table, another
+  /// time, a call. A party already sitting is moved on the floor, like any
+  /// other.
+  Widget _waysOn(BuildContext sheet, BookingView b) {
+    void leaveFor(Future<void> Function() act) {
+      MadarSheet.close<void>(sheet);
+      unawaited(act());
+    }
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.lg,
+        0,
+        Space.lg,
+        Space.md,
+      ),
+      child: BookingWaysOn(
+        bookingId: b.id,
+        word: _tr,
+        onSeatElsewhere: () => leaveFor(() => _seatElsewhere(b.id)),
+        onMove: _mayMoveBookings
+            ? () => leaveFor(() => _moveBooking(b.id))
+            : null,
+        onCall: _mayCall(b.guestPhone)
+            ? () => callGuest(ref, b.guestPhone)
+            : null,
       ),
     );
   }
@@ -678,6 +799,15 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     );
 
     final headerActions = <Widget>[
+      if (allTables.isNotEmpty &&
+          _mayReadGuests &&
+          _bridge.can(cap: Cap.bookingsCreate))
+        MadarChip(
+          key: const ValueKey('floor.new_booking'),
+          label: _tr('bookings.new'),
+          glyph: MadarGlyph.plus,
+          onTap: () => unawaited(showBookingSheet(context)),
+        ),
       if (state.arrivals.isNotEmpty)
         MadarChip(
           key: const ValueKey('floor.arrivals'),

@@ -125,6 +125,8 @@ class FloorTableModel {
     ],
     FloorUrgency.reserved => const [
       FloorAction.seatBooking,
+      FloorAction.seatElsewhere,
+      FloorAction.moveBooking,
       FloorAction.noShow,
       FloorAction.walkIn,
       FloorAction.history,
@@ -184,6 +186,9 @@ enum FloorAction {
   unseat,
   cleared,
   seatBooking,
+  seatElsewhere,
+  moveBooking,
+  callGuest,
   noShow,
   walkIn,
   voidBill,
