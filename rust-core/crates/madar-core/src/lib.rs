@@ -13044,7 +13044,8 @@ impl MadarCore {
         item_id: Option<String>,
     ) -> approvals::ActDecisionView {
         let item_id = item_id.filter(|i| !i.is_empty());
-        let mut d = self.decide_request(&self.ticket_void_request(&ticket_id, item_id.as_deref()));
+        let ask = self.ticket_void_ask(&ticket_id, item_id.as_deref());
+        let mut d = self.decide_request(&ask.request());
         if d.outcome == "needs_approval" {
             d.reason = i18n::tr(&self.current_locale(), "approval.why_ticket_void");
         }

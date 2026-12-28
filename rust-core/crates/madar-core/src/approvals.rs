@@ -299,7 +299,11 @@ impl MadarCore {
     /// signed-in person open it, and what comes off. From this device's copy,
     /// never the network; what is not here stays unknown, and an unknown figure
     /// never slips under a limit.
-    pub(crate) fn ticket_void_request(&self, ticket_id: &str, item_id: Option<&str>) -> Request {
+    pub(crate) fn ticket_void_ask(
+        &self,
+        ticket_id: &str,
+        item_id: Option<&str>,
+    ) -> madar_authz::acts::TicketVoidAsk {
         let bill = self.cached_ticket(ticket_id).map(|(_, view)| view);
         let me = self.current_session().map(|s| s.user_id);
         madar_authz::acts::TicketVoidAsk {
@@ -316,7 +320,6 @@ impl MadarCore {
                 None => Some(b.subtotal_minor),
             }),
         }
-        .request()
     }
 
     /// A manager approves voiding a bill (`item_id = None`) or one of its lines,
@@ -328,7 +331,12 @@ impl MadarCore {
         item_id: Option<String>,
     ) -> Result<ApprovalView, CoreError> {
         let item_id = item_id.filter(|i| !i.is_empty());
-        let req = self.ticket_void_request(&ticket_id, item_id.as_deref());
+        let ask = self.ticket_void_ask(&ticket_id, item_id.as_deref());
+        let mut req = ask.request();
+        if ask.amount_minor.is_none() {
+            // Not known here: the server has the figure, and none is made up.
+            req.amount = None;
+        }
         let act = match item_id {
             Some(item) => format!("line:{item}"),
             None => format!("ticket:{}", self.server_ticket_id(&ticket_id)),
