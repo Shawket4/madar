@@ -169,7 +169,7 @@ String reqWhen(Req r) {
   return switch (r.kind) {
     ReqKind.leave || ReqKind.mission =>
       to != null && from != null && !sameDay(to, from)
-          ? '$d → ${dayLabel(to)}'
+          ? '$d ${isAr ? '←' : '→'} ${dayLabel(to)}'
           : '$d${r.half ? halfSuffix(r.leaveHalf) : ''}',
     ReqKind.lateArrival when time != null =>
       '$d · ${tr('staff.until')} ${hmMin(time)}',

@@ -801,7 +801,7 @@ class _AllocationsSection extends StatelessWidget {
         _SectionTitle(t('payables.bill.allocations')),
         for (final a in doc.allocations) ...[
           _KeyValueRow(
-            left: '${a.fromRef} → ${a.toRef}',
+            left: '${a.fromRef} ${f.arrow} ${a.toRef}',
             sub: f.fmtDate(a.allocatedOn),
             right: f.fmtMoney(a.amount),
           ),
