@@ -27,7 +27,7 @@ class TellerStats {
     voided: decInt(json['voided'], 'TellerStats.voided'),
   );
 
-  /// Average bill as rung up — a refund does not shrink what was ordered.
+  /// Average bill after refunds: `revenue / orders`.
   final int avgOrderValue;
 
   final int orders;
