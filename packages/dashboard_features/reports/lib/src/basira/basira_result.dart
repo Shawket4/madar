@@ -557,7 +557,7 @@ class BasiraHeatmap extends ConsumerWidget {
                                   ),
                                   decoration: BoxDecoration(
                                     color: hue.withValues(
-                                      alpha: grid.opacity(v),
+                                      alpha: grid.opacity(v ?? 0),
                                     ),
                                     borderRadius: BorderRadius.circular(
                                       DashMetrics.hair,
@@ -580,11 +580,11 @@ class BasiraHeatmap extends ConsumerWidget {
 }
 
 /// The heatmap's grid: rows in first-seen order, columns sorted, each cell's
-/// value (0 when absent) and its opacity.
+/// value (0 when absent, null when not known) and its opacity.
 ({
   List<String> rows,
   List<String> cols,
-  num Function(String row, String col) value,
+  num? Function(String row, String col) value,
   double Function(num v) opacity,
 })
 basiraHeatmapGrid(
@@ -596,15 +596,16 @@ basiraHeatmapGrid(
   final rows = <String>{for (final r in data) rawText(r[rowKey])}.toList();
   final cols = <String>{for (final r in data) rawText(r[colKey])}.toList()
     ..sort();
-  final lookup = <String, num>{
+  final lookup = <String, num?>{
     for (final r in data)
-      '${rawText(r[rowKey])}|${rawText(r[colKey])}': numOf(r[measureKey]) ?? 0,
+      '${rawText(r[rowKey])}|${rawText(r[colKey])}': numOf(r[measureKey]),
   };
-  final max = [1, ...lookup.values].reduce((a, b) => a > b ? a : b);
+  final max = [1, ...lookup.values.nonNulls].reduce((a, b) => a > b ? a : b);
   return (
     rows: rows,
     cols: cols,
-    value: (r, c) => lookup['$r|$c'] ?? 0,
+    // No row is nothing sold; a row with no figure is not known.
+    value: (r, c) => lookup.containsKey('$r|$c') ? lookup['$r|$c'] : 0,
     // Opacity carries the value; a hue ramp would imply categories.
     opacity: (v) => v == 0 ? 0.06 : 0.15 + (v / max) * 0.85,
   );
