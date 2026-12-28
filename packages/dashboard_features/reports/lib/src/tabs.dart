@@ -167,11 +167,13 @@ enum Report {
     ),
   ]),
   profit('reports.titles.profit', 'Profit', [
+    // Profit per item is made from what each item costs: the server asks for
+    // "See recipes and costs" too.
     ReportTab(
       'profitability',
       'reports.tabs.profitability',
       'Menu profitability',
-      caps: [Cap.ordersRead],
+      caps: [Cap.ordersRead, Cap.recipesRead],
       modules: _pos,
     ),
     // Today's figures: a period would change nothing.
@@ -179,7 +181,7 @@ enum Report {
       'repricing',
       'reports.tabs.repricing',
       'Repricing',
-      caps: [Cap.ordersRead],
+      caps: [Cap.ordersRead, Cap.recipesRead],
       modules: _pos,
       dates: false,
     ),
@@ -187,7 +189,7 @@ enum Report {
       'decisions',
       'reports.tabs.decisions',
       'Decisions',
-      caps: [Cap.ordersRead],
+      caps: [Cap.ordersRead, Cap.recipesRead],
       modules: _pos,
       dates: false,
     ),
