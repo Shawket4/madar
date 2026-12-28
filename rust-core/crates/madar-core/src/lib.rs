@@ -9554,6 +9554,15 @@ impl MadarCore {
         }
     }
 
+    /// A stored time on the BRANCH's wall clock (`2026-12-28T19:05:00`, no
+    /// zone), for a screen that lays out a time itself (the kitchen app, by the
+    /// device's 12- or 24-hour setting). `None` when it does not parse.
+    pub fn branch_wall_time(&self, rfc3339: String) -> Option<String> {
+        let at = madar_time::wire::parse_rfc3339(&rfc3339)?;
+        let (day, time) = timefmt::wall_clock_in(at, timefmt::branch_tz(&self.store));
+        Some(format!("{day}T{time}"))
+    }
+
     /// Whether a sale is still inside its award window, by the corrected clock
     /// the award itself is stamped with (`loyalty_award`).
     pub fn loyalty_award_window_open(&self, order_created_at: &str) -> bool {
