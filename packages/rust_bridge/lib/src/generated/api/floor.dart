@@ -97,6 +97,11 @@ class FloorTableStateView {
   final String? bookingHeldFrom;
   final String? bookingStatus;
 
+  /// That booking's notes, in the guest's own words, and their phone.
+  /// `None` without `bookings.read`, when blank, or before the row arrives.
+  final String? bookingNotes;
+  final String? bookingPhone;
+
   /// RFC3339: when the party at this table sat down. `None` unless seated.
   final String? seatedAt;
 
@@ -125,6 +130,8 @@ class FloorTableStateView {
     this.bookingStartsAt,
     this.bookingHeldFrom,
     this.bookingStatus,
+    this.bookingNotes,
+    this.bookingPhone,
     this.seatedAt,
     this.covers,
   });
@@ -152,6 +159,8 @@ class FloorTableStateView {
       bookingStartsAt.hashCode ^
       bookingHeldFrom.hashCode ^
       bookingStatus.hashCode ^
+      bookingNotes.hashCode ^
+      bookingPhone.hashCode ^
       seatedAt.hashCode ^
       covers.hashCode;
 
@@ -181,6 +190,8 @@ class FloorTableStateView {
           bookingStartsAt == other.bookingStartsAt &&
           bookingHeldFrom == other.bookingHeldFrom &&
           bookingStatus == other.bookingStatus &&
+          bookingNotes == other.bookingNotes &&
+          bookingPhone == other.bookingPhone &&
           seatedAt == other.seatedAt &&
           covers == other.covers;
 }
