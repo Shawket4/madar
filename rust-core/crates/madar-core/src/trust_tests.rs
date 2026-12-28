@@ -96,7 +96,8 @@ fn queued(core: &MadarCore, op_type: &str) -> Vec<store::OutboxItem> {
 async fn a_bill_or_a_line_comes_off_only_with_tickets_void_or_a_managers_approval() {
     let core = core();
     sign_in(&core, TELLER, &["open_tickets.create"]);
-    assert_ne!(core.decide_ticket_void().outcome, "allow");
+    let d = core.decide_ticket_void(TICKET.into(), Some(LINE.into()));
+    assert_ne!(d.outcome, "allow");
     let e = core
         .void_ticket_line(TICKET.into(), LINE.into(), None, None)
         .await
@@ -145,6 +146,74 @@ async fn a_bill_or_a_line_comes_off_only_with_tickets_void_or_a_managers_approva
     let item = queued(&core, "void_ticket").pop().unwrap();
     let (env, _) = core.replay_envelope(&item).ok().unwrap();
     assert!(env.get("approval").is_none());
+}
+
+/// A waiter's grant as every shop has it since 2026-12-28 (`own`, nothing
+/// alone): a manager is asked for a bill and for a line, offline, and nothing
+/// comes off before they answer. A cashier voids as before, and a limit the
+/// owner sets in money is read from the bill on this device.
+#[tokio::test]
+async fn a_waiter_asks_a_manager_before_a_bill_comes_off() {
+    let core = core();
+    let limited = |l: Limits| {
+        let mut g = core.session.write().unwrap();
+        let grants = g.as_mut().unwrap().authz.as_mut().unwrap();
+        grants.limits = [("tickets.void".to_string(), l)].into_iter().collect();
+    };
+    let bill = serde_json::json!({
+        "id": TICKET, "branch_id": BRANCH, "status": "open", "opened_at": "2026-12-28T09:00:00Z",
+        "opened_by": TELLER, "subtotal": 4000, "items": [
+            {"id": LINE, "line": {"name": "Tea", "qty": 1}, "line_total": 800, "round_number": 1,
+             "round_fired_at": "2026-12-28T09:00:00Z", "voided": false}
+        ]
+    });
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('open_ticket',?1,?2,1,?3)",
+                rusqlite::params![TICKET, BRANCH, bill.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    sign_in(&core, TELLER, &["tickets.void"]);
+    let line = || Some(LINE.to_string());
+
+    limited(Limits {
+        own: true,
+        max_amount: Some(0),
+        ..Default::default()
+    });
+    for item in [None, line()] {
+        let d = core.decide_ticket_void(TICKET.into(), item);
+        assert_eq!(d.outcome, "needs_approval");
+        assert_eq!(d.reason, "A manager's PIN is needed to void this.");
+    }
+    // A bill this device does not hold: still asked, never let through.
+    let d = core.decide_ticket_void("elsewhere".into(), None);
+    assert_eq!(d.outcome, "needs_approval");
+    assert!(core.void_ticket(TICKET.into(), None, None).await.is_err());
+    assert!(core
+        .void_ticket_line(TICKET.into(), LINE.into(), None, None)
+        .await
+        .is_err());
+    assert!(queued(&core, "void_ticket").is_empty());
+    assert!(queued(&core, "void_ticket_line").is_empty());
+
+    // The owner lets waiters take off up to 10.00: the line, not the bill.
+    limited(Limits {
+        max_amount: Some(1000),
+        ..Default::default()
+    });
+    let d = core.decide_ticket_void(TICKET.into(), line());
+    assert_eq!(d.outcome, "allow");
+    let d = core.decide_ticket_void(TICKET.into(), None);
+    assert_eq!(d.outcome, "needs_approval");
+
+    // No limit (a cashier, a manager): as before.
+    limited(Limits::UNLIMITED);
+    let d = core.decide_ticket_void(TICKET.into(), None);
+    assert_eq!(d.outcome, "allow");
 }
 
 // ── CORE-W2-3 ───────────────────────────────────────────────────────────────

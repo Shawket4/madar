@@ -868,6 +868,8 @@ abstract class RustBridgeApi extends BaseApi {
 
   ActDecisionView crateApiBridgeMadarBridgeDecideTicketVoid({
     required MadarBridge that,
+    required String ticketId,
+    String? itemId,
   });
 
   Future<DeliveryOrderView> crateApiBridgeMadarBridgeDeliveryAdvanceStatus({
@@ -7773,6 +7775,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   @override
   ActDecisionView crateApiBridgeMadarBridgeDecideTicketVoid({
     required MadarBridge that,
+    required String ticketId,
+    String? itemId,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -7782,6 +7786,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
             that,
             serializer,
           );
+          sse_encode_String(ticketId, serializer);
+          sse_encode_opt_String(itemId, serializer);
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -7793,7 +7799,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiBridgeMadarBridgeDecideTicketVoidConstMeta,
-        argValues: [that],
+        argValues: [that, ticketId, itemId],
         apiImpl: this,
       ),
     );
@@ -7802,7 +7808,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TaskConstMeta get kCrateApiBridgeMadarBridgeDecideTicketVoidConstMeta =>
       const TaskConstMeta(
         debugName: "MadarBridge_decide_ticket_void",
-        argNames: ["that"],
+        argNames: ["that", "ticketId", "itemId"],
       );
 
   @override
@@ -41566,9 +41572,15 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   );
 
   /// Allowed / needs a manager / refused for voiding a bill or one of its
-  /// lines (`tickets.void`). Offline.
-  ActDecisionView decideTicketVoid() => RustBridge.instance.api
-      .crateApiBridgeMadarBridgeDecideTicketVoid(that: this);
+  /// lines (`tickets.void`), judged on that bill's figures. Offline.
+  ActDecisionView decideTicketVoid({
+    required String ticketId,
+    String? itemId,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeDecideTicketVoid(
+    that: this,
+    ticketId: ticketId,
+    itemId: itemId,
+  );
 
   /// Advance one step in the lifecycle from `current` (received→confirmed→…→
   /// delivered). Errors if there's no further forward step.

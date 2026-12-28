@@ -4,6 +4,9 @@
 /// PIN sheet, and the approval rides on the queued void. Both acts used to be
 /// offered to everyone, applied on this till at once, and refused by the
 /// server for good when the person did not hold the grant.
+///
+/// A waiter's grant is limited in every shop, so theirs always asks (owner,
+/// 2026-12-28).
 library;
 
 import 'package:app_core/app_core.dart';
@@ -24,7 +27,7 @@ Future<({ApprovalView? approval})?> gateTicketVoid(
   String? itemId,
 }) async {
   final bridge = ref.read(bridgeProvider);
-  final decision = bridge.decideTicketVoid();
+  final decision = bridge.decideTicketVoid(ticketId: ticketId, itemId: itemId);
   switch (decision.outcome) {
     case 'allow':
       return (approval: null);

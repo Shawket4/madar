@@ -7144,6 +7144,8 @@ fn wire__crate__api__bridge__MadarBridge_decide_ticket_void_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
             >>::sse_decode(&mut deserializer);
+            let api_ticket_id = <String>::sse_decode(&mut deserializer);
+            let api_item_id = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let mut api_that_guard = None;
@@ -7162,6 +7164,8 @@ fn wire__crate__api__bridge__MadarBridge_decide_ticket_void_impl(
                 let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::decide_ticket_void(
                     &*api_that_guard,
+                    api_ticket_id,
+                    api_item_id,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())

@@ -294,6 +294,31 @@ impl MadarCore {
             .filter(|s| !s.is_empty())
     }
 
+    /// What a limit on voiding this bill, or one line of it, is judged on, as
+    /// the server judges it (`madar_authz::acts::TicketVoidAsk`): did the
+    /// signed-in person open it, and what comes off. From this device's copy,
+    /// never the network; what is not here stays unknown, and an unknown figure
+    /// never slips under a limit.
+    pub(crate) fn ticket_void_request(&self, ticket_id: &str, item_id: Option<&str>) -> Request {
+        let bill = self.cached_ticket(ticket_id).map(|(_, view)| view);
+        let me = self.current_session().map(|s| s.user_id);
+        madar_authz::acts::TicketVoidAsk {
+            own: bill
+                .as_ref()
+                .and_then(|b| b.waiter_id.as_ref())
+                .map(|w| me.as_ref() == Some(w)),
+            amount_minor: bill.as_ref().and_then(|b| match item_id {
+                Some(item) => b
+                    .lines
+                    .iter()
+                    .find(|l| l.id == item)
+                    .map(|l| l.line_total_minor),
+                None => Some(b.subtotal_minor),
+            }),
+        }
+        .request()
+    }
+
     /// A manager approves voiding a bill (`item_id = None`) or one of its lines,
     /// bound to that bill or line (TILL-6).
     pub fn approve_ticket_void(
@@ -302,16 +327,13 @@ impl MadarCore {
         ticket_id: String,
         item_id: Option<String>,
     ) -> Result<ApprovalView, CoreError> {
-        let act = match item_id.filter(|i| !i.is_empty()) {
+        let item_id = item_id.filter(|i| !i.is_empty());
+        let req = self.ticket_void_request(&ticket_id, item_id.as_deref());
+        let act = match item_id {
             Some(item) => format!("line:{item}"),
             None => format!("ticket:{}", self.server_ticket_id(&ticket_id)),
         };
-        self.approve_request_on(
-            approver_pin,
-            &Request::of(Cap::TicketsVoid),
-            None,
-            Some(act),
-        )
+        self.approve_request_on(approver_pin, &req, None, Some(act))
     }
 
     /// A manager approves `cap_key` for the signed-in person by typing their
