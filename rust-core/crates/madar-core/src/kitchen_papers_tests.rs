@@ -201,6 +201,31 @@ async fn a_round_whose_device_died_before_printing_is_offered_on_every_till() {
     assert_eq!(due(&phone, false), []);
 }
 
+/// An allergy is on every dish's paper, whoever prints it, though sending the
+/// round emptied the cart the notes were written on.
+#[tokio::test]
+async fn every_paper_of_a_round_carries_the_orders_notes() {
+    let (waiter, till) = (device("till").await, device("till").await);
+    waiter.cart_set_note(None, some("Allergy: nuts")).unwrap();
+    waiter
+        .cart_set_kitchen_note(None, some("Together"))
+        .unwrap();
+    send(&waiter, &["burger", "cola"]).await;
+    assert_eq!(waiter.cart_note(None).unwrap(), None, "the cart is empty");
+    over_the_network(&waiter, &till, false);
+    age(&till, WAIT_MS);
+    let act = due(&till, true)[0].act.clone();
+    for papers in [
+        waiter.kitchen_papers_to_print(42, EPSON, true),
+        till.kitchen_papers_print_here(act, 42, EPSON, true),
+    ] {
+        assert_eq!(papers.len(), 2);
+        for p in papers {
+            assert_eq!(p.chit.chit.top_notes, ["Allergy: nuts", "Together"]);
+        }
+    }
+}
+
 /// "Printed" may arrive before the paper it is about.
 #[tokio::test]
 async fn news_of_a_paper_waits_for_the_paper() {

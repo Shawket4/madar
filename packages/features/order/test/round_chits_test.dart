@@ -14,7 +14,11 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 CartLineChit _chit(String? host, int byte) => CartLineChit(
   // The slip carries its marker in `at`, so the fake can render it again.
-  chit: KitchenSlip(at: '$byte', topNotes: const [], items: const []),
+  chit: KitchenSlip(
+    at: '$byte',
+    topNotes: const ['Allergy: nuts'],
+    items: const [],
+  ),
   preview: const [],
   bytes: Uint8List.fromList([byte]),
   target: ChitPrinterTarget(host: host, port: host == null ? null : 9100),
@@ -28,6 +32,9 @@ class _Fake implements MadarBridge {
 
   /// The papers the core was told came out, by their place in [chits].
   final List<String> printed = [];
+
+  /// The notes on each slip drawn again for another printer.
+  final List<List<String>> renderedNotes = [];
 
   /// Station printers that are off.
   Set<String> down = {};
@@ -57,6 +64,7 @@ class _Fake implements MadarBridge {
       return null;
     }
     if (name == #renderKitchenSlip) {
+      renderedNotes.add((a[#slip] as KitchenSlip).topNotes);
       return Uint8List.fromList([int.parse((a[#slip] as KitchenSlip).at)]);
     }
     if (name == #sendToPrinter) {
@@ -159,6 +167,9 @@ void main() {
         [1],
         [3],
       ], reason: 'the grill dishes fall back to the till printer');
+      expect(bridge.renderedNotes, [
+        ['Allergy: nuts'],
+      ], reason: 'and keep the order notes');
     },
   );
 }
