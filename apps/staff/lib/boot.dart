@@ -480,6 +480,9 @@ String dawamErrorText(
   // needs …") is not for the person (E2E roster, a manager's holiday tap).
   MadarError_Forbidden(:final action) when action.isNotEmpty =>
     action.startsWith('Forbidden: ') ? action.substring(11) : action,
+  MadarError_Offline(detail: blockedUpstreamDetail) => word(
+    'err.blocked_upstream',
+  ),
   MadarError_Offline() => word('staff.needs_connection'),
   _ => human(e),
 };

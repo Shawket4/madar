@@ -32,6 +32,19 @@ void main() {
     }
   });
 
+  test('a network that blocks the server says so', () {
+    expect(
+      staffErrorText(
+        const MadarError.offline(
+          detail:
+              'blocked before reaching the Madar server (403 without a Madar answer)',
+        ),
+        words,
+      ),
+      '<err.blocked_upstream>',
+    );
+  });
+
   test("the bridge's humanMessage says it too", () {
     expect(
       _Words().humanMessage(
