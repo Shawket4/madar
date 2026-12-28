@@ -763,7 +763,12 @@ class _Suggestions extends ConsumerWidget {
                 icon: 'sparkles',
                 title: g.fromEmployeeName != null
                     ? '${g.employeeName} ↔ ${g.fromEmployeeName}'
-                    : '${g.employeeName} → ${g.shiftName}',
+                    // Each name in its own direction, so the arrow points
+                    // from the person to the shift whatever script they use.
+                    : f.isArabic
+                    ? '\u2068${g.employeeName}\u2069 ${f.arrow} '
+                          '\u2068${g.shiftName}\u2069'
+                    : '${g.employeeName} ${f.arrow} ${g.shiftName}',
                 meta: [
                   f.fmtDate(g.date),
                   why,

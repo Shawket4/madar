@@ -6,6 +6,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 
+import '../rules/rules_form.dart' show readArrow;
 import '../shared/team_util.dart';
 import '../shared/week.dart' show addDays;
 
@@ -250,7 +251,7 @@ ExcelConfig attendanceExcel(
   return ExcelConfig(
     filename: 'Madar-Attendance',
     logoUrl: logoUrl,
-    meta: '$from → $to',
+    meta: '$from ${readArrow(t)} $to',
     sheets: [
       _erase(
         ExcelSheet<AttendanceRecord>(

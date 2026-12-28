@@ -262,12 +262,12 @@ class PricesTab extends ConsumerWidget {
           t('inventory.reports.suggestion'),
           (r) => r.cheaperSupplierName,
           minWidth: 224,
-          cell: (_, r) => r.cheaperSupplierName == null
+          cell: (context, r) => r.cheaperSupplierName == null
               ? const Text('—')
               : DashStatusPill(
                   small: true,
                   tone: DashTone.info,
-                  icon: 'arrow-right',
+                  icon: DashIcon.arrowForward(context),
                   label: t(
                     'inventory.reports.switchTo',
                     args: {
