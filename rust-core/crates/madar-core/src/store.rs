@@ -1968,12 +1968,13 @@ const HELD: &str = "WITH RECURSIVE held(seq) AS ( \
 
 /// Ops that say how one thing stands now, so two on the same thing must land
 /// in the order they were tapped. None of them belongs to a till.
-const TAPS: [&str; 12] = [
+const TAPS: [&str; 13] = [
     "bump_kitchen",
     "unbump_kitchen",
     "send_cart_to_kitchen",
     "hold_table",
     "release_table",
+    "set_table_stay",
     "clear_table",
     "swap_tables",
     "seat_booking",

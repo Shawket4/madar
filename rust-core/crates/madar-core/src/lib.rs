@@ -238,6 +238,10 @@ mod trust_tests;
 pub mod updates;
 #[cfg(test)]
 mod walk_in_tests;
+/// How long a table is taken: the shared rule over the floor and the bills.
+pub(crate) mod stay;
+#[cfg(test)]
+mod stay_tests;
 pub mod waste;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
@@ -2726,12 +2730,26 @@ impl MadarCore {
             // table again is a 200; a 409 is another till's hold, a booking, a
             // seated ticket or plates still on it: refused, so it is stuck.
             "hold_table" => {
-                let cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                rebase_json(&mut cmd.request, &["seated_at"], delta);
                 (
                     serde_json::json!({ "op": "hold_table", "teller_id": teller_id, "table_id": cmd.table_id, "request": cmd.request }),
+                    Idem::Yes(&[]),
+                )
+            }
+            // "Staying longer". Never refused for state: the last word stands,
+            // and a party that has left is left alone.
+            stay::OP => {
+                let mut cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                rebase_json(&mut cmd.request, &["set_at"], delta);
+                (
+                    serde_json::json!({ "op": "set_table_stay", "teller_id": teller_id, "table_id": cmd.table_id, "request": cmd.request }),
                     Idem::Yes(&[]),
                 )
             }
@@ -8451,6 +8469,7 @@ impl MadarCore {
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
         let mut view = held::layout(&self.store, &self.lan_device_id())?;
         held::attach_guests(&mut view, &self.booking_guests());
+        stay::attach(self, &mut view, &self.room()?);
         Ok(view)
     }
 
@@ -8654,15 +8673,40 @@ impl MadarCore {
             )?;
         }
         if let Some(new) = after.filter(|a| Some(a) != before.as_ref()) {
+            // When the party sat: a draft moved between tables keeps its clock.
+            let table = held::load_tables(&self.store)?
+                .into_iter()
+                .find(|t| t.id == new);
+            let request = match table.as_ref().and_then(|t| t.seated_at.as_ref()) {
+                Some(at) => serde_json::json!({ "seated_at": at }),
+                None => serde_json::json!({}),
+            };
             let cmd = held::TableStateCommand {
                 table_id: new.clone(),
-                request: serde_json::json!({}),
+                request,
             };
             self.enqueue_held_op(
                 "hold_table",
                 format!("table-hold:{new}:{}", uuid::Uuid::new_v4()),
                 &serde_json::to_string(&cmd)?,
             )?;
+            // And what staff said about their end: the same change, said again
+            // for the table they are at now.
+            if let Some(t) = table.filter(|_| before.is_some()) {
+                if let (Some(set_at), Some(id)) = (t.staff_end_set_at, t.staff_end_id) {
+                    let cmd = held::TableStateCommand {
+                        table_id: new,
+                        request: serde_json::json!({
+                            "id": id, "set_at": set_at, "end_at": t.staff_end_at
+                        }),
+                    };
+                    self.enqueue_held_op(
+                        stay::OP,
+                        format!("table-stay:{id}:{}", uuid::Uuid::new_v4()),
+                        &serde_json::to_string(&cmd)?,
+                    )?;
+                }
+            }
         }
         Ok(())
     }
@@ -10867,12 +10911,18 @@ impl MadarCore {
             for i in items.iter().filter(|i| {
                 matches!(
                     i.op_type.as_str(),
-                    "clear_table" | "hold_table" | "release_table"
+                    "clear_table" | "hold_table" | "release_table" | stay::OP
                 )
             }) {
                 let Ok(cmd) = serde_json::from_str::<held::TableStateCommand>(&i.payload) else {
                     continue;
                 };
+                if i.op_type == stay::OP {
+                    if let Some(said) = stay::queued(&cmd.request) {
+                        let _ = stay::set_local(&self.store, &cmd.table_id, &said);
+                    }
+                    continue;
+                }
                 let status = match i.op_type.as_str() {
                     "hold_table" => "seated",
                     // The party ate: the table is waiting for a cloth, not
@@ -10890,7 +10940,12 @@ impl MadarCore {
                     Some(status),
                     None,
                     false,
-                    Some(&self.corrected_now().rfc3339()),
+                    // When they sat, not when this read runs.
+                    Some(
+                        cmd.request["seated_at"]
+                            .as_str()
+                            .unwrap_or(&self.corrected_now().rfc3339()),
+                    ),
                 );
             }
         }
@@ -17312,6 +17367,10 @@ mod lifecycle_tests {
             ("hold_table", json!({ "table_id": u(13), "request": {} })),
             ("release_table", json!({ "table_id": u(13), "request": {} })),
             (
+                "set_table_stay",
+                json!({ "table_id": u(13), "request": { "id": u(15), "set_at": "2026-09-24T09:00:00Z", "end_at": null } }),
+            ),
+            (
                 "seat_booking",
                 json!({ "booking_id": u(14), "request": {} }),
             ),
@@ -20017,6 +20076,15 @@ mod lifecycle_tests {
                 ser(&held::TableStateCommand {
                     table_id: u(22),
                     request: serde_json::json!({ "bus": true }),
+                }),
+            ),
+            (
+                "set_table_stay",
+                ser(&held::TableStateCommand {
+                    table_id: u(22),
+                    request: serde_json::json!({
+                        "id": u(27), "set_at": "2026-09-24T09:00:00Z", "end_at": "2026-09-24T10:30:00Z"
+                    }),
                 }),
             ),
             (

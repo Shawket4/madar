@@ -127,6 +127,7 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         | "fulfill_table_transfer"
         | "clear_table"
         | "hold_table"
+        | "set_table_stay"
         | "release_table" => &[FLOOR][..],
         // A LAN peer's op mirrored here: its bills and kitchen work overlay the
         // boards. The Customers tab only for a customer op or a sale

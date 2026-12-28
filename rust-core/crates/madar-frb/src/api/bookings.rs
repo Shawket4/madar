@@ -50,11 +50,28 @@ pub struct _WalkInWarningView {
     /// The guest's own words and phone, as typed; only with `bookings.read`.
     pub notes: Option<String>,
     pub guest_phone: Option<String>,
+    /// A free table that seats them and nobody has booked soon, if any.
+    pub suggested_table_id: Option<String>,
+    pub suggested_table_label: Option<String>,
 }
 
 impl MadarBridge {
+    /// Before anyone is seated at `table_id`: its next booking when it starts
+    /// within the branch's usual stay, and a table that would do instead.
+    /// `booking_id`: the booked party being seated, whose own booking is not
+    /// in their way. A local read; it never touches the network.
+    #[frb(sync)]
+    pub fn seating_check(
+        &self,
+        table_id: String,
+        covers: Option<i32>,
+        booking_id: Option<String>,
+    ) -> Option<WalkInWarningView> {
+        self.inner.seating_check(table_id, covers, booking_id)
+    }
+
     /// Seating a walk-in at `table_id` now: the table's next booking when it
-    /// starts within 90 minutes, else `None`. A local read on the corrected
+    /// starts within a usual stay, else `None`. A local read on the corrected
     /// clock; it never touches the network.
     #[frb(sync)]
     pub fn walk_in_check(&self, table_id: String) -> Option<WalkInWarningView> {

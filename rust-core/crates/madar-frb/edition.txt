@@ -214,6 +214,7 @@ search_customers
 search_orders
 seat_booking
 seat_table
+seating_check
 send_to_printer
 serve_lines_cart
 serve_lines_ticket
@@ -242,6 +243,9 @@ split_auto_fill
 split_rest_here
 start_realtime
 start_reconfigure
+stay_longer
+stay_until
+stay_usual
 suggested_opening_cash_minor
 swap_floor_tables
 switch_to_draft

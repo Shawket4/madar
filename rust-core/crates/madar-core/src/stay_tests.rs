@@ -149,7 +149,10 @@ async fn a_table_says_until_when_and_how_far_over() {
 async fn long_over_reads_in_hours() {
     let core = core().await;
     floor(&core, &[table(&core, T4, "T4", Some(170), json!({}))]);
-    assert_eq!(view(&core, T4).over_by.as_deref(), Some("Over by 1 h 20 min"));
+    assert_eq!(
+        view(&core, T4).over_by.as_deref(),
+        Some("Over by 1 h 20 min")
+    );
 }
 
 /// The branch's own numbers, from its settings row; without one, 90 and 10.
@@ -167,7 +170,11 @@ async fn the_branchs_own_usual_stay_counts() {
     assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 20);
     // The walk-in is warned as far ahead as a usual stay.
     let at = core.corrected_now() + Duration::minutes(110);
-    put(&core, "booking", &booking(NADINE, "Nadine", at, &[T5], "confirmed"));
+    put(
+        &core,
+        "booking",
+        &booking(NADINE, "Nadine", at, &[T5], "confirmed"),
+    );
     floor(&core, &[table(&core, T5, "T5", None, json!({}))]);
     assert!(core.walk_in_check(T5.into()).is_some());
 }
@@ -309,7 +316,11 @@ async fn needed_by_names_the_next_party_never_their_own() {
     floor(&core, &[table(&core, T4, "T4", Some(30), hint)]);
     assert_eq!(view(&core, T4).needed_by, None);
     let at = now + Duration::minutes(60);
-    put(&core, "booking", &booking(NADINE, "Nadine", at, &[T4], "confirmed"));
+    put(
+        &core,
+        "booking",
+        &booking(NADINE, "Nadine", at, &[T4], "confirmed"),
+    );
     let t = view(&core, T4);
     let time = crate::timefmt::format(
         &core.store,
@@ -329,9 +340,17 @@ async fn needed_by_names_the_next_party_never_their_own() {
 async fn a_booked_party_at_another_table_is_warned_of_its_booking() {
     let core = core().await;
     let now = core.corrected_now();
-    put(&core, "booking", &booking(OMAR, "Omar", now, &[T4], "confirmed"));
+    put(
+        &core,
+        "booking",
+        &booking(OMAR, "Omar", now, &[T4], "confirmed"),
+    );
     let soon = now + Duration::seconds(30 * 60 + 30);
-    put(&core, "booking", &booking(NADINE, "Nadine", soon, &[T5], "confirmed"));
+    put(
+        &core,
+        "booking",
+        &booking(NADINE, "Nadine", soon, &[T5], "confirmed"),
+    );
     floor(
         &core,
         &[

@@ -103,6 +103,8 @@ pub const COUNTED: &[(&str, &str)] = &[
     ("riders.n_orders", "count"),
     // How long a table booked soon is free for a walk-in.
     ("tables.free_for", "minutes"),
+    // How far past their time a party is.
+    ("tables.over_by", "minutes"),
 ];
 
 /// The words for `key` before `args` fill them: in the form its count takes
@@ -1424,6 +1426,20 @@ fn en(key: &str) -> Option<&'static str> {
         "tables.free_for" => "Free for {minutes} min.",
         "tables.free_for_one" => "Free for 1 min.",
         "tables.due_now" => "Due now.",
+        // How long a table is taken ("Staying longer").
+        "tables.over_by" => "Over by {minutes} min",
+        "tables.over_by_one" => "Over by 1 min",
+        "tables.over_by_hours" => "Over by {hours} h {minutes} min",
+        "tables.needed_by" => "Needed by {time}",
+        "tables.until" => "Until {time}",
+        "tables.stay_longer" => "Staying longer",
+        "tables.stay_30" => "30 min more",
+        "tables.stay_60" => "1 hour more",
+        "tables.stay_set_time" => "Until a set time",
+        "tables.stay_usual" => "Back to the usual time",
+        "tables.stay_bad_time" => "Pick a time.",
+        "tables.nobody_there" => "Nobody is sitting at this table.",
+        "tables.seat_at" => "Seat at {table}",
         "tables.seat_anyway" => "Seat anyway",
         "tables.pick_another" => "Pick another table",
         // A booked guest's own words and number, shown as they typed them.
@@ -4468,6 +4484,22 @@ fn ar(key: &str) -> Option<&'static str> {
         "tables.free_for_few" => "متاحة لمدة {minutes} دقائق.",
         "tables.free_for_many" => "متاحة لمدة {minutes} دقيقة.",
         "tables.due_now" => "موعدهم الآن.",
+        "tables.over_by" => "تجاوزوا الوقت بـ {minutes} دقيقة",
+        "tables.over_by_one" => "تجاوزوا الوقت بدقيقة واحدة",
+        "tables.over_by_two" => "تجاوزوا الوقت بدقيقتين",
+        "tables.over_by_few" => "تجاوزوا الوقت بـ {minutes} دقائق",
+        "tables.over_by_many" => "تجاوزوا الوقت بـ {minutes} دقيقة",
+        "tables.over_by_hours" => "تجاوزوا الوقت بـ {hours} س {minutes} د",
+        "tables.needed_by" => "مطلوبة الساعة {time}",
+        "tables.until" => "حتى {time}",
+        "tables.stay_longer" => "باقون وقتًا أطول",
+        "tables.stay_30" => "30 دقيقة إضافية",
+        "tables.stay_60" => "ساعة إضافية",
+        "tables.stay_set_time" => "حتى وقت محدد",
+        "tables.stay_usual" => "العودة إلى الوقت المعتاد",
+        "tables.stay_bad_time" => "اختر وقتًا.",
+        "tables.nobody_there" => "لا أحد على هذه الطاولة.",
+        "tables.seat_at" => "إجلاس على {table}",
         "tables.seat_anyway" => "إجلاس رغم ذلك",
         "tables.pick_another" => "اختيار طاولة أخرى",
         "tables.booking_notes" => "ملاحظات الضيف",
