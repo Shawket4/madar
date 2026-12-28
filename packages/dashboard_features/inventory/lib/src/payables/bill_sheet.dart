@@ -88,6 +88,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
       if (close) Navigator.of(context).pop();
       return true;
     } on Object catch (e) {
+      if (isStaleRefusal(e)) bus.invalidate(payablesPathFamilies);
       if (!mounted) return false;
       setState(() => _busy = false);
       DashToast.error(context, errorMessage(e, t));
