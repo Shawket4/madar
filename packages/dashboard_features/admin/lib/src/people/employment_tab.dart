@@ -422,7 +422,8 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
                   ],
                   onChanged: (v) => _set('pay_method', v),
                 ),
-                if (_s('pay_method') == 'cash')
+                // The account is hidden with the salary; saving keeps it.
+                if (_s('pay_method') == 'cash' || pay == SalaryState.hidden)
                   const SizedBox.shrink()
                 else
                   text(
