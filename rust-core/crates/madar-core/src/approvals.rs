@@ -89,6 +89,22 @@ pub(crate) fn effective_from(g: &AuthzGrants) -> EffectiveSet {
     }
 }
 
+/// The kinds of role a teller row says its person holds at its branch.
+fn kinds_of_row(row: &serde_json::Value) -> madar_authz::Kinds {
+    let mut kinds = madar_authz::Kinds::default();
+    for k in row
+        .get("role_kinds")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .filter_map(madar_authz::RoleKind::parse)
+    {
+        kinds.insert(k);
+    }
+    kinds
+}
+
 pub(crate) fn request(
     cap: Cap,
     amount_minor: Option<i64>,
@@ -480,11 +496,9 @@ impl MadarCore {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
             })?;
-        can_approve(&effective_from(&grants), &approver_id, &subject, req).map_err(|w| {
-            CoreError::Forbidden {
-                resource: "approval".into(),
-                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
-            }
+        can_approve(&grants, &approver_id, &subject, req).map_err(|w| CoreError::Forbidden {
+            resource: "approval".into(),
+            action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
         })?;
         Ok(ApprovalView {
             id: uuid::Uuid::new_v4().to_string(),
@@ -504,11 +518,10 @@ impl MadarCore {
     /// (a row can be edited on the device, a signature cannot) unless their row
     /// is newer, by the same rule as the signed-in person's own rights
     /// (`adopt_feed_permissions`).
-    pub(crate) fn grants_at(
-        &self,
-        branch: &str,
-        user: &str,
-    ) -> Option<crate::session::AuthzGrants> {
+    /// With the kinds of role they hold there, which some acts ask of an
+    /// approver (`madar_authz::needs_a_manager`): a row that names none is
+    /// nobody's manager.
+    pub(crate) fn grants_at(&self, branch: &str, user: &str) -> Option<EffectiveSet> {
         let row = crate::sync_pull::rows_of_type(&self.store, branch, "teller")
             .into_iter()
             .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(user));
@@ -517,13 +530,15 @@ impl MadarCore {
             .and_then(|r| r.get("authz_epoch"))
             .and_then(|x| x.as_i64())
             .unwrap_or(i64::MIN);
-        let of_row = row
-            .as_ref()
-            .and_then(crate::sync_pull::grants_from_teller_row);
+        let of_row = row.as_ref().and_then(|row| {
+            let mut eff = effective_from(&crate::sync_pull::grants_from_teller_row(row)?);
+            eff.kinds = kinds_of_row(row);
+            Some(eff)
+        });
         let Some(list) = self.verified_snapshot(branch) else {
             return of_row;
         };
-        let signed = crate::authz_snapshot::grants_for(&list, user);
+        let signed = list.user(user).filter(|u| u.active).map(|u| u.eff.clone());
         if list.org_epoch >= row_epoch {
             signed.or(of_row)
         } else {
@@ -560,11 +575,9 @@ impl MadarCore {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
             })?;
-        can_approve(&effective_from(&grants), &approver_id, "", req).map_err(|w| {
-            CoreError::Forbidden {
-                resource: "approval".into(),
-                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
-            }
+        can_approve(&grants, &approver_id, "", req).map_err(|w| CoreError::Forbidden {
+            resource: "approval".into(),
+            action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
         })?;
         Ok((approver_id, approver_name))
     }

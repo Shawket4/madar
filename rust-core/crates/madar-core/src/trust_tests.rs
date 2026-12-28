@@ -216,6 +216,74 @@ async fn a_waiter_asks_a_manager_before_a_bill_comes_off() {
     assert_eq!(d.outcome, "allow");
 }
 
+/// "A manager's PIN" (owner, 2026-12-28), with the internet off: a cashier, who
+/// may void alone, approves no waiter's void; a manager does, also by a role the
+/// owner made (its kind is what counts), and so does the owner. Any other act is
+/// approved by whoever may do it, as before.
+#[test]
+fn offline_only_a_manager_or_the_owner_approves_a_waiters_void() {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let hash = |pin: &str| {
+        let salt = SaltString::encode_b64(b"0123456789abcdef").unwrap();
+        argon2::Argon2::default()
+            .hash_password(pin.as_bytes(), &salt)
+            .unwrap()
+            .to_string()
+    };
+    let core = core();
+    sign_in(&core, TELLER, &["tickets.void"]);
+    // PIN, the kinds the server's row names, the owner's mark, may approve.
+    let people = [
+        ("1111", serde_json::json!(["teller"]), false, false),
+        (
+            "2222",
+            serde_json::json!(["waiter", "teller"]),
+            false,
+            false,
+        ),
+        ("3333", serde_json::json!(["branch_manager"]), false, true),
+        ("4444", serde_json::json!(["org_admin"]), true, true),
+        ("5555", serde_json::Value::Null, false, false),
+    ];
+    let id = |pin: &str| format!("00000000-0000-0000-0000-00000000{pin}");
+    let bundle = serde_json::json!({
+        "org_id": ORG, "generated_at": "2026-12-28T10:00:00Z", "lan_secret": "00",
+        "tellers": people.iter().map(|(pin, ..)| serde_json::json!({
+            "user_id": id(pin), "name": pin, "role": "teller", "is_active": true, "offline_pin_hash": hash(pin),
+        })).collect::<Vec<_>>(),
+    });
+    core.store
+        .kv_put(crate::session::BUNDLE_KEY, &bundle.to_string())
+        .unwrap();
+    for (pin, kinds, owner, _) in &people {
+        let row = serde_json::json!({
+            "id": id(pin), "role_kinds": kinds, "is_owner": owner,
+            "capabilities": ["tickets.void", "orders.void", "pos.sign_in"],
+        });
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                    rusqlite::params![BRANCH, id(pin), row.to_string()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+    for (pin, kinds, _, may) in &people {
+        let got = core.approve_ticket_void((*pin).into(), TICKET.into(), None);
+        assert_eq!(got.is_ok(), *may, "{kinds}: {got:?}");
+        if let Err(e) = got {
+            assert!(
+                format!("{e:?}").contains("This needs a manager's approval."),
+                "{e:?}"
+            );
+        }
+        let sale = core.approve_act((*pin).into(), "orders.void".into(), None, None, Some(false));
+        assert!(sale.is_ok(), "{kinds}: {sale:?}");
+    }
+}
+
 // ── CORE-W2-3 ───────────────────────────────────────────────────────────────
 
 /// A dead 450.00 cash sale.
