@@ -263,6 +263,8 @@ void main() {
       expect(DashTime.parse('12am'), '00:00');
       expect(DashTime.parse('12 pm'), '12:00');
       expect(DashTime.parse('٩:٣٠ م'), '21:30');
+      expect(DashTime.parse('9 صباحًا'), '09:00');
+      expect(DashTime.parse('9 صباحاً'), '09:00');
       expect(DashTime.parse('24:00'), '00:00');
       expect(DashTime.parse('21:5'), isNull);
       expect(DashTime.parse('25'), isNull);
