@@ -185,6 +185,31 @@ void main() {
     });
   }
 
+  testWidgets('a code sent a moment ago can still be typed', (t) async {
+    await pumpApp(t, lang: 'en');
+    Future<void> send() async {
+      await t.enterText(find.byType(EditableText), '01001234567');
+      await t.tap(find.text(tr('staff.send_code')));
+      await frames(t);
+    }
+
+    // Any other refusal keeps the number step.
+    testCore.refuseCode = DawamError('Too many', 'كتير', code: 'OTP_LIMIT');
+    await send();
+    expect(find.text('Too many'), findsOneWidget);
+    expect(find.text(tr('staff.enter_the_code')), findsNothing);
+
+    testCore.refuseCode = DawamError(
+      'Just sent',
+      'لسه مبعوت',
+      code: 'OTP_RECENTLY_SENT',
+    );
+    await send();
+    expect(find.text(tr('staff.enter_the_code')), findsOneWidget);
+    expect(find.text('Just sent'), findsNothing);
+    await finish(t);
+  });
+
   testWidgets('a business pick refused for its code leads back to the number', (
     t,
   ) async {

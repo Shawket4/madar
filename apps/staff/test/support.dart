@@ -152,7 +152,11 @@ class FakeCore implements DawamBackend {
       );
     }
     who = _phones[phone]!;
+    if (refuseCode case final e?) throw e;
   }
+
+  /// When set, a code request is refused with it (the server's answer).
+  DawamError? refuseCode;
 
   /// What the code check answers, when a test wants something else (a
   /// person in two businesses, an answer with no person).
