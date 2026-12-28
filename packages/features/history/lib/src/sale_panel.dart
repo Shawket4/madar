@@ -520,8 +520,10 @@ class _Actions extends ConsumerWidget {
     // A queued sale CAN be previewed even though it cannot be reprinted: the
     // core kept the receipt it printed on the sale's own row, so a teller can
     // look at the receipt they have just handed over with no network at all.
-    // Reprint stays out until the sale is real on the server.
-    final canPreview = canReprint || state == SaleState.queued;
+    // Reprint stays out until the sale is real on the server. A table's bill
+    // paid offline has no such receipt: Preview waits until it is sent.
+    final canPreview =
+        canReprint || (state == SaleState.queued && receipt != null);
     // Money given back on this sale, as the till holds it (its refunds, the
     // sale's own status): a void would be refused by the server, and points
     // would be earned on money that went back.
