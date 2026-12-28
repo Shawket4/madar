@@ -27,7 +27,7 @@ use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 
 use crate::kds::ChitPrinterTarget;
-use crate::receipt::{self, CartLineChit, KitchenSlip, KitchenSlipItem, PrinterBrand};
+use crate::receipt::{CartLineChit, KitchenSlip, KitchenSlipItem, PrinterBrand};
 use crate::{branch_reads, cart, changes, i18n, kds, lan_sync, ledger, store, tickets, timefmt};
 use crate::{CoreError, MadarCore};
 
