@@ -13,6 +13,14 @@ use crate::{apis::ResponseContent, models};
 use reqwest;
 use serde::{de::Error as _, Deserialize, Serialize};
 
+/// struct for passing parameters to the method [`booking_arrived`]
+#[derive(Clone, Debug)]
+pub struct BookingArrivedParams {
+    /// Booking ID
+    pub id: String,
+    pub arrived_request: models::ArrivedRequest,
+}
+
 /// struct for passing parameters to the method [`booking_availability`]
 #[derive(Clone, Debug)]
 pub struct BookingAvailabilityParams {
@@ -101,12 +109,33 @@ pub struct SeatBookingParams {
     pub seat_booking_request: models::SeatBookingRequest,
 }
 
+/// struct for passing parameters to the method [`unseat_booking`]
+#[derive(Clone, Debug)]
+pub struct UnseatBookingParams {
+    /// Booking ID
+    pub id: String,
+    pub unseat_booking_request: models::UnseatBookingRequest,
+}
+
 /// struct for passing parameters to the method [`update_booking`]
 #[derive(Clone, Debug)]
 pub struct UpdateBookingParams {
     /// Booking ID
     pub id: String,
     pub update_booking_request: models::UpdateBookingRequest,
+}
+
+/// struct for typed errors of method [`booking_arrived`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BookingArrivedError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
 }
 
 /// struct for typed errors of method [`booking_availability`]
@@ -252,6 +281,19 @@ pub enum SeatBookingError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`unseat_booking`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UnseatBookingError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`update_booking`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -263,6 +305,56 @@ pub enum UpdateBookingError {
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
+}
+
+pub async fn booking_arrived(
+    configuration: &configuration::Configuration,
+    params: BookingArrivedParams,
+) -> Result<models::BookingView, Error<BookingArrivedError>> {
+    let uri_str = format!(
+        "{}/bookings/{id}/arrived",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.arrived_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BookingView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BookingView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<BookingArrivedError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
 }
 
 pub async fn booking_availability(
@@ -793,6 +885,56 @@ pub async fn seat_booking(
     } else {
         let content = resp.text().await?;
         let entity: Option<SeatBookingError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn unseat_booking(
+    configuration: &configuration::Configuration,
+    params: UnseatBookingParams,
+) -> Result<models::BookingView, Error<UnseatBookingError>> {
+    let uri_str = format!(
+        "{}/bookings/{id}/unseat",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.unseat_booking_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BookingView`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BookingView`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UnseatBookingError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

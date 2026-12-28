@@ -7,6 +7,7 @@ class AddRoundRequest {
   const AddRoundRequest({
     this.idempotencyKey,
     required this.items,
+    this.kitchenNotes,
     this.notes,
     this.explicitNulls = const {},
   });
@@ -23,12 +24,21 @@ class AddRoundRequest {
           (e) =>
               decObject(e, 'AddRoundRequest.items[]', OrderItemInput.fromJson),
         ),
+        kitchenNotes: decListN<String>(
+          json['kitchen_notes'],
+          'AddRoundRequest.kitchen_notes',
+          (e) => decString(e, 'AddRoundRequest.kitchen_notes[]'),
+        ),
         notes: decStringN(json['notes'], 'AddRoundRequest.notes'),
       );
 
   final String? idempotencyKey;
 
   final List<OrderItemInput> items;
+
+  /// What only the kitchen reads, one entry per item in the order of `items`
+  /// (blank for none). It is on the kitchen's screens and never on the bill.
+  final List<String>? kitchenNotes;
 
   /// The order's note typed with this round: added to the bill's own.
   final String? notes;
@@ -41,6 +51,8 @@ class AddRoundRequest {
     if (idempotencyKey != null || explicitNulls.contains('idempotency_key'))
       'idempotency_key': idempotencyKey,
     'items': items.map((e) => e.toJson()).toList(),
+    if (kitchenNotes != null || explicitNulls.contains('kitchen_notes'))
+      'kitchen_notes': kitchenNotes,
     if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
   };
 

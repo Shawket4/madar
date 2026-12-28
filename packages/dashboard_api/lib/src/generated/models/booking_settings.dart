@@ -90,13 +90,12 @@ class BookingSettings {
 
   final String branchId;
 
-  /// Minutes to clear and lay a table after a party leaves. `null` in a PUT
-  /// keeps what is stored.
+  /// From the party leaving to the table being ready. As above.
   final int? clearingMinutes;
 
   final int defaultDurationMinutes;
 
-  /// Warn staff of an expected clash this many minutes before a booking.
+  /// How long before a booking the tills alert to a table still taken.
   final int? earlyWarningMinutes;
 
   /// Online (public) booking switch. Host bookings work regardless.
@@ -126,7 +125,9 @@ class BookingSettings {
 
   final int slotMinutes;
 
-  /// How long a party usually sits, for the estimate of when a table is free.
+  /// How long a party usually stays: when its table is expected free, and
+  /// how far ahead a walk-in is warned of a booking. Always answered. Left
+  /// out of a save (a dashboard from before these three), it is kept.
   final int? usualStayMinutes;
 
   /// Wire names of optional fields to send as an explicit `null` when unset

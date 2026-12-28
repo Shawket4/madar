@@ -4,28 +4,62 @@ part of '../models.dart';
 
 @immutable
 class SeatBookingRequest {
-  const SeatBookingRequest({this.tableIds, this.explicitNulls = const {}});
+  const SeatBookingRequest({
+    this.alreadyHere,
+    this.seatedAt,
+    this.tableIds,
+    this.theyLeft,
+    this.explicitNulls = const {},
+  });
 
   factory SeatBookingRequest.fromJson(Map<String, Object?> json) =>
       SeatBookingRequest(
+        alreadyHere: decBoolN(
+          json['already_here'],
+          'SeatBookingRequest.already_here',
+        ),
+        seatedAt: decDateTimeN(
+          json['seated_at'],
+          'SeatBookingRequest.seated_at',
+        ),
         tableIds: decListN<String>(
           json['table_ids'],
           'SeatBookingRequest.table_ids',
           (e) => decString(e, 'SeatBookingRequest.table_ids[]'),
         ),
+        theyLeft: decBoolN(json['they_left'], 'SeatBookingRequest.they_left'),
       );
+
+  /// "They're already sitting there": the party at the named tables, seated
+  /// as a walk-in or with a bill, is this booking's. Left out, a table with
+  /// anyone at it is refused.
+  final bool? alreadyHere;
+
+  /// When they sat down, on the till's corrected clock. Now when left out.
+  final DateTime? seatedAt;
 
   /// Seat the party on these tables instead (a walk-in took theirs, or the
   /// host prefers another). Omit to keep the claim.
   final List<String>? tableIds;
+
+  /// "They've left": whoever the system has at the tables is gone. A bill
+  /// there comes off the table and stays open; plates are cleared. Then the
+  /// booked party sits.
+  final bool? theyLeft;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (alreadyHere != null || explicitNulls.contains('already_here'))
+      'already_here': alreadyHere,
+    if (seatedAt != null || explicitNulls.contains('seated_at'))
+      'seated_at': encDateTimeN(seatedAt),
     if (tableIds != null || explicitNulls.contains('table_ids'))
       'table_ids': tableIds,
+    if (theyLeft != null || explicitNulls.contains('they_left'))
+      'they_left': theyLeft,
   };
 
   @override

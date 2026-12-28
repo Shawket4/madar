@@ -84,9 +84,11 @@ final class ErrorCode {
   static const bOMEXISTS = ErrorCode._('BOM_EXISTS');
   static const bOMSELF = ErrorCode._('BOM_SELF');
   static const bOMTOODEEP = ErrorCode._('BOM_TOO_DEEP');
+  static const bOOKINGBRANCHOFFLINE = ErrorCode._('BOOKING_BRANCH_OFFLINE');
   static const bOOKINGLIMIT = ErrorCode._('BOOKING_LIMIT');
   static const bOOKINGNOTACTIVE = ErrorCode._('BOOKING_NOT_ACTIVE');
   static const bOOKINGNOTCHANGEABLE = ErrorCode._('BOOKING_NOT_CHANGEABLE');
+  static const bOOKINGNOTABLE = ErrorCode._('BOOKING_NO_TABLE');
   static const bOOKINGONLINEOFF = ErrorCode._('BOOKING_ONLINE_OFF');
   static const bOOKINGOTHERBRANCH = ErrorCode._('BOOKING_OTHER_BRANCH');
   static const bOOKINGOVERLAP = ErrorCode._('BOOKING_OVERLAP');
@@ -97,6 +99,7 @@ final class ErrorCode {
     'BOOKING_SEATED_TABLE_TAKEN',
   );
   static const bOOKINGSEATEDTOOSMALL = ErrorCode._('BOOKING_SEATED_TOO_SMALL');
+  static const bOOKINGTABLETAKEN = ErrorCode._('BOOKING_TABLE_TAKEN');
   static const bOOKINGTIMENOTOFFERED = ErrorCode._('BOOKING_TIME_NOT_OFFERED');
   static const bOOKINGTOOFAR = ErrorCode._('BOOKING_TOO_FAR');
   static const bOOKINGTOOSOON = ErrorCode._('BOOKING_TOO_SOON');
@@ -645,9 +648,11 @@ final class ErrorCode {
     bOMEXISTS,
     bOMSELF,
     bOMTOODEEP,
+    bOOKINGBRANCHOFFLINE,
     bOOKINGLIMIT,
     bOOKINGNOTACTIVE,
     bOOKINGNOTCHANGEABLE,
+    bOOKINGNOTABLE,
     bOOKINGONLINEOFF,
     bOOKINGOTHERBRANCH,
     bOOKINGOVERLAP,
@@ -656,6 +661,7 @@ final class ErrorCode {
     bOOKINGSEATEDELSEWHERE,
     bOOKINGSEATEDTABLETAKEN,
     bOOKINGSEATEDTOOSMALL,
+    bOOKINGTABLETAKEN,
     bOOKINGTIMENOTOFFERED,
     bOOKINGTOOFAR,
     bOOKINGTOOSOON,

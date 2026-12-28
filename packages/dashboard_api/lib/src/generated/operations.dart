@@ -414,6 +414,13 @@ const List<ApiOperation> apiOperations = [
     'updateBooking',
   ),
   ApiOperation(
+    'booking_arrived',
+    'POST',
+    '/bookings/{id}/arrived',
+    'bookings',
+    'bookingArrived',
+  ),
+  ApiOperation(
     'cancel_booking',
     'POST',
     '/bookings/{id}/cancel',
@@ -440,6 +447,13 @@ const List<ApiOperation> apiOperations = [
     '/bookings/{id}/seat',
     'bookings',
     'seatBooking',
+  ),
+  ApiOperation(
+    'unseat_booking',
+    'POST',
+    '/bookings/{id}/unseat',
+    'bookings',
+    'unseatBooking',
   ),
   ApiOperation(
     'booking_branches',
@@ -1042,6 +1056,13 @@ const List<ApiOperation> apiOperations = [
     '/floor/tables/{id}/release',
     'floor',
     'releaseTable',
+  ),
+  ApiOperation(
+    'set_table_stay',
+    'POST',
+    '/floor/tables/{id}/stay',
+    'floor',
+    'setTableStay',
   ),
   ApiOperation(
     'list_floor_transfers',

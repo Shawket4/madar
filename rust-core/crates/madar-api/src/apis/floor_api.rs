@@ -37,6 +37,14 @@ pub struct ReleaseTableParams {
     pub release_table_request: models::ReleaseTableRequest,
 }
 
+/// struct for passing parameters to the method [`set_table_stay`]
+#[derive(Clone, Debug)]
+pub struct SetTableStayParams {
+    /// Table ID
+    pub id: String,
+    pub table_stay_request: models::TableStayRequest,
+}
+
 /// struct for passing parameters to the method [`swap_tables`]
 #[derive(Clone, Debug)]
 pub struct SwapTablesParams {
@@ -84,6 +92,19 @@ pub enum HoldTableError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ReleaseTableError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`set_table_stay`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SetTableStayError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -225,6 +246,46 @@ pub async fn release_table(
     } else {
         let content = resp.text().await?;
         let entity: Option<ReleaseTableError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// Nothing is moved, cancelled or refused by it: it changes when the table is expected free, and the staff see what follows. A party that has left by the time it arrives is left alone.
+pub async fn set_table_stay(
+    configuration: &configuration::Configuration,
+    params: SetTableStayParams,
+) -> Result<(), Error<SetTableStayError>> {
+    let uri_str = format!(
+        "{}/floor/tables/{id}/stay",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.table_stay_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<SetTableStayError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

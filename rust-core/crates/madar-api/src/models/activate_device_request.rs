@@ -49,6 +49,14 @@ pub struct ActivateDeviceRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub platform: Option<Option<String>>,
+    /// Does the device stay in the shop, as the person setting it up answers? Left out by an app that does not ask.
+    #[serde(
+        rename = "stays_in_shop",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stays_in_shop: Option<Option<bool>>,
 }
 
 impl ActivateDeviceRequest {
@@ -60,6 +68,7 @@ impl ActivateDeviceRequest {
             device_id,
             holds_work_of: None,
             platform: None,
+            stays_in_shop: None,
         }
     }
 }

@@ -141,12 +141,16 @@ pub enum ErrorCode {
     BomSelf,
     #[serde(rename = "BOM_TOO_DEEP")]
     BomTooDeep,
+    #[serde(rename = "BOOKING_BRANCH_OFFLINE")]
+    BookingBranchOffline,
     #[serde(rename = "BOOKING_LIMIT")]
     BookingLimit,
     #[serde(rename = "BOOKING_NOT_ACTIVE")]
     BookingNotActive,
     #[serde(rename = "BOOKING_NOT_CHANGEABLE")]
     BookingNotChangeable,
+    #[serde(rename = "BOOKING_NO_TABLE")]
+    BookingNoTable,
     #[serde(rename = "BOOKING_ONLINE_OFF")]
     BookingOnlineOff,
     #[serde(rename = "BOOKING_OTHER_BRANCH")]
@@ -163,6 +167,8 @@ pub enum ErrorCode {
     BookingSeatedTableTaken,
     #[serde(rename = "BOOKING_SEATED_TOO_SMALL")]
     BookingSeatedTooSmall,
+    #[serde(rename = "BOOKING_TABLE_TAKEN")]
+    BookingTableTaken,
     #[serde(rename = "BOOKING_TIME_NOT_OFFERED")]
     BookingTimeNotOffered,
     #[serde(rename = "BOOKING_TOO_FAR")]
@@ -1061,9 +1067,11 @@ impl std::fmt::Display for ErrorCode {
             Self::BomExists => write!(f, "BOM_EXISTS"),
             Self::BomSelf => write!(f, "BOM_SELF"),
             Self::BomTooDeep => write!(f, "BOM_TOO_DEEP"),
+            Self::BookingBranchOffline => write!(f, "BOOKING_BRANCH_OFFLINE"),
             Self::BookingLimit => write!(f, "BOOKING_LIMIT"),
             Self::BookingNotActive => write!(f, "BOOKING_NOT_ACTIVE"),
             Self::BookingNotChangeable => write!(f, "BOOKING_NOT_CHANGEABLE"),
+            Self::BookingNoTable => write!(f, "BOOKING_NO_TABLE"),
             Self::BookingOnlineOff => write!(f, "BOOKING_ONLINE_OFF"),
             Self::BookingOtherBranch => write!(f, "BOOKING_OTHER_BRANCH"),
             Self::BookingOverlap => write!(f, "BOOKING_OVERLAP"),
@@ -1072,6 +1080,7 @@ impl std::fmt::Display for ErrorCode {
             Self::BookingSeatedElsewhere => write!(f, "BOOKING_SEATED_ELSEWHERE"),
             Self::BookingSeatedTableTaken => write!(f, "BOOKING_SEATED_TABLE_TAKEN"),
             Self::BookingSeatedTooSmall => write!(f, "BOOKING_SEATED_TOO_SMALL"),
+            Self::BookingTableTaken => write!(f, "BOOKING_TABLE_TAKEN"),
             Self::BookingTimeNotOffered => write!(f, "BOOKING_TIME_NOT_OFFERED"),
             Self::BookingTooFar => write!(f, "BOOKING_TOO_FAR"),
             Self::BookingTooSoon => write!(f, "BOOKING_TOO_SOON"),

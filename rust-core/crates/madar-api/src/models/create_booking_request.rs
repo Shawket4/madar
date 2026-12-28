@@ -31,7 +31,7 @@ pub struct CreateBookingRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub duration_minutes: Option<Option<i32>>,
-    /// Create even when no table fits (the booking shows as \"needs a table\").
+    /// Create even when no table fits (the booking shows as \"needs a table\"). Only for `bookings.force`; from anyone else it counts as not sent.
     #[serde(
         rename = "force",
         default,

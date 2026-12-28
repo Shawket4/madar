@@ -91,6 +91,7 @@ Class | Method | HTTP request | Description
 *AuthzApi* | [**set_policy**](docs/AuthzApi.md#set_policy) | **PUT** /authz/policy | 
 *AuthzApi* | [**set_role_grant**](docs/AuthzApi.md#set_role_grant) | **PUT** /authz/roles/{id}/grants | 
 *AuthzApi* | [**user_access**](docs/AuthzApi.md#user_access) | **GET** /authz/users/{id} | 
+*BookingsApi* | [**booking_arrived**](docs/BookingsApi.md#booking_arrived) | **POST** /bookings/{id}/arrived | 
 *BookingsApi* | [**booking_availability**](docs/BookingsApi.md#booking_availability) | **GET** /bookings/availability | 
 *BookingsApi* | [**booking_stats**](docs/BookingsApi.md#booking_stats) | **GET** /bookings/stats | 
 *BookingsApi* | [**cancel_booking**](docs/BookingsApi.md#cancel_booking) | **POST** /bookings/{id}/cancel | 
@@ -102,6 +103,7 @@ Class | Method | HTTP request | Description
 *BookingsApi* | [**no_show_booking**](docs/BookingsApi.md#no_show_booking) | **POST** /bookings/{id}/no-show | 
 *BookingsApi* | [**put_booking_settings**](docs/BookingsApi.md#put_booking_settings) | **PUT** /bookings/settings | Save a branch's booking rules. Needs `bookings.edit` and, at that branch, `delivery.settings.edit` (owner and manager by default).
 *BookingsApi* | [**seat_booking**](docs/BookingsApi.md#seat_booking) | **POST** /bookings/{id}/seat | 
+*BookingsApi* | [**unseat_booking**](docs/BookingsApi.md#unseat_booking) | **POST** /bookings/{id}/unseat | 
 *BookingsApi* | [**update_booking**](docs/BookingsApi.md#update_booking) | **PATCH** /bookings/{id} | 
 *BookingsPublicApi* | [**booking_branches**](docs/BookingsPublicApi.md#booking_branches) | **GET** /public/booking-branches | A shop's branches that take table bookings online.
 *BookingsPublicApi* | [**booking_info**](docs/BookingsPublicApi.md#booking_info) | **GET** /public/branches/{id}/booking-info | A branch's booking rules: party sizes, slot length, lead time and how far ahead.
@@ -193,6 +195,7 @@ Class | Method | HTTP request | Description
 *FloorApi* | [**clear_table**](docs/FloorApi.md#clear_table) | **POST** /floor/tables/{id}/clear | Mark a bussed table ready for the next party.
 *FloorApi* | [**hold_table**](docs/FloorApi.md#hold_table) | **POST** /floor/tables/{id}/hold | Take a table for a party with no bill yet.
 *FloorApi* | [**release_table**](docs/FloorApi.md#release_table) | **POST** /floor/tables/{id}/release | Give back a table a till was holding for its own parked order.
+*FloorApi* | [**set_table_stay**](docs/FloorApi.md#set_table_stay) | **POST** /floor/tables/{id}/stay | The party at this table stays longer (or leaves sooner) than usual.
 *FloorApi* | [**swap_tables**](docs/FloorApi.md#swap_tables) | **POST** /floor/tables/swap | 
 *FloorApi* | [**table_history**](docs/FloorApi.md#table_history) | **GET** /floor/tables/{id}/history | A table's history and what it earns.
 *FloorTransfersApi* | [**cancel_transfer**](docs/FloorTransfersApi.md#cancel_transfer) | **POST** /floor/transfers/{id}/cancel | 
@@ -971,6 +974,7 @@ Class | Method | HTTP request | Description
  - [ApproverResponse](docs/ApproverResponse.md)
  - [ArchiveFilter](docs/ArchiveFilter.md)
  - [ArchiveIngredientRequest](docs/ArchiveIngredientRequest.md)
+ - [ArrivedRequest](docs/ArrivedRequest.md)
  - [AskSwap](docs/AskSwap.md)
  - [AssetBundleRef](docs/AssetBundleRef.md)
  - [AssetGroupRef](docs/AssetGroupRef.md)
@@ -2102,6 +2106,7 @@ Class | Method | HTTP request | Description
  - [TableOrderRequest](docs/TableOrderRequest.md)
  - [TablePosition](docs/TablePosition.md)
  - [TableSitting](docs/TableSitting.md)
+ - [TableStayRequest](docs/TableStayRequest.md)
  - [TapAnswer](docs/TapAnswer.md)
  - [TapLinkInput](docs/TapLinkInput.md)
  - [TapLinkResult](docs/TapLinkResult.md)
@@ -2165,6 +2170,7 @@ Class | Method | HTTP request | Description
  - [TypeChecksum](docs/TypeChecksum.md)
  - [UnpostedDocument](docs/UnpostedDocument.md)
  - [UnregisterPushDevice](docs/UnregisterPushDevice.md)
+ - [UnseatBookingRequest](docs/UnseatBookingRequest.md)
  - [UnsettledPeriod](docs/UnsettledPeriod.md)
  - [Untouched](docs/Untouched.md)
  - [UpdateAccount](docs/UpdateAccount.md)

@@ -5,6 +5,8 @@ part of '../models.dart';
 @immutable
 class BookingView {
   const BookingView({
+    this.arrivedAt,
+    this.bookedTableIds,
     required this.branchId,
     this.cancelReason,
     this.cancelledAt,
@@ -14,6 +16,7 @@ class BookingView {
     this.createdBy,
     this.customerId,
     required this.endsAt,
+    this.expectedAt,
     required this.guestName,
     required this.guestPhone,
     required this.heldFrom,
@@ -21,12 +24,9 @@ class BookingView {
     required this.locale,
     required this.needsTable,
     this.noShowAt,
-    this.arrivedAt,
-    this.expectedAt,
     this.noShowUndoneAt,
-    this.onTheWayAt,
-    this.tableChosen,
     this.notes,
+    this.onTheWayAt,
     this.openTicketId,
     required this.partySize,
     required this.phoneVerified,
@@ -36,6 +36,7 @@ class BookingView {
     required this.source,
     required this.startsAt,
     required this.status,
+    this.tableChosen,
     required this.tableIds,
     required this.tableLabels,
     this.tablesUnconfirmed,
@@ -44,6 +45,12 @@ class BookingView {
   });
 
   factory BookingView.fromJson(Map<String, Object?> json) => BookingView(
+    arrivedAt: decDateTimeN(json['arrived_at'], 'BookingView.arrived_at'),
+    bookedTableIds: decListN<String>(
+      json['booked_table_ids'],
+      'BookingView.booked_table_ids',
+      (e) => decString(e, 'BookingView.booked_table_ids[]'),
+    ),
     branchId: decString(json['branch_id'], 'BookingView.branch_id'),
     cancelReason: decStringN(
       json['cancel_reason'],
@@ -56,6 +63,7 @@ class BookingView {
     createdBy: decStringN(json['created_by'], 'BookingView.created_by'),
     customerId: decStringN(json['customer_id'], 'BookingView.customer_id'),
     endsAt: decDateTime(json['ends_at'], 'BookingView.ends_at'),
+    expectedAt: decDateTimeN(json['expected_at'], 'BookingView.expected_at'),
     guestName: decString(json['guest_name'], 'BookingView.guest_name'),
     guestPhone: decString(json['guest_phone'], 'BookingView.guest_phone'),
     heldFrom: decDateTime(json['held_from'], 'BookingView.held_from'),
@@ -63,18 +71,15 @@ class BookingView {
     locale: decString(json['locale'], 'BookingView.locale'),
     needsTable: decBool(json['needs_table'], 'BookingView.needs_table'),
     noShowAt: decDateTimeN(json['no_show_at'], 'BookingView.no_show_at'),
-    arrivedAt: decDateTimeN(json['arrived_at'], 'BookingView.arrived_at'),
-    expectedAt: decDateTimeN(json['expected_at'], 'BookingView.expected_at'),
     noShowUndoneAt: decDateTimeN(
       json['no_show_undone_at'],
       'BookingView.no_show_undone_at',
     ),
+    notes: decStringN(json['notes'], 'BookingView.notes'),
     onTheWayAt: decDateTimeN(
       json['on_the_way_at'],
       'BookingView.on_the_way_at',
     ),
-    tableChosen: decBoolN(json['table_chosen'], 'BookingView.table_chosen'),
-    notes: decStringN(json['notes'], 'BookingView.notes'),
     openTicketId: decStringN(
       json['open_ticket_id'],
       'BookingView.open_ticket_id',
@@ -93,6 +98,7 @@ class BookingView {
     source: decString(json['source'], 'BookingView.source'),
     startsAt: decDateTime(json['starts_at'], 'BookingView.starts_at'),
     status: decString(json['status'], 'BookingView.status'),
+    tableChosen: decBoolN(json['table_chosen'], 'BookingView.table_chosen'),
     tableIds: decList<String>(
       json['table_ids'],
       'BookingView.table_ids',
@@ -109,6 +115,13 @@ class BookingView {
     ),
     updatedAt: decDateTime(json['updated_at'], 'BookingView.updated_at'),
   );
+
+  /// Staff said the guest is here, waiting to be seated.
+  final DateTime? arrivedAt;
+
+  /// The tables booked: once seated, the ones from before the party sat,
+  /// which "Not here yet" gives back.
+  final List<String>? bookedTableIds;
 
   final String branchId;
 
@@ -131,6 +144,9 @@ class BookingView {
 
   final DateTime endsAt;
 
+  /// When they are due, for a drive that is known.
+  final DateTime? expectedAt;
+
   final String guestName;
 
   final String guestPhone;
@@ -148,22 +164,13 @@ class BookingView {
 
   final DateTime? noShowAt;
 
-  /// Staff said the guest is here, waiting to be seated.
-  final DateTime? arrivedAt;
-
-  /// When they are due, for a drive that is known.
-  final DateTime? expectedAt;
-
   /// It was a no-show until a seating from before that arrived.
   final DateTime? noShowUndoneAt;
 
+  final String? notes;
+
   /// The guest said "On my way".
   final DateTime? onTheWayAt;
-
-  /// The guest picked this table themselves: ask before giving them another.
-  final bool? tableChosen;
-
-  final String? notes;
 
   /// The ticket this party is (or was) eating on. DERIVED from
   /// `open_tickets.booking_id` — the live one if there is one, else the
@@ -188,6 +195,9 @@ class BookingView {
   /// `confirmed` | `seated` | `completed` | `no_show` | `cancelled`.
   final String status;
 
+  /// The guest picked this table themselves: ask before giving them another.
+  final bool? tableChosen;
+
   final List<String> tableIds;
 
   final List<String> tableLabels;
@@ -203,6 +213,10 @@ class BookingView {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (arrivedAt != null || explicitNulls.contains('arrived_at'))
+      'arrived_at': encDateTimeN(arrivedAt),
+    if (bookedTableIds != null || explicitNulls.contains('booked_table_ids'))
+      'booked_table_ids': bookedTableIds,
     'branch_id': branchId,
     if (cancelReason != null || explicitNulls.contains('cancel_reason'))
       'cancel_reason': cancelReason,
@@ -218,6 +232,8 @@ class BookingView {
     if (customerId != null || explicitNulls.contains('customer_id'))
       'customer_id': customerId,
     'ends_at': encDateTime(endsAt),
+    if (expectedAt != null || explicitNulls.contains('expected_at'))
+      'expected_at': encDateTimeN(expectedAt),
     'guest_name': guestName,
     'guest_phone': guestPhone,
     'held_from': encDateTime(heldFrom),
@@ -226,17 +242,11 @@ class BookingView {
     'needs_table': needsTable,
     if (noShowAt != null || explicitNulls.contains('no_show_at'))
       'no_show_at': encDateTimeN(noShowAt),
-    if (arrivedAt != null || explicitNulls.contains('arrived_at'))
-      'arrived_at': encDateTimeN(arrivedAt),
-    if (expectedAt != null || explicitNulls.contains('expected_at'))
-      'expected_at': encDateTimeN(expectedAt),
     if (noShowUndoneAt != null || explicitNulls.contains('no_show_undone_at'))
       'no_show_undone_at': encDateTimeN(noShowUndoneAt),
+    if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
     if (onTheWayAt != null || explicitNulls.contains('on_the_way_at'))
       'on_the_way_at': encDateTimeN(onTheWayAt),
-    if (tableChosen != null || explicitNulls.contains('table_chosen'))
-      'table_chosen': tableChosen,
-    if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
     if (openTicketId != null || explicitNulls.contains('open_ticket_id'))
       'open_ticket_id': openTicketId,
     'party_size': partySize,
@@ -250,6 +260,8 @@ class BookingView {
     'source': source,
     'starts_at': encDateTime(startsAt),
     'status': status,
+    if (tableChosen != null || explicitNulls.contains('table_chosen'))
+      'table_chosen': tableChosen,
     'table_ids': tableIds,
     'table_labels': tableLabels,
     if (tablesUnconfirmed != null ||

@@ -12,6 +12,7 @@ class RegisterDeviceRequest {
     required this.kind,
     this.label,
     this.platform,
+    this.staysInShop,
     this.explicitNulls = const {},
   });
 
@@ -32,6 +33,10 @@ class RegisterDeviceRequest {
     ),
     label: decStringN(json['label'], 'RegisterDeviceRequest.label'),
     platform: decStringN(json['platform'], 'RegisterDeviceRequest.platform'),
+    staysInShop: decBoolN(
+      json['stays_in_shop'],
+      'RegisterDeviceRequest.stays_in_shop',
+    ),
   );
 
   final String? appVersion;
@@ -49,6 +54,10 @@ class RegisterDeviceRequest {
 
   final String? platform;
 
+  /// Does it stay in the shop? Kept only until somebody has answered: a
+  /// manager's correction is not undone by the next sign-in.
+  final bool? staysInShop;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -63,6 +72,8 @@ class RegisterDeviceRequest {
     if (label != null || explicitNulls.contains('label')) 'label': label,
     if (platform != null || explicitNulls.contains('platform'))
       'platform': platform,
+    if (staysInShop != null || explicitNulls.contains('stays_in_shop'))
+      'stays_in_shop': staysInShop,
   };
 
   @override

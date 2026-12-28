@@ -144,4 +144,24 @@ class FloorApi {
       ),
     );
   }
+
+  /// The party at this table stays longer (or leaves sooner) than usual.
+  ///
+  /// Nothing is moved, cancelled or refused by it: it changes when the table is
+  /// expected free, and the staff see what follows. A party that has left by the
+  /// time it arrives is left alone.
+  ///
+  /// `POST /floor/tables/{id}/stay` (set_table_stay)
+  Future<void> setTableStay({
+    required String id,
+    required TableStayRequest body,
+  }) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/floor/tables/${pathSegment(id)}/stay',
+        body: body.toJson(),
+      ),
+    );
+  }
 }

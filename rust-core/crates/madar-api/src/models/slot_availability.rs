@@ -22,6 +22,9 @@ pub struct SlotAvailability {
     /// The tables the auto-assigner would pick (host view only; empty when unavailable).
     #[serde(rename = "table_ids")]
     pub table_ids: Vec<uuid::Uuid>,
+    /// The pick is two tables the branch has not said can be pushed together (it lists none on its floor plan): look before promising it.
+    #[serde(rename = "tables_unconfirmed", skip_serializing_if = "Option::is_none")]
+    pub tables_unconfirmed: Option<bool>,
 }
 
 impl SlotAvailability {
@@ -36,6 +39,7 @@ impl SlotAvailability {
             ends_at,
             starts_at,
             table_ids,
+            tables_unconfirmed: None,
         }
     }
 }

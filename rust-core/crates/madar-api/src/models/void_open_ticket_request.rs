@@ -14,6 +14,14 @@ use serde::{Deserialize, Serialize};
 /// VoidOpenTicketRequest : Why a bill is torn up. `reason` is typed; `note` is what actually happened, required when the reason is `other`.  Deserialised leniently, because a void queued offline by an older till arrives here months later with the picker's LABEL (`\"Order mistake\"`, or `\"Order mistake — burnt\"`) where the enum now is, and a queued op that fails to parse dead-letters. Those spellings map exactly as migration `20260912020000` mapped the stored rows; an unrecognised string is `other` with the whole text as the note, so nothing the waiter wrote is lost.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VoidOpenTicketRequest {
+    /// A manager's one-time PIN approval for the LIVE route, when the caller's own right is limited (a waiter's is). `/sync/replay` carries its own on the envelope and never reads this. Additive.
+    #[serde(
+        rename = "live_approval",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub live_approval: Option<Option<Box<models::ReplayApproval>>>,
     #[serde(
         rename = "note",
         default,
@@ -34,6 +42,7 @@ impl VoidOpenTicketRequest {
     /// Why a bill is torn up. `reason` is typed; `note` is what actually happened, required when the reason is `other`.  Deserialised leniently, because a void queued offline by an older till arrives here months later with the picker's LABEL (`\"Order mistake\"`, or `\"Order mistake — burnt\"`) where the enum now is, and a queued op that fails to parse dead-letters. Those spellings map exactly as migration `20260912020000` mapped the stored rows; an unrecognised string is `other` with the whole text as the note, so nothing the waiter wrote is lost.
     pub fn new() -> VoidOpenTicketRequest {
         VoidOpenTicketRequest {
+            live_approval: None,
             note: None,
             reason: None,
         }

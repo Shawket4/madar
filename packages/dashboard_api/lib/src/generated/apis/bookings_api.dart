@@ -185,6 +185,25 @@ class BookingsApi {
     );
   }
 
+  /// `POST /bookings/{id}/arrived` (booking_arrived)
+  Future<BookingView> bookingArrived({
+    required String id,
+    required ArrivedRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/bookings/${pathSegment(id)}/arrived',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'booking_arrived',
+      (json) => decObject(json, 'booking_arrived', BookingView.fromJson),
+    );
+  }
+
   /// `POST /bookings/{id}/cancel` (cancel_booking)
   Future<BookingView> cancelBooking({
     required String id,
@@ -249,6 +268,25 @@ class BookingsApi {
       response,
       'seat_booking',
       (json) => decObject(json, 'seat_booking', BookingView.fromJson),
+    );
+  }
+
+  /// `POST /bookings/{id}/unseat` (unseat_booking)
+  Future<BookingView> unseatBooking({
+    required String id,
+    required UnseatBookingRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/bookings/${pathSegment(id)}/unseat',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'unseat_booking',
+      (json) => decObject(json, 'unseat_booking', BookingView.fromJson),
     );
   }
 }

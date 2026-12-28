@@ -67,9 +67,11 @@
 | BomExists | BOM_EXISTS |
 | BomSelf | BOM_SELF |
 | BomTooDeep | BOM_TOO_DEEP |
+| BookingBranchOffline | BOOKING_BRANCH_OFFLINE |
 | BookingLimit | BOOKING_LIMIT |
 | BookingNotActive | BOOKING_NOT_ACTIVE |
 | BookingNotChangeable | BOOKING_NOT_CHANGEABLE |
+| BookingNoTable | BOOKING_NO_TABLE |
 | BookingOnlineOff | BOOKING_ONLINE_OFF |
 | BookingOtherBranch | BOOKING_OTHER_BRANCH |
 | BookingOverlap | BOOKING_OVERLAP |
@@ -78,6 +80,7 @@
 | BookingSeatedElsewhere | BOOKING_SEATED_ELSEWHERE |
 | BookingSeatedTableTaken | BOOKING_SEATED_TABLE_TAKEN |
 | BookingSeatedTooSmall | BOOKING_SEATED_TOO_SMALL |
+| BookingTableTaken | BOOKING_TABLE_TAKEN |
 | BookingTimeNotOffered | BOOKING_TIME_NOT_OFFERED |
 | BookingTooFar | BOOKING_TOO_FAR |
 | BookingTooSoon | BOOKING_TOO_SOON |

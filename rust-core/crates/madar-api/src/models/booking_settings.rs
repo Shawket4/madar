@@ -26,8 +26,24 @@ pub struct BookingSettings {
     pub blackout_dates: Vec<String>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// From the party leaving to the table being ready. As above.
+    #[serde(
+        rename = "clearing_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub clearing_minutes: Option<Option<i32>>,
     #[serde(rename = "default_duration_minutes")]
     pub default_duration_minutes: i32,
+    /// How long before a booking the tills alert to a table still taken.
+    #[serde(
+        rename = "early_warning_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub early_warning_minutes: Option<Option<i32>>,
     /// Online (public) booking switch. Host bookings work regardless.
     #[serde(rename = "enabled")]
     pub enabled: bool,
@@ -65,6 +81,14 @@ pub struct BookingSettings {
     pub require_otp: bool,
     #[serde(rename = "slot_minutes")]
     pub slot_minutes: i32,
+    /// How long a party usually stays: when its table is expected free, and how far ahead a walk-in is warned of a booking. Always answered. Left out of a save (a dashboard from before these three), it is kept.
+    #[serde(
+        rename = "usual_stay_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub usual_stay_minutes: Option<Option<i32>>,
 }
 
 impl BookingSettings {
@@ -86,7 +110,9 @@ impl BookingSettings {
             auto_no_show_minutes: None,
             blackout_dates,
             branch_id,
+            clearing_minutes: None,
             default_duration_minutes,
+            early_warning_minutes: None,
             enabled,
             hold_minutes,
             horizon_days,
@@ -98,6 +124,7 @@ impl BookingSettings {
             reminder_lead_minutes: None,
             require_otp,
             slot_minutes,
+            usual_stay_minutes: None,
         }
     }
 }

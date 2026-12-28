@@ -10394,6 +10394,113 @@
         ]
       }
     },
+    "/bookings/{id}/arrived": {
+      "post": {
+        "tags": [
+          "bookings"
+        ],
+        "operationId": "booking_arrived",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Booking ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/bookings/{id}/cancel": {
       "post": {
         "tags": [
@@ -10719,6 +10826,113 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SeatBookingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/bookings/{id}/unseat": {
+      "post": {
+        "tags": [
+          "bookings"
+        ],
+        "operationId": "unseat_booking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Booking ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnseatBookingRequest"
               }
             }
           },
@@ -24271,6 +24485,108 @@
         "responses": {
           "200": {
             "description": "Table is free"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/floor/tables/{id}/stay": {
+      "post": {
+        "tags": [
+          "floor"
+        ],
+        "summary": "The party at this table stays longer (or leaves sooner) than usual.",
+        "description": "Nothing is moved, cancelled or refused by it: it changes when the table is\nexpected free, and the staff see what follows. A party that has left by the\ntime it arrives is left alone.",
+        "operationId": "set_table_stay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Table ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableStayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept, or an older word than the one that stands"
           },
           "400": {
             "description": "Bad request — validation failed or malformed input",
@@ -93374,6 +93690,13 @@
               "string",
               "null"
             ]
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does the device stay in the shop, as the person setting it up answers?\nLeft out by an app that does not ask."
           }
         }
       },
@@ -93539,6 +93862,13 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemInput"
             }
+          },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What only the kitchen reads, one entry per item in the order of `items`\n(blank for none). It is on the kitchen's screens and never on the bill."
           },
           "notes": {
             "type": [
@@ -95109,6 +95439,19 @@
           "confirm": {
             "type": "boolean",
             "description": "Required (`true`) when the ingredient is still used or holds stock\n(`GET …/usage` says so); otherwise the archive answers 409\n`ARCHIVE_NEEDS_CONFIRMATION`."
+          }
+        }
+      },
+      "ArrivedRequest": {
+        "type": "object",
+        "properties": {
+          "arrived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When staff said it, on the till's corrected clock. Now when left out."
           }
         }
       },
@@ -96740,9 +97083,25 @@
             "type": "string",
             "format": "uuid"
           },
+          "clearing_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "From the party leaving to the table being ready. As above."
+          },
           "default_duration_minutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "early_warning_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long before a booking the tills alert to a table still taken."
           },
           "enabled": {
             "type": "boolean",
@@ -96798,6 +97157,14 @@
           "slot_minutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "usual_stay_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long a party usually stays: when its table is expected free, and\nhow far ahead a walk-in is warned of a booking. Always answered. Left\nout of a save (a dashboard from before these three), it is kept."
           }
         }
       },
@@ -96877,6 +97244,22 @@
           "updated_at"
         ],
         "properties": {
+          "arrived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Staff said the guest is here, waiting to be seated."
+          },
+          "booked_table_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The tables booked: once seated, the ones from before the party sat,\nwhich \"Not here yet\" gives back."
+          },
           "branch_id": {
             "type": "string",
             "format": "uuid"
@@ -96930,6 +97313,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "expected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they are due, for a drive that is known."
+          },
           "guest_name": {
             "type": "string"
           },
@@ -96959,11 +97350,27 @@
             ],
             "format": "date-time"
           },
+          "no_show_undone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "It was a no-show until a seating from before that arrived."
+          },
           "notes": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "on_the_way_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The guest said \"On my way\"."
           },
           "open_ticket_id": {
             "type": [
@@ -97013,6 +97420,10 @@
             "type": "string",
             "description": "`confirmed` | `seated` | `completed` | `no_show` | `cancelled`."
           },
+          "table_chosen": {
+            "type": "boolean",
+            "description": "The guest picked this table themselves: ask before giving them another."
+          },
           "table_ids": {
             "type": "array",
             "items": {
@@ -97025,6 +97436,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "tables_unconfirmed": {
+            "type": "boolean",
+            "description": "Two tables the branch never said can be pushed together: look before\nthe party arrives. Not on the till's feed, which knows the lists."
           },
           "updated_at": {
             "type": "string",
@@ -104066,7 +104481,7 @@
               "boolean",
               "null"
             ],
-            "description": "Create even when no table fits (the booking shows as \"needs a table\")."
+            "description": "Create even when no table fits (the booking shows as \"needs a table\").\nOnly for `bookings.force`; from anyone else it counts as not sent."
           },
           "guest_name": {
             "type": "string"
@@ -105123,6 +105538,13 @@
             },
             "description": "Client-priced items (same shape as a POS order line) — recorded verbatim."
           },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What only the kitchen reads, one entry per item in the order of `items`\n(blank for none). It is on the kitchen's screens and never on the bill."
+          },
           "notes": {
             "type": [
               "string",
@@ -105388,6 +105810,13 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemInput"
             }
+          },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What only the kitchen reads, one entry per item in the order of `items`\n(blank for none). It is on the kitchen's screens and never on the receipt."
           },
           "live_approval": {
             "oneOf": [
@@ -109780,6 +110209,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does it stay in the shop? `true`: fixed, powered, its app in front.\n`false`: carried around. Null: nobody was asked yet. A kitchen screen\nthat stays also keeps its branch's PIN checks (the offline bundle)."
           }
         }
       },
@@ -111771,9 +112207,11 @@
           "BOM_EXISTS",
           "BOM_SELF",
           "BOM_TOO_DEEP",
+          "BOOKING_BRANCH_OFFLINE",
           "BOOKING_LIMIT",
           "BOOKING_NOT_ACTIVE",
           "BOOKING_NOT_CHANGEABLE",
+          "BOOKING_NO_TABLE",
           "BOOKING_ONLINE_OFF",
           "BOOKING_OTHER_BRANCH",
           "BOOKING_OVERLAP",
@@ -111782,6 +112220,7 @@
           "BOOKING_SEATED_ELSEWHERE",
           "BOOKING_SEATED_TABLE_TAKEN",
           "BOOKING_SEATED_TOO_SMALL",
+          "BOOKING_TABLE_TAKEN",
           "BOOKING_TIME_NOT_OFFERED",
           "BOOKING_TOO_FAR",
           "BOOKING_TOO_SOON",
@@ -113004,8 +113443,24 @@
           "is_active": {
             "type": "boolean"
           },
+          "joins_with": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The tables this one can be pushed together with for a big party. Until\nsome table of the branch lists one, any two in one section are."
+          },
           "label": {
             "type": "string"
+          },
+          "last_order_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Their newest round. The tills are not sent it: they have the bills."
           },
           "next_booking": {
             "oneOf": [
@@ -113021,6 +113476,14 @@
           "org_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The party at this table; the same on every table joined for them, and\nwherever they move."
           },
           "party_size": {
             "type": [
@@ -113063,6 +113526,28 @@
           },
           "shape": {
             "type": "string"
+          },
+          "staff_end_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The end staff set (\"Staying longer\"), when they set it and which change\nit was. With `seated_at` and `last_order_at`, what `madar_stay::outlook`\ncalculates the free time from; that time itself is never stored."
+          },
+          "staff_end_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "staff_end_set_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "status": {
             "type": "string"
@@ -136936,6 +137421,13 @@
               "string",
               "null"
             ]
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does it stay in the shop? Kept only until somebody has answered: a\nmanager's correction is not undone by the next sign-in."
           }
         }
       },
@@ -140449,6 +140941,21 @@
       "SeatBookingRequest": {
         "type": "object",
         "properties": {
+          "already_here": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "\"They're already sitting there\": the party at the named tables, seated\nas a walk-in or with a bill, is this booking's. Left out, a table with\nanyone at it is refused."
+          },
+          "seated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they sat down, on the till's corrected clock. Now when left out."
+          },
           "table_ids": {
             "type": [
               "array",
@@ -140459,6 +140966,13 @@
               "format": "uuid"
             },
             "description": "Seat the party on these tables instead (a walk-in took theirs, or the\nhost prefers another). Omit to keep the claim."
+          },
+          "they_left": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "\"They've left\": whoever the system has at the tables is gone. A bill\nthere comes off the table and stays open; plates are cleared. Then the\nbooked party sits."
           }
         }
       },
@@ -142318,6 +142832,10 @@
               "format": "uuid"
             },
             "description": "The tables the auto-assigner would pick (host view only; empty when\nunavailable)."
+          },
+          "tables_unconfirmed": {
+            "type": "boolean",
+            "description": "The pick is two tables the branch has not said can be pushed together\n(it lists none on its floor plan): look before promising it."
           }
         }
       },
@@ -146849,6 +147367,34 @@
           }
         }
       },
+      "TableStayRequest": {
+        "type": "object",
+        "description": "\"Staying longer\": when staff expect the party at a table to leave.",
+        "required": [
+          "id",
+          "set_at"
+        ],
+        "properties": {
+          "end_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null` = back to the usual estimate."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Minted by the device. The same id twice is once."
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was said, by the corrected clock: the last word stands,\nwhichever arrives first."
+          }
+        }
+      },
       "TapAnswer": {
         "type": "object",
         "description": "What the till gets back when it accepts: who to attach to the sale.",
@@ -149586,6 +150132,18 @@
           }
         }
       },
+      "UnseatBookingRequest": {
+        "type": "object",
+        "properties": {
+          "keep_table": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Somebody else is sitting there: they and their bill keep the table, and\nneither is this booking's any more. Left out, the table is freed and an\nunpaid bill stays open at no table."
+          }
+        }
+      },
       "UnsettledPeriod": {
         "type": "object",
         "description": "An older month still to settle (hunt H2-P1).",
@@ -149830,7 +150388,7 @@
               "boolean",
               "null"
             ],
-            "description": "Keep the booking when no table fits after a move (default true)."
+            "description": "Keep the booking when no table fits after a move (default true, for older\ndashboards). Sent `true` without `bookings.force`, it counts as `false`."
           },
           "guest_name": {
             "type": [
@@ -150346,6 +150904,13 @@
               "boolean",
               "null"
             ]
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does it stay in the shop? Left out: unchanged."
           }
         }
       },
@@ -150400,6 +150965,17 @@
               "boolean",
               "null"
             ]
+          },
+          "joins_with": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every table this one can be pushed together with (replaces the list;\neach named table lists this one back). Empty: none."
           },
           "label": {
             "type": [
@@ -152762,6 +153338,17 @@
         "type": "object",
         "description": "Why a bill is torn up. `reason` is typed; `note` is what actually happened,\nrequired when the reason is `other`.\n\nDeserialised leniently, because a void queued offline by an older till\narrives here months later with the picker's LABEL (`\"Order mistake\"`, or\n`\"Order mistake — burnt\"`) where the enum now is, and a queued op that fails\nto parse dead-letters. Those spellings map exactly as migration\n`20260912020000` mapped the stored rows; an unrecognised string is `other`\nwith the whole text as the note, so nothing the waiter wrote is lost.",
         "properties": {
+          "live_approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReplayApproval",
+                "description": "A manager's one-time PIN approval for the LIVE route, when the caller's\nown right is limited (a waiter's is). `/sync/replay` carries its own on\nthe envelope and never reads this. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "note": {
             "type": [
               "string",

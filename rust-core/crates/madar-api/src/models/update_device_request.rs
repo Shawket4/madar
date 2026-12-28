@@ -41,6 +41,14 @@ pub struct UpdateDeviceRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub retired: Option<Option<bool>>,
+    /// Does it stay in the shop? Left out: unchanged.
+    #[serde(
+        rename = "stays_in_shop",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stays_in_shop: Option<Option<bool>>,
 }
 
 impl UpdateDeviceRequest {
@@ -50,6 +58,7 @@ impl UpdateDeviceRequest {
             code: None,
             label: None,
             retired: None,
+            stays_in_shop: None,
         }
     }
 }
