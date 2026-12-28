@@ -48,6 +48,10 @@ pub mod bookings;
 pub mod booking_desk;
 #[cfg(test)]
 mod booking_desk_tests;
+/// The branch hub on this device: its key, the signed list, encrypted links.
+pub mod branch_hub;
+#[cfg(test)]
+mod branch_hub_tests;
 mod branch_reads;
 pub mod cart;
 pub(crate) mod catalog_pricing;
@@ -98,6 +102,7 @@ mod filestore;
 /// Server-backed held orders (parked carts that own floor tables), the
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
+mod hub_secret;
 #[cfg(not(feature = "edition"))]
 pub mod i18n;
 /// Tayar's words: the edition has no riders' app.
@@ -129,6 +134,8 @@ pub mod lan;
 #[cfg(test)]
 mod lan_privacy_tests;
 pub(crate) mod lan_sync;
+#[cfg(test)]
+mod lan_two_tills_tests;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
 pub mod last_config;
 pub(crate) mod ledger;
@@ -607,6 +614,9 @@ pub struct MadarCore {
     lan: Arc<Mutex<Option<Arc<lan::LanRelay>>>>,
     /// Why the last `lan_start` failed (`None` once it succeeds) — the LAN status view.
     lan_last_error: Mutex<Option<String>>,
+    /// The branch hub's list, key and links (`branch_hub`); empty where the
+    /// branch has none.
+    hub: branch_hub::Hub,
     /// Dashboard-only: the runtime-selected org/branch scope override. `None`
     /// (or a `None` field) falls back to the session-derived scope. Persisted to
     /// kv (`dashboard:active_scope`) so the app reopens on the last branch.
@@ -762,6 +772,7 @@ impl MadarCore {
             alert_memory: Arc::new(Mutex::new(realtime::AlertDedup::new())),
             lan: Arc::new(Mutex::new(None)),
             lan_last_error: Mutex::new(None),
+            hub: branch_hub::Hub::default(),
             active_scope: RwLock::new(active_scope),
             sync_state: std::sync::Mutex::new(sync_pull::SyncState::default()),
             scheduler: scheduler::SchedulerState::default(),
@@ -4897,6 +4908,22 @@ impl lan::LanInbound for LanBridge {
         }
     }
 
+    fn role(&self) -> Option<String> {
+        let core = self.core.upgrade()?;
+        // The relay may have started with nobody signed in.
+        core.hub_on().then(|| core.work_kind())
+    }
+
+    fn link_port(&self) -> Option<u16> {
+        self.core.upgrade()?.hub_link_port()
+    }
+
+    fn peer_heard(&self, device_id: &str, host: &str, link_port: Option<u16>) {
+        if let Some(core) = self.core.upgrade() {
+            core.hub_heard(device_id, host, link_port);
+        }
+    }
+
     fn on_lan_message(&self, msg: &lan::LanMessage) {
         let entry = lan_sync::LogEntry {
             key: lan_sync::event_key(&msg.msg_id, msg.replay_op.as_deref()),
@@ -5742,7 +5769,8 @@ impl MadarCore {
 // ── LAN relay control (Phase E) ───────────────────────────────────────────────
 #[cfg_attr(feature = "uniffi-ffi", uniffi::export(async_runtime = "tokio"))]
 impl MadarCore {
-    /// Start the LAN relay for the signed-in branch (idempotent). Needs a session +
+    /// Start the LAN relay for the signed-in branch (idempotent). Needs a session
+    /// (or, where the branch has a hub, only the device's own branch) and
     /// the cached bundle's LAN secret; binds the embedded server, begins discovery
     /// (mDNS + UDP beacon), advertises this till's open shift, and wires any manual
     /// hub. Safe to call after every login — a no-op if already running.
@@ -5761,18 +5789,7 @@ impl MadarCore {
         if self.lan.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
             return Ok(());
         }
-        let session = self
-            .current_session()
-            .ok_or_else(|| CoreError::Unauthenticated {
-                detail: "sign in before starting the LAN relay".into(),
-            })?;
-        let branch_id = session
-            .branch_id
-            .clone()
-            .ok_or_else(|| CoreError::Validation {
-                field: "branch".into(),
-                detail: "no branch bound".into(),
-            })?;
+        let branch_id = self.lan_branch()?;
         let key = self
             .lan_key(&branch_id)
             .ok_or_else(|| CoreError::Validation {
@@ -10543,6 +10560,7 @@ impl MadarCore {
         session::note_bundle_answer(&self.store, &answer);
         if let Ok(bundle) = answer {
             session::cache_bundle(&self.store, &bundle, snapshot);
+            self.hub_take_list().await;
         }
     }
 
@@ -15346,6 +15364,7 @@ mod tests {
     /// A factory person has nothing on a till: the sign-in says where their
     /// work is, in the till's language, and nobody is signed in.
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no production role")]
     async fn a_production_person_never_lands_on_a_till() {
         for (locale, words) in [("en", "Production by Madar"), ("ar", "إنتاج مدار")] {
             let stub = crate::testkit::Stub::start(|r| {

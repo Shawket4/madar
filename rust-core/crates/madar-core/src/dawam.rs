@@ -7419,6 +7419,7 @@ mod tests {
     /// server's sentence on an English phone, as the till's Sync list does
     /// (the server writes English). A refused ping is dropped quietly.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn every_refused_queued_punch_is_said_in_the_phones_language() {
         use crate::testkit::{online_core, Stub, StubResponse, BRANCH, TELLER};
 
@@ -9226,6 +9227,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     fn every_roster_refusal_and_notice_is_in_both_languages() {
         let keys = ROSTER_CODES
             .iter()
@@ -10312,6 +10314,7 @@ mod tests {
     /// month, and refused; now it is dated into the next open one, and the
     /// snapshot says which, for the sheet's "lands in" line.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_new_pay_line_lands_in_the_first_open_month() {
         use crate::testkit::StubResponse;
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -10742,6 +10745,7 @@ mod tests {
     /// day's excuse, of the right length, and a request naming the evening
     /// shift leaves the morning shift alone. RQ-8: the half shows.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn an_approved_request_lands_on_its_own_shift_and_night_excuses_count_right() {
         use crate::testkit::{StubResponse, BRANCH, TELLER};
         let today = today_cairo();
@@ -11565,6 +11569,7 @@ mod tests {
     /// the server's English ("Absent — no check-in recorded") on an Arabic
     /// screen. A line with a reason code is worded here, as on the payslip.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_rule_line_in_the_adjustments_list_is_worded_in_the_phone_language() {
         use crate::testkit::{StubResponse, TELLER};
         let (_stub, core) = cafe(&["hr.attendance.read", "hr.payroll.run"], |m, p, _| match (m, p) {
@@ -11638,6 +11643,7 @@ mod tests {
     /// Decision #1: a closed month is `PERIOD_CLOSED` everywhere, and the
     /// phone says it in the person's language.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_closed_month_is_worded_in_both_languages() {
         use crate::testkit::StubResponse;
         let d = today_cairo().to_string();
@@ -11674,6 +11680,7 @@ mod tests {
     /// `OWN_DECISION`, and the phone says it in the person's language (it
     /// showed the server's English on an Arabic screen).
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn deciding_your_own_flag_is_worded_in_both_languages() {
         use crate::testkit::StubResponse;
         let (_stub, core) = cafe(
@@ -11827,6 +11834,7 @@ mod tests {
     /// overlapping one exists, reads in the phone's language (E2E: English
     /// on an Arabic phone): REQUEST_ALREADY_DECIDED, OVERLAPPING_REQUEST.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn request_refusals_read_in_the_phones_language() {
         use crate::testkit::{StubResponse, TELLER};
         let d = today_cairo().to_string();
@@ -12494,6 +12502,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     fn the_window_words_are_in_both_languages() {
         for k in [
             "staff.week_not_loaded",
@@ -12719,6 +12728,7 @@ mod tests {
     /// withdrawing one that no longer waits, and posting or claiming a shift
     /// that already started (owner's 19 Sep row, B-H1-2).
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_claim_or_open_shift_refused_says_why_in_both_languages() {
         use crate::testkit::{StubResponse, BRANCH};
         let refuse = |code: &str| {
@@ -14332,6 +14342,7 @@ mod tests {
     /// The server's answers to a keyed act sent again read in the phone's
     /// language (sweep T4).
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_keyed_acts_refusals_are_said_in_the_phones_language() {
         use crate::testkit::StubResponse;
         let (_stub, core) = cafe(&["hr.adjustments.create"], move |m, p, r| match (m, p) {

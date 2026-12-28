@@ -756,6 +756,7 @@ mod tests {
     /// code when it has them, a plain sentence for the kind of refusal
     /// otherwise.
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_refused_queued_pay_out_says_why_in_the_tills_language() {
         let stub = Stub::start(|r| {
             if !r.path.starts_with("/sync/replay") {

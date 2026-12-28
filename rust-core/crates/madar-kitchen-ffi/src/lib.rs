@@ -589,6 +589,49 @@ impl KitchenCore {
         }
     }
 
+    // ── The branch hub (phase A2) ───────────────────────────────────────────
+
+    /// What the screen must do for the branch's hub; all false where the branch
+    /// has none.
+    pub fn hub_setup(&self) -> HubSetup {
+        let s = self.core.hub_setup();
+        HubSetup {
+            asked: s.asked,
+            on: s.on,
+            needs_secret: s.needs_secret,
+            screen_on: s.screen_on,
+            links: s.links,
+        }
+    }
+
+    /// A new secret for the system's key storage: store it, read it back, give
+    /// what was read to [`Self::hub_unlock`]. Never log it.
+    pub fn hub_new_secret(&self) -> Result<String, KitchenError> {
+        self.core.hub_new_secret().map_err(|e| human(&self.core, &e))
+    }
+
+    /// Open this screen's key with the secret the system's storage gave.
+    pub async fn hub_unlock(&self, secret: String) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move { core.hub_unlock(secret).await.map_err(|e| human(&core, &e)) }).await?
+    }
+
+    /// The same on Windows and Linux, where the core keeps the secret.
+    pub async fn hub_unlock_desktop(&self) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move { core.hub_unlock_desktop().await.map_err(|e| human(&core, &e)) }).await?
+    }
+
+    /// The app went behind another one (`false`) or came back.
+    pub async fn hub_in_front(&self, front: bool) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move {
+            core.hub_in_front(front).await;
+            Ok(())
+        })
+        .await?
+    }
+
     /// What to advertise over the system's Bonjour (`_madar._tcp`); `None`
     /// while the relay is down. iOS blocks the core's own multicast discovery
     /// without a restricted entitlement, so the host advertises and browses.
@@ -657,6 +700,17 @@ impl KitchenCore {
         );
         Some(message)
     }
+}
+
+/// What the screen must do for the branch's hub (`madar_core::branch_hub`).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct HubSetup {
+    pub asked: bool,
+    pub on: bool,
+    pub needs_secret: bool,
+    /// Keep the screen on: this screen counts only while it is in front.
+    pub screen_on: bool,
+    pub links: u32,
 }
 
 #[derive(uniffi::Record)]

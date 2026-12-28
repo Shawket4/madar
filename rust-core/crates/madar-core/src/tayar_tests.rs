@@ -1591,6 +1591,7 @@ async fn the_list_is_in_the_order_things_are_done() {
 }
 
 #[tokio::test]
+#[cfg_attr(feature = "edition", ignore = "the edition: it has no riders")]
 async fn an_order_is_worded_in_both_languages() {
     let now = wire::parse_rfc3339("2026-12-24T18:41:00Z").unwrap();
     let mut o = order(42, 123_450, now, 43);

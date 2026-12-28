@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:madar/app/diagnostics.dart';
 import 'package:madar/app/host_vault.dart';
+import 'package:madar/app/hub_device.dart';
 import 'package:madar/app/lan_bonjour.dart';
 import 'package:madar/app/lan_retry.dart';
 import 'package:madar/app/updates.dart';
@@ -254,7 +255,13 @@ class RealtimeArmer {
   /// app can keep a socket that still looks open, so the till must close it.
   late final BackgroundRealtimeGate _gate = BackgroundRealtimeGate(
     suspend: _suspend,
-    resume: resumeWith(reopen: call, reread: _reread),
+    resume: resumeWith(
+      reopen: () {
+        unawaited(_core.bridge.hubInFront(front: true));
+        call();
+      },
+      reread: _reread,
+    ),
   );
 
   /// Coming back re-reads every board from the local rows, at most once per
@@ -267,6 +274,7 @@ class RealtimeArmer {
       _ref.read(tillConnectionProvider.notifier);
 
   void _suspend() {
+    unawaited(_core.bridge.hubInFront(front: false));
     final rt = _realtime;
     _realtime = null;
     rt?.stop();
@@ -289,12 +297,23 @@ class RealtimeArmer {
   late final LanRetrier _lan = LanRetrier(
     start: _core.bridge.lanStart,
     isRunning: _core.bridge.lanActive,
-    signedIn: () => _core.bridge.currentSession() != null,
+    // Where the branch has a hub, a device is on the shop's network with nobody
+    // signed in on it: the others may be working through it.
+    signedIn: () => _core.bridge.currentSession() != null || _hubOn,
     // Native Bonjour advertises + browses once the relay runs (the iPad's
     // only discovery path; a second one everywhere else).
     onStarted: () => unawaited(_bonjour.ensure()),
   );
   late final LanBonjour _bonjour = LanBonjour(bridge: _core.bridge);
+
+  /// This device's part in the branch hub: nothing where there is none.
+  late final HubDevice _hub = HubDevice(
+    setup: _core.bridge.hubSetup,
+    newSecret: _core.bridge.hubNewSecret,
+    unlock: (secret) => _core.bridge.hubUnlock(secret: secret),
+    unlockDesktop: _core.bridge.hubUnlockDesktop,
+  );
+  bool get _hubOn => _core.bridge.hubSetup().on;
   late final TableChangeWatcher _tables = TableChangeWatcher(
     subscribe: _core.bridge.watchTables,
     apply: (tables) => applyTableChanges(_ref, tables),
@@ -312,9 +331,14 @@ class RealtimeArmer {
     // Resubscribes with backoff if the stream drops, and keeps the boards
     // re-reading while it is down (see TableChangeWatcher).
     _tables.start();
+    unawaited(_hub.ensure());
     if (_core.bridge.currentSession() == null) {
       if (_realtime != null) _connection.realtimeDisarmed();
       _realtime = null;
+      if (_hubOn) {
+        _lan.kick();
+        return;
+      }
       _lan.stop();
       unawaited(_bonjour.stop());
       return;

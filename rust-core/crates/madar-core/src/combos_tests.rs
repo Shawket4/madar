@@ -959,6 +959,7 @@ async fn the_combo_sheet_is_drawn_from_the_mirror() {
 /// Every combo / meal / deal refusal is one whole sentence in the till's
 /// language, with no field name for the host to put in front of it.
 #[tokio::test]
+#[cfg_attr(feature = "edition", ignore = "the edition: it has no combos")]
 async fn the_refusals_are_whole_sentences_in_the_tills_language() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed_with(&core, |row| row["combo"]["sell"]["pos"] = json!(false));
@@ -2855,6 +2856,7 @@ fn arabic_slots(row: &mut Value) {
 /// words follow the till's language; a slot with no Arabic name falls back
 /// to its English one, and switching back to English reads English again.
 #[tokio::test]
+#[cfg_attr(feature = "edition", ignore = "the edition: it has no combos")]
 async fn slot_names_follow_the_tills_language_with_an_english_fallback() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed_with(&core, arabic_slots);

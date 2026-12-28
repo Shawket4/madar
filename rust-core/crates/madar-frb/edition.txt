@@ -128,6 +128,11 @@ give_booking_table
 has_permission
 hold_cart
 hold_cart_on_table
+hub_in_front
+hub_new_secret
+hub_setup
+hub_unlock
+hub_unlock_desktop
 is_authenticated
 is_realtime_subscribed
 is_rtl

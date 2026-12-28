@@ -634,6 +634,7 @@ impl MadarCore {
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = None;
         self.lan_stop();
+        self.hub_reset();
         self.api.set_bearer(None);
         *self.session.write().unwrap_or_else(|e| e.into_inner()) = None;
         // The in-memory store's asset dir is keyed by the OLD device id.

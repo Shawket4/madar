@@ -9,6 +9,7 @@ use crate::api::error::MadarError;
 use crate::api::till::HeldLeftOpenView;
 
 pub use madar_core::device::DeviceConfigView;
+pub use madar_core::branch_hub::HubSetupView;
 pub use madar_core::lan::{LanAdvertView, LanStatusView};
 pub use madar_core::reconfigure::{ReconfigureBlockerView, ReconfigureReadinessView};
 pub use madar_core::session::BranchView;
@@ -63,6 +64,17 @@ pub struct _DeviceConfigView {
 }
 
 /// The LAN relay's health (Settings → Device → LAN, and the host's retry loop).
+#[frb(mirror(HubSetupView))]
+pub struct _HubSetupView {
+    pub asked: bool,
+    pub on: bool,
+    pub needs_secret: bool,
+    pub key_listed: bool,
+    pub keep_awake: bool,
+    pub screen_on: bool,
+    pub links: u32,
+}
+
 #[frb(mirror(LanStatusView))]
 pub struct _LanStatusView {
     pub running: bool,
@@ -297,6 +309,43 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn lan_status(&self) -> LanStatusView {
         self.inner.lan_status()
+    }
+
+    // ── The branch hub (phase A2) ──────────────────────────────────────────
+
+    /// What the app must do for the branch's hub here; all false where the
+    /// branch has none.
+    #[frb(sync)]
+    pub fn hub_setup(&self) -> HubSetupView {
+        self.inner.hub_setup()
+    }
+
+    /// A new secret for the system's key storage. Store it, read it back, and
+    /// give what was read to `hub_unlock`. Never log it.
+    #[frb(sync)]
+    pub fn hub_new_secret(&self) -> Result<String, MadarError> {
+        self.inner.hub_new_secret().map_err(MadarError::from)
+    }
+
+    /// Open this device's key with the secret the system's storage gave.
+    pub async fn hub_unlock(&self, secret: String) -> Result<(), MadarError> {
+        self.inner
+            .hub_unlock(secret)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The same on Windows and Linux, where the core keeps the secret.
+    pub async fn hub_unlock_desktop(&self) -> Result<(), MadarError> {
+        self.inner
+            .hub_unlock_desktop()
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The app went behind another one (`false`) or came back.
+    pub async fn hub_in_front(&self, front: bool) {
+        self.inner.hub_in_front(front).await;
     }
 
     /// This device's native Bonjour advert, or `None` while the relay is down.
