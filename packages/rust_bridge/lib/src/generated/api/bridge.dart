@@ -2404,6 +2404,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Back to the usual estimate.
   Future<void> stayUsual({required String tableId});
 
+  /// "They're here", still to be seated.
+  Future<void> bookingArrived({required String bookingId});
+
+  /// "Wait": kept on this device, and said again when the guest is here.
+  void clashWait({required String bookingId});
+
+  /// Give a booking this table instead of its own.
+  Future<void> giveBookingTable({required String bookingId, required String tableId});
+
   /// Catalog ingredients matching a name. Offline.
   List<WasteIngredientView> wasteIngredients({required String query});
 

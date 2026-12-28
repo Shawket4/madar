@@ -62,7 +62,11 @@ FloorTableStateView _table(
 
 /// T1: over by 10. T2: till later, needed by Nadine. T4: free, booked soon.
 /// T9: free, nothing booked.
-FloorLayoutView _layout({required bool arabic}) => FloorLayoutView(
+FloorLayoutView _layout({
+  required bool arabic,
+  List<ClashAlertView>? clashes,
+}) => FloorLayoutView(
+  clashes: clashes,
   sections: const [
     FloorSectionInfo(
       id: 's',
@@ -125,8 +129,56 @@ final _omar = BookingView(
   source: 'public',
 );
 
+/// Omar's T1 has a party past its time; T9 is free.
+ClashAlertView _clash({
+  bool arabic = false,
+  bool urgent = false,
+  bool chosen = false,
+  bool waiting = false,
+}) {
+  ClashChoiceView way(String kind, String key, [String? to]) => ClashChoiceView(
+    kind: kind,
+    label: coreWord(key, arabic: arabic).replaceAll('{table}', 'T9'),
+    tableId: to,
+    tableLabel: to?.toUpperCase(),
+  );
+  final give = chosen
+      ? way('ask_then_move_booking', 'tables.clash_ask', 't9')
+      : way('move_booking', 'tables.clash_give', 't9');
+  final move = way('move_party', 'tables.clash_move_party', 't9');
+  return ClashAlertView(
+    bookingId: 'b-omar',
+    guestName: 'Omar',
+    partySize: 3,
+    tableId: 't1',
+    tableLabel: 'T1',
+    urgent: urgent,
+    headline: coreWord(
+      urgent ? 'tables.clash_here' : 'tables.clash_soon',
+      arabic: arabic,
+    ).replaceAll('{table}', 'T1').replaceAll('{name}', 'Omar').replaceAll(
+      '{time}',
+      arabic ? '08:00 م' : '08:00 PM',
+    ),
+    detail: coreWord(
+      'tables.free_about',
+      arabic: arabic,
+    ).replaceAll('{time}', arabic ? '08:25 م' : '08:25 PM'),
+    chosen: chosen ? coreWord('bookings.chose_table', arabic: arabic) : null,
+    waiting: waiting,
+    choices: [
+      if (chosen) ...[move, give] else ...[give, move],
+      way('wait', 'tables.clash_wait'),
+    ],
+  );
+}
+
 class _Fake implements MadarBridge {
   _Fake({this.arabic = false, this.suggested = 't9'});
+
+  /// What the core says stands in a booking's way; null: nothing.
+  List<ClashAlertView>? clashes;
+  BookingView omar = _omar;
 
   final String? suggested;
   final bool arabic;
@@ -192,6 +244,22 @@ class _Fake implements MadarBridge {
       sent.add('${a[#tableId]} usual');
       return Future<void>.value();
     }
+    if (n == #bookingArrived) {
+      sent.add('${a[#bookingId]} here');
+      return Future<void>.value();
+    }
+    if (n == #clashWait) {
+      sent.add('${a[#bookingId]} waits');
+      return null;
+    }
+    if (n == #giveBookingTable) {
+      sent.add('${a[#bookingId]} gets ${a[#tableId]}');
+      return Future<void>.value();
+    }
+    if (n == #swapTables) {
+      sent.add('${a[#tableA]} to ${a[#tableB]}');
+      return Future<void>.value();
+    }
     if (n == #seatBooking) {
       sent.add('${a[#bookingId]} at ${a[#tableId]}');
       return Future<void>.value();
@@ -201,10 +269,12 @@ class _Fake implements MadarBridge {
       return Future<TillView?>.value();
     }
     if (n == #floorLayout) {
-      return Future<FloorLayoutView>.value(_layout(arabic: arabic));
+      return Future<FloorLayoutView>.value(
+        _layout(arabic: arabic, clashes: clashes),
+      );
     }
     if (n == #listOpenTickets) return Future<List<TicketView>>.value([]);
-    if (n == #listArrivals) return Future<List<BookingView>>.value([_omar]);
+    if (n == #listArrivals) return Future<List<BookingView>>.value([omar]);
     if (n == #listTransferQueue) {
       return Future<List<TransferQueueView>>.value([]);
     }
@@ -524,4 +594,136 @@ void main() {
     await _tap(tester, _key('stay.60'));
     expect(fake.sent, ['t1 +60']);
   });
+
+  // ── A booked table that is not free ────────────────────────────────────────
+
+  _Fake clashing(ClashAlertView a, {bool arabic = false}) =>
+      _Fake(arabic: arabic)..clashes = [a];
+
+  testWidgets('a clash is said over any screen, once, and leads to the choices', (
+    tester,
+  ) async {
+    final fake = await _mount(
+      tester,
+      fake: clashing(_clash()),
+      home: const ClashWatch(child: Text('selling')),
+    );
+    final c = ProviderScope.containerOf(tester.element(find.text('selling')));
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, 'T1 will not be free for Omar at 08:00 PM.');
+    expect(find.byType(MadarModalBody), findsNothing, reason: 'not in the way');
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    await _tap(tester, _key('clash.move_booking'));
+    expect(fake.sent, ['b-omar gets t9']);
+
+    // A minute later the same alert is not said again; a worse one is.
+    c.read(appToastProvider.notifier).dismiss(c.read(appToastProvider)?.id ?? 0);
+    await tester.pump(const Duration(seconds: 61));
+    await _settle(tester);
+    expect(c.read(appToastProvider), isNull);
+    fake.clashes = [_clash(urgent: true)];
+    await tester.pump(const Duration(seconds: 61));
+    await _settle(tester);
+    expect(
+      c.read(appToastProvider)?.text,
+      'Omar is here. T1 is still taken.',
+    );
+  });
+
+  testWidgets('the floor keeps the alert in sight, with every way out', (
+    tester,
+  ) async {
+    final fake = await _mount(tester, fake: clashing(_clash()));
+    await _shot(tester, 'till-en-clash-banner');
+    await _tap(tester, _key('clash.b-omar'));
+    await _shot(tester, 'till-en-clash-sheet');
+    await _tap(tester, _key('clash.move_party'));
+    expect(fake.sent, ['t1 to t9']);
+    await _tap(tester, _key('clash.b-omar'));
+    await _tap(tester, _key('clash.wait'));
+    expect(fake.sent.last, 'b-omar waits');
+    // Closed without an answer: nothing is sent.
+    final before = fake.sent.length;
+    await _tap(tester, _key('clash.b-omar'));
+    await tester.tapAt(const Offset(5, 5));
+    await _settle(tester);
+    expect(fake.sent, hasLength(before));
+  });
+
+  testWidgets('a guest who chose the table is asked before they are moved', (
+    tester,
+  ) async {
+    final fake = await _mount(tester, fake: clashing(_clash(chosen: true)));
+    await _tap(tester, _key('clash.b-omar'));
+    expect(find.text('Chose this table'), findsOneWidget);
+    await _tap(tester, _key('clash.ask_then_move_booking'));
+    expect(fake.sent, isEmpty);
+    expect(find.text('Did Omar say yes to T9?'), findsOneWidget);
+    await _tap(tester, find.text(_w('common.cancel')));
+    expect(fake.sent, isEmpty, reason: 'they said no');
+    await _tap(tester, _key('clash.b-omar'));
+    await _tap(tester, _key('clash.ask_then_move_booking'));
+    await _tap(tester, find.text('Ask them, then give them T9').last);
+    expect(fake.sent, ['b-omar gets t9']);
+  });
+
+  testWidgets("They're here: from the bookings list, and then it says so", (
+    tester,
+  ) async {
+    final fake = await _mount(tester);
+    await _tap(tester, _key('floor.arrivals'));
+    await _tap(tester, _key('arrival.here.b-omar'));
+    expect(fake.sent, ['b-omar here']);
+    await tester.tapAt(const Offset(5, 5));
+    await _settle(tester);
+
+    final late = await _mount(
+      tester,
+      fake: _Fake()
+        ..omar = BookingView(
+          id: 'b-omar',
+          guestName: 'Omar',
+          partySize: 3,
+          startsAt: _at(0),
+          endsAt: _at(90),
+          heldFrom: _at(-15),
+          status: 'confirmed',
+          guestPhone: '01001234567',
+          tableLabels: const ['T7'],
+          tableIds: const ['t7'],
+          needsTable: false,
+          source: 'public',
+          chosen: 'Chose this table',
+          arrivedAt: _at(-2),
+          onTheWay: 'On the way, about 08:10 PM',
+        ),
+    );
+    await _tap(tester, _key('floor.arrivals'));
+    expect(_key('arrival.here.b-omar'), findsNothing);
+    expect(find.text('Here, waiting'), findsOneWidget);
+    expect(find.text('Chose this table'), findsOneWidget);
+    expect(find.text('On the way, about 08:10 PM'), findsNothing);
+    await _shot(tester, 'till-en-arrivals');
+    expect(late.sent, isEmpty);
+  });
+
+  testWidgets('Arabic and a phone', (tester) async {
+    await _mount(
+      tester,
+      size: _phone,
+      fake: clashing(
+        _clash(arabic: true, urgent: true, chosen: true),
+        arabic: true,
+      ),
+    );
+    await _shot(tester, 'phone-ar-clash-banner');
+    await _tap(tester, _key('clash.b-omar'));
+    await _shot(tester, 'phone-ar-clash-sheet');
+    await tester.tapAt(const Offset(5, 5));
+    await _settle(tester);
+    await _tap(tester, _key('floor.arrivals'));
+    await _shot(tester, 'phone-ar-arrivals');
+  });
+
 }

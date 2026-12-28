@@ -44340,6 +44340,21 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   Future<void> stayUsual({required String tableId}) =>
       throw UnimplementedError();
 
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> bookingArrived({required String bookingId}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  void clashWait({required String bookingId}) =>
+      throw UnimplementedError();
+
+  // Until flutter_rust_bridge_codegen runs again.
+  @override
+  Future<void> giveBookingTable({required String bookingId, required String tableId}) =>
+      throw UnimplementedError();
+
   /// Seating a walk-in at `table_id` now: the table's next booking when it
   /// starts within 90 minutes, else `None`. A local read on the corrected
   /// clock; it never touches the network.

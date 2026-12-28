@@ -31,6 +31,9 @@ class BookingView {
 
   /// `public` | `host`.
   final String source;
+  final String? chosen;
+  final String? arrivedAt;
+  final String? onTheWay;
 
   const BookingView({
     required this.id,
@@ -46,6 +49,9 @@ class BookingView {
     required this.tableLabels,
     required this.needsTable,
     required this.source,
+    this.chosen,
+    this.arrivedAt,
+    this.onTheWay,
   });
 
   @override
@@ -62,7 +68,10 @@ class BookingView {
       tableIds.hashCode ^
       tableLabels.hashCode ^
       needsTable.hashCode ^
-      source.hashCode;
+      source.hashCode ^
+      chosen.hashCode ^
+      arrivedAt.hashCode ^
+      onTheWay.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -81,7 +90,10 @@ class BookingView {
           tableIds == other.tableIds &&
           tableLabels == other.tableLabels &&
           needsTable == other.needsTable &&
-          source == other.source;
+          source == other.source &&
+          chosen == other.chosen &&
+          arrivedAt == other.arrivedAt &&
+          onTheWay == other.onTheWay;
 }
 
 /// Before a walk-in sits at a table booked soon: who, when, how long it is
@@ -159,4 +171,93 @@ class WalkInWarningView {
           guestPhone == other.guestPhone &&
           suggestedTableId == other.suggestedTableId &&
           suggestedTableLabel == other.suggestedTableLabel;
+}
+
+/// One way out of a clash, ready to press.
+class ClashChoiceView {
+  final String kind;
+  final String label;
+  final String? tableId;
+  final String? tableLabel;
+
+  const ClashChoiceView({
+    required this.kind,
+    required this.label,
+    this.tableId,
+    this.tableLabel,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ label.hashCode ^ tableId.hashCode ^ tableLabel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClashChoiceView &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          label == other.label &&
+          tableId == other.tableId &&
+          tableLabel == other.tableLabel;
+}
+
+/// A booking whose table is not free for it.
+class ClashAlertView {
+  final String bookingId;
+  final String guestName;
+  final int partySize;
+  final String tableId;
+  final String tableLabel;
+  final bool urgent;
+  final String headline;
+  final String detail;
+  final String? chosen;
+  final bool waiting;
+  final List<ClashChoiceView> choices;
+
+  const ClashAlertView({
+    required this.bookingId,
+    required this.guestName,
+    required this.partySize,
+    required this.tableId,
+    required this.tableLabel,
+    required this.urgent,
+    required this.headline,
+    required this.detail,
+    this.chosen,
+    required this.waiting,
+    required this.choices,
+  });
+
+  @override
+  int get hashCode =>
+      bookingId.hashCode ^
+      guestName.hashCode ^
+      partySize.hashCode ^
+      tableId.hashCode ^
+      tableLabel.hashCode ^
+      urgent.hashCode ^
+      headline.hashCode ^
+      detail.hashCode ^
+      chosen.hashCode ^
+      waiting.hashCode ^
+      choices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClashAlertView &&
+          runtimeType == other.runtimeType &&
+          bookingId == other.bookingId &&
+          guestName == other.guestName &&
+          partySize == other.partySize &&
+          tableId == other.tableId &&
+          tableLabel == other.tableLabel &&
+          urgent == other.urgent &&
+          headline == other.headline &&
+          detail == other.detail &&
+          chosen == other.chosen &&
+          waiting == other.waiting &&
+          choices == other.choices;
 }
