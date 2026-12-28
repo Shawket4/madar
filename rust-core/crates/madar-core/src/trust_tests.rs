@@ -460,8 +460,14 @@ async fn keying_server() -> crate::testkit::Stub {
                 serde_json::json!({ "device_id": "d", "device_token": "cred-1" }),
             ));
         }
-        if req.path.starts_with(&format!("/orgs/{ORG}/offline-auth-bundle")) {
-            return Some(match req.header("x-madar-device-token").as_deref() {
+        let bundle = if crate::EDITION {
+            "/auth/offline-bundle".to_string()
+        } else {
+            format!("/orgs/{ORG}/offline-auth-bundle")
+        };
+        if req.path.starts_with(&bundle) {
+            // The edition's bundle is under `/auth/`.
+            let answer = match req.header("x-madar-device-token").as_deref() {
                 Some("cred-1") => StubResponse::json(
                     200,
                     serde_json::json!({ "org_id": ORG, "generated_at": "2026-12-11T09:00:00Z",
@@ -472,7 +478,8 @@ async fn keying_server() -> crate::testkit::Stub {
                     403,
                     serde_json::json!({ "code": "DEVICE_CREDENTIAL_REQUIRED", "error": "needs a manager" }),
                 ),
-            });
+            };
+            return Some(answer.on_auth());
         }
         None
     })

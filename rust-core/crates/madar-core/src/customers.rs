@@ -1772,6 +1772,7 @@ mod tests {
     /// tracks by their own names; nothing for a non-member or from a server
     /// that sends no balance (the profile then says "Member" alone).
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_members_balance_reads_in_the_programmes_terms() {
         let omar = json!({"id": "c2", "name": "Omar", "is_member": true, "points_balance": 120, "visits_balance": 6});
         let points = json!({"enabled": true, "mode": "points", "card_size": 150});

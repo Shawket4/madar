@@ -121,6 +121,8 @@ pub mod lan;
 #[cfg(test)]
 mod lan_privacy_tests;
 pub(crate) mod lan_sync;
+#[cfg(test)]
+mod lan_two_tills_tests;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
 pub mod last_config;
 pub(crate) mod ledger;
@@ -15155,6 +15157,7 @@ mod tests {
     /// A factory person has nothing on a till: the sign-in says where their
     /// work is, in the till's language, and nobody is signed in.
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no production role")]
     async fn a_production_person_never_lands_on_a_till() {
         for (locale, words) in [("en", "Production by Madar"), ("ar", "إنتاج مدار")] {
             let stub = crate::testkit::Stub::start(|r| {

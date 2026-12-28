@@ -318,7 +318,7 @@ fn now_ms() -> i64 {
 }
 
 /// mDNS service type for Madar LAN peers.
-const SERVICE_TYPE: &str = if crate::EDITION {
+pub(crate) const SERVICE_TYPE: &str = if crate::EDITION {
     "_till._tcp.local."
 } else {
     "_madar._tcp.local."
@@ -662,6 +662,18 @@ impl LanRelay {
     /// sockets; a simulation calls it).
     pub async fn heartbeat(&self) {
         send_digest(&self.shared, None).await;
+    }
+
+    /// The beacon the send loop would broadcast now, for the in-process network.
+    #[cfg(test)]
+    pub(crate) fn beacon(&self) -> String {
+        next_beacon(&self.shared).expect("a beacon")
+    }
+
+    /// A beacon as the receive loop hears it, for the in-process network.
+    #[cfg(test)]
+    pub(crate) fn hear_beacon(&self, text: &str, src: std::net::IpAddr) {
+        hear_beacon(&self.shared, text, src);
     }
 
     /// Send the digest to one peer (a newly discovered one).
@@ -1435,42 +1447,46 @@ pub(crate) async fn bind_beacon(port: u16) -> std::io::Result<UdpSocket> {
     UdpSocket::from_std(sock.into())
 }
 
-/// Broadcast a signed beacon every [`BEACON_EVERY`] — discovery + heartbeat + the
-/// open-shift advert (refreshed each tick so a closed till stops counting fast).
+/// This device's next beacon, signed: discovery + heartbeat + the open-shift
+/// advert.
+fn next_beacon(shared: &RelayShared) -> Option<String> {
+    let open_tills = shared.open_tills.lock().unwrap().clone();
+    let beacon = Beacon {
+        device_id: shared.cfg.device_id.clone(),
+        branch_id: shared.cfg.branch_id.clone(),
+        role: shared.cfg.role.clone(),
+        station_id: shared.cfg.station_id.clone(),
+        open_shift_id: open_tills.first().map(|t| t.till_id.clone()),
+        device_code: shared.device_code.lock().unwrap().clone(),
+        open_tills,
+        tcp_port: *shared.bound_tcp_port.lock().unwrap(),
+        // The corrected clock, as every stamp a peer judges (review S13).
+        sent_at_ms: shared.inbound.corrected_now_ms(),
+        seq: Some(
+            shared
+                .beacon_seq
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                + 1,
+        ),
+    };
+    let frame = sign_str(&shared.cfg.key, serde_json::to_string(&beacon).ok()?);
+    serde_json::to_string(&frame).ok()
+}
+
+/// Broadcast a signed beacon every [`BEACON_EVERY`] (the advert is refreshed
+/// each tick so a closed till stops counting fast).
 async fn beacon_send_loop(shared: Arc<RelayShared>, sock: Arc<UdpSocket>) {
     loop {
-        let open_tills = shared.open_tills.lock().unwrap().clone();
-        let beacon = Beacon {
-            device_id: shared.cfg.device_id.clone(),
-            branch_id: shared.cfg.branch_id.clone(),
-            role: shared.cfg.role.clone(),
-            station_id: shared.cfg.station_id.clone(),
-            open_shift_id: open_tills.first().map(|t| t.till_id.clone()),
-            device_code: shared.device_code.lock().unwrap().clone(),
-            open_tills,
-            tcp_port: *shared.bound_tcp_port.lock().unwrap(),
-            // The corrected clock, as every stamp a peer judges (review S13).
-            sent_at_ms: shared.inbound.corrected_now_ms(),
-            seq: Some(
-                shared
-                    .beacon_seq
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-                    + 1,
-            ),
-        };
-        if let Ok(body) = serde_json::to_string(&beacon) {
-            let frame = sign_str(&shared.cfg.key, body);
-            if let Ok(json) = serde_json::to_string(&frame) {
-                // A broadcast that keeps failing (a network that blocks
-                // 255.255.255.255, a socket that died) means this till stops
-                // advertising forever — peers TTL it out and the shift gate
-                // stops seeing it. Previously `let _ =`: nobody ever knew.
-                if let Err(e) = sock
-                    .send_to(json.as_bytes(), ("255.255.255.255", shared.cfg.beacon_port))
-                    .await
-                {
-                    crate::obs::capture_bg_error("lan.beacon_send", format!("udp broadcast: {e}"));
-                }
+        if let Some(json) = next_beacon(&shared) {
+            // A broadcast that keeps failing (a network that blocks
+            // 255.255.255.255, a socket that died) means this till stops
+            // advertising forever — peers TTL it out and the shift gate
+            // stops seeing it. Previously `let _ =`: nobody ever knew.
+            if let Err(e) = sock
+                .send_to(json.as_bytes(), ("255.255.255.255", shared.cfg.beacon_port))
+                .await
+            {
+                crate::obs::capture_bg_error("lan.beacon_send", format!("udp broadcast: {e}"));
             }
         }
         tokio::time::sleep(BEACON_EVERY).await;
@@ -1495,10 +1511,15 @@ async fn beacon_recv_loop(shared: Arc<RelayShared>, sock: Arc<UdpSocket>) {
         let Ok(text) = std::str::from_utf8(&buf[..n]) else {
             continue;
         };
-        if let Some(id) = ingest_beacon(&shared, text, src.ip(), now_ms()) {
-            let s = shared.clone();
-            tokio::spawn(async move { send_digest(&s, Some(id)).await });
-        }
+        hear_beacon(&shared, text, src.ip());
+    }
+}
+
+/// One received beacon; a device not known before gets this one's digest.
+fn hear_beacon(shared: &Arc<RelayShared>, text: &str, src: std::net::IpAddr) {
+    if let Some(id) = ingest_beacon(shared, text, src, now_ms()) {
+        let s = shared.clone();
+        tokio::spawn(async move { send_digest(&s, Some(id)).await });
     }
 }
 

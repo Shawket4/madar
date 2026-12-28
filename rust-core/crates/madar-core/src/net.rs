@@ -1678,6 +1678,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     fn a_plan_refusal_keeps_its_code_and_feature() {
         let body = r#"{"error":"Kitchen screens are on the paid plan.","error_ar":"x","code":"plan_feature","feature":"kitchen"}"#;
         match status_to_error(403, body) {

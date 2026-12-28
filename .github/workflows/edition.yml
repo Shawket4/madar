@@ -81,6 +81,12 @@ jobs:
         working-directory: rust-core
         run: cargo clippy -p madar-core -p madar_frb --features madar_frb/edition --lib --locked -- -D warnings
 
+      # Its tills talk over the shop's own network with this code: the relay,
+      # catch-up and what a peer may hand over, built as the edition builds them.
+      - name: Edition tests of the shop's network
+        working-directory: rust-core
+        run: cargo test -p madar-core --locked --features edition --lib lan
+
       - name: Build and check
         run: |
           sudo apt-get update && sudo apt-get install -y librsvg2-bin rsync
