@@ -2,7 +2,7 @@
 //! when it did not come out, called off when its dish is.
 
 use super::*;
-use crate::testkit;
+use crate::{receipt, testkit};
 use std::sync::Arc;
 
 const EPSON: PrinterBrand = PrinterBrand::Epson;

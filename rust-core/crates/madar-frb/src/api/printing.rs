@@ -5,6 +5,7 @@ use flutter_rust_bridge::frb;
 
 use madar_core::checkout::ReceiptView;
 pub use madar_core::kds::ChitPrinterTarget;
+pub use madar_core::kitchen_papers::{KitchenPaperView, KitchenPapersDueView, KitchenPapersNotice};
 pub use madar_core::receipt::{
     CartKitchenChit, CartLineChit, ChitLineView, KitchenChit, KitchenSlip, KitchenSlipItem,
 };
