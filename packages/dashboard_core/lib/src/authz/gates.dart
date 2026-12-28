@@ -43,8 +43,9 @@ const Set<String> staleRefusalCodes = {
   'NO_CLAIM_WAITING', 'NO_SWAP_WAITING', 'NO_SWAP_TO_CANCEL',
   'OPEN_SHIFT_CLOSED', 'NO_COVER_WAITING', 'NO_OVERTIME_WAITING',
   'PAYSLIP_ALREADY_PAID',
-  // A stock transfer moved on under this person (another side acted first).
-  'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN',
+  // A stock transfer moved on under this person (another side acted first),
+  // or a difference settled meanwhile.
+  'TRANSFER_CHANGED', 'TRANSFER_STEP_NOT_OPEN', 'DIFFERENCE_RESOLVED',
   // A pay-out somebody else fixed first, or whose till has closed since.
   'CASH_ALREADY_CORRECTED', 'PAYOUT_TILL_CLOSED',
   // They were clocked in or out meanwhile, by themselves or by this press.
