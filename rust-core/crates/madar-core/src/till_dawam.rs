@@ -99,6 +99,8 @@ impl MadarCore {
 
     /// The server's refusal of a PIN punch, in the till's language. A wrong
     /// PIN is never a sign-out (it would read as one: the server says 401).
+    /// Any other 401 refuses the till's own session and says nothing about
+    /// the PIN, so it stays `Unauthenticated`: the till asks for a sign-in.
     fn till_punch_refusal(&self, e: CoreError) -> CoreError {
         let locale = self.current_locale();
         let worded = |key: &str| CoreError::Validation {
@@ -112,7 +114,14 @@ impl MadarCore {
             CoreError::Forbidden { resource, .. } if resource == "NO_TILL_SESSION" => {
                 worded("staff.err_no_till_session")
             }
-            CoreError::Unauthenticated { .. } => worded("err.wrong_pin"),
+            CoreError::Unauthenticated { detail } if detail.ends_with("Wrong PIN") => {
+                worded("err.wrong_pin")
+            }
+            CoreError::Unauthenticated { .. } if crate::net::account_ended_code(&e).is_none() => {
+                CoreError::Unauthenticated {
+                    detail: crate::i18n::tr(&locale, "err.session_expired"),
+                }
+            }
             // The shift is over, the PIN's owner isn't an employee…: the
             // staff app's words, never the server's raw body.
             CoreError::Server { code, detail, .. }
@@ -389,7 +398,7 @@ mod tests {
             (r.path == "/staff/attendance/till-punch").then(|| match m.fetch_add(1, Ordering::SeqCst) {
                 0 => StubResponse::json(403, json!({ "error": "Till punches are made on the branch till.", "code": "TILL_ONLY" })),
                 1 => StubResponse::json(409, json!({ "error": "Open the till first.", "code": "NO_TILL_SESSION" })),
-                _ => StubResponse::json(401, json!({ "error": "Wrong PIN" })),
+                _ => StubResponse::json(401, json!({ "error": "Unauthorized: Wrong PIN" })),
             })
         })
         .await;
@@ -421,6 +430,53 @@ mod tests {
         for r in stub.requests("/staff/attendance/till-punch") {
             assert_eq!(r.header("x-madar-device-token").as_deref(), Some("cred-1"));
         }
+    }
+
+    /// The till's own sign-in ended (its token ran out, or it was unlocked
+    /// offline and holds none): the server says 401 before it looks at the
+    /// PIN, so nobody is told their PIN is wrong.
+    #[tokio::test]
+    async fn a_pin_punch_on_an_ended_sign_in_never_blames_the_pin() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let n = Arc::new(AtomicUsize::new(0));
+        let m = n.clone();
+        let stub = Stub::start(move |r| {
+            (r.path == "/staff/attendance/till-punch").then(|| {
+                match m.fetch_add(1, Ordering::SeqCst) {
+                    0 => StubResponse::json(
+                        401,
+                        json!({ "error": "Unauthorized: Invalid or expired token" }),
+                    ),
+                    1 => StubResponse::json(
+                        401,
+                        json!({ "error": "Unauthorized: Missing Authorization header" }),
+                    ),
+                    _ => StubResponse::json(
+                        401,
+                        json!({ "error": "This account was removed.", "code": "ACCOUNT_REMOVED" }),
+                    ),
+                }
+            })
+        })
+        .await;
+        let core = testkit::online_core(&stub.base, "").await;
+        let said = |e: crate::CoreError| match e {
+            crate::CoreError::Unauthenticated { detail } => detail,
+            e => panic!("{e:?}"),
+        };
+        for locale in ["en", "ar"] {
+            core.set_locale(locale.into());
+            assert_eq!(
+                said(core.till_punch("1111".into()).await.unwrap_err()),
+                crate::i18n::tr(locale, "err.session_expired")
+            );
+        }
+        assert_eq!(
+            said(core.till_punch("1111".into()).await.unwrap_err()),
+            crate::net::ACCOUNT_REMOVED,
+            "the code the till has its own words for"
+        );
     }
 
     /// E2E posnotif: a punch refusal the till did not word (the shift is

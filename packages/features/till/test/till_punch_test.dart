@@ -11,8 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 class _Bridge implements MadarBridge {
-  _Bridge({this.offline = false});
-  final bool offline;
+  _Bridge({this.refusal});
+  final MadarError? refusal;
   final List<String> pins = [];
 
   @override
@@ -21,11 +21,7 @@ class _Bridge implements MadarBridge {
     if (invocation.memberName == #tr) return args[#key];
     if (invocation.memberName == #tillPunch) {
       pins.add(args[#pin] as String);
-      if (offline) {
-        return Future<TillPunchView>.error(
-          const MadarError.offline(detail: 'no network'),
-        );
-      }
+      if (refusal case final e?) return Future<TillPunchView>.error(e);
       return Future<TillPunchView>.value(
         const TillPunchView(
           name: 'Amal',
@@ -77,10 +73,27 @@ void main() {
   testWidgets('offline says a connection is needed and stays open', (
     tester,
   ) async {
-    final bridge = _Bridge(offline: true);
+    final bridge = _Bridge(
+      refusal: const MadarError.offline(detail: 'no network'),
+    );
     final res = await _run(tester, bridge);
     expect(res, isNull);
     expect(find.text('staff.till_punch_needs_connection'), findsOneWidget);
+  });
+
+  testWidgets('an ended till sign-in is said and asks for a new one', (
+    tester,
+  ) async {
+    final bridge = _Bridge(
+      refusal: const MadarError.unauthenticated(detail: 'sign in again'),
+    );
+    final res = await _run(tester, bridge);
+    expect(res, isNull);
+    expect(find.text('sign in again'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TillPunchSheet)),
+    );
+    expect(container.read(reauthRequestProvider), 1);
   });
 
   testWidgets("the field asks for the person's own PIN, not a manager's", (
