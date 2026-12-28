@@ -796,16 +796,16 @@ void main() {
     await manager.flushTimers();
   });
 
-  testWidgets('a cashier, who may not make bookings, has no New booking', (
-    tester,
-  ) async {
+  // Cashiers take bookings since 2026-12-28 (owner); a person the right was
+  // taken from still has no button.
+  testWidgets('a cashier takes bookings', (tester) async {
     final h = await pumpBookings(
       tester,
       persona: Persona.voider,
       branchId: SeedIds.zamalek,
     );
     expect(find.byType(Restricted), findsNothing);
-    expect(pageText('New booking'), findsNothing);
+    expect(pageText('New booking'), findsWidgets);
     await h.flushTimers();
   });
 
