@@ -24,6 +24,7 @@ members = [
     "crates/madar-updater",
     "crates/madar-diag",
     "crates/madar-usbprint",
+    "crates/madar-outbox",
 ]
 
 [workspace.package]

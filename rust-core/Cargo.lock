@@ -2566,7 +2566,6 @@ dependencies = [
  "futures-util",
  "hmac",
  "image",
- "libc",
  "madar-api",
  "madar-authz",
  "madar-catalog",
@@ -2577,6 +2576,7 @@ dependencies = [
  "madar-ids",
  "madar-loyalty",
  "madar-money",
+ "madar-outbox",
  "madar-plan",
  "madar-sync",
  "madar-till",
@@ -2710,6 +2710,17 @@ version = "0.6.0"
 source = "git+https://github.com/Shawket4/madar-shared?tag=v0.31.0#0cb7556d5a27fa64f69d2e315bbe20558c79eb9a"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "madar-outbox"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "madar-time",
+ "rusqlite",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
