@@ -639,6 +639,38 @@ void main() {
     },
   );
 
+  testWidgets('no floor, no alert; and the screens inside keep their state', (
+    tester,
+  ) async {
+    final inside = GlobalKey();
+    Widget watch({required bool on}) => ClashWatch(
+      on: on,
+      child: SizedBox(
+        key: const ValueKey('in'),
+        child: Text('x', key: inside),
+      ),
+    );
+    late StateSetter turn;
+    var on = false;
+    await _mount(
+      tester,
+      fake: clashing(_clash()),
+      home: StatefulBuilder(
+        builder: (_, set) {
+          turn = set;
+          return watch(on: on);
+        },
+      ),
+    );
+    final c = ProviderScope.containerOf(tester.element(find.text('x')));
+    expect(c.read(appToastProvider), isNull);
+    final before = tester.element(_key('in'));
+    turn(() => on = true);
+    await _settle(tester);
+    expect(c.read(appToastProvider), isNotNull);
+    expect(tester.element(_key('in')), same(before));
+  });
+
   testWidgets('the floor keeps the alert in sight, with every way out', (
     tester,
   ) async {

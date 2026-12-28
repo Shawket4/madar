@@ -20,7 +20,10 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// clash over whichever screen is in front, once, and once more when the guest
 /// is here.
 class ClashWatch extends ConsumerStatefulWidget {
-  const ClashWatch({required this.child, super.key});
+  const ClashWatch({required this.child, this.on = true, super.key});
+
+  /// Whether this person has a floor to watch.
+  final bool on;
 
   final Widget child;
 
@@ -35,6 +38,18 @@ class _ClashWatchState extends ConsumerState<ClashWatch> {
   @override
   void initState() {
     super.initState();
+    _watch();
+  }
+
+  @override
+  void didUpdateWidget(ClashWatch old) {
+    super.didUpdateWidget(old);
+    if (old.on != widget.on) _watch();
+  }
+
+  void _watch() {
+    _clock?.cancel();
+    if (!widget.on) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _look());
     _clock = Timer.periodic(const Duration(seconds: 60), (_) => _look());
   }
@@ -52,6 +67,7 @@ class _ClashWatchState extends ConsumerState<ClashWatch> {
   }
 
   void _say(List<ClashAlertView>? clashes) {
+    if (!widget.on) return;
     for (final a in clashes ?? const <ClashAlertView>[]) {
       if (a.waiting || !_said.add('${a.bookingId}:${a.urgent}')) continue;
       ref
