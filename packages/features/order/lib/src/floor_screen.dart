@@ -26,6 +26,7 @@ import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/table_clear_prompt.dart';
 import 'package:feature_order/src/table_history_sheet.dart';
+import 'package:feature_order/src/table_stay.dart';
 import 'package:feature_order/src/tables_screen.dart'
     show
         FloorCanvas,
@@ -101,7 +102,10 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       unawaited(_notifier.ensureInit().then((_) => _notifier.syncFloor()));
     });
     _clock = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      // "Over by" is worked out on each read of the floor: local, no network.
+      unawaited(_notifier.loadFloor());
     });
   }
 
@@ -265,12 +269,13 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     final ticket = _ticketOn(ref.read(orderProvider).openTickets, t.id);
     switch (a) {
       case FloorAction.seat:
-        if (!await _walkInMaySit(t)) return;
+        final at = await _maySit(t, covers: covers ?? t.seats);
+        if (at == null) return;
         if (_walkInId == t.id) setState(() => _walkInId = null);
         // Takes the table on every device.
-        await _notifier.seatTable(t, covers: covers ?? t.seats);
+        await _notifier.seatTable(at, covers: covers ?? t.seats);
         if (!takeOrder || !mounted) return;
-        await _toTable(t.id);
+        await _toTable(at.id);
       case FloorAction.seatBooking:
         if (tableHasBooking(t) &&
             tableIsReserved(
@@ -304,6 +309,14 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
         await _chargeOn(t);
       case FloorAction.move:
         setState(() => _moveFrom = t.id);
+      case FloorAction.stay:
+        final said = await showStaySheet(
+          context,
+          table: t,
+          times: _bridge.stayTimes(tableId: t.id),
+          word: _tr,
+        );
+        if (said != null) await _notifier.setStay(t.id, said);
       case FloorAction.unseat:
         await _confirmUnseat(t);
       case FloorAction.cleared:
@@ -315,27 +328,49 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     }
   }
 
-  /// Seating someone at [t] who did not book it: when the table's next
-  /// booking is soon, say so and let the teller choose. "Pick another table"
-  /// lets go of this one so they can point at another; no answer seats
-  /// nobody. A table with nothing booked soon is not asked about.
-  Future<bool> _walkInMaySit(FloorTableStateView t) async {
-    final warning = _bridge.walkInCheck(tableId: t.id);
-    if (warning == null) return true;
-    final answer = await showWalkInWarning(
+  /// Seating someone at [t]: when its next booking is soon, say so and let
+  /// staff choose. The table to seat them at, [t] or the one suggested; null
+  /// seats nobody. "Pick another table" lets go of this one so they can point
+  /// at another. A table with nothing booked soon is not asked about.
+  Future<FloorTableStateView?> _maySit(
+    FloorTableStateView t, {
+    int? covers,
+    String? bookingId,
+  }) async {
+    final at = await askBeforeSeating(
       context,
-      warning: warning,
-      word: _tr,
-      showGuest: _mayReadGuests,
+      ref,
+      tableId: t.id,
+      covers: covers,
+      bookingId: bookingId,
+      onPickAnother: () {
+        if (!mounted) return;
+        setState(() {
+          if (_selectedId == t.id) _selectedId = null;
+          _walkInId = null;
+        });
+      },
     );
-    if (!mounted) return false;
-    if (answer == WalkInAnswer.pickAnother) {
-      setState(() {
-        if (_selectedId == t.id) _selectedId = null;
-        _walkInId = null;
-      });
-    }
-    return answer == WalkInAnswer.seatAnyway;
+    if (at == null || !mounted) return null;
+    if (at == t.id) return t;
+    final other = ref
+        .read(orderProvider)
+        .floorLayout
+        ?.tables
+        .where((x) => x.id == at)
+        .firstOrNull;
+    if (other != null) setState(() => _selectedId = at);
+    return other;
+  }
+
+  /// A booked party is here, and staff pointed at [at] (null: their own
+  /// table). Another table that is booked soon is asked about first.
+  Future<void> _seatArrival(BookingView b, FloorTableStateView? at) async {
+    if (at == null) return await _notifier.seatArrival(b);
+    final table = b.tableIds.contains(at.id)
+        ? at
+        : await _maySit(at, covers: b.partySize, bookingId: b.id);
+    if (table != null) await _notifier.seatArrivalAt(b, table);
   }
 
   /// Void the whole bill, with the reason the bill screen asks for.
@@ -517,11 +552,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                               ? null
                               : () {
                                   MadarSheet.close<void>(sheetContext);
-                                  unawaited(
-                                    at == null
-                                        ? _notifier.seatArrival(b)
-                                        : _notifier.seatArrivalAt(b, at),
-                                  );
+                                  unawaited(_seatArrival(b, at));
                                 },
                         ),
                       ],

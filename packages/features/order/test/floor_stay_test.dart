@@ -11,8 +11,6 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_order/feature_order.dart';
-import 'package:feature_order/src/tables_screen.dart'
-    show TablePick, showTablePickerSheet;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader;
@@ -120,7 +118,7 @@ final _omar = BookingView(
   endsAt: _at(90),
   heldFrom: _at(-15),
   status: 'confirmed',
-  guestPhone: null,
+  guestPhone: '',
   tableLabels: const ['T7'],
   tableIds: const ['t7'],
   needsTable: false,
@@ -202,8 +200,9 @@ class _Fake implements MadarBridge {
     if (n == #currentTill || n == #refreshTill) {
       return Future<TillView?>.value();
     }
-    if (n == #floorLayout)
+    if (n == #floorLayout) {
       return Future<FloorLayoutView>.value(_layout(arabic: arabic));
+    }
     if (n == #listOpenTickets) return Future<List<TicketView>>.value([]);
     if (n == #listArrivals) return Future<List<BookingView>>.value([_omar]);
     if (n == #listTransferQueue) {
@@ -376,7 +375,7 @@ void main() {
       'inspector, and nothing pops up', (tester) async {
     await _mount(tester);
     expect(find.byType(MadarModalBody), findsNothing);
-    expect(find.text('Over by 10 min'), findsOneWidget);
+    expect(find.text('+10m'), findsOneWidget, reason: 'on the plan');
     await _tap(tester, find.text('T1').first);
     final said = find.descendant(
       of: _key('floor.stay'),
@@ -469,7 +468,7 @@ void main() {
     expect(fake.sent, ['b-omar at t9']);
   });
 
-  testWidgets('the Sell screen\'s table picker warns the same way', (
+  testWidgets("the Sell screen's table picker warns the same way", (
     tester,
   ) async {
     TablePick? picked;

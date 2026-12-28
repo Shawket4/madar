@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
+import 'package:feature_order/src/table_stay.dart';
 import 'package:feature_order/src/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -977,6 +978,28 @@ class OrderNotifier extends Notifier<OrderState> {
     if (covers != null && covers > 0) setPendingCovers(t.id, covers);
     await loadFloor();
     _refreshShell();
+  }
+
+  /// "Staying longer": what staff said about the party at [tableId]. Kept on
+  /// this device at once and on every other once it drains.
+  Future<void> setStay(String tableId, StayAnswer said) async {
+    try {
+      switch (said) {
+        case StayMinutes(:final minutes):
+          await _bridge.stayLonger(tableId: tableId, minutes: minutes);
+        case StayUntil(:final at):
+          await _bridge.stayUntil(tableId: tableId, at: at);
+        case StayUsual():
+          await _bridge.stayUsual(tableId: tableId);
+      }
+    } on MadarError catch (e) {
+      showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+    }
+    await loadFloor();
   }
 
   /// Remember the party size picked for [tableId] until its first round fires.
