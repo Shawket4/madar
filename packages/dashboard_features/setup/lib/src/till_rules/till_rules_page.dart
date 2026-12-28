@@ -129,6 +129,11 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
   TillRuleEdits _edits = const TillRuleEdits();
   bool _busy = false;
 
+  /// Branches whose float box holds text that is no amount: Save is refused,
+  /// never sent as "no float". [_resets] puts the boxes back on Discard.
+  final Set<String> _unreadFloats = {};
+  int _resets = 0;
+
   void _setOrg(TillRule rule, Object? value) =>
       setState(() => _edits = _edits.withOrg(rule, value));
 
@@ -139,6 +144,10 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
   /// the draft, and a refusal keeps only what is still to save.
   Future<void> _save(TillRulesSave save) async {
     final t = ref.read(tProvider);
+    if (_unreadFloats.isNotEmpty) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     final api = ref.read(apiProvider);
     final container = ProviderScope.containerOf(context, listen: false);
     final bus = ref.read(realtimeBusProvider);
@@ -205,6 +214,13 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
       canEditBranches: canEditBranches,
       onOrg: _setOrg,
       onBranch: _setBranch,
+      onFloatUnread: (id, unread) => setState(() {
+        if (unread) {
+          _unreadFloats.add(id);
+        } else {
+          _unreadFloats.remove(id);
+        }
+      }),
     );
     final dawam =
         planHasFeature(features, 'dawam') &&
@@ -227,12 +243,16 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
           people: widget.peopleOf == null ? null : _People(widget.peopleOf!),
         ),
         form.orderFlow(),
-        form.drawer(),
+        KeyedSubtree(key: ValueKey(_resets), child: form.drawer()),
         DashSaveBar(
           dirty: !save.isEmpty,
           busy: _busy,
           onSave: () => _save(save),
-          onDiscard: () => setState(() => _edits = const TillRuleEdits()),
+          onDiscard: () => setState(() {
+            _edits = const TillRuleEdits();
+            _unreadFloats.clear();
+            _resets++;
+          }),
         ),
       ],
     );
@@ -250,6 +270,7 @@ class _Rules {
     required this.canEditBranches,
     required this.onOrg,
     required this.onBranch,
+    required this.onFloatUnread,
   });
 
   final Translator t;
@@ -264,6 +285,7 @@ class _Rules {
   final bool canEditBranches;
   final void Function(TillRule rule, Object? value) onOrg;
   final void Function(String branch, TillRule rule, Object? value) onBranch;
+  final void Function(String branch, bool unread) onFloatUnread;
 
   Widget serving({required bool dawam}) {
     const rule = TillRule.servePick;
@@ -430,6 +452,7 @@ class _Rules {
         label: t('tillRules.float'),
         value: own[TillRule.openingFloat] as int?,
         onChanged: (v) => onBranch(b.id, TillRule.openingFloat, v),
+        onUnreadable: (unread) => onFloatUnread(b.id, unread),
         allowEmpty: true,
         emptyLabel: t('tillRules.noFloat'),
         enabled: canEditBranches,

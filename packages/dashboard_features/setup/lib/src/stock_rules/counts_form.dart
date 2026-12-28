@@ -38,18 +38,32 @@ class _CountsFormState extends ConsumerState<CountsForm> {
   CountRules? _draft;
   bool _busy = false;
 
-  Future<void> _save(CountRules saved, CountRules next, List<String> places) =>
-      saveRules(
-        ref,
-        busy: (v) => setState(() => _busy = v),
-        send: (api) => api.inventory.updateInventorySettings(
-          orgId: widget.orgId,
-          body: countPatch(saved, next, places)!,
-        ),
-        paths: stockRulePaths,
-        read: countRulesProvider(widget.orgId).future,
-        saved: () => setState(() => _draft = null),
-      );
+  /// The transfer limit box holds text that is no amount: Save is refused,
+  /// never sent as "no limit". [_resets] puts the box back on Discard.
+  bool _unread = false;
+  int _resets = 0;
+
+  Future<void> _save(
+    CountRules saved,
+    CountRules next,
+    List<String> places,
+  ) async {
+    if (_unread) {
+      DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
+      return;
+    }
+    await saveRules(
+      ref,
+      busy: (v) => setState(() => _busy = v),
+      send: (api) => api.inventory.updateInventorySettings(
+        orgId: widget.orgId,
+        body: countPatch(saved, next, places)!,
+      ),
+      paths: stockRulePaths,
+      read: countRulesProvider(widget.orgId).future,
+      saved: () => setState(() => _draft = null),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => RulesRead<OrgInventorySettings>(
@@ -143,16 +157,20 @@ class _CountsFormState extends ConsumerState<CountsForm> {
             ),
             FieldGrid(
               children: [
-                DashMoneyField(
-                  key: const ValueKey('transfer-limit'),
-                  label: t('stockSettings.transferLimit'),
-                  description: t('stockSettings.approvers'),
-                  value: form.approveOver,
-                  onChanged: (v) => set(form.copyWith(approveOver: () => v)),
-                  allowEmpty: true,
-                  emptyLabel: t('stockSettings.noLimit'),
-                  min: 1,
-                  enabled: canEdit,
+                KeyedSubtree(
+                  key: ValueKey(_resets),
+                  child: DashMoneyField(
+                    key: const ValueKey('transfer-limit'),
+                    label: t('stockSettings.transferLimit'),
+                    description: t('stockSettings.approvers'),
+                    value: form.approveOver,
+                    onChanged: (v) => set(form.copyWith(approveOver: () => v)),
+                    onUnreadable: (v) => setState(() => _unread = v),
+                    allowEmpty: true,
+                    emptyLabel: t('stockSettings.noLimit'),
+                    min: 1,
+                    enabled: canEdit,
+                  ),
                 ),
                 DashNumberField(
                   key: const ValueKey('transfer-overdue'),
@@ -241,7 +259,11 @@ class _CountsFormState extends ConsumerState<CountsForm> {
           dirty: _draft != null,
           busy: _busy,
           onSave: () => _save(saved, form, ids),
-          onDiscard: () => setState(() => _draft = null),
+          onDiscard: () => setState(() {
+            _draft = null;
+            _unread = false;
+            _resets++;
+          }),
         ),
       ],
     );
