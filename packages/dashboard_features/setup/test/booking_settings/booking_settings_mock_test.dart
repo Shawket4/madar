@@ -148,7 +148,8 @@ void main() {
           {'clearing_minutes': 121},
           {'early_warning_minutes': -1},
         ])
-          bad: 'usual_stay_minutes must be between 15 and 600, clearing_minutes and '
+          bad:
+              'usual_stay_minutes must be between 15 and 600, clearing_minutes and '
               'early_warning_minutes between 0 and 120',
         {'min_party': 4, 'max_party': 2}:
             'party limits must satisfy 1 <= min_party <= max_party',

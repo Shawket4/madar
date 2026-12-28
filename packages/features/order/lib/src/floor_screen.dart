@@ -358,7 +358,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     }
   }
 
-  /// The party is here: at [at] when staff pointed at a table, else at their
+  /// The party is here: at [pointedAt] when staff pointed at a table, else at their
   /// own. Theirs is taken, not cleared, or was never picked: the free tables
   /// open instead, and nobody is seated on top of anybody.
   /// Back from a no-show they wait again first, and their table may have gone.
