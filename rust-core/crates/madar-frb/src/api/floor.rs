@@ -249,12 +249,12 @@ pub struct _FloorTableStateView {
     /// RFC3339: when they are expected to leave. `None` with nobody there.
     pub planned_end_at: Option<String>,
     /// Whole minutes past that, and in words ("Over by 10 min").
-    pub over_by_minutes: i32,
+    pub over_by_minutes: Option<i32>,
     pub over_by: Option<String>,
     /// "Needed by 08:00 PM": the next party's time, when these will be in the way.
     pub needed_by: Option<String>,
-    /// Staff set the end themselves.
-    pub stay_set: bool,
+    /// RFC3339: when staff last said how long they stay, while that stands.
+    pub stay_set_at: Option<String>,
 }
 
 /// The whole branch layout + occupancy, offline.

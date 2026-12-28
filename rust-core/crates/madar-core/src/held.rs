@@ -335,15 +335,16 @@ pub struct FloorTableStateView {
     /// RFC3339: when the party is expected to leave (`madar_stay`), worked out
     /// on this read. `None` with nobody there.
     pub planned_end_at: Option<String>,
-    /// Whole minutes past that; 0 inside it. `over_by` says it in words
+    /// Whole minutes past that; `None` inside it. `over_by` says it in words
     /// ("Over by 10 min").
-    pub over_by_minutes: i32,
+    pub over_by_minutes: Option<i32>,
     pub over_by: Option<String>,
     /// "Needed by 08:00 PM": the next party's time, when these are not
     /// expected to be gone, and the table cleared, before it.
     pub needed_by: Option<String>,
-    /// Staff set the end themselves.
-    pub stay_set: bool,
+    /// RFC3339: when staff last said how long they stay, while that stands;
+    /// `None` on the usual estimate.
+    pub stay_set_at: Option<String>,
 }
 
 /// The whole branch layout + occupancy, offline. EMPTY sections+tables ⇒ the
@@ -1367,10 +1368,10 @@ pub(crate) fn layout(store: &Store, my_device: &str) -> CoreResult<FloorLayoutVi
                 seated_at: seated.then(|| t.seated_at.clone()).flatten(),
                 covers: seated.then_some(t.party_size).flatten().filter(|n| *n > 0),
                 planned_end_at: None,
-                over_by_minutes: 0,
+                over_by_minutes: None,
                 over_by: None,
                 needed_by: None,
-                stay_set: false,
+                stay_set_at: None,
             }
         })
         .collect();

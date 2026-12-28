@@ -132,9 +132,12 @@ async fn a_table_says_until_when_and_how_far_over() {
     );
     let t = view(&core, T4);
     assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 60);
-    assert_eq!((t.over_by_minutes, t.over_by, t.needed_by), (0, None, None));
+    assert_eq!(
+        (t.over_by_minutes, t.over_by, t.needed_by),
+        (None, None, None)
+    );
     let t = view(&core, T5);
-    assert_eq!(t.over_by_minutes, 10);
+    assert_eq!(t.over_by_minutes, Some(10));
     assert_eq!(t.over_by.as_deref(), Some("Over by 10 min"));
     let t = view(&core, T2);
     assert_eq!((t.planned_end_at, t.over_by), (None, None));
@@ -166,7 +169,7 @@ async fn the_branchs_own_usual_stay_counts() {
     );
     floor(&core, &[table(&core, T4, "T4", Some(100), json!({}))]);
     let t = view(&core, T4);
-    assert_eq!(t.over_by_minutes, 0);
+    assert_eq!(t.over_by_minutes, None);
     assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 20);
     // The walk-in is warned as far ahead as a usual stay.
     let at = core.corrected_now() + Duration::minutes(110);
@@ -194,7 +197,7 @@ async fn staying_longer_shows_at_once_and_is_queued() {
     for id in [T4, T5] {
         let t = view(&core, id);
         assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 40);
-        assert!(t.stay_set);
+        assert!(t.stay_set_at.is_some());
     }
     let sent = stays(&core);
     assert_eq!(sent.len(), 1);
@@ -205,11 +208,11 @@ async fn staying_longer_shows_at_once_and_is_queued() {
 
     floor(&core, &before);
     core.reapply_pending_floor_ops();
-    assert!(view(&core, T4).stay_set, "kept over a pull");
+    assert!(view(&core, T4).stay_set_at.is_some(), "kept over a pull");
 
     core.stay_usual(T4.into()).await.unwrap();
     let t = view(&core, T4);
-    assert!(!t.stay_set);
+    assert!(t.stay_set_at.is_none());
     assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 10);
     assert_eq!(stays(&core)[1]["request"]["end_at"], Value::Null);
 }
@@ -293,9 +296,9 @@ async fn a_moved_party_keeps_its_clock_and_its_end() {
     core.swap_tables(T4.into(), T2.into()).await.unwrap();
     let t = view(&core, T2);
     assert_eq!(minutes_from_now(&core, &t.planned_end_at.unwrap()), 90);
-    assert!(t.stay_set);
+    assert!(t.stay_set_at.is_some());
     let t = view(&core, T4);
-    assert_eq!((t.planned_end_at, t.stay_set), (None, false));
+    assert_eq!((t.planned_end_at, t.stay_set_at), (None, None));
     // The next party there starts afresh.
     core.seat_table(T4.into(), Some(2)).await.unwrap();
     let t = view(&core, T4);

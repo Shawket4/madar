@@ -199,9 +199,14 @@ pub(crate) fn attach(core: &MadarCore, view: &mut held::FloorLayoutView, room: &
         let Some(t) = room.table(&v.id) else { continue };
         let Some(o) = room.outlook(t) else { continue };
         v.planned_end_at = o.planned_end.map(text);
-        v.over_by_minutes = i32::try_from(o.over_by_minutes).unwrap_or(i32::MAX);
-        v.over_by = (o.over_by_minutes > 0).then(|| over_by(&loc, o.over_by_minutes));
-        v.stay_set = t.staff_end_at.is_some();
+        if o.over_by_minutes > 0 {
+            v.over_by_minutes = Some(i32::try_from(o.over_by_minutes).unwrap_or(i32::MAX));
+            v.over_by = Some(over_by(&loc, o.over_by_minutes));
+        }
+        v.stay_set_at = t
+            .staff_end_set_at
+            .clone()
+            .filter(|_| t.staff_end_at.is_some());
         v.needed_by = room
             .next_at(&t.id, None)
             .filter(|b| o.free_at > ms(b.starts_at))
