@@ -308,6 +308,10 @@ async fn blank_notes_and_phone_are_none_and_words_are_never_trimmed() {
     floor(&core, Some(hint_json(NADINE, "Nadine", starts)));
     let w = core.walk_in_check(T4.into()).expect("a warning");
     assert_eq!((w.notes, w.guest_phone), (None, None));
+    // Nadine called it off: the table's next party is Omar.
+    let mut off = booking_row(NADINE, "Nadine", starts, None);
+    off["status"] = json!("cancelled");
+    seed_rows(&core, &[("booking", off)]);
     floor(&core, Some(hint_json(LATER, "Omar", starts)));
     let w = core.walk_in_check(T4.into()).expect("a warning");
     assert_eq!(w.notes.as_deref(), Some(spaced), "kept as typed");

@@ -127,6 +127,12 @@ fn queued(core: &MadarCore) -> Vec<Value> {
         .iter()
         .filter(|i| i.op_type == "seat_booking")
         .map(|i| serde_json::from_str::<Value>(&i.payload).unwrap()["request"].clone())
+        .map(|mut r| {
+            // Its own time goes with every seating but one already there.
+            let at = r.as_object_mut().unwrap().remove("seated_at");
+            assert_eq!(at.is_none(), r["already_here"] == true, "{r}");
+            r
+        })
         .collect()
 }
 
@@ -255,7 +261,13 @@ async fn a_pair_nobody_confirmed_says_so_and_a_list_ends_the_guessing() {
     let o = core.seat_options(NADINE.into()).unwrap();
     assert_eq!(o.options[0].note.as_deref(), Some(check.as_str()));
     // One table alone has nothing to push together.
-    assert!(o.options[1..].iter().all(|t| t.note.is_none()));
+    assert!(
+        o.options
+            .iter()
+            .all(|t| t.note.is_none() == (t.table_ids.len() == 1)),
+        "{:?}",
+        o.options
+    );
 
     let listed = |id: &str, label: &str, with: &[&str]| {
         let mut t = table(id, label, 4, "free", None);
@@ -583,6 +595,16 @@ async fn an_older_server_loses_nothing_and_blocks_nothing() {
     let core = nadine(&stub.base, "free").await;
     core.api.set_bearer(Some("test-token".into()));
     crate::offline_b_tests::seed_methods(&core);
+    grant(
+        &core,
+        &[
+            "bookings.read",
+            "bookings.edit",
+            "till.open",
+            "orders.create",
+            "payments.take",
+        ],
+    );
     core.open_till(1_000, None).await.unwrap();
     core.booking_arrived(NADINE.into()).await.unwrap();
     core.seat_booking(NADINE.into(), Some(T5.into()))

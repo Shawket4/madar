@@ -186,7 +186,7 @@ mod tests {
                 &["pos.sign_in"]
             };
             let row = serde_json::json!({ "id": id, "user_id": id, "name": name, "role": role,
-                "is_active": true, "capabilities": caps, "is_owner": false })
+                "role_kinds": [role], "is_active": true, "capabilities": caps, "is_owner": false })
             .to_string();
             core.store
                 .with_conn(|c| {

@@ -273,6 +273,9 @@ impl World {
                     }
                     return (200, b);
                 }
+                if b["status"] == "confirmed" {
+                    b["booked_table_ids"] = b["table_ids"].clone();
+                }
                 if want.is_array() {
                     b["table_ids"] = want;
                 }

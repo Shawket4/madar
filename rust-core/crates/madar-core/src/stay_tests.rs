@@ -66,7 +66,7 @@ pub(crate) fn view(core: &MadarCore, id: &str) -> FloorTableStateView {
 pub(crate) async fn core() -> std::sync::Arc<MadarCore> {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     core.store
-        .kv_put(crate::checkout::KEY_BRANCH_TZ, "UTC")
+        .kv_put(crate::checkout::KEY_BRANCH_TZ, &testkit::morning_zone())
         .unwrap();
     core
 }

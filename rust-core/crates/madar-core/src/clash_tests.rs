@@ -196,6 +196,12 @@ async fn the_arrivals_list_says_who_is_coming() {
 async fn a_no_show_is_brought_back_with_everything_they_told_us() {
     for (starts, ours) in [(-60, true), (-60, false), (-150, false)] {
         let core = core().await;
+        if let Some(sess) = core.session.write().unwrap().as_mut() {
+            sess.authz = Some(crate::session::AuthzGrants {
+                capabilities: vec!["bookings.read".into()],
+                ..Default::default()
+            });
+        }
         floor(&core, &[table(&core, T4, "T4", None, json!({}))]);
         let at = core.corrected_now() + Duration::minutes(starts);
         let mut b = booking(NADINE, "Nadine", at, &[T4], "confirmed");
@@ -210,8 +216,7 @@ async fn a_no_show_is_brought_back_with_everything_they_told_us() {
             assert_eq!(ops(&core, "no_show_booking").len(), 1);
         }
         let Some(gone) = core.list_arrivals().unwrap().pop() else {
-            // 150 minutes ago was yesterday.
-            continue;
+            panic!("{starts}: the same day, wherever this runs");
         };
         assert_eq!(gone.status, "no_show");
 
@@ -220,7 +225,7 @@ async fn a_no_show_is_brought_back_with_everything_they_told_us() {
         assert_eq!(back.status, "confirmed");
         assert_eq!(back.guest_name, "Nadine");
         assert_eq!(back.notes.as_deref(), Some("by the window"));
-        assert_eq!(back.guest_phone, "01001234567");
+        assert_eq!(back.guest_phone, "+20 100 123 4567", "their number");
         assert!(back.arrived_at.is_some());
         assert!(alerts(&core).is_empty(), "their own table is free");
         // An older answer of the feed does not undo it before it is sent.

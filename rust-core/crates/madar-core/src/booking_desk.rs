@@ -521,7 +521,7 @@ impl MadarCore {
             let gone = self.set_aside(&at)?;
             (at, gone)
         };
-        let back_to = self.free_to_wait(&b)?;
+        let back_to = self.free_to_wait(&b, &freed)?;
         let mut request = serde_json::Map::new();
         if keep_table {
             request.insert("keep_table".into(), true.into());
@@ -569,7 +569,8 @@ impl MadarCore {
 
     /// The tables booked for a party that waits again: all of them, or none
     /// when one is gone, another booking's by now, or sat at while they are due.
-    fn free_to_wait(&self, b: &BookingRow) -> Result<Vec<String>, CoreError> {
+    /// `freed`: tables nobody is at from now on, whatever bill still names one.
+    fn free_to_wait(&self, b: &BookingRow, freed: &[String]) -> Result<Vec<String>, CoreError> {
         let booked = match &b.booked_table_ids {
             Some(t) if b.status == "seated" => t.clone(),
             _ => b.table_ids.clone(),
@@ -590,7 +591,7 @@ impl MadarCore {
         let ok = booked.iter().all(|t| {
             tables.iter().any(|x| &x.id == t && x.is_active)
                 && !others.iter().any(|o| o.table_ids.contains(t))
-                && !(due && self.table_occupied(t))
+                && !(due && !freed.contains(t) && self.table_occupied(t))
         });
         Ok(if ok { booked } else { Vec::new() })
     }

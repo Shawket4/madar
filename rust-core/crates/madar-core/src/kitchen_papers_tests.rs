@@ -35,6 +35,12 @@ async fn device(mode: &str) -> Arc<MadarCore> {
             Ok(())
         })
         .unwrap();
+    if let Some(sess) = core.session.write().unwrap().as_mut() {
+        sess.authz = Some(crate::session::AuthzGrants {
+            capabilities: vec!["tickets.void".into()],
+            ..Default::default()
+        });
+    }
     core
 }
 
@@ -595,7 +601,11 @@ async fn a_voided_sale_calls_off_what_the_kitchen_was_given() {
         "the burger was sent ahead"
     );
     core.cancel_sale_papers("sale-1");
-    assert_eq!(now(&core, true).len(), 2, "both are called off");
+    let off = core.kitchen_papers_to_print(42, EPSON, true);
+    assert_eq!(off.len(), 2, "both are called off");
+    for p in off {
+        core.kitchen_paper_printed(p.id);
+    }
     core.cancel_sale_papers("sale-1");
     assert_eq!(now(&core, true), []);
     // Rung where nothing prints, its own device says so.
