@@ -1465,9 +1465,13 @@ impl MadarCore {
             // the diagnostics below. An op the server never answered keeps the
             // core's reason.
             let said = |err: &str| match &refusal {
-                Some((status, text)) => {
-                    outbox_words::refusal(&self.current_locale(), &item.op_type, *status, text)
-                }
+                // A LAN backup is worded by the op it carries.
+                Some((status, text)) => outbox_words::refusal(
+                    &self.current_locale(),
+                    &discard_op_of(&item.op_type, &item.payload),
+                    *status,
+                    text,
+                ),
                 None => err.to_string(),
             };
             // A REAL outbox send is the strongest connectivity evidence there is: a
