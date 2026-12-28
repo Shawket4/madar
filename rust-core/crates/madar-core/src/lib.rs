@@ -3651,7 +3651,7 @@ fn with_act_id(mut request: serde_json::Value, outbox_id: &str) -> serde_json::V
 ///   other 409 is a refusal (a booking no longer active, a table race, …).
 /// * `add_ticket_round`: the same (review round 2): a round replayed again is
 ///   a 200; the copy that raced its first on the round key is a 409 coded as
-///   landed; a round on a settled or voided bill is a refusal.
+///   landed; a round on a voided bill is a refusal.
 /// * `void_ticket_line`: a line already off an OPEN bill is a 200; on a paid
 ///   bill the code says whether this void took it off first, and on a voided
 ///   bill the line is owed for anyway.

@@ -1758,6 +1758,7 @@ impl MadarCore {
             let body = self.post_pull(since, &branch, None, page).await?;
             let (resp, raw, features) = decode_pull_ex(&body)?;
             self.remember_server_features(&features);
+            self.remember_kitchen_seen(&body);
             self.remember_retention(&branch, &resp);
             if resp.resync_required.unwrap_or(false) {
                 if since.is_none() {
