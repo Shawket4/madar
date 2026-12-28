@@ -64,7 +64,11 @@ void main() {
       tester,
     ) async {
       final s = rolesServer();
-      signedInWithout(s.server, const {}, notEverywhere: {'staff.roles.manage'});
+      signedInWithout(
+        s.server,
+        const {},
+        notEverywhere: {'staff.roles.manage'},
+      );
       await pumpRoles(
         tester,
         path: '$rolesPath&role=${RolesSeed.seniorCashier}',
