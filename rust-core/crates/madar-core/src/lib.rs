@@ -113,6 +113,8 @@ pub mod i18n {
 pub(crate) mod integrity;
 /// Kitchen Display System — station feed + per-line bump (kitchen topic consumer).
 pub mod kds;
+/// The people of the branch on a kitchen screen that stays in the shop, and PIN checks there.
+pub mod kitchen_people;
 #[cfg(test)]
 mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
@@ -10353,6 +10355,7 @@ impl MadarCore {
             "device_code": self.device_code(),
             "platform": std::env::consts::OS,
             "app_version": version,
+            "stays_in_shop": self.stays_in_shop(),
         });
         let text = match self.api.post_json("/auth/activate-device", &body).await {
             Ok(t) => t,
@@ -10422,7 +10425,7 @@ impl MadarCore {
 
     /// Fetch and cache the offline bundle, keying this tablet first when it
     /// holds no credential and the person signed in may give it one.
-    async fn refresh_offline_bundle(&self, org_id: &str, snapshot: &session::SessionSnapshot) {
+    pub(crate) async fn refresh_offline_bundle(&self, org_id: &str, snapshot: &session::SessionSnapshot) {
         if self.device_credential().is_none() {
             self.key_this_device().await;
         }

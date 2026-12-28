@@ -750,8 +750,8 @@ pub(crate) const SYNCED_TYPES: &[&str] = if crate::EDITION {
 } else {
     madar_sync::ALL_TYPES
 };
-/// What the edition's server sends, in its order (`addon_item` and `customer`
-/// after the ones a snapshot must list).
+/// What the edition's server sends: the ones a snapshot must list, then the
+/// ones added since (an app newer than its server still completes).
 const EDITION_TYPES: &[&str] = &[
     "category",
     "menu_item",
@@ -773,6 +773,7 @@ const EDITION_TYPES: &[&str] = &[
     "refund",
     "addon_item",
     "customer",
+    "kitchen_ticket",
 ];
 #[cfg(test)]
 pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
@@ -781,7 +782,7 @@ pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
 /// is applied when a server sends it, but a server that predates it still
 /// completes — a till never waits on the customer list to open.
 pub(crate) const REQUIRED_TYPES: &[&str] = if crate::EDITION {
-    EDITION_TYPES.split_at(EDITION_TYPES.len() - 2).0
+    EDITION_TYPES.split_at(EDITION_TYPES.len() - 3).0
 } else {
     madar_sync::REQUIRED_TYPES
 };

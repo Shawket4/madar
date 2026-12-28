@@ -7,7 +7,8 @@
 //! `DeviceConfig` grows those fields.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use madar_core::error::CoreError;
 use madar_core::realtime::{EventListener, RealtimeEvent, RealtimePlayer};
@@ -227,6 +228,23 @@ fn read_binding(path: &PathBuf) -> Option<Binding> {
 pub struct KitchenCore {
     core: Arc<MadarCore>,
     binding_path: PathBuf,
+    /// When this screen last asked for the branch's people.
+    people_asked: Arc<Mutex<Option<Instant>>>,
+}
+
+/// How long a changed PIN or a new manager may take to reach a kitchen screen
+/// that checks PINs by itself.
+const PEOPLE_EVERY: Duration = Duration::from_secs(600);
+
+/// Is it time to ask for the branch's people again? Asking counts at once, so
+/// two refreshes together ask once.
+fn due(asked: &Mutex<Option<Instant>>, now: Instant) -> bool {
+    let mut last = asked.lock().unwrap_or_else(|e| e.into_inner());
+    if last.is_some_and(|t| now.duration_since(t) < PEOPLE_EVERY) {
+        return false;
+    }
+    *last = Some(now);
+    true
 }
 
 /// Runs `f` on the core's runtime and awaits it from whatever executor the host uses.
@@ -269,6 +287,7 @@ impl KitchenCore {
         Ok(Arc::new(Self {
             core,
             binding_path: dir.join("kitchen-device.json"),
+            people_asked: Arc::default(),
         }))
     }
 
@@ -304,6 +323,16 @@ impl KitchenCore {
         }
     }
 
+    /// "Does this screen stay in the shop?", asked while it is set up and sent
+    /// with its code. One that stays checks a manager's PIN by itself, and may
+    /// take over when the shop's main device is off. A manager can change the
+    /// answer later, on the device's page.
+    pub fn set_stays_in_shop(&self, stays: bool) -> Result<(), KitchenError> {
+        self.core
+            .set_stays_in_shop(stays)
+            .map_err(|e| human(&self.core, &e))
+    }
+
     /// Device setup (DV-1), the only sign-in a kitchen ever does: the
     /// activation code a manager made for this screen in the dashboard's
     /// branch plan. It binds the branch, keeps the screen's own credential,
@@ -333,8 +362,12 @@ impl KitchenCore {
     pub async fn ensure_session(&self) -> Result<(), KitchenError> {
         let core = self.core.clone();
         let path = self.binding_path.clone();
+        let asked = self.people_asked.clone();
         on_rt(async move {
             if !core.device_session_due() {
+                if due(&asked, Instant::now()) {
+                    core.refresh_people().await;
+                }
                 return Ok(());
             }
             core.device_sign_in().await.map(|_| ()).map_err(|e| {
@@ -657,6 +690,16 @@ mod tests {
             app_version: None,
         })
         .expect("core")
+    }
+
+    #[test]
+    fn a_screen_asks_for_its_people_every_ten_minutes_not_every_refresh() {
+        let (asked, start) = (Mutex::new(None), Instant::now());
+        let at = |s: u64| due(&asked, start + Duration::from_secs(s));
+        assert!(at(0));
+        assert!(!at(0) && !at(599));
+        assert!(at(600));
+        assert!(!at(601));
     }
 
     fn said(core: &MadarCore, e: CoreError) -> String {

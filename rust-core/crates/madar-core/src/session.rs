@@ -630,6 +630,16 @@ pub(crate) fn unlock_from_bundle(
     session_from_bundle_teller(store, &bundle, teller, branch_id)
 }
 
+/// Does the offline bundle hold anybody whose PIN this device can check?
+pub(crate) fn bundle_checks_a_pin(store: &Store) -> bool {
+    store
+        .kv_get(BUNDLE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<models::OfflineAuthBundle>(&raw).ok())
+        .is_some_and(|b| b.tellers.iter().any(|t| t.is_active && has_verifier(t)))
+}
+
 /// Who in the offline bundle holds `pin` — a manager approving on this device
 /// (phase 5). Exactly one active person with a verifier, or a refusal.
 pub(crate) fn bundle_person_by_pin(store: &Store, pin: &str) -> CoreResult<(String, String)> {
