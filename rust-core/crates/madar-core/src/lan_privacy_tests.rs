@@ -491,6 +491,11 @@ async fn a_device_with_only_the_stripped_row_gets_notes_and_phone_from_its_cloud
     assert_eq!(arrivals[0].guest_name, "Mona Adel");
     assert_eq!(arrivals[0].guest_phone, "");
     assert_eq!(arrivals[0].notes, None);
+    // The floor reads the same row: nothing to show, not an empty note.
+    assert_eq!(
+        asker.booking_guests().get(BOOKING),
+        Some(&crate::held::GuestDetails::default())
+    );
     let rows = crate::sync_pull::rows_of_type(&asker.store, B, "customer");
     assert_eq!(
         crate::customers::search_rows(&rows, "Mona").len(),
@@ -507,6 +512,12 @@ async fn a_device_with_only_the_stripped_row_gets_notes_and_phone_from_its_cloud
         "the cloud gives the phone back"
     );
     assert_eq!(arrivals[0].notes.as_deref(), Some(NOTES), "and the notes");
+    let floor = asker.booking_guests().remove(BOOKING).unwrap();
+    assert_eq!(
+        (floor.phone.as_deref(), floor.notes.as_deref()),
+        (Some(PHONE), Some(NOTES)),
+        "on the floor too"
+    );
     let rows = crate::sync_pull::rows_of_type(&asker.store, B, "customer");
     assert_eq!(
         crate::customers::search_rows(&rows, "0100 123 4567").len(),
