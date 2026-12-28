@@ -152,7 +152,7 @@ class StudioItemSection extends ConsumerWidget {
           ),
           if (!readOnly &&
               ref.watch(
-                authzProvider.select((a) => a.can(Cap.menuCategoriesCreate)),
+                authzProvider.select((a) => a.canEverywhere(Cap.menuCategoriesCreate)),
               ))
             DashIconButton(
               icon: 'plus',

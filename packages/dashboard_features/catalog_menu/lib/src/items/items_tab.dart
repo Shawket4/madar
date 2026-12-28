@@ -465,9 +465,9 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
     final f = ref.watch(formatProvider);
     final orgId = widget.orgId;
     final authz = ref.watch(authzProvider);
-    final canEdit = authz.can(Cap.menuItemsEdit);
-    final canCreate = authz.can(Cap.menuItemsCreate);
-    final canDelete = authz.can(Cap.menuItemsDelete);
+    final canEdit = authz.canEverywhere(Cap.menuItemsEdit);
+    final canCreate = authz.canEverywhere(Cap.menuItemsCreate);
+    final canDelete = authz.canEverywhere(Cap.menuItemsDelete);
     // "No recipe" is the onboarding worklist; it reads recipes.
     final canRecipes = authz.can(Cap.recipesRead);
     final branchId = ref.watch(scopeProvider.select((s) => s.branchId));

@@ -132,7 +132,9 @@ class _SetupBody extends ConsumerWidget {
     }
     if (c.key == 'menu') {
       // An empty menu: bring it from Foodics, or build it on the menu page.
-      final canImport = ref.read(authzProvider).can(Cap.menuItemsCreate);
+      final canImport = ref
+          .read(authzProvider)
+          .canEverywhere(Cap.menuItemsCreate);
       return [
         if (canImport)
           DashButton(

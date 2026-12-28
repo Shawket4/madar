@@ -425,7 +425,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final optionsDirty = _optionsDirty;
     final canEditSteps = ref.read(authzProvider).can(Cap.recipesEdit);
     // Item-only options save through PUT /menu-items/{id}/options.
-    final canEditOptions = ref.read(authzProvider).can(Cap.menuItemsEdit);
+    final canEditOptions = ref.read(authzProvider).canEverywhere(Cap.menuItemsEdit);
     final canEditMeal = ref.read(authzProvider).can(Cap.menuCombosEdit);
     final hasRecipes = planHasFeature(
       ref.read(planFeaturesProvider),
@@ -746,7 +746,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final studio = q.value;
     final lang = ref.watch(localeProvider);
     final authz = ref.watch(authzProvider);
-    final canEdit = authz.can(Cap.menuItemsEdit);
+    final canEdit = authz.canEverywhere(Cap.menuItemsEdit);
     final name = studio == null
         ? ''
         : translatedName(studio.name, studio.nameTranslations, lang);
@@ -799,7 +799,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
 
   Widget _editor(Translator t, StudioAggregate studio, Authz authz) {
     final orgId = ref.watch(orgIdProvider);
-    final canEdit = authz.can(Cap.menuItemsEdit);
+    final canEdit = authz.canEverywhere(Cap.menuItemsEdit);
     final hasRecipes = planHasFeature(
       ref.watch(planFeaturesProvider),
       'inventory',
