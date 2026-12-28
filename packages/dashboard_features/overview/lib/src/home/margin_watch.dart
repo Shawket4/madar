@@ -149,7 +149,9 @@ class HomeMarginWatchCard extends ConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               Text(
-                fmt.fmtMoney(tl.marginKnown),
+                costedShareOf(tl) == CostedShare.none
+                    ? '—'
+                    : fmt.fmtMoney(tl.marginKnown),
                 style: DashType.statFigure(24).copyWith(color: c.textPrimary),
               ),
               if (tl.marginPct != null)

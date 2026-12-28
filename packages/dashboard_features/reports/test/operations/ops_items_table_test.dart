@@ -108,7 +108,8 @@ void main() {
     expect(rows.length, greaterThan(3));
     expect(_order(tester), [for (final r in rows) r.id]);
     await h.tap(_header('revenue'));
-    final byRevenue = [...rows]..sort((a, b) => b.revenue.compareTo(a.revenue));
+    final byRevenue = [...rows]
+      ..sort((a, b) => b.revenue!.compareTo(a.revenue!));
     expect(_order(tester), [for (final r in byRevenue) r.id]);
     await h.tap(_header('revenue'));
     expect(_order(tester), [for (final r in byRevenue.reversed) r.id]);
@@ -216,6 +217,9 @@ void main() {
     expect((rows['tea']!.priceMin, rows['tea']!.priceMax), (3000, 3000));
     expect(rows['scone']!.avgExtra, isNull);
     expect(rows['scone']!.priceMin, isNull);
+    // Not in the sales report: no sales and no share ("—", never 0).
+    expect(rows['scone']!.revenue, isNull);
+    expect(rows['scone']!.share, isNull);
     // Rounded half away from zero, like the server.
     expect(opsRoundedDiv(5, 2), 3);
     expect(opsRoundedDiv(1000, 3), 333);
