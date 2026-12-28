@@ -1375,6 +1375,18 @@ impl MadarCore {
         self.send_in_background(lan_ops);
     }
 
+    /// Send now, and say whether op `id` still waits here: the screen tells the
+    /// waiter at once. Online it gives the send a moment, or every round read
+    /// as waiting though it went a blink later; offline it never waits. A
+    /// refused op has not gone either.
+    async fn waits_after_sending(&self, id: &str) -> Result<bool, CoreError> {
+        if self.current_session().is_some_and(|s| s.online) {
+            let _ = tokio::time::timeout(K_ROUND_SENT_WAIT, self.drain_outbox()).await;
+        }
+        self.send_in_background(Vec::new());
+        Ok(self.store.list_active()?.iter().any(|i| i.id == id))
+    }
+
     /// ONE pass over the outbox: every op due now, in FIFO order. Only the
     /// outbox pump runs it (`pump.rs`); everyone else asks the pump
     /// ([`Self::drain_outbox`], [`Self::send_in_background`]). The report says
@@ -3974,6 +3986,8 @@ pub(crate) fn queued_ticket_view(
 // ── outbox backoff (mirrors offline_queue.dart constants) ────────────────────
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
+/// The most a round's "Sent to kitchen" waits for its send.
+const K_ROUND_SENT_WAIT: std::time::Duration = std::time::Duration::from_millis(1_500);
 const K_MAX_RETRIES: i64 = 8;
 /// ... and how long an op must have kept failing at the server (5xx, timeout)
 /// before it dead-letters, whatever the count (owner, 2026-12-19): a server
@@ -13134,10 +13148,8 @@ impl MadarCore {
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
             .await;
-        self.send_in_background(Vec::new());
-
         let tid = ticket_id.to_string();
-        let queued_offline = self.store.pending()?.iter().any(|i| i.id == tid);
+        let queued_offline = self.waits_after_sending(&tid).await?;
         Ok(tickets::TicketFiredView {
             ticket_id: tid,
             ticket_ref: None,
@@ -13241,9 +13253,7 @@ impl MadarCore {
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
             .await;
-        self.send_in_background(Vec::new());
-        let rid = round_id.to_string();
-        let queued_offline = self.store.pending()?.iter().any(|i| i.id == rid);
+        let queued_offline = self.waits_after_sending(&round_id.to_string()).await?;
         Ok(tickets::TicketFiredView {
             ticket_id,
             ticket_ref: None,
