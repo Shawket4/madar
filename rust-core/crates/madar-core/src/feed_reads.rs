@@ -819,6 +819,13 @@ impl MadarCore {
                 })
                 .map(bookings::BookingView::from)
                 .collect();
+        // Bookings with a bill, sent or not. Their table freed means they paid.
+        let mut billed: std::collections::HashSet<String> = self
+            .bill_source()
+            .into_iter()
+            .filter_map(|t| t.booking_id.flatten())
+            .map(|b| b.to_string())
+            .collect();
         for item in self.store.pending()? {
             let (id, status) = match item.op_type.as_str() {
                 "seat_booking" => {
@@ -857,7 +864,10 @@ impl MadarCore {
                         .ok()
                         .and_then(|c| c.request.booking_id.flatten())
                     {
-                        Some(b) => (b.to_string(), "seated"),
+                        Some(b) => {
+                            billed.insert(b.to_string());
+                            (b.to_string(), "seated")
+                        }
                         None => continue,
                     }
                 }
@@ -867,12 +877,14 @@ impl MadarCore {
                 b.status = status.to_string();
             }
         }
-        // Seated at a table that was freed on the floor since: where are they?
+        // Seated by mistake and the table freed since, with nothing ordered:
+        // still here to be given the right one.
         if list.iter().any(|b| b.status == "seated" && !b.needs_table) {
             let taken = self.occupied_tables()?;
             for b in list.iter_mut().filter(|b| b.status == "seated") {
-                b.needs_table |=
-                    !b.table_ids.is_empty() && !b.table_ids.iter().any(|t| taken.contains(t));
+                b.needs_table |= !b.table_ids.is_empty()
+                    && !billed.contains(&b.id)
+                    && !b.table_ids.iter().any(|t| taken.contains(t));
             }
         }
         // The edition lists only who is still to come: a seated party can no

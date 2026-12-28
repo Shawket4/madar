@@ -2567,7 +2567,7 @@
  "errors.codes.LOYALTY_SALE_REFUNDED": "أُعيد مبلغ هذا البيع بالكامل، لذا لا يمنح نقاطًا.",
  "errors.codes.BOOKING_NOT_ACTIVE": "هذا الحجز لم يعد ساريًا: أُلغي، أو سُجّل أن أصحابه لم يحضروا، أو انتهى.",
  "errors.codes.BOOKING_OTHER_BRANCH": "هذا الحجز في فرع آخر.",
- "errors.codes.BOOKING_SEATED": "جلس أصحاب الحجز بالفعل، فلا يمكن تسجيل أنهم لم يحضروا. ألغِ الحجز إن كانوا قد غادروا.",
+ "errors.codes.BOOKING_SEATED": "جلس أصحاب الحجز بالفعل، فلا يمكن نقل الحجز أو تسجيل أنهم لم يحضروا. ألغِه إن كانوا قد غادروا.",
  "errors.codes.BOOKING_SEATED_ELSEWHERE": "أصحاب الحجز جالسون بالفعل على طاولات أخرى. انقلهم من مخطط الصالة.",
  "errors.codes.CASH_ALREADY_CORRECTED": "صُحّحت هذه الحركة من قبل، فلم يُسجَّل هذا التصحيح.",
  "errors.codes.TILL_NOT_OPEN": "هذه الوردية لم تعد مفتوحة. أعد تحميل الصفحة لترى حالتها.",

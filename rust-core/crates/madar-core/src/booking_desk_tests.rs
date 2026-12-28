@@ -431,6 +431,41 @@ async fn a_party_seated_with_no_table_is_listed_and_given_one() {
     assert_eq!(queued(&core), [json!({ "table_ids": [T5] })]);
 }
 
+/// Paid and gone while the server cannot be reached: their table is free and
+/// the booking still reads seated. Nobody is asked where they are.
+#[tokio::test]
+async fn a_booked_party_that_paid_offline_is_not_asked_after() {
+    let core = nadine("http://127.0.0.1:1", "free").await;
+    core.seat_booking(NADINE.into(), Some(T4.into()))
+        .await
+        .unwrap();
+    core.unseat_table(T4.into()).await.unwrap();
+    let nowhere = |core: &MadarCore| {
+        core.list_arrivals()
+            .unwrap()
+            .iter()
+            .any(|b| b.id == NADINE && b.needs_table)
+    };
+    assert!(
+        nowhere(&core),
+        "freed with nothing ordered: the wrong table"
+    );
+    core.cart_add(Some(T4.into()), STEAK.into(), "Steak".into(), 15_000)
+        .unwrap();
+    core.fire_ticket(
+        Some(T4.into()),
+        None,
+        None,
+        Some(4),
+        Some(NADINE.into()),
+        None,
+    )
+    .await
+    .unwrap();
+    core.clear_table(T4.into()).await.unwrap();
+    assert!(!nowhere(&core));
+}
+
 /// The party sat down, here or on another device, while the move sheet was
 /// open: a sitting party is not coming later.
 #[tokio::test]

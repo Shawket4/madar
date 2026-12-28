@@ -876,8 +876,12 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           count: state.arrivals.length,
           onTap: () => unawaited(_pickArrivalFor(null)),
         ),
-      // A party somebody seated and the floor has nowhere: staff say where.
-      if (state.arrivals.where(_sitsNowhere).length case final n when n > 0)
+      // A party the server seated with no table: staff say where. One whose
+      // table was freed here is only in Arrivals: it may have left.
+      if (state.arrivals
+              .where((b) => _sitsNowhere(b) && b.tableIds.isEmpty)
+              .length
+          case final n when n > 0)
         MadarChip(
           key: const ValueKey('floor.no_table'),
           label: _tr('tables.no_table_yet'),

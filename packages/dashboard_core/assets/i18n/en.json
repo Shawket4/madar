@@ -2483,7 +2483,7 @@
  "errors.codes.LOYALTY_SALE_REFUNDED": "That sale was refunded in full, so it earns no points.",
  "errors.codes.BOOKING_NOT_ACTIVE": "That booking is no longer active: it was cancelled, marked as a no-show or finished.",
  "errors.codes.BOOKING_OTHER_BRANCH": "That booking is at another branch.",
- "errors.codes.BOOKING_SEATED": "The party was seated, so it can't be a no-show. Cancel the booking if they left.",
+ "errors.codes.BOOKING_SEATED": "The party has already sat down, so the booking can't be moved or marked a no-show. Cancel it if they left.",
  "errors.codes.BOOKING_SEATED_ELSEWHERE": "The party is already seated at other tables. Move them on the floor plan.",
  "errors.codes.CASH_ALREADY_CORRECTED": "That movement was already corrected, so this correction wasn't recorded.",
  "errors.codes.TILL_NOT_OPEN": "That till isn't open any more. Reload to see where it stands.",
