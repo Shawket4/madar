@@ -14,7 +14,8 @@ class FloorLayoutView {
   final List<FloorSectionInfo> sections;
   final List<FloorTableStateView> tables;
 
-  /// Bookings whose table is not free for them; null when there are none.
+  /// Bookings whose table is not free for them, the guests who are here
+  /// first; `None` when there are none.
   final List<ClashAlertView>? clashes;
 
   const FloorLayoutView({
@@ -116,10 +117,18 @@ class FloorTableStateView {
 
   /// How many sat down (covers), when anyone counted.
   final int? covers;
+
+  /// RFC3339: when they are expected to leave. `None` with nobody there.
   final String? plannedEndAt;
+
+  /// Whole minutes past that, and in words ("Over by 10 min").
   final int? overByMinutes;
   final String? overBy;
+
+  /// "Needed by 08:00 PM": the next party's time, when these will be in the way.
   final String? neededBy;
+
+  /// RFC3339: when staff last said how long they stay, while that stands.
   final String? staySetAt;
 
   const FloorTableStateView({
@@ -223,6 +232,26 @@ class FloorTableStateView {
           overBy == other.overBy &&
           neededBy == other.neededBy &&
           staySetAt == other.staySetAt;
+}
+
+/// A time to pick for "Until a set time": the instant, and how the branch's
+/// clock reads it.
+class StayTimeView {
+  final String at;
+  final String label;
+
+  const StayTimeView({required this.at, required this.label});
+
+  @override
+  int get hashCode => at.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StayTimeView &&
+          runtimeType == other.runtimeType &&
+          at == other.at &&
+          label == other.label;
 }
 
 /// What a table has done over the window, and what it earns.
@@ -434,24 +463,4 @@ class TransferQueueView {
           note == other.note &&
           status == other.status &&
           createdAt == other.createdAt;
-}
-
-/// A time to pick for "Until a set time": the instant, and how the branch's
-/// clock reads it.
-class StayTimeView {
-  final String at;
-  final String label;
-
-  const StayTimeView({required this.at, required this.label});
-
-  @override
-  int get hashCode => at.hashCode ^ label.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is StayTimeView &&
-          runtimeType == other.runtimeType &&
-          at == other.at &&
-          label == other.label;
 }

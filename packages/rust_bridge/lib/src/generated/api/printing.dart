@@ -202,6 +202,77 @@ class KitchenChit {
           serviceMode == other.serviceMode;
 }
 
+/// Mirrors `madar_core::kitchen_papers::KitchenPaperView`: one kitchen paper
+/// to print now. Say it printed with `kitchen_paper_printed(id)`.
+class KitchenPaperView {
+  final String id;
+  final CartLineChit chit;
+
+  const KitchenPaperView({required this.id, required this.chit});
+
+  @override
+  int get hashCode => id.hashCode ^ chit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KitchenPaperView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          chit == other.chit;
+}
+
+/// Mirrors `madar_core::kitchen_papers::KitchenPapersDueView`: papers of one
+/// round, sale or void that did not print, already worded.
+class KitchenPapersDueView {
+  final String act;
+  final String words;
+  final int count;
+
+  /// This device can print some of it.
+  final bool canPrint;
+
+  const KitchenPapersDueView({
+    required this.act,
+    required this.words,
+    required this.count,
+    required this.canPrint,
+  });
+
+  @override
+  int get hashCode =>
+      act.hashCode ^ words.hashCode ^ count.hashCode ^ canPrint.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KitchenPapersDueView &&
+          runtimeType == other.runtimeType &&
+          act == other.act &&
+          words == other.words &&
+          count == other.count &&
+          canPrint == other.canPrint;
+}
+
+/// Mirrors `madar_core::kitchen_papers::KitchenPapersNotice`.
+class KitchenPapersNotice {
+  final List<KitchenPapersDueView> papers;
+  final PlatformInt64? nextMs;
+
+  const KitchenPapersNotice({required this.papers, this.nextMs});
+
+  @override
+  int get hashCode => papers.hashCode ^ nextMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is KitchenPapersNotice &&
+          runtimeType == other.runtimeType &&
+          papers == other.papers &&
+          nextMs == other.nextMs;
+}
+
 /// Mirrors `madar_core::receipt::KitchenSlip` — a kitchen slip: one header,
 /// the notes that apply to the whole slip printed once at the top, then one
 /// or more items each with only its own note.
@@ -216,6 +287,9 @@ class KitchenSlip {
   /// `takeaway` | `dine_in`, printed under the table; `None` prints nothing.
   final String? serviceMode;
 
+  /// "CANCELLED", "REPRINT 19:05": large, over everything. `None`: neither.
+  final String? mark;
+
   const KitchenSlip({
     this.tableLabel,
     this.ticketRef,
@@ -224,6 +298,7 @@ class KitchenSlip {
     required this.topNotes,
     required this.items,
     this.serviceMode,
+    this.mark,
   });
 
   @override
@@ -234,7 +309,8 @@ class KitchenSlip {
       teller.hashCode ^
       topNotes.hashCode ^
       items.hashCode ^
-      serviceMode.hashCode;
+      serviceMode.hashCode ^
+      mark.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -247,7 +323,8 @@ class KitchenSlip {
           teller == other.teller &&
           topNotes == other.topNotes &&
           items == other.items &&
-          serviceMode == other.serviceMode;
+          serviceMode == other.serviceMode &&
+          mark == other.mark;
 }
 
 /// Mirrors `madar_core::receipt::KitchenSlipItem` — one item's line on a

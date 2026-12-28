@@ -21,9 +21,7 @@ import 'loyalty.dart';
 import 'metrics.dart';
 import 'order_flow.dart';
 import 'orders.dart';
-
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
 import 'phone_order.dart';
 import 'plan.dart';
 import 'printing.dart';
@@ -209,6 +207,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? discountType,
     double? discountValue,
     required bool waiveService,
+  });
+
+  /// "They're here", still to be seated. Shown at once and queued.
+  Future<void> bookingArrived({required String bookingId});
+
+  /// The times a day (today when `None`) offers a party, with the table each
+  /// would get. Asks the server; offline it says so.
+  Future<BookingDayView> bookingTimes({
+    String? date,
+    required int partySize,
+    String? moving,
   });
 
   Future<List<BranchOpenTillView>> branchOpenTills();
@@ -573,6 +582,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   Future<ReceiptView> checkout({String? tableId, required CheckoutInput input});
 
+  /// "Wait": kept on this device, and said again when the guest is here.
+  void clashWait({required String bookingId});
+
   /// Decide what a captured string is: a whole member token, a phone number,
   /// or neither yet.
   ///
@@ -657,6 +669,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   });
+
+  /// Take a booking. Asks the server and never queues: with no answer no
+  /// booking is taken.
+  Future<BookingView> createBooking({required NewBookingInput input});
 
   /// Add a customer; usable at once, synced through the queue.
   CustomerView createCustomer({required String name, String? phone});
@@ -980,6 +996,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required int line,
   });
 
+  /// Give a booking this table instead of its own: a guest who is here is
+  /// seated at it (offline too), one still to come is moved by the server.
+  Future<void> giveBookingTable({
+    required String bookingId,
+    required String tableId,
+  });
+
   /// Cached ACL check (optimistic while offline).
   bool hasPermission({required String resource, required String action});
 
@@ -1056,6 +1079,21 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Un-bump a kitchen line (undo a mistaken bump). Same outbox-first path.
   Future<void> kdsUnbump({required String itemId});
 
+  /// Remember a counter sale's kitchen papers, once it has landed: the ones
+  /// in `unsent` wait to be printed, the rest the kitchen already has.
+  /// Nothing when this till prints none by itself.
+  Future<void> keepSalePapers({
+    required String orderId,
+    String? orderRef,
+    required List<CartLineView> lines,
+    required List<CartLineView> unsent,
+    String? tableLabel,
+    required bool dineIn,
+    String? orderNote,
+    String? kitchenNote,
+    String? soldBy,
+  });
+
   /// This till's say on automatic kitchen chits: `follow` (default), `always`
   /// or `never`. Device-local.
   String kitchenChitOverride();
@@ -1066,6 +1104,33 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required CartLineView line,
     String? tableLabel,
     String? ticketRef,
+  });
+
+  /// A printer took this paper: no device asks about it any more.
+  void kitchenPaperPrinted({required String id});
+
+  /// What has not printed twenty seconds after it was sent, on this device
+  /// or another of the shop, and when to ask again.
+  KitchenPapersNotice kitchenPapersDue({required bool hasPrinter});
+
+  /// Not needed: nobody is asked about `act` again. `false`: nothing waited.
+  bool kitchenPapersLetGo({required String act});
+
+  /// Print here: what did not print of `act`, on this device's printer (the
+  /// section's own when it has none). One tried before says REPRINT.
+  List<KitchenPaperView> kitchenPapersPrintHere({
+    required String act,
+    required int width,
+    required PrinterBrand tillBrand,
+    required bool hasPrinter,
+  });
+
+  /// The kitchen papers this device prints now, by itself: its own rounds,
+  /// sales and cancelled slips, each once. Asking takes them.
+  List<KitchenPaperView> kitchenPapersToPrint({
+    required int width,
+    required PrinterBrand tillBrand,
+    required bool hasPrinter,
   });
 
   /// A fired round's automatic chits for one of its lines, each dish routed
@@ -1308,6 +1373,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<void> mirrorTableStatus({
     required String tableId,
     required String status,
+  });
+
+  /// Move a booking to another time, table or party size. An empty
+  /// `table_ids` keeps the table when it still fits. Asks the server.
+  Future<BookingView> moveBooking({
+    required String bookingId,
+    String? startsAt,
+    int? partySize,
+    required List<String> tableIds,
+    required bool force,
   });
 
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
@@ -1827,12 +1902,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// The party arrived: mark the booking seated (optionally on another
   /// table). Optimistic-local + queued. Fire their ticket with `booking_id`
-  /// to link it.
+  /// to link it. A table that is not free is refused
+  /// (`BOOKED_TABLE_BUSY`).
   Future<void> seatBooking({required String bookingId, String? tableId});
 
-  /// Seat a booked party at these tables; `alreadyHere`: the people sitting
-  /// there are this party. `theyLeft`: nobody is there any more; an unpaid
-  /// bill comes off the table and stays open.
+  /// Seat a booked party at these tables (two when pushed together; empty:
+  /// the ones booked). A table that is not free is refused with the code
+  /// `BOOKED_TABLE_BUSY`. `already_here`: the people sitting there are this
+  /// party. `they_left`: nobody is there any more; an unpaid bill comes off
+  /// the table and stays open. Optimistic-local + queued.
   Future<void> seatBookingAt({
     required String bookingId,
     required List<String> tableIds,
@@ -1840,38 +1918,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required bool theyLeft,
   });
 
-  /// Where a booked party can sit now (a local read).
+  /// Where a booked party can sit now: why their own table cannot be used,
+  /// the free ones best fit first, and the tables with people at them. A
+  /// local read.
   Future<SeatOptionsView> seatOptions({required String bookingId});
-
-  /// "Not here yet": seated by mistake, so the booking waits again. `false`
-  /// when its table was taken meanwhile. `keep_table`: somebody else sits
-  /// there and keeps the table and the bill. Optimistic-local + queued.
-  Future<bool> unseatBooking({
-    required String bookingId,
-    required bool keepTable,
-  });
-
-  /// What "Not here yet" finds at the party's table. A local read.
-  Future<UnseatView> unseatCheck({required String bookingId});
-
-  /// Move a booking (asks the server).
-  Future<BookingView> moveBooking({
-    required String bookingId,
-    String? startsAt,
-    int? partySize,
-    required List<String> tableIds,
-    required bool force,
-  });
-
-  /// Take a booking (asks the server, never queued).
-  Future<BookingView> createBooking({required NewBookingInput input});
-
-  /// The times a day offers a party (asks the server).
-  Future<BookingDayView> bookingTimes({
-    String? date,
-    required int partySize,
-    String? moving,
-  });
 
   /// SEAT a party: take the table, and nothing else.
   ///
@@ -1882,6 +1932,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `covers`: how many sat down, when the host counted — kept on every
   /// device and on the server's hold.
   Future<void> seatTable({required String tableId, int? covers});
+
+  /// Before anyone is seated at `table_id`: its next booking when it starts
+  /// within the branch's usual stay, and a table that would do instead.
+  /// `booking_id`: the booked party being seated, whose own booking is not
+  /// in their way. A local read; it never touches the network.
+  WalkInWarningView? seatingCheck({
+    required String tableId,
+    int? covers,
+    String? bookingId,
+  });
 
   /// Best-effort raw-TCP send of pre-rendered ESC/POS bytes to a network
   /// (JetDirect / port 9100) thermal printer.
@@ -2129,6 +2189,19 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// and the device id (printer settings kept) → the device-setup screen.
   Future<void> startReconfigure();
 
+  /// The party stays `minutes` more than expected. Offline too; it moves and
+  /// cancels nothing.
+  Future<void> stayLonger({required String tableId, required int minutes});
+
+  /// The times to pick from for "Until a set time". Local.
+  List<StayTimeView> stayTimes({required String tableId});
+
+  /// The party stays until `at`, one of `stay_times`.
+  Future<void> stayUntil({required String tableId, required String at});
+
+  /// Back to the usual estimate.
+  Future<void> stayUsual({required String tableId});
+
   /// Take a rider off the list. Past orders keep their name. Live.
   Future<void> stopRider({required String riderId});
 
@@ -2301,6 +2374,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String lineKey,
   });
 
+  /// "Not here yet": seated by mistake, so the booking waits again. `false`
+  /// when its table was taken meanwhile. `keep_table`: somebody else sits
+  /// there and keeps the table and the bill. Optimistic-local + queued.
+  Future<bool> unseatBooking({
+    required String bookingId,
+    required bool keepTable,
+  });
+
+  /// What "Not here yet" finds at the party's table. A local read.
+  Future<UnseatView> unseatCheck({required String bookingId});
+
   /// Give a table back without a sale: they left before ordering, or the
   /// wrong table was tapped. Frees it outright — nobody ate, so there is
   /// nothing to bus.
@@ -2426,37 +2510,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// Seating a walk-in at `table_id` now: the table's next booking when it
-  /// starts within 90 minutes, else `None`. A local read on the corrected
+  /// starts within a usual stay, else `None`. A local read on the corrected
   /// clock; it never touches the network.
   WalkInWarningView? walkInCheck({required String tableId});
-
-  /// The table's next booking when it starts within the branch's usual stay, and a table that would do instead.
-  WalkInWarningView? seatingCheck({
-    required String tableId,
-    int? covers,
-    String? bookingId,
-  });
-
-  /// The party stays `minutes` more than expected.
-  Future<void> stayLonger({required String tableId, required int minutes});
-
-  /// The times to pick from for "Until a set time".
-  List<StayTimeView> stayTimes({required String tableId});
-
-  /// The party stays until `at`, one of `stayTimes`.
-  Future<void> stayUntil({required String tableId, required String at});
-
-  /// Back to the usual estimate.
-  Future<void> stayUsual({required String tableId});
-
-  /// "They're here", still to be seated.
-  Future<void> bookingArrived({required String bookingId});
-
-  /// "Wait": kept on this device, and said again when the guest is here.
-  void clashWait({required String bookingId});
-
-  /// Give a booking this table instead of its own.
-  Future<void> giveBookingTable({required String bookingId, required String tableId});
 
   /// Catalog ingredients matching a name. Offline.
   List<WasteIngredientView> wasteIngredients({required String query});
