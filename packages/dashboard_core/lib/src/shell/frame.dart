@@ -17,6 +17,8 @@ import 'package:dashboard_core/src/data/query_cache.dart';
 import 'package:dashboard_core/src/gateways/realtime.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/providers.dart';
+import 'package:dashboard_core/src/scope/pay_periods.dart'
+    show payPeriodsProvider;
 import 'package:dashboard_core/src/scope/period.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
 import 'package:dashboard_core/src/session/session.dart' show clockProvider;
@@ -436,9 +438,10 @@ class _LiveUpdatesState extends ConsumerState<_LiveUpdates> {
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 
-/// Moves a named period (Today, Last 7 days, ...) to the new day once the
-/// zone's midnight passes while the frame is up: the period is worked out
-/// from the clock once, and the web works it out again on every render.
+/// Moves a named period (Today, Last 7 days, ...) and the pay periods the
+/// picker offers to the new day once the zone's midnight passes while the
+/// frame is up: each is worked out from the clock once, and the web works
+/// them out again on every render.
 /// Checked every minute rather than timed to midnight, so a laptop that
 /// slept through it catches up as it wakes.
 class _DayTurn extends ConsumerStatefulWidget {
@@ -466,7 +469,9 @@ class _DayTurnState extends ConsumerState<_DayTurn> {
       final today = _todayFrom();
       if (today == _today) return;
       _today = today;
-      ref.invalidate(periodRangeProvider);
+      ref
+        ..invalidate(periodRangeProvider)
+        ..invalidate(payPeriodsProvider);
     });
   }
 
