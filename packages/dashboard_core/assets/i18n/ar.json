@@ -3990,6 +3990,7 @@
  "staff.sun": "أحد",
  "staff.suspendedCannotClockIn": "الموظف الموقوف أو المنتهية خدمته لا يمكنه تسجيل الحضور.",
  "staff.terminationDate": "تاريخ إنهاء الخدمة",
+ "staff.terminationBeforeHire": "لا يمكن أن يسبق تاريخ إنهاء الخدمة تاريخ التعيين",
  "staff.terminationDateRequired": "الموظف المنتهية خدمته يحتاج تاريخ إنهاء",
  "staff.thu": "خميس",
  "staff.tierCostDay": "{{n}} من أجر اليوم",

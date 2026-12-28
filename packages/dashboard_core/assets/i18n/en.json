@@ -3862,6 +3862,7 @@
  "staff.sun": "Sun",
  "staff.suspendedCannotClockIn": "A suspended or terminated employee cannot clock in.",
  "staff.terminationDate": "Termination date",
+ "staff.terminationBeforeHire": "The termination date can't be before the hire date",
  "staff.terminationDateRequired": "A terminated employee needs a termination date",
  "staff.thu": "Thu",
  "staff.tierCostDay": "{{n}} of a day's pay",

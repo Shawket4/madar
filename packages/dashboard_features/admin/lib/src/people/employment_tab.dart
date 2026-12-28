@@ -326,12 +326,16 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
                   onChanged: (v) => _set('employment_status', v),
                 ),
                 if (left)
-                  // The database's own rule: whoever left has a date.
+                  // The database's own rules: whoever left has a date, and not
+                  // one before they were hired.
                   day(
                     'termination_date',
                     t('staff.terminationDate'),
-                    check: (d) =>
-                        d == null ? t('staff.terminationDateRequired') : null,
+                    check: (d) => d == null
+                        ? t('staff.terminationDateRequired')
+                        : dashYmd(d).compareTo(_s('hire_date')) < 0
+                        ? t('staff.terminationBeforeHire')
+                        : null,
                   )
                 else
                   const SizedBox.shrink(),
