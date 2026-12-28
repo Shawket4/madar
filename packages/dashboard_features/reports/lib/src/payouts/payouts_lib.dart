@@ -370,8 +370,9 @@ List<PayoutItemTotal> payoutStockItems(PayoutsReport r) => [
 
 // ── The list ──────────────────────────────────────────────────────────
 
-/// The item filter's value for a stock purchase that names no item.
-const String payoutNoItem = '';
+/// The item filter's value for a stock purchase that names no item: the web's
+/// word, as an empty one is no filter at all in the page's address.
+const String payoutNoItem = 'none';
 
 /// [rows] under the list's filters: [type] (a type, [payoutUnspecified], or
 /// null for every type), [teller] (who recorded it), [item] (an item id,
