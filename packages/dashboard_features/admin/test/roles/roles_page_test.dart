@@ -60,6 +60,21 @@ void main() {
       expect(switchOf(tester, 'branches.edit').onChanged, isNull);
     });
 
+    testWidgets('roles.manage at one branch only: no New role or Rename', (
+      tester,
+    ) async {
+      final s = rolesServer();
+      signedInWithout(s.server, const {}, notEverywhere: {'staff.roles.manage'});
+      await pumpRoles(
+        tester,
+        path: '$rolesPath&role=${RolesSeed.seniorCashier}',
+        server: s.server,
+        db: s.db,
+      );
+      expect(find.byKey(const ValueKey('roles-new')), findsNothing);
+      expect(find.byKey(const ValueKey('role-rename')), findsNothing);
+    });
+
     testWidgets('ADM-ROL-003 from 1024 px the list (280) sits beside the '
         'role', (tester) async {
       final h = await pumpRoles(tester, size: DashSize.tablet);
