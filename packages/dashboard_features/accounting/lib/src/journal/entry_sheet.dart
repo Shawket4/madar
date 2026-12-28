@@ -66,7 +66,9 @@ class EntrySheet extends ConsumerWidget {
       if (close) Navigator.of(context).pop();
     } on Object catch (e) {
       busy.set(false);
-      if (context.mounted) DashToast.error(context, errorMessage(e, t));
+      if (!context.mounted) return;
+      DashToast.error(context, errorMessage(e, t));
+      if (isStaleRefusal(e)) invalidateAccounting(ref);
     }
   }
 
