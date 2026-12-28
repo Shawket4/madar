@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **guest_count** | Option<**i32**> |  | [optional]
 **idempotency_key** | Option<**uuid::Uuid**> | Client-minted dedup key for the ticket (exactly-once across LAN + cloud). | [optional]
 **items** | [**Vec<models::OrderItemInput>**](OrderItemInput.md) | Client-priced items (same shape as a POS order line) — recorded verbatim. | 
+**kitchen_notes** | Option<**Vec<String>**> | What only the kitchen reads, one entry per item in the order of `items` (blank for none). It is on the kitchen's screens and never on the bill. | [optional]
 **notes** | Option<**String**> |  | [optional]
 **round_idempotency_key** | Option<**uuid::Uuid**> | Per-round dedup key for the first round. | [optional]
 **table_id** | Option<**uuid::Uuid**> |  | [optional]

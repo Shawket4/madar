@@ -9365,8 +9365,14 @@ impl MadarCore {
         if !matches!(routing.mode.as_deref(), Some("kds") | Some("both")) {
             return;
         }
+        let sale = &prepared.command.request;
+        let lines = kds::noted(
+            lines,
+            sale.notes.clone().flatten().as_deref(),
+            sale.kitchen_notes.as_deref().unwrap_or_default(),
+        );
         let Some(mut t) =
-            kds::build_fire_projection(okey, lines, None, 1, prepared.event_at.clone(), &routing)
+            kds::build_fire_projection(okey, &lines, None, 1, prepared.event_at.clone(), &routing)
         else {
             return;
         };
@@ -12903,6 +12909,12 @@ impl MadarCore {
             request.discount_type = Some(Some(kind.into()));
             request.discount_value = Some(Some(value));
         }
+        // Read now: sending empties the cart they are written on.
+        let order_note = request.notes.clone().flatten();
+        let kitchen_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
+        let for_kitchen = kds::kitchen_notes(&lines, kitchen_note.as_deref());
+        let on_screen = kds::noted(&lines, order_note.as_deref(), &for_kitchen);
+        request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         let cmd = tickets::FireTicketCommand {
             ticket_id: ticket_id.to_string(),
             request,
@@ -12934,6 +12946,7 @@ impl MadarCore {
             &lines,
             table_id.as_deref(),
             None,
+            receipt::top_notes(order_note, kitchen_note),
         );
         // One write, as a charge is: cut short between the two, the items were
         // still in the cart and the next press sent them a second time.
@@ -12957,7 +12970,7 @@ impl MadarCore {
         self.say_papers(&papers);
         let projection = kds::build_fire_projection(
             &round_id.to_string(),
-            &lines,
+            &on_screen,
             held::table_label(&self.store, table_id.as_deref()),
             1,
             self.corrected_now().rfc3339(),
@@ -13015,7 +13028,11 @@ impl MadarCore {
             .max(2);
         let round_id = uuid::Uuid::new_v4();
         let note = cart::note(&self.store, table_id.as_deref())?;
-        let request = tickets::build_round_request(items, round_id, note);
+        let kitchen_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
+        let for_kitchen = kds::kitchen_notes(&lines, kitchen_note.as_deref());
+        let on_screen = kds::noted(&lines, note.as_deref(), &for_kitchen);
+        let mut request = tickets::build_round_request(items, round_id, note.clone());
+        request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         let cmd = tickets::AddRoundCommand {
             ticket_id: ticket_id.clone(),
             round_id: round_id.to_string(),
@@ -13045,6 +13062,7 @@ impl MadarCore {
             table_id.as_deref(),
             self.cached_ticket(&ticket_id)
                 .and_then(|(_, bill)| bill.ticket_ref),
+            receipt::top_notes(note, kitchen_note),
         );
         // One write, as in `fire_ticket`.
         self.store.kv_atomic(|| {
@@ -13059,7 +13077,7 @@ impl MadarCore {
         self.say_papers(&papers);
         let projection = kds::build_fire_projection(
             &round_id.to_string(),
-            &lines,
+            &on_screen,
             held::table_label(&self.store, table_id.as_deref()),
             round_number,
             self.corrected_now().rfc3339(),
@@ -13953,6 +13971,13 @@ impl MadarCore {
         if lines.is_empty() {
             return Ok(false);
         }
+        // The board's lines carry the order's notes, as the sale's own will.
+        let kitchen_note = cart::kitchen_note(&self.store, None)?;
+        let lines = kds::noted(
+            &lines,
+            cart::note(&self.store, None)?.as_deref(),
+            &kds::kitchen_notes(&lines, kitchen_note.as_deref()),
+        );
         let key = cart::kitchen_key_or_new(&self.store, None)?.to_string();
         let now = self.corrected_now().rfc3339();
         let Some(mut t) = kds::build_fire_projection(&key, &lines, None, 1, now.clone(), &routing)

@@ -11,7 +11,8 @@
 //! - A paper no printer took is offered ([`MadarCore::kitchen_papers_due`]) on
 //!   the sender and on every till of the shop's network that can print it:
 //!   "Table 5's round has not printed", **Print here**, or let it go.
-//! - Printed again, it says REPRINT and the time.
+//! - Printed here, it says REPRINT, or MAY BE A COPY, and the time: two people
+//!   pressing at once on two tills cannot put two plain papers on the rail.
 //! - A void prints CANCELLED for the dishes already on paper, where the paper
 //!   is all the kitchen has (routing `till`). A dish not printed yet simply
 //!   never prints. Where screens take the work, the board says it.
@@ -37,7 +38,8 @@ pub const WAIT_MS: i64 = 20_000;
 const OFFER_FOR_MS: i64 = 3 * 3_600_000;
 /// How long papers are remembered (a bill can stay open all evening).
 const KEEP_MS: i64 = 12 * 3_600_000;
-/// A sale voided later than this was eaten long ago: the kitchen is not told.
+/// A sale voided later than this was eaten long ago: the kitchen is not told. Nor
+/// of a bill's dish this device has no paper of, sent longer ago than this.
 const SALE_VOID_MS: i64 = 2 * 3_600_000;
 const K_PAPER: &str = "kitchen:paper:";
 /// A change heard before its paper.
@@ -145,6 +147,10 @@ impl Paper {
             && now - self.made < OFFER_FOR_MS
             && (mine || self.prints_on(has_printer)))
         .then(|| self.made.max(self.tried) + WAIT_MS - now)
+        // Sent "later than now": this device's clock was put back since. Its own
+        // device no longer prints it by itself (`kitchen_papers_to_print`), so it
+        // is asked about now and not hours from now.
+        .map(|ms| if ms >= 2 * WAIT_MS { 0 } else { ms })
     }
     /// The kitchen may be cooking from it: it printed, somebody said it needed
     /// no paper, or a printer was asked and never answered.
@@ -189,6 +195,9 @@ pub struct KitchenPapersNotice {
 /// Each paper is its own row, so a round's write never carries an old copy of
 /// another device's news. A change to one is read and written under this.
 static ONE: Mutex<()> = Mutex::new(());
+/// Picking papers to print and marking them asked for is one step: two calls at
+/// the same moment never both get one. Taken before [`ONE`], never after.
+static TAKING: Mutex<()> = Mutex::new(());
 
 fn read(store: &store::Store) -> Vec<Paper> {
     let mut all: Vec<Paper> = store
@@ -276,8 +285,23 @@ impl MadarCore {
             .and_then(|s| s.value())
     }
 
+    /// The kitchen is meant to read screens and this branch has none: never set
+    /// up, or removed. Paper is all it gets then. `false` while this device has
+    /// not heard which devices the branch has.
+    fn screens_are_missing(&self, mode: Option<&str>) -> bool {
+        if !matches!(mode, Some("kds") | Some("both")) {
+            return false;
+        }
+        self.session_branch_id().is_ok_and(|b| {
+            !crate::sync_pull::rows_of_type(&self.store, &b, "device").is_empty()
+                && !self.branch_has_kitchen_screen(&b)
+        })
+    }
+
     /// The papers of a round about to be saved. Built before the write that
-    /// saves it, which stores them with it ([`Self::keep_papers`]).
+    /// saves it, which stores them with it ([`Self::keep_papers`]). `notes`: the
+    /// round's own, as it is saved, on every paper of it ([`receipt::top_notes`]).
+    #[allow(clippy::too_many_arguments, reason = "one caller shape, twice")]
     pub(crate) fn round_papers(
         &self,
         round_id: &str,
@@ -286,12 +310,11 @@ impl MadarCore {
         lines: &[cart::CartLineView],
         table_id: Option<&str>,
         ticket_ref: Option<String>,
+        notes: Vec<String>,
     ) -> Vec<Paper> {
-        let notes = receipt::top_notes(
-            cart::note(&self.store, table_id).ok().flatten(),
-            cart::kitchen_note(&self.store, table_id).ok().flatten(),
-        );
-        let needed = kds::till_shows_kitchen(self.paper_mode().as_deref());
+        let mode = self.paper_mode();
+        let needed =
+            kds::till_shows_kitchen(mode.as_deref()) || self.screens_are_missing(mode.as_deref());
         let (now, by) = (self.corrected_now_ms(), self.lan_device_id());
         let table_label = crate::held::table_label(&self.store, table_id);
         let mut out = Vec::new();
@@ -417,6 +440,7 @@ impl MadarCore {
         has_printer: bool,
     ) -> Vec<KitchenPaperView> {
         let (now, me) = (self.corrected_now_ms(), self.lan_device_id());
+        let _taking = TAKING.lock().unwrap_or_else(|e| e.into_inner());
         prune(&self.store, now);
         let mine: Vec<Paper> = read(&self.store)
             .into_iter()
@@ -432,8 +456,9 @@ impl MadarCore {
     }
 
     /// **Print here**: what did not print of `act`, for this device's printer,
-    /// or the section's own when this device has none. One that a printer was
-    /// asked for before says REPRINT and the time: it may have come out.
+    /// or the section's own when this device has none. Every one of them says so:
+    /// REPRINT and the time when a printer was asked for it before, MAY BE A COPY
+    /// and the time when nobody knows of one that was.
     pub fn kitchen_papers_print_here(
         &self,
         act: String,
@@ -441,6 +466,7 @@ impl MadarCore {
         till_brand: PrinterBrand,
         has_printer: bool,
     ) -> Vec<KitchenPaperView> {
+        let _taking = TAKING.lock().unwrap_or_else(|e| e.into_inner());
         let rows: Vec<Paper> = read(&self.store)
             .into_iter()
             .filter(|p| p.act == act && p.state == State::Waiting && p.prints_on(has_printer))
@@ -480,8 +506,16 @@ impl MadarCore {
                 if p.kind == Kind::Cancelled {
                     marks.push(i18n::tr(&loc, "kitchen.slip_cancelled"));
                 }
-                if again && p.tries > 0 {
-                    marks.push(i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &time));
+                // Never tried as far as this device knows. The one that sent it may
+                // have died with the paper out, and two tills are offered it at
+                // once: the cook is told to look for the other one.
+                if again {
+                    let key = if p.tries > 0 {
+                        "kitchen.slip_reprint"
+                    } else {
+                        "kitchen.slip_maybe_copy"
+                    };
+                    marks.push(i18n::tr(&loc, key).replace("{time}", &time));
                 }
                 slip.mark = (!marks.is_empty()).then(|| marks.join(" · "));
                 KitchenPaperView {
@@ -643,7 +677,7 @@ impl MadarCore {
     /// Papers that say CANCELLED for `gone` (already on paper) and `unknown`
     /// (dishes this device has no word on: another device sent them, before it
     /// was here or off its network). One slip per printer. Nothing where the
-    /// kitchen reads screens.
+    /// kitchen reads screens, and has one.
     fn cancel_papers(
         &self,
         act: String,
@@ -651,7 +685,9 @@ impl MadarCore {
         ticket_ref: Option<String>,
         dishes: Vec<(ChitPrinterTarget, Vec<KitchenSlipItem>)>,
     ) {
-        if dishes.is_empty() || self.paper_mode().as_deref() != Some("till") {
+        let mode = self.paper_mode();
+        let on_paper = mode.as_deref() == Some("till") || self.screens_are_missing(mode.as_deref());
+        if dishes.is_empty() || !on_paper {
             return;
         }
         let loc = self.current_locale();
@@ -723,6 +759,11 @@ impl MadarCore {
         // The rounds this device holds the papers of, called off ones included.
         let known: Vec<i32> = all.iter().map(|p| p.round).collect();
         all.retain(|p| p.state != State::Voided);
+        let now = self.corrected_now_ms();
+        let recent = |fired: &str| {
+            madar_time::wire::parse_rfc3339(fired)
+                .is_none_or(|t| now - t.unix_millis() < SALE_VOID_MS)
+        };
         let mut gone: Vec<Paper> = Vec::new();
         let mut unknown = Vec::new();
         match (bill, item_id) {
@@ -756,7 +797,10 @@ impl MadarCore {
                 }
                 continue;
             }
-            unknown.push(l.clone());
+            // Its papers were forgotten long ago, and so was the dish.
+            if recent(&l.round_fired_at) {
+                unknown.push(l.clone());
+            }
         }
         let ids: Vec<String> = gone.iter().map(|p| p.id.clone()).collect();
         self.set_papers(|p| ids.contains(&p.id), State::Voided, false);

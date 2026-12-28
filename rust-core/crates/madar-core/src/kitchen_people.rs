@@ -74,6 +74,11 @@ impl MadarCore {
     /// Ask for the branch's people again: a new hire, a changed PIN, or the
     /// dashboard saying this screen now stays, or no longer does (the list
     /// then comes back empty and replaces the old one). Quiet when offline.
+    ///
+    /// A server that no longer takes this screen's own key (removed from the
+    /// branch) gets its people taken off it here and now, and the screen asks
+    /// for a new session next, which is what sends it back to setup: its old
+    /// one is only refused act by act, which looks like "not allowed".
     pub async fn refresh_people(&self) {
         let Some(snapshot) = self.current_session() else {
             return;
@@ -83,6 +88,12 @@ impl MadarCore {
         }
         if let Some(org) = self.bundle_org(snapshot.org_id.clone()) {
             self.refresh_offline_bundle(&org, &snapshot).await;
+            if session::bundle_refused(&self.store) {
+                session::forget_everyone(&self.store);
+                self.auth_paused
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                return;
+            }
             self.refresh_authz_snapshot().await;
         }
     }

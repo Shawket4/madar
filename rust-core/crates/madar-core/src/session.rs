@@ -706,6 +706,27 @@ pub(crate) fn forget_person(store: &Store, user_id: &str) {
     let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
 }
 
+/// Did the server's last answer about this device's offline list say its key is
+/// not (or no longer) one of a device of the shop?
+pub(crate) fn bundle_refused(store: &Store) -> bool {
+    store.kv_get(K_BUNDLE_NEEDS_SETUP).ok().flatten().is_some()
+}
+
+/// Take everybody off this device's offline list; what else the list carries
+/// (the network's key) stays.
+pub(crate) fn forget_everyone(store: &Store) {
+    let Some(mut bundle) = store
+        .kv_get(BUNDLE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+    else {
+        return;
+    };
+    bundle["tellers"] = serde_json::json!([]);
+    let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
+}
+
 /// Take off this device's offline list everyone the typed PIN opens — by the
 /// name typed when there is one (its key), else anyone on the list — when the
 /// server said the PIN belongs to an account a manager removed or turned off

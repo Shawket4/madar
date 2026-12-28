@@ -954,3 +954,29 @@ async fn a_kitchen_screen_reads_its_lan_key_from_a_bundle_with_nobody_on_it() {
         .unlock_offline(String::new(), "1234".into(), BRANCH.into())
         .is_err());
 }
+
+/// A screen removed from its branch: the server no longer takes its key, and
+/// answers its old session "not allowed" rather than "signed out". The people
+/// on it go at once, and it is due for a new session, which sends it to setup.
+#[tokio::test]
+async fn a_removed_screen_keeps_nobody() {
+    let stub = keying_server().await;
+    let core = crate::testkit::online_core(&stub.base, "").await;
+    core.store
+        .kv_put(crate::K_DEVICE_CREDENTIAL, "a key of a removed screen")
+        .unwrap();
+    sign_in(&core, "00000000-0000-0000-0000-0000000000d5", &[]);
+    core.store
+        .kv_put(
+            crate::session::BUNDLE_KEY,
+            &serde_json::json!({ "org_id": ORG, "generated_at": "2026-12-28T10:00:00Z",
+                "lan_secret": "", "tellers": [{ "user_id": MANAGER, "name": "Mona",
+                "role": "branch_manager", "is_active": true, "offline_pin_hash": "$argon2id$x" }] })
+            .to_string(),
+        )
+        .unwrap();
+    assert!(core.holds_people());
+    core.refresh_people().await;
+    assert!(!core.holds_people());
+    assert!(core.device_session_due());
+}

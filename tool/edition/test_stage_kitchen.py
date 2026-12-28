@@ -53,6 +53,11 @@ class Stage(unittest.TestCase):
         self.assertEqual((window['productName'], window['identifier']), ('Kitchen', 'app.example.kitchen'))
         self.assertIn('#14181E', (self.app / 'src/theme/tokens.ts').read_text())
 
+    def test_what_it_holds_is_in_nobodys_backup(self):
+        # A screen that stays in the shop keeps its people's PIN checks.
+        for app in (HERE.parents[1] / 'apps/kitchen', self.app):
+            self.assertIs(json.loads((app / 'app.json').read_text())['expo']['android']['allowBackup'], False)
+
     def test_no_push(self):
         for f in ('app.json', 'package.json', 'src/lib/push.ts', 'src/app.tsx'):
             self.assertNotIn('firebase/', (self.app / f).read_text(), f)
