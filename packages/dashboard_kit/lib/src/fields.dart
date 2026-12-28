@@ -816,8 +816,10 @@ class DashNumberField extends StatelessWidget {
 
 /// Money in minor units (the web's `MoneyField`): what a person types and
 /// reads is pounds, grouped, with the currency after it; the value is
-/// piastres.
-class DashMoneyField extends StatelessWidget {
+/// piastres. Text that is no amount is handed on as null: echo null back to
+/// keep it in the box. On an [allowEmpty] field, where null is also "none",
+/// [onUnreadable] tells the two apart.
+class DashMoneyField extends StatefulWidget {
   const DashMoneyField({
     required this.value,
     required this.onChanged,
@@ -833,12 +835,17 @@ class DashMoneyField extends StatelessWidget {
     this.emptyLabel,
     this.enabled = true,
     this.onSubmitted,
+    this.onUnreadable,
     super.key,
   });
 
   /// Minor units (piastres), or null.
   final int? value;
   final ValueChanged<int?> onChanged;
+
+  /// True when the box comes to hold text that is no amount, false when it
+  /// reads again (or is emptied): a form refuses Save while it is true.
+  final ValueChanged<bool>? onUnreadable;
 
   /// Enter submits, with the settled amount in minor units
   /// ([DashNumberInput.onSubmitted]).
@@ -860,35 +867,58 @@ class DashMoneyField extends StatelessWidget {
   final bool enabled;
 
   @override
+  State<DashMoneyField> createState() => _DashMoneyFieldState();
+}
+
+class _DashMoneyFieldState extends State<DashMoneyField> {
+  /// The last hand-on was text that is no amount. Piastres cannot carry NaN,
+  /// so the caller's null echo is passed to the number box as NaN again: the
+  /// typed text stays after the box is left, and emptying it is still heard.
+  bool _unread = false;
+
+  void _changed(double? major) {
+    final unread = major != null && major.isNaN;
+    if (unread != _unread) {
+      _unread = unread;
+      widget.onUnreadable?.call(unread);
+    }
+    widget.onChanged(_minor(major));
+  }
+
+  int? _minor(double? major) =>
+      major == null || major.isNaN ? null : (major * 100).round();
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
     final cur = context.dashFormats.currencyLabel;
-    int? minor(double? major) =>
-        major == null || major.isNaN ? null : (major * 100).round();
+    final value = w.value;
+    if (value != null) _unread = false;
     return DashFormField<int?>(
-      label: label,
-      errorText: errorText,
-      validator: validator,
+      label: w.label,
+      errorText: w.errorText,
+      validator: w.validator,
       value: value,
       builder: (context, invalid) => DashNumberInput(
-        value: value == null ? null : value! / 100,
-        onChanged: (major) => onChanged(minor(major)),
-        onSubmitted: onSubmitted == null
+        value: value != null ? value / 100 : (_unread ? double.nan : null),
+        onChanged: _changed,
+        onSubmitted: w.onSubmitted == null
             ? null
-            : (major) => onSubmitted!(minor(major)),
-        min: min / 100,
-        max: max == null ? null : max! / 100,
-        step: stepMajor,
+            : (major) => w.onSubmitted!(_minor(major)),
+        min: w.min / 100,
+        max: w.max == null ? null : w.max! / 100,
+        step: w.stepMajor,
         decimals: 2,
         minDecimals: 2,
         suffix: cur,
         unitWord: cur,
-        stepper: stepper,
-        allowEmpty: allowEmpty,
-        emptyLabel: emptyLabel,
-        hint: description,
+        stepper: w.stepper,
+        allowEmpty: w.allowEmpty,
+        emptyLabel: w.emptyLabel,
+        hint: w.description,
         invalid: invalid,
-        enabled: enabled,
-        semanticLabel: label,
+        enabled: w.enabled,
+        semanticLabel: w.label,
       ),
     );
   }

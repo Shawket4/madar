@@ -438,7 +438,9 @@ class OpenBillsTable extends StatelessWidget {
                 f.fmtMoney(r.line.residual),
                 DashMoneyField(
                   key: ValueKey('pay-set-${r.line.installmentId}'),
-                  value: r.amount,
+                  // Nothing set against it shows as an empty box, so an
+                  // emptied box is not refilled with 0.00 while typing.
+                  value: r.amount == 0 ? null : r.amount,
                   max: r.line.residual,
                   allowEmpty: true,
                   onChanged: (v) => onEdit(r.line.installmentId, v ?? 0),

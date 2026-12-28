@@ -151,6 +151,7 @@ class ChoiceEditorState {
     this.saveError,
     this.changedElsewhere = false,
     this.saved,
+    this.unread = const {},
   });
 
   /// Reading the choice.
@@ -180,6 +181,10 @@ class ChoiceEditorState {
   /// The document the server answered a save with.
   final ChoiceDraft? saved;
 
+  /// Price boxes holding no readable amount ([ChoiceEditorController.unread]):
+  /// Next and Save wait for them.
+  final Set<String> unread;
+
   bool get ready => draft != null;
 
   Set<DraftStep> get changed =>
@@ -206,6 +211,7 @@ class ChoiceEditorState {
     Object? saveError = _keepError,
     bool? changedElsewhere,
     ChoiceDraft? saved,
+    Set<String>? unread,
   }) => ChoiceEditorState(
     loading: loading ?? this.loading,
     loadFailed: loadFailed ?? this.loadFailed,
@@ -220,6 +226,7 @@ class ChoiceEditorState {
         : saveError as String?,
     changedElsewhere: changedElsewhere ?? this.changedElsewhere,
     saved: saved ?? this.saved,
+    unread: unread ?? this.unread,
   );
 }
 
@@ -318,6 +325,21 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
     _preview();
   }
 
+  /// The [ChoiceEditorState.unread] name of the price-per-unit box; an
+  /// option's box goes by the option's id.
+  static const String perUnitBox = 'price-per-unit';
+
+  /// A price box that holds no readable amount (empty, or text that is no
+  /// number): the draft keeps its last price, and the box keeps the text.
+  void unread(String box, bool unread) {
+    if (state.unread.contains(box) == unread) return;
+    state = state.copyWith(
+      unread: unread
+          ? {...state.unread, box}
+          : ({...state.unread}..remove(box)),
+    );
+  }
+
   /// Applies a template (or a copy) as the start of a new choice.
   void start(ChoiceDraft Function(ChoiceDraft d) change) => edit(change);
 
@@ -332,11 +354,28 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
       state = state.copyWith(step: step, visited: {...state.visited, step});
 
   /// Whether Next is blocked: a blocking problem of the current step.
-  bool get nextBlocked => anyBlocking(state.problems, state.step);
+  bool get nextBlocked =>
+      anyBlocking(state.problems, state.step) ||
+      (state.step == DraftStep.prices && _unreadShown);
+
+  /// An unread price box of the draft as it is now (a removed option's box
+  /// is gone with it).
+  bool get _unreadShown {
+    final d = state.draft;
+    if (d == null) return false;
+    return state.unread.any(
+      (b) => b == perUnitBox
+          ? d.isAmount
+          : !d.isAmount && d.options.any((o) => o.id == b),
+    );
+  }
 
   /// Whether Save is possible from here: nothing blocks anywhere.
   bool get canSave =>
-      state.ready && !state.saving && !anyBlocking(state.problems);
+      state.ready &&
+      !state.saving &&
+      !_unreadShown &&
+      !anyBlocking(state.problems);
 
   void next() {
     final s = steps();
