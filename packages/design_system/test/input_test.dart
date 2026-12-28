@@ -342,6 +342,8 @@ void main() {
           .text;
       expect(typed('12,5'), '12.5');
       expect(typed('12,'), '12.');
+      expect(typed('١٢،٥٠'), '12.50', reason: "the Arabic keyboard's comma");
+      expect(typed('1،234،567'), '1234567', reason: 'several still group');
       expect(typed('1,234.50'), '1234.50', reason: 'grouping beside a point');
       expect(typed('1,234,567'), '1234567', reason: 'several commas group');
       expect(typed('12.5,'), '12.5', reason: 'a comma after the point');

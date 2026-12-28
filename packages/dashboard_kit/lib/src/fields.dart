@@ -303,7 +303,8 @@ class DashTextAreaField extends StatelessWidget {
 /// [dashNumberText]'s rule. Null when it is not a number.
 /// A number as typed (Latin or Arabic digits) in plain `-123.45` form, or
 /// null when it is not one. `٬` is always thousands and `٫` always the
-/// decimal point. A `,` (review N1, the same rule on the web):
+/// decimal point. A `,`, or the Arabic keyboard's `،` (review N1, the same
+/// rule on the web):
 /// - with a `.`: thousands, which must be well formed (`1,250.00`);
 /// - alone and only possibly a decimal point (`0,5`, `0,004`, `12,5`,
 ///   `1,2345`): the decimal point;
@@ -316,7 +317,7 @@ String? dashNumberText(String raw, {bool refuseAmbiguousComma = false}) {
   var s = DashTime.latinDigits(raw)
       .trim()
       .replaceAll(RegExp(r'\s'), '')
-      .replaceAll('٬', ',')
+      .replaceAll(RegExp('[٬،]'), ',')
       .replaceAll('٫', '.')
       .replaceFirst(RegExp('^−'), '-');
   final sign = s.startsWith('-') ? '-' : '';
@@ -346,7 +347,7 @@ String? dashNumberText(String raw, {bool refuseAmbiguousComma = false}) {
 }
 
 /// Arabic-Indic (٠-٩) and Persian (۰-۹) digits typed as Latin ones, and
-/// `٫` `٬` as `.` `,`, one character for one so the cursor stays put. Put it
+/// `٫` `٬` `،` as `.` `,` `,`, one character for one so the cursor stays put. Put it
 /// first in a box's formatters, before a filter that keeps "digits only":
 /// `\d` and `[0-9]` are ASCII, and an Arabic keyboard's digits were dropped
 /// (the field stayed empty: sweep WEB-U8 / FDASH-U5).
@@ -356,7 +357,7 @@ final TextInputFormatter dashLatinDigits = TextInputFormatter.withFunction((
 ) {
   final text = DashTime.latinDigits(
     next.text,
-  ).replaceAll('٫', '.').replaceAll('٬', ',');
+  ).replaceAll('٫', '.').replaceAll(RegExp('[٬،]'), ',');
   return text == next.text ? next : next.copyWith(text: text);
 });
 
@@ -381,7 +382,9 @@ String? dashNumberProblem(
   bool perUnit = false,
 }) {
   final s = text.trim();
-  if (s.isEmpty || s == '-' || s.endsWith(',')) return null;
+  if (s.isEmpty || s == '-' || s.endsWith(',') || s.endsWith('،')) {
+    return null;
+  }
   final read = dashNumberText(s, refuseAmbiguousComma: perUnit);
   if (read == null) return context.dashStrings.notANumber(s);
   return read.startsWith('-') ? context.dashStrings.atLeast('0', '') : null;
