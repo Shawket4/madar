@@ -367,11 +367,37 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
   /// A booked party is here, and staff pointed at [at] (null: their own
   /// table). Another table that is booked soon is asked about first.
   Future<void> _seatArrival(BookingView b, FloorTableStateView? at) async {
-    if (at == null) return await _notifier.seatArrival(b);
+    if (at == null) {
+      if (b.status != 'no_show') return await _notifier.seatArrival(b);
+      // Back from a no-show: at their own table, unless it has gone.
+      if (await _sayHere(b.id)) return;
+      final back = ref
+          .read(orderProvider)
+          .arrivals
+          .where((x) => x.id == b.id && x.status == 'confirmed')
+          .firstOrNull;
+      if (back != null) await _notifier.seatArrival(back);
+      return;
+    }
     final table = b.tableIds.contains(at.id)
         ? at
         : await _maySit(at, covers: b.partySize, bookingId: b.id);
     if (table != null) await _notifier.seatArrivalAt(b, table);
+  }
+
+  /// "They're here", however late. When their table is not free, what can be
+  /// done comes up at once; true when it did.
+  Future<bool> _sayHere(String bookingId, {VoidCallback? before}) async {
+    await _notifier.bookingArrived(bookingId);
+    final clash = ref
+        .read(orderProvider)
+        .floorLayout
+        ?.clashes
+        ?.any((a) => a.bookingId == bookingId);
+    if (clash != true || !mounted) return false;
+    before?.call();
+    await answerClash(context, ref, bookingId);
+    return true;
   }
 
   /// Void the whole bill, with the reason the bill screen asks for.
@@ -526,13 +552,20 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                             ?arrivalSource(sheetRef, b.id),
                           ].join(' · '),
                           subtitleLines: arrivalLines,
-                          below: _arrivalBelow(b, sheetRef, mayRead: mayRead),
+                          below: _arrivalBelow(
+                            b,
+                            sheetRef,
+                            mayRead: mayRead,
+                            close: () => MadarSheet.close<void>(sheetContext),
+                          ),
                           value: arrivalPill(sheetRef, b.id),
                           glyph: MadarGlyph.calendar,
                           // Already sitting: nobody to seat again, and no
                           // no-show.
                           trailing: b.status == 'seated'
                               ? MadarTag(label: _tr('tables.seated'))
+                              : b.status == 'no_show'
+                              ? MadarTag(label: _tr('tables.no_show'))
                               : MadarButton(
                                   label: _tr('tables.no_show'),
                                   variant: MadarButtonVariant.ghost,
@@ -564,9 +597,12 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     BookingView b,
     WidgetRef sheetRef, {
     required bool mayRead,
+    required VoidCallback close,
   }) {
-    final waiting = b.status == 'confirmed';
-    final here = b.arrivedAt != null;
+    // One marked a no-show may still walk in.
+    final gone = b.status == 'no_show';
+    final waiting = gone || b.status == 'confirmed';
+    final here = !gone && b.arrivedAt != null;
     final note = mayRead && GuestNote.hasAny(b.notes, b.guestPhone);
     final says = <Widget>[
       if (b.chosen case final s?) MadarTag(label: s, tone: MadarTone.accent),
@@ -581,7 +617,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           label: _tr('tables.here'),
           variant: MadarButtonVariant.secondary,
           size: MadarButtonSize.compact,
-          onTap: () => unawaited(_notifier.bookingArrived(b.id)),
+          onTap: () => unawaited(_sayHere(b.id, before: close)),
         ),
       ],
     ];
@@ -751,13 +787,15 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       onChanged: (v) => setState(() => _view = v),
     );
 
+    // No-shows stay in the list, not in the count of who is expected.
+    final expected = state.arrivals.where((b) => b.status != 'no_show').length;
     final headerActions = <Widget>[
       if (state.arrivals.isNotEmpty)
         MadarChip(
           key: const ValueKey('floor.arrivals'),
           label: _tr('tables.arrivals'),
           glyph: MadarGlyph.calendar,
-          count: state.arrivals.length,
+          count: expected == 0 ? null : expected,
           onTap: () => unawaited(_pickArrivalFor(null)),
         ),
       if (state.transferQueue.isNotEmpty)

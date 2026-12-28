@@ -8,6 +8,8 @@
 //! boards show what rows exist (this device's own queued work, at least) and
 //! the sync status says the branch is still downloading (`freshness`).
 
+use std::collections::BTreeMap;
+
 use madar_time::ext::*;
 use serde_json::{json, Value};
 
@@ -52,6 +54,19 @@ pub(crate) fn delivery_rows(
         .iter()
         .filter_map(delivery_model)
         .collect()
+}
+
+/// A queued "They're here", among [`MadarCore::queued_booking_answers`].
+const HERE: &str = "confirmed";
+
+/// How a booking stands: its row, with what this till said last on top. "They're
+/// here" brings back a no-show, and changes nothing for a party seated since.
+pub(crate) fn status_now<'a>(row: &'a str, said: Option<&&'static str>) -> &'a str {
+    match said {
+        Some(&HERE) if row != "no_show" => row,
+        Some(&said) => said,
+        None => row,
+    }
 }
 
 impl MadarCore {
@@ -744,7 +759,7 @@ impl MadarCore {
 
     /// The seat / no-show answers this till has given that the server has not
     /// confirmed, oldest first: `(booking id, status)`.
-    pub(crate) fn queued_booking_answers(&self) -> Vec<(String, &'static str)> {
+    pub(crate) fn queued_booking_answers(&self) -> BTreeMap<String, &'static str> {
         let answer = |item: &crate::store::OutboxItem| match item.op_type.as_str() {
             "seat_booking" => {
                 serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
@@ -755,6 +770,12 @@ impl MadarCore {
                 serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload)
                     .ok()
                     .map(|c| (c.booking_id, "no_show"))
+            }
+            // Here after all: it takes back a no-show said before it.
+            crate::clash::ARRIVED_OP => {
+                serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    .ok()
+                    .map(|c| (c.booking_id, HERE))
             }
             // A bill fired for the booking seats the party.
             "open_ticket" => serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
@@ -790,6 +811,7 @@ impl MadarCore {
         }
         let loc = self.current_locale();
         let here = self.queued_arrivals();
+        let answered = self.queued_booking_answers();
         let mut list: Vec<bookings::BookingView> =
             sync_pull::rows_of_type(&self.store, &branch, "booking")
                 .into_iter()
@@ -804,10 +826,12 @@ impl MadarCore {
                 })
                 .map(|(b, guest)| {
                     let mut view = bookings::BookingView::from(b);
+                    view.status = status_now(&view.status, answered.get(&view.id)).to_string();
                     view.chosen = guest
                         .table_chosen
                         .then(|| crate::i18n::tr(&loc, "bookings.chose_table"));
-                    view.arrived_at = guest.arrived_at.or_else(|| here.get(&view.id).cloned());
+                    // Brought back from a no-show: waiting since then.
+                    view.arrived_at = here.get(&view.id).cloned().or(guest.arrived_at);
                     view.on_the_way = guest.on_the_way_at.map(|_| match &guest.expected_at {
                         Some(due) => crate::i18n::tr(&loc, "bookings.on_the_way_about")
                             .replace("{time}", &self.wall_time(due)),
@@ -816,15 +840,11 @@ impl MadarCore {
                     view
                 })
                 .collect();
-        for (id, status) in self.queued_booking_answers() {
-            if let Some(b) = list.iter_mut().find(|b| b.id == id) {
-                b.status = status.to_string();
-            }
-        }
-        // The edition lists only who is still to come: a seated party can no
-        // longer be a no-show.
+        // The edition lists only who may still come, a no-show among them: a
+        // seated party can no longer be one.
         list.retain(|b| {
-            b.status == "confirmed" || (!cfg!(feature = "edition") && b.status == "seated")
+            matches!(b.status.as_str(), "confirmed" | "no_show")
+                || (!cfg!(feature = "edition") && b.status == "seated")
         });
         if !self.can("bookings.read".into()) {
             for b in list.iter_mut() {
@@ -832,7 +852,11 @@ impl MadarCore {
                 b.notes = None;
             }
         }
-        list.sort_by(|a, b| a.starts_at.cmp(&b.starts_at));
+        // No-shows after everybody still expected.
+        list.sort_by(|a, b| {
+            let key = |b: &bookings::BookingView| (b.status == "no_show", b.starts_at.clone());
+            key(a).cmp(&key(b))
+        });
         Ok(list)
     }
 }

@@ -17,8 +17,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 /// Around the shell's screens: looks at the room once a minute and says a new
-/// clash over whichever screen is in front, once, and once more when the guest
-/// is here.
+/// clash over whichever screen is in front, once, once more when the guest is
+/// here, and again for another table.
 class ClashWatch extends ConsumerStatefulWidget {
   const ClashWatch({required this.child, this.on = true, super.key});
 
@@ -69,7 +69,9 @@ class _ClashWatchState extends ConsumerState<ClashWatch> {
   void _say(List<ClashAlertView>? clashes) {
     if (!widget.on) return;
     for (final a in clashes ?? const <ClashAlertView>[]) {
-      if (a.waiting || !_said.add('${a.bookingId}:${a.urgent}')) continue;
+      if (a.waiting || !_said.add('${a.bookingId}:${a.tableId}:${a.urgent}')) {
+        continue;
+      }
       ref
           .read(orderProvider.notifier)
           .showToast(

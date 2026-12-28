@@ -8,9 +8,10 @@
 
 use madar_stay::{Outlook, Party, StaffEnd, StayRules, TableNow};
 use madar_time::ext::*;
-use madar_time::OffsetDateTime;
+use madar_time::{Duration, OffsetDateTime};
 
 use crate::error::{CoreError, CoreResult};
+use crate::feed_reads::status_now;
 use crate::held::{self, TableWire};
 use crate::store::Store;
 use crate::time_compat::api_instant;
@@ -110,13 +111,24 @@ pub(crate) struct NextUp {
     pub ends_at: Option<OffsetDateTime>,
     pub held_from: Option<OffsetDateTime>,
     pub table_ids: Vec<String>,
-    /// Staff said the guest is here.
-    pub arrived: bool,
+    /// When staff said the guest is here.
+    pub arrived_at: Option<OffsetDateTime>,
     /// The guest picked the table themselves.
     pub chosen: bool,
 }
 
 impl NextUp {
+    pub(crate) fn arrived(&self) -> bool {
+        self.arrived_at.is_some()
+    }
+
+    /// Still somebody to seat: their time is not over, or they are here. As
+    /// long as the server waits with them (`madar_stay::no_show_at`).
+    fn stands(&self, now: OffsetDateTime) -> bool {
+        let here = Duration::minutes(i64::from(madar_stay::HERE_MINUTES));
+        self.ends_at.is_none_or(|e| e > now) || self.arrived_at.is_some_and(|at| at + here > now)
+    }
+
     pub(crate) fn rule(&self) -> madar_stay::NextBooking {
         madar_stay::NextBooking {
             starts_at: ms(self.starts_at),
@@ -275,7 +287,7 @@ impl MadarCore {
         )
     }
 
-    /// Confirmed bookings that are not over, soonest first, with this till's
+    /// Confirmed bookings that are not over (or whose guest is here), soonest first, with this till's
     /// queued answers applied. The rows know every booking of a table; the
     /// floor's own hint only one, which is the seated party's while they sit,
     /// so it only fills in for a row that has not arrived.
@@ -329,13 +341,14 @@ impl MadarCore {
         let mut next: Vec<NextUp> = rows
             .into_iter()
             .chain(hints)
-            .filter(|r| r.status == "confirmed" && !answered.iter().any(|(id, _)| *id == r.id))
+            .filter(|r| status_now(&r.status, answered.get(&r.id)) == "confirmed")
             .filter_map(|r| {
+                let said = here.get(&r.id).cloned().or(r.arrived_at);
                 Some(NextUp {
                     starts_at: api_instant(&r.starts_at)?,
                     ends_at: api_instant(&r.ends_at),
                     held_from: api_instant(&r.held_from),
-                    arrived: r.arrived_at.is_some() || here.contains_key(&r.id),
+                    arrived_at: said.as_deref().and_then(api_instant),
                     chosen: r.table_chosen,
                     id: r.id,
                     guest_name: r.guest_name,
@@ -343,7 +356,7 @@ impl MadarCore {
                     table_ids: r.table_ids,
                 })
             })
-            .filter(|b| b.ends_at.is_none_or(|e| e > now))
+            .filter(|b| b.stands(now))
             .collect();
         next.sort_by_key(|b| b.starts_at);
         next

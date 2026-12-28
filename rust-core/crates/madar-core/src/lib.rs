@@ -10993,26 +10993,11 @@ impl MadarCore {
     /// the arrivals list and the canvas keep the teller's answer until the
     /// cloud confirms it.
     fn reapply_pending_booking_ops(&self) {
-        let Ok(items) = self.store.pending() else {
-            return;
-        };
-        for i in &items {
-            let (id, status) = match i.op_type.as_str() {
-                "seat_booking" => {
-                    match serde_json::from_str::<bookings::SeatBookingCommand>(&i.payload) {
-                        Ok(c) => (c.booking_id, "seated"),
-                        Err(_) => continue,
-                    }
-                }
-                "no_show_booking" => {
-                    match serde_json::from_str::<bookings::NoShowBookingCommand>(&i.payload) {
-                        Ok(c) => (c.booking_id, "no_show"),
-                        Err(_) => continue,
-                    }
-                }
-                _ => continue,
-            };
-            let _ = held::set_booking_status_local(&self.store, &id, status);
+        for (id, status) in self.queued_booking_answers() {
+            // "They're here" is not an answer the floor's hint has to show.
+            if status != "confirmed" {
+                let _ = held::set_booking_status_local(&self.store, &id, status);
+            }
         }
     }
 
@@ -21140,8 +21125,7 @@ impl MadarCore {
                 held::set_table_covers_local(&self.store, t, n)?;
             }
         }
-        // Its own time goes along: seated before the server wrote them off as a
-        // no-show, they came.
+        // Its own time goes along: how long the table is taken counts from it.
         let mut request = serde_json::json!({ "seated_at": self.corrected_now().rfc3339() });
         if let Some(t) = table_id {
             request["table_ids"] = serde_json::json!([t]);
@@ -21161,13 +21145,20 @@ impl MadarCore {
 
     /// The party never came: release the table. Optimistic-local + queued.
     pub fn no_show_booking(&self, booking_id: String) -> Result<(), CoreError> {
+        if self.queued_booking_answers().get(&booking_id) == Some(&"no_show") {
+            return Ok(());
+        }
         held::set_booking_status_local(&self.store, &booking_id, "no_show")?;
         let cmd = bookings::NoShowBookingCommand {
             booking_id: booking_id.clone(),
         };
         self.enqueue_held_op(
             "no_show_booking",
-            format!("booking-no-show:{booking_id}"),
+            // Its own id each time: one brought back may be a no-show again.
+            format!(
+                "booking-no-show:{booking_id}:{}",
+                self.corrected_now_ms()
+            ),
             &serde_json::to_string(&cmd)?,
         )
     }

@@ -11,15 +11,22 @@ use madar_stay::{Alert, Bookable, Choice, Span, TableNow};
 use madar_time::ext::*;
 
 use crate::error::CoreError;
+use crate::feed_reads::status_now;
 use crate::held::TableWire;
 use crate::ledger_ops::within;
 use crate::reservations::parse_uuid;
 use crate::stay::{ms, text, NextUp, Room};
+use crate::time_compat::api_instant;
 use crate::{bookings, i18n, sync_pull, MadarCore};
 
 pub(crate) const ARRIVED_OP: &str = "booking_arrived";
-/// Booking id to the alert staff said "Wait" to, on this device.
+/// The alerts staff said "Wait" to, on this device: `booking:table` to how
+/// loud it was. Another table for them is another alert.
 const K_WAITING: &str = "clash_waiting";
+
+fn wait_key(booking: &str, table: &str) -> String {
+    format!("{booking}:{table}")
+}
 
 /// Staff picked "Wait" below this: a worse one is said again.
 fn rank(a: Alert) -> u8 {
@@ -50,7 +57,8 @@ pub struct ClashAlertView {
     pub booking_id: String,
     pub guest_name: String,
     pub party_size: i32,
-    /// The booked table somebody (or their plates) is at.
+    /// The booked table somebody (or their plates) is at. Empty when the guest
+    /// is here and has no table.
     pub table_id: String,
     pub table_label: String,
     /// The guest is here. Else their time is near.
@@ -70,13 +78,26 @@ pub struct ClashAlertView {
 impl Room {
     /// Where booking `b` could have a table instead: the best fit that is not
     /// taken in its time. Free this minute when the guest is here.
+    /// They came late: a whole stay from now if a table has it, else what is
+    /// left of their booking.
     fn for_booking(&self, b: &NextUp) -> Option<&TableWire> {
         let usual = i64::from(self.rules.usual_stay_minutes) * 60_000;
-        let starts = if b.arrived { self.now } else { ms(b.starts_at) };
+        let starts = if b.arrived() {
+            self.now
+        } else {
+            ms(b.starts_at)
+        };
         let ends = b
             .ends_at
             .map_or(ms(b.starts_at) + usual, ms)
             .max(starts + 60_000);
+        let whole = b.arrived().then(|| ends.max(self.now + usual));
+        whole
+            .and_then(|ends| self.fits(b, starts, ends))
+            .or_else(|| self.fits(b, starts, ends))
+    }
+
+    fn fits(&self, b: &NextUp, starts: i64, ends: i64) -> Option<&TableWire> {
         let section = b
             .table_ids
             .first()
@@ -88,7 +109,7 @@ impl Room {
             .filter(|t| {
                 let now = self.now_at(t);
                 let free = matches!(now, TableNow::Free) && t.status == "free";
-                (free || !b.arrived)
+                (free || !b.arrived())
                     && madar_stay::can_book(
                         &now,
                         &self.rules,
@@ -131,7 +152,7 @@ impl Room {
             .map(|t| {
                 let now = self.now_at(t);
                 let level =
-                    madar_stay::alert(&now, &self.rules, self.now, ms(b.starts_at), b.arrived);
+                    madar_stay::alert(&now, &self.rules, self.now, ms(b.starts_at), b.arrived());
                 (t, level)
             })
             .filter(|(_, level)| *level != Alert::None)
@@ -174,6 +195,10 @@ impl MadarCore {
         let mut out: Vec<ClashAlertView> = Vec::new();
         for b in &room.next {
             let Some((t, level)) = room.clash(b) else {
+                // Here, and no table is theirs: it went to somebody else.
+                if b.arrived() && !b.table_ids.iter().any(|t| room.table(t).is_some()) {
+                    out.push(self.no_table(room, b, &loc, &waiting));
+                }
                 continue;
             };
             let urgent = level == Alert::Urgent;
@@ -234,12 +259,55 @@ impl MadarCore {
                 headline,
                 detail,
                 chosen: b.chosen.then(|| i18n::tr(&loc, "bookings.chose_table")),
-                waiting: waiting.get(&b.id).is_some_and(|r| *r >= rank(level)),
+                waiting: waiting
+                    .get(&wait_key(&b.id, &t.id))
+                    .is_some_and(|r| *r >= rank(level)),
                 choices,
             });
         }
         out.sort_by_key(|a| !a.urgent);
         out
+    }
+
+    fn no_table(
+        &self,
+        room: &Room,
+        b: &NextUp,
+        loc: &str,
+        waiting: &BTreeMap<String, u8>,
+    ) -> ClashAlertView {
+        let give = room.for_booking(b);
+        let mut choices: Vec<ClashChoiceView> = give
+            .map(|t| ClashChoiceView {
+                kind: "move_booking".into(),
+                label: i18n::tr(loc, "tables.clash_give").replace("{table}", &t.label),
+                table_id: Some(t.id.clone()),
+                table_label: Some(t.label.clone()),
+            })
+            .into_iter()
+            .collect();
+        choices.push(ClashChoiceView {
+            kind: "wait".into(),
+            label: i18n::tr(loc, "tables.clash_wait"),
+            table_id: None,
+            table_label: None,
+        });
+        ClashAlertView {
+            booking_id: b.id.clone(),
+            guest_name: b.guest_name.clone(),
+            party_size: b.party_size,
+            table_id: String::new(),
+            table_label: String::new(),
+            urgent: true,
+            headline: i18n::tr(loc, "tables.clash_no_table").replace("{name}", &b.guest_name),
+            detail: match give {
+                Some(t) => i18n::tr(loc, "tables.clash_other_free").replace("{table}", &t.label),
+                None => i18n::tr(loc, "tables.clash_none_free"),
+            },
+            chosen: None,
+            waiting: waiting.contains_key(&wait_key(&b.id, "")),
+            choices,
+        }
     }
 
     fn clash_said(&self, key: &str, table: &str) -> CoreError {
@@ -258,15 +326,13 @@ impl MadarCore {
         let room = self.room()?;
         let mut waiting = self.waiting();
         // Only what still stands is kept.
-        waiting.retain(|id, _| room.next.iter().any(|b| b.id == *id));
-        let level = room
-            .next
-            .iter()
-            .find(|b| b.id == booking_id)
-            .and_then(|b| room.clash(b))
-            .map(|(_, level)| rank(level));
-        if let Some(level) = level {
-            waiting.insert(booking_id, level);
+        waiting.retain(|key, _| room.next.iter().any(|b| key.starts_with(&b.id)));
+        if let Some(b) = room.next.iter().find(|b| b.id == booking_id) {
+            match room.clash(b) {
+                Some((t, level)) => waiting.insert(wait_key(&b.id, &t.id), rank(level)),
+                None if b.arrived() => waiting.insert(wait_key(&b.id, ""), rank(Alert::Urgent)),
+                None => None,
+            };
         }
         self.store
             .kv_put(K_WAITING, &serde_json::to_string(&waiting)?)?;
@@ -292,10 +358,10 @@ impl MadarCore {
                 .table(&table_id)
                 .ok_or_else(|| self.clash_said("tables.taken_now", ""))?;
             // As it stands now, not when the sheet was opened.
-            if b.table_ids.contains(&t.id) || (b.arrived && t.status != "free") {
+            if b.table_ids.contains(&t.id) || (b.arrived() && t.status != "free") {
                 return Err(self.clash_said("tables.taken_now", &t.label));
             }
-            (b.arrived, t.label.clone())
+            (b.arrived(), t.label.clone())
         };
         if arrived {
             return self.seat_booking(booking_id, Some(table_id)).await;
@@ -325,45 +391,76 @@ impl MadarCore {
     }
 
     /// "They're here": the guest of a booking is at the door and not seated
-    /// yet. Shown at once and queued; said again, or late, it changes nothing.
+    /// yet, however late, a no-show too: they are back with everything they
+    /// told us. Shown at once and queued; said again, or for a party seated
+    /// since, it changes nothing.
     pub async fn booking_arrived(&self, booking_id: String) -> Result<(), CoreError> {
         let branch = self.signed_in_branch()?;
         let room = self.room()?;
-        match room.next.iter().find(|b| b.id == booking_id) {
-            Some(b) if b.arrived => return Ok(()),
-            Some(_) => {}
-            None => {
-                // Seated, finished or cancelled by now: nobody waits. One this
-                // till does not know, or one that is over, is said.
-                let answered = self.queued_booking_answers();
-                let done = answered.iter().any(|(id, _)| *id == booking_id)
-                    || sync_pull::rows_of_type(&self.store, &branch, "booking")
-                        .iter()
-                        .any(|r| r["id"] == booking_id.as_str() && r["status"] != "confirmed");
-                return if done {
-                    Ok(())
-                } else {
-                    Err(self.clash_said("bookings.not_waiting", ""))
-                };
-            }
-        }
-        let at = self.corrected_now().rfc3339();
+        let row = sync_pull::rows_of_type(&self.store, &branch, "booking")
+            .into_iter()
+            .find(|r| r["id"] == booking_id.as_str());
+        let up = room.next.iter().find(|b| b.id == booking_id);
+        let answered = self.queued_booking_answers();
+        let status = row
+            .as_ref()
+            .and_then(|r| r["status"].as_str())
+            // Known from the floor's own hint alone.
+            .or(up.map(|_| "confirmed"))
+            .ok_or_else(|| self.clash_said("bookings.not_waiting", ""))?;
+        let back = match status_now(status, answered.get(&booking_id)) {
+            "confirmed" if up.is_some_and(NextUp::arrived) => return Ok(()),
+            "confirmed" => false,
+            "no_show" => true,
+            // Seated or finished by now: nobody waits.
+            _ => return Ok(()),
+        };
+        let now = self.corrected_now();
+        let at = now.rfc3339();
         let cmd = bookings::SeatBookingCommand {
             booking_id: booking_id.clone(),
             request: serde_json::json!({ "arrived_at": at }),
         };
         self.enqueue_held_op(
             ARRIVED_OP,
-            format!("booking-arrived:{booking_id}"),
+            // Its own id each time: a guest can be brought back twice.
+            format!("booking-arrived:{booking_id}:{}", ms(now)),
             &serde_json::to_string(&cmd)?,
         )?;
-        sync_pull::fold_answer(
-            &self.store,
-            &branch,
-            "booking",
-            &booking_id,
-            &serde_json::json!({ "arrived_at": at }),
-        )?;
+        let mut answer = serde_json::json!({ "arrived_at": at });
+        if let (true, Some(row)) = (back, &row) {
+            answer["status"] = "confirmed".into();
+            answer["no_show_at"] = serde_json::Value::Null;
+            // A table booked again meanwhile is the other guest's, as the
+            // server will say.
+            let theirs: Vec<&str> = row["table_ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t.as_str())
+                .collect();
+            let span = |k: &str| row[k].as_str().and_then(api_instant).map(ms);
+            let taken = |t: &str| {
+                span("starts_at")
+                    .zip(span("ends_at"))
+                    .is_some_and(|(from, to)| {
+                        room.booked(t, &booking_id)
+                            .iter()
+                            .any(|s| s.starts_at < to && s.ends_at > from)
+                    })
+            };
+            let labels = row["table_labels"].as_array().cloned().unwrap_or_default();
+            let kept: Vec<usize> = (0..theirs.len()).filter(|i| !taken(theirs[*i])).collect();
+            if kept.len() < theirs.len() {
+                answer["table_ids"] = kept.iter().map(|i| theirs[*i]).collect();
+                answer["table_labels"] = kept
+                    .iter()
+                    .filter_map(|i| labels.get(*i))
+                    .cloned()
+                    .collect();
+            }
+        }
+        sync_pull::fold_answer(&self.store, &branch, "booking", &booking_id, &answer)?;
         self.send_in_background(Vec::new());
         Ok(())
     }

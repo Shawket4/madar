@@ -189,3 +189,158 @@ async fn the_arrivals_list_says_who_is_coming() {
     let time = core.wall_time(&due);
     assert!(b.on_the_way.unwrap().contains(&time));
 }
+
+/// Marked a no-show and an hour late: one tap brings them back, with their name,
+/// notes and phone, from this till's own answer and from the server's.
+#[tokio::test]
+async fn a_no_show_is_brought_back_with_everything_they_told_us() {
+    for (starts, ours) in [(-60, true), (-60, false), (-150, false)] {
+        let core = core().await;
+        floor(&core, &[table(&core, T4, "T4", None, json!({}))]);
+        let at = core.corrected_now() + Duration::minutes(starts);
+        let mut b = booking(NADINE, "Nadine", at, &[T4], "confirmed");
+        b["notes"] = json!("by the window");
+        if !ours {
+            b["status"] = json!("no_show");
+        }
+        put(&core, "booking", &b);
+        if ours {
+            core.no_show_booking(NADINE.into()).unwrap();
+            core.no_show_booking(NADINE.into()).unwrap();
+            assert_eq!(ops(&core, "no_show_booking").len(), 1);
+        }
+        let Some(gone) = core.list_arrivals().unwrap().pop() else {
+            // 150 minutes ago was yesterday.
+            continue;
+        };
+        assert_eq!(gone.status, "no_show");
+
+        core.booking_arrived(NADINE.into()).await.unwrap();
+        let back = core.list_arrivals().unwrap().remove(0);
+        assert_eq!(back.status, "confirmed");
+        assert_eq!(back.guest_name, "Nadine");
+        assert_eq!(back.notes.as_deref(), Some("by the window"));
+        assert_eq!(back.guest_phone, "01001234567");
+        assert!(back.arrived_at.is_some());
+        assert!(alerts(&core).is_empty(), "their own table is free");
+        // An older answer of the feed does not undo it before it is sent.
+        b["status"] = json!("no_show");
+        put(&core, "booking", &b);
+        assert_eq!(core.list_arrivals().unwrap()[0].status, "confirmed");
+        // Said twice, it is one tap.
+        core.booking_arrived(NADINE.into()).await.unwrap();
+        assert_eq!(ops(&core, "booking_arrived").len(), 1);
+    }
+}
+
+/// They left again, and came back again: nothing is swallowed as a repeat.
+#[tokio::test]
+async fn a_guest_can_be_a_no_show_twice() {
+    let core = clashing(-40, json!({})).await;
+    for n in 1..=2 {
+        core.no_show_booking(NADINE.into()).unwrap();
+        assert_eq!(core.list_arrivals().unwrap()[0].status, "no_show");
+        assert!(alerts(&core).is_empty());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        core.booking_arrived(NADINE.into()).await.unwrap();
+        assert_eq!(core.list_arrivals().unwrap()[0].status, "confirmed");
+        assert_eq!(ops(&core, "no_show_booking").len(), n);
+        assert_eq!(ops(&core, "booking_arrived").len(), n);
+    }
+}
+
+/// Brought back while a walk-in sits at their table: another one is offered at
+/// once, a whole stay long, and taking it seats them.
+#[tokio::test]
+async fn a_guest_brought_back_to_a_taken_table_is_offered_another() {
+    let core = clashing(-80, json!({ "status": "no_show" })).await;
+    assert!(alerts(&core).is_empty());
+    // T2 fits them better, but only until its own booking.
+    let soon = core.corrected_now() + Duration::minutes(40);
+    put(
+        &core,
+        "booking",
+        &booking(OMAR, "Omar", soon, &[T2], "confirmed"),
+    );
+    core.booking_arrived(NADINE.into()).await.unwrap();
+    let a = alerts(&core)
+        .into_iter()
+        .find(|a| a.booking_id == NADINE)
+        .unwrap();
+    assert!(a.urgent);
+    assert_eq!(a.choices[0].kind, "move_booking");
+    assert_eq!(a.choices[0].table_id.as_deref(), Some(T5));
+    core.give_booking_table(NADINE.into(), T5.into())
+        .await
+        .unwrap();
+    assert_eq!(view(&core, T5).status, "seated");
+}
+
+/// Their table went to another booking: they are here with none, which is said
+/// and answered the same way. A full room can only wait.
+#[tokio::test]
+async fn a_guest_brought_back_with_no_table_is_offered_one() {
+    let core = clashing(-60, json!({ "status": "no_show" })).await;
+    let now = core.corrected_now();
+    put(
+        &core,
+        "booking",
+        &booking(
+            OMAR,
+            "Omar",
+            now + Duration::minutes(10),
+            &[T4],
+            "confirmed",
+        ),
+    );
+    core.booking_arrived(NADINE.into()).await.unwrap();
+    assert!(core
+        .list_arrivals()
+        .unwrap()
+        .iter()
+        .any(|b| b.id == NADINE && b.table_ids.is_empty()));
+    let hers = |core: &MadarCore| {
+        alerts(core)
+            .into_iter()
+            .find(|a| a.booking_id == NADINE)
+            .unwrap()
+    };
+    let a = hers(&core);
+    assert!(a.urgent && a.table_id.is_empty() && a.headline.contains("Nadine"));
+    assert_eq!(kinds(&a), ["move_booking", "wait"]);
+    core.set_locale("ar".into());
+    assert_ne!(hers(&core).headline, a.headline);
+    assert_ne!(hers(&core).detail, a.detail);
+    core.set_locale("en".into());
+
+    for t in [T2, T5] {
+        held::set_table_state_local(&core.store, t, Some("seated"), None, false, None).unwrap();
+    }
+    assert_eq!(kinds(&hers(&core)), ["wait"]);
+    core.clash_wait(NADINE.into()).unwrap();
+    assert!(hers(&core).waiting);
+}
+
+/// "Wait" is about one table: given another that is taken too, they are told.
+#[tokio::test]
+async fn waiting_for_one_table_does_not_hush_another() {
+    let core = clashing(10, json!({})).await;
+    core.clash_wait(NADINE.into()).unwrap();
+    assert!(alerts(&core)[0].waiting);
+    floor(
+        &core,
+        &[
+            table(&core, T4, "T4", None, json!({})),
+            table(&core, T5, "T5", Some(30), json!({})),
+        ],
+    );
+    let at = core.corrected_now() + Duration::minutes(10);
+    put(
+        &core,
+        "booking",
+        &booking(NADINE, "Nadine", at, &[T5], "confirmed"),
+    );
+    let a = alerts(&core).remove(0);
+    assert_eq!(a.table_id, T5);
+    assert!(!a.waiting);
+}

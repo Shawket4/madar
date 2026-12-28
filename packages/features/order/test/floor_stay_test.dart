@@ -114,20 +114,24 @@ WalkInWarningView _warning({required bool arabic, String? suggested}) =>
       suggestedTableLabel: suggested?.toUpperCase(),
     );
 
-final _omar = BookingView(
-  id: 'b-omar',
-  guestName: 'Omar',
-  partySize: 3,
-  startsAt: _at(0),
-  endsAt: _at(90),
-  heldFrom: _at(-15),
-  status: 'confirmed',
-  guestPhone: '',
-  tableLabels: const ['T7'],
-  tableIds: const ['t7'],
-  needsTable: false,
-  source: 'public',
-);
+final BookingView _omar = _booking('confirmed');
+
+BookingView _booking(String status, {String? notes, String phone = ''}) =>
+    BookingView(
+      id: 'b-omar',
+      guestName: 'Omar',
+      partySize: 3,
+      startsAt: _at(0),
+      endsAt: _at(90),
+      heldFrom: _at(-15),
+      status: status,
+      notes: notes,
+      guestPhone: phone,
+      tableLabels: const ['T7'],
+      tableIds: const ['t7'],
+      needsTable: false,
+      source: 'public',
+    );
 
 /// Omar's T1 has a party past its time; T9 is free.
 ClashAlertView _clash({
@@ -180,6 +184,9 @@ class _Fake implements MadarBridge {
   /// What the core says stands in a booking's way; null: nothing.
   List<ClashAlertView>? clashes;
   BookingView omar = _omar;
+
+  /// What the core does with "They're here".
+  VoidCallback? onHere;
 
   final String? suggested;
   final bool arabic;
@@ -247,6 +254,7 @@ class _Fake implements MadarBridge {
     }
     if (n == #bookingArrived) {
       sent.add('${a[#bookingId]} here');
+      onHere?.call();
       return Future<void>.value();
     }
     if (n == #clashWait) {
@@ -748,6 +756,71 @@ void main() {
     await _shot(tester, 'till-en-arrivals');
     expect(late.sent, isEmpty);
   });
+
+  _Fake noShow({bool arabic = false, bool taken = false}) {
+    final f = _Fake(
+      arabic: arabic,
+    )..omar = _booking('no_show', notes: 'By the window', phone: '01001234567');
+    return f
+      ..onHere = () {
+        f.omar = _booking(
+          'confirmed',
+          notes: 'By the window',
+          phone: '01001234567',
+        );
+        if (taken) f.clashes = [_clash(arabic: arabic, urgent: true)];
+      };
+  }
+
+  testWidgets('a no-show who walks in is seated from the same list', (
+    tester,
+  ) async {
+    final fake = await _mount(tester, fake: noShow());
+    await _tap(tester, _key('floor.arrivals'));
+    expect(find.text(_w('tables.no_show').toUpperCase()), findsOneWidget);
+    expect(
+      find.widgetWithText(MadarButton, _w('tables.no_show')),
+      findsNothing,
+      reason: 'they are one already',
+    );
+    expect(find.textContaining('By the window'), findsOneWidget);
+    await _shot(tester, 'till-en-no-show');
+    // One tap on the row: back, and at their own table.
+    await _tap(tester, find.text('Omar'));
+    expect(fake.sent, ['b-omar here', 'b-omar at t7']);
+  });
+
+  testWidgets('a no-show brought back keeps waiting on the list', (
+    tester,
+  ) async {
+    final fake = await _mount(tester, fake: noShow());
+    await _tap(tester, _key('floor.arrivals'));
+    await _tap(tester, _key('arrival.here.b-omar'));
+    expect(fake.sent, ['b-omar here']);
+    expect(
+      find.widgetWithText(MadarButton, _w('tables.no_show')),
+      findsOneWidget,
+      reason: 'still on the list, expected again',
+    );
+    expect(find.textContaining('By the window'), findsOneWidget);
+  });
+
+  for (final arabic in [false, true]) {
+    testWidgets('a no-show whose table has gone is offered another at once'
+        '${arabic ? ', in Arabic' : ''}', (tester) async {
+      final fake = await _mount(
+        tester,
+        size: arabic ? _phone : _till,
+        fake: noShow(arabic: arabic, taken: true),
+      );
+      await _tap(tester, _key('floor.arrivals'));
+      await _shot(tester, 'no-show-${arabic ? 'ar' : 'en'}');
+      await _tap(tester, _key('arrival.here.b-omar'));
+      await _shot(tester, 'no-show-taken-${arabic ? 'ar' : 'en'}');
+      await _tap(tester, _key('clash.move_booking'));
+      expect(fake.sent, ['b-omar here', 'b-omar gets t9']);
+    });
+  }
 
   testWidgets('Arabic and a phone', (tester) async {
     await _mount(
