@@ -425,7 +425,9 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final optionsDirty = _optionsDirty;
     final canEditSteps = ref.read(authzProvider).can(Cap.recipesEdit);
     // Item-only options save through PUT /menu-items/{id}/options.
-    final canEditOptions = ref.read(authzProvider).canEverywhere(Cap.menuItemsEdit);
+    final canEditOptions = ref
+        .read(authzProvider)
+        .canEverywhere(Cap.menuItemsEdit);
     final canEditMeal = ref.read(authzProvider).can(Cap.menuCombosEdit);
     final hasRecipes = planHasFeature(
       ref.read(planFeaturesProvider),

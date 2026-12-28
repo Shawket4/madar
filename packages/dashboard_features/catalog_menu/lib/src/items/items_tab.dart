@@ -352,6 +352,7 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
     DashFormat f,
     Map<String, String> categoryNames, {
     required bool canEdit,
+    required bool canEditBranch,
     required String? branchId,
     required Map<String, BranchMenuOverride>? overrides,
   }) {
@@ -453,7 +454,7 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
                   itemId: m.id,
                   itemName: _name(m),
                   row: overrides[m.id],
-                  enabled: canEdit,
+                  enabled: canEditBranch,
                 ),
         ),
     ];
@@ -633,6 +634,9 @@ class _ItemsTabState extends ConsumerState<ItemsTab> with DashRememberedState {
           f,
           names,
           canEdit: canEdit,
+          // "At this branch" is that branch's own row: the right held there
+          // is enough.
+          canEditBranch: authz.can(Cap.menuItemsEdit),
           branchId: branchId,
           overrides: overrides == null
               ? null
