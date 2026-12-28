@@ -115,6 +115,8 @@ pub(crate) mod integrity;
 pub mod kds;
 /// The people of the branch on a kitchen screen that stays in the shop, and PIN checks there.
 pub mod kitchen_people;
+/// What the kitchen has on paper: printed once, offered when it was not, called off.
+pub mod kitchen_papers;
 #[cfg(test)]
 mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
@@ -4751,6 +4753,15 @@ impl LanBridge {
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
             }
+            // What the kitchen has on paper, and what did not come out.
+            "paper.waiting" | "paper.state" => {
+                kitchen_papers::hear(
+                    &self.store,
+                    &e.event_type,
+                    &e.data,
+                    lan::LanInbound::corrected_now_ms(self),
+                );
+            }
             // A peer's staff drink: applied at once, so two tills at one
             // counter cannot both spend the last drink of the day.
             "staff_drink.recorded" => staff_drink::apply_lan(&self.store, &e.data),
@@ -6659,6 +6670,7 @@ impl MadarCore {
         let cart_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
 
         let slip = receipt::KitchenSlip {
+            mark: None,
             table_label,
             ticket_ref,
             at,
@@ -12320,6 +12332,7 @@ impl MadarCore {
             let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
             self.withdraw_kitchen_ticket(&kt);
         }
+        self.cancel_sale_papers(&order_id);
         self.send_in_background(vec![format!("{order_id}:void")]);
         Ok(())
     }
@@ -12914,9 +12927,18 @@ impl MadarCore {
             till_id: None, // the waiter holds no shift
             ..Default::default()
         };
+        let papers = self.round_papers(
+            &round_id.to_string(),
+            &ticket_id.to_string(),
+            1,
+            &lines,
+            table_id.as_deref(),
+            None,
+        );
         // One write, as a charge is: cut short between the two, the items were
         // still in the cart and the next press sent them a second time.
         self.store.kv_atomic(|| {
+            self.keep_papers(&papers);
             // The booked party sat down: reflect it locally before the server does.
             if let Some(bid) = booking_id.as_deref() {
                 let _ = held::set_booking_status_local(&self.store, bid, "seated");
@@ -12932,6 +12954,7 @@ impl MadarCore {
         // outbox stays the truth.
         // Routed as the server will route it, with the table's name (sweep
         // APPS-W2-5): a screen bound to one section sees its lines, offline too.
+        self.say_papers(&papers);
         let projection = kds::build_fire_projection(
             &round_id.to_string(),
             &lines,
@@ -13014,8 +13037,18 @@ impl MadarCore {
             till_id: None,
             ..Default::default()
         };
+        let papers = self.round_papers(
+            &round_id.to_string(),
+            &ticket_id,
+            round_number,
+            &lines,
+            table_id.as_deref(),
+            self.cached_ticket(&ticket_id)
+                .and_then(|(_, bill)| bill.ticket_ref),
+        );
         // One write, as in `fire_ticket`.
         self.store.kv_atomic(|| {
+            self.keep_papers(&papers);
             self.store.enqueue(&op)?;
             // A held order resumed onto this table is on the bill now.
             let _ = self.retire_draft_in(table_id.as_deref());
@@ -13023,6 +13056,7 @@ impl MadarCore {
         })?;
         // Instant LAN delivery of the new round — its own kitchen ticket (derived
         // from THIS round's id), projected for offline visibility + a mirror envelope.
+        self.say_papers(&papers);
         let projection = kds::build_fire_projection(
             &round_id.to_string(),
             &lines,
@@ -13114,6 +13148,8 @@ impl MadarCore {
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{ticket_id}:void");
+        // The bill as it stood: once the void is queued it reads as gone.
+        let bill = self.cached_ticket(&ticket_id).map(|(_, bill)| bill);
         self.store.enqueue(&store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "void_ticket".into(),
@@ -13138,6 +13174,8 @@ impl MadarCore {
                 self.retract_kitchen_projection(&item);
             }
         }
+        // A kitchen with only paper is told on paper.
+        self.cancel_bill_papers(bill.as_ref(), &ticket_id, None);
         self.send_in_background(vec![op_id.clone()]);
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))
     }
@@ -13189,6 +13227,7 @@ impl MadarCore {
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{item_id}:void_line");
+        let bill = self.cached_ticket(&ticket_id).map(|(_, bill)| bill);
         self.store.enqueue(&store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "void_ticket_line".into(),
@@ -13203,6 +13242,7 @@ impl MadarCore {
             till_id: None,
             ..Default::default()
         })?;
+        self.cancel_bill_papers(bill.as_ref(), &ticket_id, Some(&item_id));
         self.send_in_background(vec![op_id.clone()]);
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))
     }

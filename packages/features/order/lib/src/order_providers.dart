@@ -1490,47 +1490,17 @@ class OrderNotifier extends Notifier<OrderState> {
   /// asked for a chit and deserves to hear it did not happen. A printer that
   /// is there and fails is said, once.
   ///
-  /// [orderNote] and [kitchenNote] are the cart's, read before the send that
-  /// cleared it: every chit carries them.
-  Future<void> printRound(
-    List<CartLineView> lines, {
-    String? tableLabel,
-    String? ticketRef,
-    String? orderNote,
-    String? kitchenNote,
-  }) async {
-    if (kEdition || lines.isEmpty) return;
-    final printer = ref.read(printerServiceProvider);
-    final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
-    var lost = false;
-    for (final line in lines) {
-      final List<CartLineChit> chits;
-      try {
-        chits = _bridge.kitchenRoundChits(
-          line: line,
-          tableLabel: tableLabel,
-          ticketRef: ticketRef,
-          width: kReceiptChars,
-          tillBrand: brand,
-          orderNote: orderNote,
-          kitchenNote: kitchenNote,
-        );
-      } on Object {
-        continue;
-      }
-      for (final chit in chits) {
-        final result = await printCartLineChit(_bridge, printer, chit);
-        if (result != PrintState.failed) continue;
-        // A station printer that is off never stops the round (review S12):
-        // its dish goes to this till's printer, in the till's own brand.
-        if (chit.target.host != null &&
-            await _printOnTill(printer, chit.chit, brand)) {
-          continue;
-        }
-        lost = true;
-      }
-    }
-    if (lost) {
+  /// The core wrote the round's papers down with the round itself, each routed
+  /// and with the cart's notes on it: this prints this device's own, once. What
+  /// does not come out is offered twenty seconds later, here and on every till
+  /// of the shop (`KitchenPapersHost`). A void's cancelled slips print the same
+  /// way.
+  Future<void> printKitchenWork() async {
+    final lost = await printOwnKitchenPapers(
+      _bridge,
+      ref.read(printerServiceProvider),
+    );
+    if (lost.isNotEmpty) {
       showToast(
         _tr('printing.failed'),
         tone: ChipTone.danger,
@@ -1539,28 +1509,8 @@ class OrderNotifier extends Notifier<OrderState> {
     }
   }
 
-  /// A station's chit on this till's printer instead: `false` when the till
-  /// has no printer or it failed too.
-  Future<bool> _printOnTill(
-    PrinterService printer,
-    KitchenSlip slip,
-    PrinterBrand brand,
-  ) async {
-    try {
-      final tx = printer.activeTransport();
-      if (tx == null) return false;
-      final bytes = _bridge.renderKitchenSlip(slip: slip, brand: brand);
-      await withinPrintTimeout(tx, tx.send(bytes));
-      return true;
-      // Every failure: a platform channel can throw an `Error`.
-      // ignore: avoid_catches_without_on_clauses
-    } catch (_) {
-      return false;
-    }
-  }
-
   /// Print ONE dish's chit on request — the per-line button in the cart.
-  /// Loud where [printRound] is silent: somebody asked for this one.
+  /// Loud where [printKitchenWork] is silent: somebody asked for this one.
   ///
   /// An EXTRA early chit: nothing is marked sent and the round still prints
   /// in full when it fires. The core builds the chit and routes it (the
@@ -1572,7 +1522,6 @@ class OrderNotifier extends Notifier<OrderState> {
     String? tableLabel,
     String? ticketRef,
   }) async {
-    if (kEdition) return;
     final job = kitchenPrintJob('chit', tableId, line.key);
     final printing = ref.read(kitchenPrintingProvider.notifier);
     if (!printing.start(job)) return;
@@ -1672,6 +1621,7 @@ class OrderNotifier extends Notifier<OrderState> {
         reason: reason,
         approval: approval,
       );
+      unawaited(printKitchenWork());
       if (table != null) {
         await _freeTableLocally(table);
         // As in [unseatTable]: nobody is left to eat it.
@@ -1703,6 +1653,7 @@ class OrderNotifier extends Notifier<OrderState> {
         reason: reason,
         approval: approval,
       );
+      unawaited(printKitchenWork());
       // The core overlays the queued void on its own, so this re-read shows
       // the line struck and the bill re-priced whether or not it reached the
       // server.

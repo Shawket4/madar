@@ -374,7 +374,7 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
             enabled: !config.receiptFooterLocked,
             onChanged: (on) => unawaited(notifier.setReceiptGetMadar(on: on)),
           ),
-        if (!kEdition) const _KitchenChitsChoice(),
+        const _KitchenChitsChoice(),
         if (!kEdition && config.receiptFooterLocked)
           _PlanLockNote(
             key: const ValueKey('receipt-footer-locked'),
@@ -850,7 +850,7 @@ class _DiagnosticsSheet extends ConsumerWidget {
             // Why there is (or is not) a Kitchen segment on the Queue — the
             // exact question this sheet exists to answer. Read-only: the mode
             // belongs to the branch, and the dashboard owns it.
-            if (!kEdition && routing != null)
+            if (routing != null)
               MadarSummaryLine(
                 label: t('settings.kitchen_routing'),
                 value: t('settings.routing_$routing'),

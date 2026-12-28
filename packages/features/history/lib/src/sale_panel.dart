@@ -891,6 +891,10 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
         restoreInventory: true,
         approval: approval,
       );
+      // A kitchen that works from paper is told on paper.
+      unawaited(
+        printOwnKitchenPapers(bridge, ref.read(printerServiceProvider)),
+      );
       ref.read(shellProvider.notifier).refresh();
       ref.read(drawerTickProvider.notifier).bump();
       return true;

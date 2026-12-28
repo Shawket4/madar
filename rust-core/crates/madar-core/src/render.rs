@@ -1223,6 +1223,9 @@ impl Renderer {
     fn build_kitchen_slip(&mut self, slip: &KitchenSlip, labels: &KitchenChitLabels) {
         self.rtl = crate::display::has_rtl(&labels.heading);
         self.center(&labels.heading, RS_BODY, Weight::BOLD);
+        if let Some(m) = slip.mark.as_deref().filter(|s| !s.trim().is_empty()) {
+            self.center(m.trim(), RS_TOTAL, Weight::BOLD);
+        }
         if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
             self.center(
                 &format!("{} {}", labels.table, t.trim()),
@@ -2356,6 +2359,7 @@ mod tests {
 
     fn arabic_slip() -> KitchenSlip {
         KitchenSlip {
+            mark: None,
             service_mode: None,
             table_label: Some("طاولة ٤".into()),
             ticket_ref: Some("R-9".into()),

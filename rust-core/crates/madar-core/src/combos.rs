@@ -1368,13 +1368,23 @@ impl crate::MadarCore {
         order_note: Option<String>,
         kitchen_note: Option<String>,
     ) -> Vec<crate::receipt::CartLineChit> {
-        let labels = self.kitchen_chit_labels();
-        let routing = self.projection_routing();
-        let no_routes = madar_api::models::StationRoutes {
-            categories: vec![],
-            items: vec![],
-        };
-        let routes = routing.routes.as_ref().unwrap_or(&no_routes);
+        self.round_slips(line, table_label, ticket_ref)
+            .into_iter()
+            .map(|(mut slip, target)| {
+                slip.top_notes =
+                    crate::receipt::top_notes(order_note.clone(), kitchen_note.clone());
+                self.routed_slip(slip, target, width, till_brand)
+            })
+            .collect()
+    }
+
+    /// One fired line's dishes, each with the printer it goes to. No bytes.
+    pub(crate) fn round_slips(
+        &self,
+        line: cart::CartLineView,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+    ) -> Vec<(crate::receipt::KitchenSlip, crate::kds::ChitPrinterTarget)> {
         // Dish i's menu item, as `chits_for_cart_line` lays the dishes out.
         let dishes: Vec<String> = if line.kind == crate::menu::KIND_COMBO {
             line.parts.iter().map(|p| p.item_id.clone()).collect()
@@ -1382,33 +1392,52 @@ impl crate::MadarCore {
             vec![line.item_id.clone()]
         };
         self.kitchen_chits_for_line(line, table_label, ticket_ref)
-            .into_iter()
+            .iter()
             .enumerate()
             .map(|(i, chit)| {
-                let target = match dishes.get(i) {
-                    Some(item) => crate::kds::resolve_chit_printer(
-                        item,
-                        routing.categories.get(item).map(String::as_str),
-                        routes,
-                        &routing.stations,
-                    ),
-                    None => crate::kds::ChitPrinterTarget::till(),
-                };
-                let brand = match target.brand.as_deref() {
-                    Some("star") if !target.is_till() => crate::receipt::PrinterBrand::Star,
-                    Some(_) if !target.is_till() => crate::receipt::PrinterBrand::Epson,
-                    _ => till_brand,
-                };
-                let mut slip = crate::receipt::slip_for_kitchen_chit(&chit);
-                slip.top_notes =
-                    crate::receipt::top_notes(order_note.clone(), kitchen_note.clone());
-                crate::receipt::CartLineChit {
-                    preview: crate::receipt::kitchen_slip_preview(&slip, &labels, width),
-                    bytes: self.raster_kitchen_slip_with(&slip, &labels, brand, target.is_till()),
-                    chit: slip,
-                    target,
-                }
+                let target = dishes
+                    .get(i)
+                    .map_or_else(crate::kds::ChitPrinterTarget::till, |d| self.dish_target(d));
+                (crate::receipt::slip_for_kitchen_chit(chit), target)
             })
             .collect()
+    }
+
+    /// The printer a dish goes to: its section's, else the till's own.
+    pub(crate) fn dish_target(&self, item: &str) -> crate::kds::ChitPrinterTarget {
+        let routing = self.projection_routing();
+        let no_routes = madar_api::models::StationRoutes {
+            categories: vec![],
+            items: vec![],
+        };
+        crate::kds::resolve_chit_printer(
+            item,
+            routing.categories.get(item).map(String::as_str),
+            routing.routes.as_ref().unwrap_or(&no_routes),
+            &routing.stations,
+        )
+    }
+
+    /// A slip ready for `target`: in that printer's own brand (a station
+    /// printer's, else `till_brand`), on its own paper.
+    pub(crate) fn routed_slip(
+        &self,
+        slip: crate::receipt::KitchenSlip,
+        target: crate::kds::ChitPrinterTarget,
+        width: u32,
+        till_brand: crate::receipt::PrinterBrand,
+    ) -> crate::receipt::CartLineChit {
+        let labels = self.kitchen_chit_labels();
+        let brand = match target.brand.as_deref() {
+            Some("star") if !target.is_till() => crate::receipt::PrinterBrand::Star,
+            Some(_) if !target.is_till() => crate::receipt::PrinterBrand::Epson,
+            _ => till_brand,
+        };
+        crate::receipt::CartLineChit {
+            preview: crate::receipt::kitchen_slip_preview(&slip, &labels, width),
+            bytes: self.raster_kitchen_slip_with(&slip, &labels, brand, target.is_till()),
+            chit: slip,
+            target,
+        }
     }
 }

@@ -251,7 +251,7 @@ fn line_view(it: &models::KitchenTicketItemView) -> KdsLineView {
 /// Where a kitchen chit for one item goes: its station's printer, or — when the
 /// item has no station with a printer — the device's own till printer.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChitPrinterTarget {
     /// The station the item routes to, when that station has a printer.
     pub station_id: Option<String>,

@@ -885,15 +885,7 @@ class CartNotifier extends Notifier<CartState> {
     if (state.isBusy || state.lines.isEmpty) return false;
     final order = ref.read(orderProvider);
     final ticket = cartTicket(order, state);
-    final label = cartTableLabel(order, state);
-    // Captured BEFORE the fire: a successful one clears the cart.
-    final round = List<CartLineView>.unmodifiable(state.lines);
     state = state.copyWith(isBusy: true);
-    final orderNote =
-        notes ?? await _note(() => _bridge.cartNote(tableId: arg));
-    final kitchenNote = kEdition
-        ? null
-        : await _note(() => _bridge.cartKitchenNote(tableId: arg));
     var ok = false;
     try {
       if (ticket != null) {
@@ -933,28 +925,10 @@ class CartNotifier extends Notifier<CartState> {
     }
     if (!ok || !ref.mounted) return false;
     await Future.wait([load(), _order.loadOpenTickets()]);
-    unawaited(
-      _order.printRound(
-        round,
-        tableLabel: label,
-        ticketRef: ticket?.ticketRef,
-        orderNote: orderNote,
-        kitchenNote: kitchenNote,
-      ),
-    );
+    unawaited(_order.printKitchenWork());
     state = state.copyWith(activeTicketId: null, firedSeq: state.firedSeq + 1);
     _order._refreshShell();
     return true;
-  }
-
-  /// One of the cart's notes, for the round's chits. One that cannot be read
-  /// never stops the round.
-  Future<String?> _note(Future<String?> Function() read) async {
-    try {
-      return await read();
-    } on Object {
-      return null;
-    }
   }
 
   /// This cart just CHECKED OUT through Charge — close the loop: the held

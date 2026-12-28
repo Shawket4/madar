@@ -215,9 +215,8 @@ mod tests {
     #[test]
     fn a_wrong_pin_the_wrong_person_and_ones_own_are_refused() {
         let core = shop();
-        let ask = |pin: &str, cap: &str, act: &str, actor: &str| {
-            core.approve_for(pin, cap, act, actor)
-        };
+        let ask =
+            |pin: &str, cap: &str, act: &str, actor: &str| core.approve_for(pin, cap, act, actor);
         assert!(ask("9999", "tickets.void", "ticket:t1", WAITER).is_err());
         assert!(
             ask("2222", "tickets.void", "ticket:t1", MANAGER).is_err(),
@@ -242,7 +241,10 @@ mod tests {
             last = format!("{:?}", core.person_by_pin("0000").unwrap_err());
         }
         assert!(!last.contains(session::PIN_NOT_RECOGNIZED), "{last}");
-        assert!(core.person_by_pin("1111").is_err(), "not even the right one");
+        assert!(
+            core.person_by_pin("1111").is_err(),
+            "not even the right one"
+        );
     }
 
     #[test]

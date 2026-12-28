@@ -175,7 +175,7 @@ pub fn tables_for_event(event_type: &str) -> Vec<&'static str> {
     }
     let mut t = Vec::new();
     let has = |p: &str| event_type.starts_with(p);
-    if has("kitchen.") {
+    if has("kitchen.") || has("paper.") {
         t.push(KITCHEN);
     }
     if has("ticket.") {
@@ -332,6 +332,7 @@ mod tests {
     #[test]
     fn realtime_events_name_the_boards_they_move() {
         assert_eq!(tables_for_event("resync"), vec![ALL]);
+        assert_eq!(tables_for_event("paper.state"), vec![KITCHEN]);
         assert!(tables_for_event("ticket.fired").contains(&OPEN_TICKETS));
         assert!(tables_for_event("order.created").contains(&TILLS));
         assert!(tables_for_event("booking.arriving").contains(&BOOKINGS));
