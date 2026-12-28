@@ -1036,6 +1036,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Bump a kitchen line (mark it done at its station). Outbox-first.
   Future<void> kdsBump({required String itemId});
 
+  /// The short number a person reads for a kitchen ticket (`36B-12`,
+  /// `T-10`), as its receipt and the kitchen app show it; `None` when it has
+  /// no reference yet.
+  String? kdsDisplayRef({String? kitchenRef, required String sourceType});
+
   /// The KDS feed: outstanding kitchen tickets for the branch (optionally
   /// filtered to a `station_id`), oldest-first, ready tickets last.
   Future<List<KdsTicketView>> kdsList({String? stationId});
