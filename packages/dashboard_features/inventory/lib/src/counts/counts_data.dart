@@ -10,6 +10,7 @@ import 'package:dashboard_api/dashboard_api.dart'
     show OrgIngredient, Stocktake, StocktakeFull, StocktakeItem, VarianceReport;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../shared/inventory_lib.dart';
 
@@ -188,22 +189,28 @@ bool _passes(CountRow r, CountFilter f, double? counted, num threshold) =>
         counted != null && isVarianceFlagged(r.bookQty, counted, threshold),
     };
 
-/// Net difference (piastres, unrounded) over counted rows with a known
-/// cost, and the progress figures (INV-CNT-025, -044).
-({double net, int counted, int total}) countStats(
+/// Net difference (whole piastres) over counted rows with a known cost, and
+/// the progress figures (INV-CNT-025, -044). Each row is valued and rounded
+/// before it is added, as the server's variance report does.
+({int net, int counted, int total}) countStats(
   List<CountRow> rows,
   Map<String, String> counts,
 ) {
-  var net = 0.0;
+  var net = 0;
   var counted = 0;
   for (final r in rows) {
     final c = parseCount(counts[r.orgIngredientId]);
     if (c == null) continue;
     counted++;
-    if (r.unitCost != null) net += (c - r.bookQty) * r.unitCost!;
+    if (r.unitCost != null) net += countRowValue(c - r.bookQty, r.unitCost!);
   }
   return (net: net, counted: counted, total: rows.length);
 }
+
+/// A row's difference in whole piastres: `diff × unit cost`, half away from
+/// zero (the server's `round(...)`).
+int countRowValue(double diff, num unitCost) =>
+    rules.lineCost(qty: diff, costPerUnit: unitCost.toDouble());
 
 /// Book stock moved since the count opened ("was X at start").
 bool movedSinceStart(num book, num opening) => (book - opening).abs() > 1e-9;
