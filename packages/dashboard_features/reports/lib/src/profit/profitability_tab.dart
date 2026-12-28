@@ -20,17 +20,6 @@ import 'quadrant.dart';
 /// The page's own 288 px popovers (`w-72`).
 const double finPopoverWidth = 288;
 
-/// How much of the item sales has a known cost: the margin is only about that
-/// part, and with none of it there is no margin to show.
-enum CostedShare { all, some, none }
-
-CostedShare costedShareOf(LedgerTotals? t) =>
-    t == null || t.revenueCostUnknown <= 0
-    ? CostedShare.all
-    : t.revenueCostUnknown >= t.revenue
-    ? CostedShare.none
-    : CostedShare.some;
-
 class ProfitabilityTab extends ConsumerStatefulWidget {
   const ProfitabilityTab({required this.query, super.key});
 
