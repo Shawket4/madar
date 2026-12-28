@@ -275,6 +275,11 @@ pub struct FloorTableStateView {
     pub booking_held_from: Option<String>,
     /// `confirmed` | `seated`.
     pub booking_status: Option<String>,
+    /// That booking's notes, in the guest's own words, and their phone, from
+    /// the synced booking row (the floor's hint carries neither). `None` for a
+    /// person without `bookings.read`, when blank, or before the row arrives.
+    pub booking_notes: Option<String>,
+    pub booking_phone: Option<String>,
     /// RFC3339: when the party at this table sat down, whatever is on it —
     /// the server's occupancy stamp, or this device's seating before it syncs.
     /// `None` unless the table is seated.
@@ -1299,6 +1304,8 @@ pub(crate) fn layout(store: &Store, my_device: &str) -> CoreResult<FloorLayoutVi
                 booking_starts_at: t.next_booking.as_ref().map(|b| b.starts_at.clone()),
                 booking_held_from: t.next_booking.as_ref().map(|b| b.held_from.clone()),
                 booking_status: t.next_booking.as_ref().map(|b| b.status.clone()),
+                booking_notes: None,
+                booking_phone: None,
                 seated_at: seated.then(|| t.seated_at.clone()).flatten(),
                 covers: seated.then_some(t.party_size).flatten().filter(|n| *n > 0),
             }
@@ -1316,6 +1323,89 @@ pub(crate) fn layout(store: &Store, my_device: &str) -> CoreResult<FloorLayoutVi
             })
             .collect(),
         tables,
+    })
+}
+
+/// A booked guest's own notes and phone, as the booking row carries them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct GuestDetails {
+    pub notes: Option<String>,
+    pub phone: Option<String>,
+}
+
+impl GuestDetails {
+    /// Blank is nothing; anything else is kept exactly as typed (never
+    /// trimmed, never translated).
+    pub(crate) fn new(notes: Option<String>, phone: Option<String>) -> Self {
+        let kept = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
+        Self {
+            notes: kept(notes),
+            phone: kept(phone),
+        }
+    }
+}
+
+/// Put each table's next booking's notes and phone on the floor view.
+/// `guests` is empty for a person who may not read bookings.
+pub(crate) fn attach_guests(
+    view: &mut FloorLayoutView,
+    guests: &std::collections::HashMap<String, GuestDetails>,
+) {
+    for t in view.tables.iter_mut() {
+        let g = t.booking_id.as_ref().and_then(|id| guests.get(id));
+        t.booking_notes = g.and_then(|g| g.notes.clone());
+        t.booking_phone = g.and_then(|g| g.phone.clone());
+    }
+}
+
+/// How far ahead a walk-in is told of the table's next booking (owner,
+/// 2026-12-28): fixed here until the branch's own usual stay replaces it.
+pub(crate) const WALK_IN_WINDOW_MINUTES: i64 = 90;
+
+/// A table's next booking, as it stands in the way of a walk-in.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct WalkInClash {
+    pub booking_id: String,
+    pub guest_name: String,
+    pub starts_at: madar_time::OffsetDateTime,
+    /// Whole minutes left before the booking starts, never rounded up; 0 once
+    /// its time has come.
+    pub free_minutes: i64,
+    /// The hold has begun (`held_from` has passed): the table already reads
+    /// Reserved, and seating someone else there needs a confirm.
+    pub reserved: bool,
+}
+
+/// Does seating a walk-in at a table whose next booking is `hint`, at `now`,
+/// clash with that booking? Only a CONFIRMED booking that starts within
+/// `window` and has not ended does. A pure rule: `now` is the caller's
+/// corrected clock, never the device's, and nothing is asked of the network.
+pub(crate) fn walk_in_clash(
+    hint: Option<&BookingHintWire>,
+    now: madar_time::OffsetDateTime,
+    window: madar_time::Duration,
+) -> Option<WalkInClash> {
+    let b = hint?;
+    if b.status != "confirmed" {
+        return None;
+    }
+    let starts = crate::time_compat::api_instant(&b.starts_at)?;
+    if starts - now > window {
+        return None;
+    }
+    // Over once its own time is over; a booking that sends no end is kept
+    // for the window it was booked in.
+    let ends = crate::time_compat::api_instant(&b.ends_at).unwrap_or(starts + window);
+    if ends <= now {
+        return None;
+    }
+    let held_from = crate::time_compat::api_instant(&b.held_from);
+    Some(WalkInClash {
+        booking_id: b.booking_id.clone(),
+        guest_name: b.guest_name.clone(),
+        starts_at: starts,
+        free_minutes: (starts - now).whole_minutes().max(0),
+        reserved: held_from.is_some_and(|h| h <= now),
     })
 }
 
