@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">كاشير مدار</string>
     <string name="diagnostics_shortcut">التشخيص</string>
+    <string name="hub_service_notice">متصل بأجهزة الفرع الأخرى</string>
+    <string name="hub_service_channel">أجهزة الفرع</string>
 </resources>

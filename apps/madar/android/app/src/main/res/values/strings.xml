@@ -5,4 +5,8 @@
     <string name="app_name">Madar Cashier</string>
     <!-- The launcher shortcut that opens diagnostics instead of the till. -->
     <string name="diagnostics_shortcut">Diagnostics</string>
+    <!-- The notice while this till keeps working for the branch with its screen
+         off (HubService), and its channel in the system's settings. -->
+    <string name="hub_service_notice">Connected to the branch\'s other devices</string>
+    <string name="hub_service_channel">Branch devices</string>
 </resources>

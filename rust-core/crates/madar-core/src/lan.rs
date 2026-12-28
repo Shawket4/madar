@@ -353,6 +353,23 @@ pub trait LanInbound: Send + Sync {
     /// clock. Surfaced to the person rather than silently dropping the frame.
     fn note_peer_skew(&self, _device_id: &str, _skew_ms: i64) {}
 
+    /// What this device does now, where it can change while the relay runs (the
+    /// branch has a hub, so it runs with nobody signed in). `None`: as
+    /// [`LanConfig::role`] says.
+    fn role(&self) -> Option<String> {
+        None
+    }
+
+    /// Where the branch hub's encrypted links are answered (`branch_hub`);
+    /// `None`: there are none, and the beacon says nothing of it.
+    fn link_port(&self) -> Option<u16> {
+        None
+    }
+
+    /// A peer was heard at `host`, answering links at `link_port` when it said
+    /// so. Only a hint: who is there is proved by its key.
+    fn peer_heard(&self, _device_id: &str, _host: &str, _link_port: Option<u16>) {}
+
     /// This device's catch-up digest (`lan_sync::SyncBody::Digest`), if any.
     fn lan_digest(&self) -> Option<serde_json::Value> {
         None
@@ -459,6 +476,10 @@ pub(crate) struct Beacon {
     /// updates).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) seq: Option<u64>,
+    /// Where this device answers the branch hub's encrypted links. Left out
+    /// where the branch has no hub, so the beacon is the one it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) link_port: Option<u16>,
 }
 
 /// How far from our corrected clock a counted beacon may be stamped and still
@@ -1454,7 +1475,10 @@ fn next_beacon(shared: &RelayShared) -> Option<String> {
     let beacon = Beacon {
         device_id: shared.cfg.device_id.clone(),
         branch_id: shared.cfg.branch_id.clone(),
-        role: shared.cfg.role.clone(),
+        role: shared
+            .inbound
+            .role()
+            .unwrap_or_else(|| shared.cfg.role.clone()),
         station_id: shared.cfg.station_id.clone(),
         open_shift_id: open_tills.first().map(|t| t.till_id.clone()),
         device_code: shared.device_code.lock().unwrap().clone(),
@@ -1468,6 +1492,7 @@ fn next_beacon(shared: &RelayShared) -> Option<String> {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
                 + 1,
         ),
+        link_port: shared.inbound.link_port(),
     };
     let frame = sign_str(&shared.cfg.key, serde_json::to_string(&beacon).ok()?);
     serde_json::to_string(&frame).ok()
@@ -1573,6 +1598,11 @@ fn ingest_beacon(
         .lock()
         .unwrap()
         .insert(beacon.device_id.clone(), now);
+    if beacon.link_port.is_some() {
+        shared
+            .inbound
+            .peer_heard(&beacon.device_id, &src.to_string(), beacon.link_port);
+    }
     let newly = upsert_peer(
         shared,
         Peer {
@@ -1639,6 +1669,7 @@ fn note_peer_at(
     if vouched {
         return NoteOutcome::Ignored;
     }
+    shared.inbound.peer_heard(&note.device_id, &note.host, None);
     let mut reg = shared.registry.lock().unwrap();
     let known = reg
         .live_for_branch(&note.branch_id, now)
@@ -1746,6 +1777,7 @@ mod tests {
             tcp_port: 7431,
             sent_at_ms: 5,
             seq: Some(3),
+            link_port: Some(47602),
         };
         let json = serde_json::to_string(&new).unwrap();
         let old: OldBeacon = serde_json::from_str(&json).expect("old peer parses a new beacon");
@@ -2400,6 +2432,7 @@ mod tests {
             tcp_port: 47600,
             sent_at_ms: now,
             seq: Some(1),
+            link_port: None,
         };
         let text = serde_json::to_string(&sign_str(&key, serde_json::to_string(&beacon).unwrap()))
             .unwrap();

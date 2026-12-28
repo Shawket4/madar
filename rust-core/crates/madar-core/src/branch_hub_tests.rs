@@ -1,0 +1,231 @@
+//! The branch hub on this device: nothing at all until the server asks, then
+//! its key, its place on the network with nobody signed in, and a link between
+//! two tills that a third device cannot have.
+
+use std::sync::{Arc, Mutex};
+
+use ed25519_dalek::{Signer, SigningKey};
+use madar_link::list::signing_bytes;
+use madar_link::{ListBody, ListedDevice, PublicKey, SignedList};
+use serde_json::json;
+
+use crate::testkit::{self, Stub, StubResponse, BRANCH, ORG};
+use crate::MadarCore;
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn signer() -> SigningKey {
+    SigningKey::from_bytes(&[7; 32])
+}
+
+/// A list as the server signs it.
+fn list(version: i64, on: bool, devices: &[(&MadarCore, Option<PublicKey>)]) -> SignedList {
+    let body = serde_json::to_string(&ListBody {
+        v: ListBody::VERSION,
+        org_id: ORG.into(),
+        branch_id: BRANCH.into(),
+        version,
+        issued_at: 1,
+        hub_on: on,
+        devices: devices
+            .iter()
+            .map(|(core, key)| ListedDevice {
+                device: madar_hub::DeviceId::new(core.lan_device_id()),
+                key: *key,
+                name: "Till".into(),
+                standing: madar_hub::line::Standing::Fixed,
+                registered_at_ms: 1,
+                checks_pins: true,
+            })
+            .collect(),
+    })
+    .unwrap();
+    SignedList {
+        kid: "k1".into(),
+        sig: hex(&signer().sign(&signing_bytes(&body)).to_bytes()),
+        body,
+    }
+}
+
+/// The server: its bundle carries `list` when there is one.
+async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
+    Stub::start(move |req| {
+        if req.path.starts_with("/auth/authz-keys") {
+            let key = hex(signer().verifying_key().as_bytes());
+            return Some(
+                StubResponse::json(200, json!([{ "kid": "k1", "public_key": key }])).on_auth(),
+            );
+        }
+        if req.method == "POST" && req.path.starts_with("/devices/me/hub-key") {
+            return Some(StubResponse::text(204, ""));
+        }
+        (req.path.contains("offline-auth-bundle") || req.path.starts_with("/auth/offline-bundle"))
+            .then(|| {
+                StubResponse::json(
+                    200,
+                    json!({ "org_id": ORG, "generated_at": "2026-12-28T09:00:00Z",
+                            "tellers": [], "lan_secret": "", "branch_id": BRANCH,
+                            "lan_branch_key": "bb".repeat(32),
+                            "device_list": list.lock().unwrap().clone() }),
+                )
+                .on_auth()
+            })
+    })
+    .await
+}
+
+async fn till(stub: &Stub) -> Arc<MadarCore> {
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_device_branch(BRANCH.into(), Some("Garden".into()))
+        .unwrap();
+    core.store
+        .kv_put(crate::K_DEVICE_CREDENTIAL, "cred-1")
+        .unwrap();
+    core
+}
+
+/// What a sign-in does with the bundle. The generated client drops a field it
+/// does not know yet, so the list is put where the bundle keeps it.
+async fn bundle(core: &MadarCore, list: Option<SignedList>) {
+    let s = core.current_session().unwrap();
+    core.refresh_offline_bundle(ORG, &s).await;
+    let raw = core
+        .store
+        .kv_get(crate::session::BUNDLE_KEY)
+        .unwrap()
+        .unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    if let Some(l) = list {
+        v["device_list"] = serde_json::to_value(l).unwrap();
+    }
+    core.store
+        .kv_put(crate::session::BUNDLE_KEY, &v.to_string())
+        .unwrap();
+    core.hub_take_list().await;
+}
+
+fn sign_out(core: &MadarCore) {
+    *core.session.write().unwrap() = None;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branch_with_no_hub_works_as_it_did() {
+    let stub = server(Arc::default()).await;
+    let core = till(&stub).await;
+    bundle(&core, None).await;
+    assert_eq!(core.hub_setup(), Default::default());
+    core.hub_unlock(core.hub_new_secret().unwrap())
+        .await
+        .unwrap();
+    core.hub_in_front(true).await;
+    assert!(stub.requests("/devices/me/hub-key").is_empty());
+    assert_eq!(core.store.kv_get("hub:sealed_key").unwrap(), None);
+    assert_eq!(core.hub_link_port(), None);
+    let relay = core
+        .lan_start_virtual(Arc::new(NoWifi))
+        .expect("signed in: the network starts");
+    let beacon: serde_json::Value = serde_json::from_str(&relay.beacon()).unwrap();
+    let said: serde_json::Value = serde_json::from_str(beacon["msg"].as_str().unwrap()).unwrap();
+    assert!(said.get("link_port").is_none(), "the beacon it always was");
+    core.lan_stop();
+    sign_out(&core);
+    assert!(core.lan_branch().is_err(), "nobody signed in: no network");
+}
+
+struct NoWifi;
+impl crate::lan::LanTransport for NoWifi {
+    fn send(&self, _host: &str, _port: u16, _line: String) {}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn preparing_makes_the_key_and_nothing_else() {
+    let stub = server(Arc::default()).await;
+    let core = till(&stub).await;
+    bundle(&core, Some(list(1, false, &[(&core, None)]))).await;
+    let setup = core.hub_setup();
+    assert!(setup.asked && !setup.on && setup.needs_secret && !setup.key_listed);
+    let secret = core.hub_new_secret().unwrap();
+    core.hub_unlock(secret.clone()).await.unwrap();
+    let sent = stub.requests("/devices/me/hub-key");
+    assert_eq!(sent.len(), 1);
+    let own = core.hub_own().unwrap();
+    let key = own.key().unwrap().public();
+    assert_eq!(sent[0].json()["public_key"], key.to_string());
+    let proof = sent[0].json()["proof"].as_str().unwrap().to_string();
+    assert!(key.proves(&core.lan_device_id(), &proof));
+    assert_eq!(core.hub_link_port(), None, "preparing opens no link");
+    sign_out(&core);
+    assert!(core.lan_branch().is_err());
+    // The key on the disk is sealed: the secret is nowhere in the store.
+    for (k, v) in core.store.kv_list_prefix("hub:").unwrap() {
+        assert!(!v.contains(&secret), "{k}");
+    }
+}
+
+/// On: the device is on the network and linked with nobody signed in, and a
+/// device that is not listed gets no link. Off again: every link closes.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_tills_link_with_nobody_signed_in_and_a_third_does_not() {
+    let stub = server(Arc::default()).await;
+    let (a, b, x) = (till(&stub).await, till(&stub).await, till(&stub).await);
+    let mut keys = Vec::new();
+    for core in [&a, &b, &x] {
+        bundle(core, Some(list(1, false, &[(core, None)]))).await;
+        core.hub_unlock(core.hub_new_secret().unwrap())
+            .await
+            .unwrap();
+        keys.push(core.hub_own().unwrap().key().unwrap().public());
+    }
+    let both = [(&*a, Some(keys[0])), (&*b, Some(keys[1]))];
+    for core in [&a, &b, &x] {
+        bundle(core, Some(list(2, true, &both))).await;
+        sign_out(core);
+    }
+    assert!(a.hub_on() && b.hub_on());
+    assert!(!x.hub_on(), "it is not on the list");
+    assert_eq!(a.lan_branch().unwrap(), BRANCH);
+    assert!(x.lan_branch().is_err());
+    assert_eq!(x.hub_link_port(), None);
+
+    a.hub_heard(&b.lan_device_id(), "127.0.0.1", b.hub_link_port());
+    a.hub_heard(&x.lan_device_id(), "127.0.0.1", b.hub_link_port());
+    let mut linked = false;
+    for _ in 0..200 {
+        linked = a.hub_setup().links == 1 && b.hub_setup().links == 1;
+        if linked {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(linked);
+    // Behind another app: a till that stays keeps its links.
+    b.hub_in_front(false).await;
+    assert_eq!(b.hub_setup().links, 1);
+
+    // Only a hears that it was switched off.
+    a.store
+        .kv_put(
+            crate::session::BUNDLE_KEY,
+            &json!({ "device_list": list(3, false, &both) }).to_string(),
+        )
+        .unwrap();
+    a.hub_take_list().await;
+    assert_eq!(a.hub_link_port(), None);
+    assert!(!a.hub_on() && a.lan_branch().is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_from_someone_else_changes_nothing() {
+    let stub = server(Arc::default()).await;
+    let core = till(&stub).await;
+    let mut forged = list(1, true, &[(&core, None)]);
+    forged.sig = "00".repeat(64);
+    bundle(&core, Some(forged)).await;
+    assert_eq!(core.hub_setup(), Default::default());
+    // An older one after a newer one: a replayed bundle cannot switch it on.
+    bundle(&core, Some(list(5, false, &[(&core, None)]))).await;
+    bundle(&core, Some(list(4, true, &[(&core, None)]))).await;
+    assert!(core.hub_setup().asked && !core.hub_setup().on);
+}
