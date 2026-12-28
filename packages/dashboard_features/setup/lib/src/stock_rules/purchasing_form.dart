@@ -35,17 +35,32 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
   PurchasingRules? _draft;
   bool _busy = false;
 
-  Future<void> _save(PurchasingRules next) => saveRules(
-    ref,
-    busy: (v) => setState(() => _busy = v),
-    send: (api) => api.payables.putPurchasingSettings(
-      orgId: widget.orgId,
-      body: next.toBody(),
-    ),
-    paths: stockRulePaths,
-    read: purchasingRulesProvider(widget.orgId).future,
-    saved: () => setState(() => _draft = null),
-  );
+  /// The limit box holds text that is no amount: Save is refused, never sent
+  /// as "no limit". [_resets] puts the box back on Discard.
+  bool _unread = false;
+  int _resets = 0;
+
+  Future<void> _save(PurchasingRules next) async {
+    if (_unread) {
+      DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
+      return;
+    }
+    final sent = _draft;
+    await saveRules(
+      ref,
+      busy: (v) => setState(() => _busy = v),
+      send: (api) => api.payables.putPurchasingSettings(
+        orgId: widget.orgId,
+        body: next.toBody(),
+      ),
+      paths: stockRulePaths,
+      read: purchasingRulesProvider(widget.orgId).future,
+      // A change made while it was out stays to be saved.
+      saved: () => setState(() {
+        if (_draft == sent) _draft = null;
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => RulesRead<PurchasingSettings>(
@@ -82,14 +97,18 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
           children: [
             box(
               _amountField,
-              DashMoneyField(
-                key: const ValueKey('po-limit'),
-                label: t('payables.settings.poApproveOver'),
-                value: form.approveOver,
-                onChanged: (v) => set(form.copyWith(approveOver: () => v)),
-                allowEmpty: true,
-                emptyLabel: t('stockSettings.noLimit'),
-                enabled: canEdit,
+              KeyedSubtree(
+                key: ValueKey(_resets),
+                child: DashMoneyField(
+                  key: const ValueKey('po-limit'),
+                  label: t('payables.settings.poApproveOver'),
+                  value: form.approveOver,
+                  onChanged: (v) => set(form.copyWith(approveOver: () => v)),
+                  onUnreadable: (v) => setState(() => _unread = v),
+                  allowEmpty: true,
+                  emptyLabel: t('stockSettings.noLimit'),
+                  enabled: canEdit,
+                ),
               ),
             ),
           ],
@@ -143,7 +162,11 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
           dirty: _draft != null,
           busy: _busy,
           onSave: () => _save(form),
-          onDiscard: () => setState(() => _draft = null),
+          onDiscard: () => setState(() {
+            _draft = null;
+            _unread = false;
+            _resets++;
+          }),
         ),
       ],
     );

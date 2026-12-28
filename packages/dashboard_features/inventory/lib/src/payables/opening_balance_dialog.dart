@@ -94,6 +94,8 @@ class _OpeningBalanceDialogState extends ConsumerState<OpeningBalanceDialog> {
             docDate: date,
             total: _total,
             note: note,
+            // Central is a null branch: sent, or the old branch stays.
+            explicitNulls: {if (_effBranch() == null) 'branch_id'},
           ),
         );
       } else {
