@@ -12272,7 +12272,7 @@ impl MadarCore {
             // closing_cash_system too high (the voided sale still counted).
             till_id: till::current(&self.store)?.map(|s| s.id),
             entity_type: Some(ledger::T_ORDER.into()),
-            entity_id: Some(okey),
+            entity_id: Some(okey.clone()),
             ..Default::default()
         };
         let at = voided_at.rfc3339_own();
@@ -12281,6 +12281,12 @@ impl MadarCore {
             touched.extend(changes::tables_for_op("void_order"));
             Ok(())
         })?;
+        // The kitchen screens that heard the sale over the shop's network let
+        // it go now, not when the void lands.
+        if let Some(kt) = kds::derive_kitchen_ticket_id(&okey) {
+            let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
+            self.withdraw_kitchen_ticket(&kt);
+        }
         self.send_in_background(vec![format!("{order_id}:void")]);
         Ok(())
     }

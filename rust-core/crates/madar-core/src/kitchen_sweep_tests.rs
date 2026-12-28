@@ -1015,6 +1015,43 @@ async fn a_counter_sale_is_withdrawn_only_when_refused_outright() {
     }
 }
 
+/// A counter sale voided while the internet is down leaves the kitchen
+/// screens that heard it over the shop's network at once, as a voided bill
+/// does; a sale that stands stays to be cooked.
+#[tokio::test]
+async fn a_sale_voided_offline_leaves_the_kitchen_screens() {
+    for voided in [false, true] {
+        let till = testkit::offline_core("http://127.0.0.1:1", "").await;
+        seed_methods(&till);
+        seed_kitchen(&till, "kds");
+        seed_kitchen_screen(&till);
+        till.open_till(0, None).await.unwrap();
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        let receipt = till.checkout(None, cash_sale()).await.unwrap();
+        if voided {
+            till.void_order_approved(
+                receipt.local_order_id.clone(),
+                "mistake".into(),
+                None,
+                true,
+                Some(crate::trust_tests::approval("orders.void")),
+            )
+            .await
+            .unwrap();
+        }
+        let kitchen = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let b = bridge(&kitchen, Arc::new(Heard::default()));
+        lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.fired")));
+        lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.retracted")));
+        assert_eq!(
+            board_ids(&kitchen).await.is_empty(),
+            voided,
+            "voided={voided}"
+        );
+    }
+}
+
 fn cash_sale() -> crate::checkout::CheckoutInput {
     crate::checkout::CheckoutInput {
         sold_by: None,
