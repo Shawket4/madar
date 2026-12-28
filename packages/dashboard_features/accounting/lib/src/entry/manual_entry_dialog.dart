@@ -214,7 +214,13 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
       } else {
         final saved = await api.updateJournalEntry(
           id: id,
-          body: UpdateJournalEntry(date: s.date, memo: memo, lines: inputs),
+          // An emptied memo is sent as "" (stored as none): a memo left out
+          // is kept as it was.
+          body: UpdateJournalEntry(
+            date: s.date,
+            memo: s.memo.trim(),
+            lines: inputs,
+          ),
         );
         out = post
             ? await api.postJournalEntry(id: id, body: const PostJournalEntry())
