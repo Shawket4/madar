@@ -18,6 +18,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:design_system/design_system.dart' show MadarFormat;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
@@ -137,6 +138,9 @@ Future<Uint8List> qrPrintSheetPdf(
                 child: pw.Text(
                   label,
                   textAlign: pw.TextAlign.center,
+                  textDirection: MadarFormat.hasArabic(label)
+                      ? pw.TextDirection.rtl
+                      : null,
                   style: const pw.TextStyle(
                     fontSize: 14,
                     color: PdfColors.black,

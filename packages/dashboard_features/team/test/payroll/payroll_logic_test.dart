@@ -6,6 +6,7 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_team/src/payroll/money_errors.dart';
+import 'package:dashboard_team/src/payroll/payroll_exports.dart';
 import 'package:dashboard_team/src/payroll/payroll_logic.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -195,4 +196,33 @@ void main() {
       }
     },
   );
+
+  test('an English payslip prints an Arabic name in joined letters', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // The joined forms are glyphs of their own in the PDF's font map.
+    Future<bool> joined(String person) async =>
+        RegExp('<F[BE][0-9A-Fa-f]{2}>').hasMatch(
+          latin1.decode(
+            await payslipPdf(
+              PayslipDoc(
+                company: 'Cafe',
+                title: 'Payslip',
+                employeeLabel: 'Employee',
+                person: person,
+                periodLabel: 'Period',
+                period: '',
+                lines: const [
+                  PayslipDocLine(label: 'Salary', amount: 'EGP 6,000.00'),
+                ],
+                netLabel: 'Net',
+                net: 'EGP 6,000.00',
+                rtl: false,
+              ),
+              compress: false,
+            ),
+          ),
+        );
+    expect(await joined('عبد الرحمن'), isTrue);
+    expect(await joined('Amal'), isFalse);
+  });
 }
