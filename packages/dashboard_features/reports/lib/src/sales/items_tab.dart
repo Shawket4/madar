@@ -61,18 +61,20 @@ class OpsItemRow {
   /// Every name it was sold under in the period, for search.
   final List<String> names;
 
-  /// The category's shown name; null when the sales report has none.
+  /// The category's shown name: the sales report's, else the menu's category
+  /// as the report names it; null when neither has one.
   final String? category;
   final String? imageUrl;
 
   /// Units sold, combos included.
   final int quantity;
 
-  /// Revenue of the item sold on its own (the sales report's).
-  final int revenue;
+  /// Revenue of the item sold on its own (the sales report's); null ("—",
+  /// never 0) when the report does not list the item.
+  final int? revenue;
 
-  /// [revenue] over the table's revenue, 0..1.
-  final double share;
+  /// [revenue] over the table's revenue, 0..1; null with [revenue].
+  final double? share;
 
   /// The menu's price today (piastres): the cheapest and dearest active
   /// size (equal for a one-size item); null when the menu does not list it.
@@ -128,10 +130,14 @@ List<OpsItemRow> opsItemRows({
   // The report, by item. An item renamed mid-window is listed once per
   // name: its figures are summed (an extra only when every row has one).
   final sold = <String, _Sold>{};
+  // Category names by id, for items the report does not list.
+  final categoryName = <String, String>{};
   for (final cat in sales?.byCategory ?? const <CategorySales>[]) {
     final name = cat.categoryName == null
         ? null
         : translatedName(cat.categoryName!, cat.categoryNameTranslations, lang);
+    final id = cat.categoryId;
+    if (id != null && name != null) categoryName[id] = name;
     for (final ItemSales it in cat.items) {
       final prev = sold[it.menuItemId];
       final extras = it.extrasTotal;
@@ -165,7 +171,7 @@ List<OpsItemRow> opsItemRows({
     for (final (i, r) in merged.indexed)
       () {
         final s = sold[r.itemId];
-        final revenue = s?.revenue ?? 0;
+        final revenue = s?.revenue;
         final soldAlone = s?.units ?? 0;
         final extras = s?.extras;
         final m = byId[r.itemId];
@@ -178,11 +184,11 @@ List<OpsItemRow> opsItemRows({
             for (final x in byItem[r.itemId]!)
               translatedName(x.itemName, x.itemNameTranslations, lang),
           ],
-          category: s?.category,
+          category: s?.category ?? categoryName[m?.categoryId],
           imageUrl: opsMenuImageUrl(m),
           quantity: units[r.itemId]!,
           revenue: revenue,
-          share: total > 0 ? revenue / total : 0,
+          share: revenue == null ? null : (total > 0 ? revenue / total : 0),
           priceMin: price?.$1,
           priceMax: price?.$2,
           avgExtra: extras != null && soldAlone > 0
@@ -264,7 +270,10 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
             (q.isEmpty || r.names.any((n) => n.toLowerCase().contains(q))))
           r,
     ];
-    final topShare = all.fold<double>(0, (m, r) => r.share > m ? r.share : m);
+    final topShare = all.fold<double>(
+      0,
+      (m, r) => (r.share ?? 0) > m ? r.share! : m,
+    );
     final itemsFailed = items.failed || sales.failed;
     final itemsLoading = items.awaitingFirst || sales.awaitingFirst;
     void retryItems() {
@@ -440,7 +449,7 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
           numeric: true,
           sortValue: (r) => r.revenue,
           cell: (context, r) => Text(
-            dashFigure(f.fmtMoney(r.revenue)),
+            r.revenue == null ? '—' : dashFigure(f.fmtMoney(r.revenue!)),
             maxLines: 1,
             softWrap: false,
             style: strong,
@@ -458,14 +467,14 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
               Expanded(
                 child: OpsShareBar(
                   // Against the biggest share, so a long tail still reads.
-                  fraction: topShare > 0 ? r.share / topShare : 0,
+                  fraction: topShare > 0 ? (r.share ?? 0) / topShare : 0,
                   color: opsChartColor(c, 0),
                 ),
               ),
               SizedBox(
                 width: Space.xxl + Space.md,
                 child: Text(
-                  dashFigure(f.fmtPercent(r.share)),
+                  r.share == null ? '—' : dashFigure(f.fmtPercent(r.share!)),
                   textAlign: TextAlign.end,
                   style: DashType.mono.copyWith(
                     fontSize: 12,

@@ -85,13 +85,16 @@ void main() {
         for (final c in sales.byCategory)
           for (final i in c.items) i.menuItemId: (i, c.categoryName),
       };
-      final total = t.rows.fold<int>(0, (a, r) => a + r.revenue);
+      final total = t.rows.fold<int>(0, (a, r) => a + (r.revenue ?? 0));
       expect(total, greaterThan(0));
       for (final r in t.rows) {
         final s = sold[r.id];
-        expect(r.revenue, s?.$1.revenue ?? 0);
-        expect(r.category, s?.$2);
-        expect(r.share, closeTo(r.revenue / total, 1e-9));
+        expect(r.revenue, s?.$1.revenue);
+        if (s != null) expect(r.category, s.$2);
+        expect(
+          r.share,
+          r.revenue == null ? isNull : closeTo(r.revenue! / total, 1e-9),
+        );
         if (s != null && s.$1.quantitySold > 0) {
           expect(r.avgExtra, s.$1.avgExtra);
           expect(r.avgExtra, isNotNull);
@@ -119,12 +122,15 @@ void main() {
         ),
         matches(RegExp(r'^EGP \d[\d,]*\.\d\d–\d[\d,]*\.\d\d$')),
       );
-      expect(t.rows.fold<double>(0, (a, r) => a + r.share), closeTo(1, 1e-9));
+      expect(
+        t.rows.fold<double>(0, (a, r) => a + (r.share ?? 0)),
+        closeTo(1, 1e-9),
+      );
       expect(inPage(find.text(t.rows.first.name)), findsOneWidget);
       // The figures read end-aligned, in the app's money format.
       final f = h.container.read(formatProvider);
       expect(
-        inPage(find.text(dashFigure(f.fmtMoney(t.rows.first.revenue)))),
+        inPage(find.text(dashFigure(f.fmtMoney(t.rows.first.revenue!)))),
         findsWidgets,
       );
       expect(pageText(h.t('reports.tabs.items')), findsWidgets);
