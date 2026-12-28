@@ -91,7 +91,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   // The server counts the tries and says how many are left (RO-2).
   void _verify() => _step$(() async {
     final orgs = await _store.verifyCode(_phone.text.trim(), _code.text.trim());
-    _timer?.cancel(); // the code is deleted on use
+    // The code is deleted on use; the business pick still needs it.
+    if (orgs == null) _timer?.cancel();
     setState(() {
       _orgs = orgs ?? const [];
       _step = orgs != null ? _Step.org : _Step.privacy;
@@ -105,6 +106,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _code.text.trim(),
       orgId: orgId,
     );
+    _timer?.cancel();
     setState(() => _step = _Step.privacy);
     await _privacyOrFinish();
   });
@@ -237,6 +239,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 }),
               ),
       ),
+    MadarButton(
+      label: tr('staff.change_number'),
+      variant: MadarButtonVariant.ghost,
+      onTap: _back,
+    ),
   ];
 
   List<Widget> _privacyStep(MadarColors c) => [

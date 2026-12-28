@@ -185,6 +185,47 @@ void main() {
     });
   }
 
+  testWidgets('a business pick refused for its code leads back to the number', (
+    t,
+  ) async {
+    await pumpApp(t, lang: 'en');
+    testCore.verifyAnswer = (org) => org == null
+        ? {
+            'needs_org': true,
+            'orgs': [
+              {'org_id': 'o1', 'org_name': 'Rue', 'active': true},
+              {'org_id': 'o2', 'org_name': 'Zamalek Bakery', 'active': true},
+            ],
+          }
+        : throw DawamError('No active code', 'مفيش كود');
+    Future<void> toBusinesses() async {
+      await t.enterText(find.byType(EditableText), '01001234567');
+      await t.tap(find.text(tr('staff.send_code')));
+      await frames(t);
+      await t.enterText(find.byType(EditableText), '123456');
+      await t.tap(find.text(tr('staff.verify')));
+      await frames(t);
+      expect(find.text(tr('staff.which_business')), findsOneWidget);
+    }
+
+    await toBusinesses();
+    await t.tap(find.text('Rue'));
+    await frames(t);
+    expect(find.text('No active code'), findsOneWidget);
+    await t.tap(find.text(tr('staff.change_number')));
+    await frames(t);
+    expect(find.text(tr('staff.send_code')), findsOneWidget);
+
+    // The code runs out while the businesses are on screen.
+    await toBusinesses();
+    for (var i = 0; i < 300; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(find.text(tr('staff.the_code_expired_send_a_new')), findsOneWidget);
+    expect(find.text(tr('staff.send_code')), findsOneWidget);
+    await finish(t);
+  });
+
   testWidgets(
     'a code check that names no one is refused, not a crash (06 B13)',
     (t) async {
