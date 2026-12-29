@@ -159,13 +159,20 @@ impl MadarCore {
         if !views::till_sales_missing(&self.store, till_id)? {
             return Ok(false);
         }
+        // Its sales came, none, and only the report is kept back: a till
+        // without sales, not one that is not here yet. Said before asking too:
+        // a fill tells the screens to read again, and each read would ask.
+        let kept = || {
+            let newest = views::newest_seq(&self.store, till_id).unwrap_or(0);
+            self.report_kept_from_me(till_id, newest)
+        };
+        if kept() {
+            return Ok(false);
+        }
         if self.online() {
             self.fill_till_within(till_id, FETCH_TIMEOUT).await;
         }
-        // Its sales came, none, and only the report is kept back: a till
-        // without sales, not one that is not here yet.
-        let newest = views::newest_seq(&self.store, till_id).unwrap_or(0);
-        if self.report_kept_from_me(till_id, newest) {
+        if kept() {
             return Ok(false);
         }
         views::till_sales_missing(&self.store, till_id)

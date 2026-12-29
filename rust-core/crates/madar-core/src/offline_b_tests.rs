@@ -2713,15 +2713,13 @@ async fn a_report_kept_from_this_person_is_not_asked_for_again_and_again() {
         tokio::time::sleep(Duration::from_millis(60)).await;
     }
     assert_eq!(asked(), 1, "asked once");
-    core.parity_check_till(PAST).await;
-    assert_eq!(asked(), 2);
 
     // Somebody who sees it asks for it.
     shown.store(true, std::sync::atomic::Ordering::SeqCst);
     hide_till_close_report(&core, false);
     core.fill_till_soon(PAST);
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(asked(), 3, "show: asked again");
+    assert_eq!(asked(), 2, "show: asked again");
     let expected = |core: &crate::MadarCore| {
         crate::ledger::views::stored_till_report(&core.store, PAST).map(|r| r.expected_cash)
     };
@@ -2732,6 +2730,35 @@ async fn a_report_kept_from_this_person_is_not_asked_for_again_and_again() {
     hide_till_close_report(&core, true);
     core.fill_till(PAST).await;
     assert_eq!(expected(&core), Some(1_000));
+}
+
+/// The parity guard asks once for a report kept from this person, and leaves
+/// the till to be checked for whoever may see it.
+#[tokio::test]
+async fn the_money_parity_guard_leaves_a_kept_report_to_who_may_see_it() {
+    let stub = Stub::start(|r| r.path.contains("/report").then(figures_hidden)).await;
+    let core = testkit::online_core(&stub.base, "").await;
+    seed_methods(&core);
+    core.open_till(1_000, None).await.unwrap().till.unwrap();
+    core.store
+        .with_conn(|c| {
+            c.execute("UPDATE outbox SET status='acked'", [])?;
+            c.execute("UPDATE ledger_tills SET acked=0", [])?;
+            Ok(())
+        })
+        .unwrap();
+    core.set_online(true);
+    let reports = || {
+        let seen = stub.requests("/tills/");
+        seen.iter().filter(|r| r.path.contains("/report")).count()
+    };
+    for (hide, asked) in [(true, 1), (true, 1), (false, 2)] {
+        hide_till_close_report(&core, hide);
+        // As ten minutes later: the next check is due.
+        core.store.kv_put("ledger:parity_checked_at", "0").unwrap();
+        core.money_parity_check().await;
+        assert_eq!(reports(), asked, "hide={hide}");
+    }
 }
 
 /// Its sales came and only the report was kept back: the past till opens with
