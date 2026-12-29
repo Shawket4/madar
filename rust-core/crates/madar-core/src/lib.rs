@@ -5516,7 +5516,8 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
 }
 
 fn enqueue_plain(tx: &rusqlite::Connection, op: &store::NewOutboxOp) -> Result<(), CoreError> {
-    store::enqueue_on(tx, op).map(|_| ())
+    store::enqueue_on(tx, op)?;
+    Ok(())
 }
 
 /// Split a manual hub address (`host` or `host:port`) → (`host`, `port`), defaulting
