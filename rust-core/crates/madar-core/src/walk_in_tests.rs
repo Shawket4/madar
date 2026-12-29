@@ -93,7 +93,8 @@ fn grant(core: &crate::MadarCore, caps: &[&str]) {
 
 /// Nadine booked T4 for half an hour (and 30 s) from now on the corrected
 /// clock. Mona booked for noon of the branch's today, so today's arrivals hold
-/// her whatever the hour the test runs at.
+/// her whatever the hour the test runs at. She has no table yet: at T4 she
+/// would rightly be the next to warn about in the two hours before noon.
 async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetDateTime) {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     core.store
@@ -104,6 +105,9 @@ async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetD
     let utc = crate::time_compat::testing::zone("UTC");
     let today = madar_time::today_in(utc, core.corrected_now());
     let noon = madar_time::testing::wall(utc, today, "12:00");
+    let mut mona = booking_row(NOON, "Mona", noon, Some(NOTES));
+    mona["table_ids"] = json!([]);
+    mona["table_labels"] = json!([]);
     seed_rows(
         &core,
         &[
@@ -111,7 +115,7 @@ async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetD
                 "booking",
                 booking_row(NADINE, "Nadine", starts, Some(NOTES)),
             ),
-            ("booking", booking_row(NOON, "Mona", noon, Some(NOTES))),
+            ("booking", mona),
         ],
     );
     floor(&core, Some(hint_json(NADINE, "Nadine", starts)));
