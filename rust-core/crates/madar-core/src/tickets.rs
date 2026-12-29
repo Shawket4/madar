@@ -788,6 +788,7 @@ mod tests {
         let tax = (subtotal as f64 * rate).round() as i64;
         models::OpenTicketView {
             id: uuid::Uuid::new_v4(),
+            added_after_payment: None,
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
             table_id: None,
@@ -965,6 +966,7 @@ mod tests {
     fn to_view_flattens_double_options() {
         let v = models::OpenTicketView {
             id: uuid::Uuid::new_v4(),
+            added_after_payment: None,
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
             table_id: None,

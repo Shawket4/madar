@@ -29,6 +29,8 @@ const _notTyped = {
       'the port of a stored address',
   'catalog_menu/lib/src/choices/choice_draft.dart: double.tryParse(v)':
       'a stored amount',
+  'factory/lib/src/products/move_dialog.dart: r.usableQuantity':
+      'a recipe amount of the server',
   'inventory/lib/src/purchasing/purchasing_d2_data.dart: piastres / 100':
       'a stored price on its way to the box',
   'overview/lib/src/home/margin_watch.dart: num.tryParse':

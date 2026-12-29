@@ -1374,6 +1374,7 @@ mod tests {
                 "name": "Steak", "size_label": null, "qty": 2,
                 "modifiers": ["Medium rare"], "notes": "no salt"
             })),
+            open_ticket_item_id: None,
             qty: 2,
             station_id: None,
             station_name: Some(Some("Grill".into())),
