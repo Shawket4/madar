@@ -125,9 +125,7 @@ pub(crate) async fn apart(stub: &Stub) -> (Arc<MadarCore>, Arc<MadarCore>) {
 
 fn queued(core: &MadarCore) -> usize {
     let rows = core.store.pending().unwrap();
-    rows.iter()
-        .filter(|r| r.op_type == "fire_open_ticket")
-        .count()
+    rows.iter().filter(|r| r.op_type == "open_ticket").count()
 }
 
 fn words(core: &MadarCore, bill: &str) -> String {

@@ -454,7 +454,7 @@ async fn a_refund_names_the_payment_it_gives_back() {
     assert_eq!(views.len(), 2);
     let sale: Vec<bool> = views.iter().map(|v| v.is_sale).collect();
     assert_eq!(sale, [true, false]);
-    assert_eq!(views[0].method, CASH);
+    assert_eq!(views[0].method, "Cash", "its name, as the settle said it");
     assert_eq!(views[1].method, "", "nobody here heard how");
     assert_eq!(a.hub_sale_warning(bill.clone()), None);
     let refund = |payment: Option<String>| {
