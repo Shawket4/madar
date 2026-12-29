@@ -366,6 +366,11 @@ double? dashParseNumber(String raw) {
   return s == null ? null : double.tryParse(s);
 }
 
+/// What a whole-number box handed on ([DashNumberInput]), rounded. One it could
+/// not read (NaN) stays one: rounding it would throw, and the form would keep
+/// and save the number from before.
+num? dashWhole(double? n) => n != null && n.isFinite ? n.round() : n;
+
 /// The formatters of every box an amount, price or quantity is typed in: it
 /// keeps what [dashParseNumber] needs to read it. A box that dropped the comma
 /// turned `12,5` into 125 before anything could read it.

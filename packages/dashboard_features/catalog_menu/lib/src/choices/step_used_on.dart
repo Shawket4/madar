@@ -480,7 +480,10 @@ class _DrinkSettings extends ConsumerWidget {
                       semanticLabel: t('choices.options.between'),
                       onChanged: (v) => set(
                         (x) => x.copyWith(
-                          pick: DraftPick(min: (v ?? 0).round(), max: pick.max),
+                          pick: DraftPick(
+                            min: dashWhole(v) ?? 0,
+                            max: pick.max,
+                          ),
                         ),
                       ),
                     ),
@@ -498,7 +501,7 @@ class _DrinkSettings extends ConsumerWidget {
                       semanticLabel: t('choices.options.and'),
                       onChanged: (v) => set(
                         (x) => x.copyWith(
-                          pick: DraftPick(min: pick.min, max: v?.round()),
+                          pick: DraftPick(min: pick.min, max: dashWhole(v)),
                         ),
                       ),
                     ),

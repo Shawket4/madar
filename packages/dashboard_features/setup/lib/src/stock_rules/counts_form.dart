@@ -48,7 +48,7 @@ class _CountsFormState extends ConsumerState<CountsForm> {
     CountRules next,
     List<String> places,
   ) async {
-    if (_unread) {
+    if (_unread || !next.readable) {
       DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
       return;
     }
@@ -87,7 +87,9 @@ class _CountsFormState extends ConsumerState<CountsForm> {
     final places = data.transferLocationMarkups ?? const <LocationMarkup>[];
     final ids = [for (final p in places) p.branchId];
     void set(CountRules next) => setState(
-      () => _draft = countPatch(saved, next, ids) == null ? null : next,
+      () => _draft = next.readable && countPatch(saved, next, ids) == null
+          ? null
+          : next,
     );
     const transfers = 'inventory.settings.transfers';
 
@@ -181,7 +183,7 @@ class _CountsFormState extends ConsumerState<CountsForm> {
                   label: t('$transfers.overdueHours'),
                   value: form.overdueHours.toDouble(),
                   onChanged: (v) =>
-                      set(form.copyWith(overdueHours: v?.round())),
+                      set(form.copyWith(overdueHours: dashWhole(v))),
                   min: 1,
                   max: _maxOverdue,
                   decimals: 0,
@@ -217,7 +219,17 @@ class _CountsFormState extends ConsumerState<CountsForm> {
               label: t('stockSettings.pricing'),
               value: form.pricing,
               enabled: canEdit,
-              onChanged: (v) => set(form.copyWith(pricing: v)),
+              // The markup boxes go with the choice: one that could not be read
+              // is as saved again.
+              onChanged: (v) => set(
+                form.markupsReadable
+                    ? form.copyWith(pricing: v)
+                    : form.copyWith(
+                        pricing: v,
+                        markupBp: saved.markupBp,
+                        markups: saved.markups,
+                      ),
+              ),
               options: [
                 DashOption(
                   value: TransferPricing.cost,
@@ -238,7 +250,7 @@ class _CountsFormState extends ConsumerState<CountsForm> {
                 (v) => set(form.copyWith(markupBp: pctToBp(v ?? 0))),
               ),
               if (places.length > 1 || form.markups.isNotEmpty)
-                DashBranchExceptions<int>(
+                DashBranchExceptions<num>(
                   key: const ValueKey('differ-markup'),
                   branches: [
                     for (final p in places)

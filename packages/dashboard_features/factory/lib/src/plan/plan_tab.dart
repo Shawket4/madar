@@ -37,6 +37,9 @@ final _planBusyProvider = NotifierProvider.autoDispose<FormCell<bool>, bool>(
 FactoryView planView(BuildContext context, WidgetRef ref, ReadyPlace place) {
   final t = ref.watch(tProvider);
   final sel = ref.watch(planSelectionProvider(place.branchId));
+  final rows =
+      ref.watch(productionPlanProvider(place.branchId)).value ?? const [];
+  final toMake = makeable(rows).any((r) => sel.contains(r.outputItemId));
   return FactoryView(
     description: t.f(
       'factory.plan.hint',
@@ -46,7 +49,7 @@ FactoryView planView(BuildContext context, WidgetRef ref, ReadyPlace place) {
       key: const ValueKey('plan-create'),
       label: t.f('factory.plan.createDrafts', 'Create draft orders'),
       loading: ref.watch(_planBusyProvider),
-      onPressed: sel.isEmpty ? null : () => _create(context, ref, place),
+      onPressed: toMake ? () => _create(context, ref, place) : null,
     ),
     child: PlanBody(place: place),
   );
@@ -71,8 +74,8 @@ Future<void> _create(
   final busy = ref.read(_planBusyProvider.notifier)..set(true);
   var made = 0;
   try {
-    for (final r in rows) {
-      if (!sel.contains(r.outputItemId) || r.suggested <= 0) continue;
+    for (final r in makeable(rows)) {
+      if (!sel.contains(r.outputItemId)) continue;
       final act = {'plan': r.outputItemId, 'qty': r.suggested, 'due': today};
       await api.createProductionOrder(
         branchId: place.branchId,

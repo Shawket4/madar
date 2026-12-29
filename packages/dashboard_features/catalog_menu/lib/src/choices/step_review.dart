@@ -37,16 +37,17 @@ class StepReview extends ConsumerWidget {
         .firstOrNull;
     final inventory = ref.hasInventory;
 
+    String count(num n) => amountText(n.toDouble());
     String pickSentence(DraftPick p) => switch (p.preset) {
       PickPreset.exactlyOne => t('choices.review.pickExactlyOne'),
       PickPreset.oneAtMost => t('choices.review.pickOneAtMost'),
       PickPreset.any => t('choices.review.pickAny'),
       PickPreset.between =>
         p.max == null
-            ? t('choices.review.pickAtLeast', args: {'min': p.min})
+            ? t('choices.review.pickAtLeast', args: {'min': count(p.min)})
             : t(
                 'choices.review.pickBetween',
-                args: {'min': p.min, 'max': p.max},
+                args: {'min': count(p.min), 'max': count(p.max!)},
               ),
     };
 

@@ -160,7 +160,8 @@ class SellDialog extends ConsumerWidget {
         id: made.id,
         body: PutSizesRequest(
           sizes: [
-            SizeInput(label: 'Regular', price: price, sort: 0, isActive: true),
+            // One price: the label nobody is shown.
+            SizeInput(label: 'one_size', price: price, sort: 0, isActive: true),
           ],
         ),
       );

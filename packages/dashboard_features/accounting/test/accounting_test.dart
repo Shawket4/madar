@@ -1,6 +1,7 @@
 // The accounting pages against the accounting mock: the journal with its
 // filters in the address and the Not posted tab, the entry's panel, the
 // ledger, the statements, the chart of accounts, and Arabic.
+import 'package:dashboard_accounting/src/shared/accounting_exports.dart';
 import 'package:dashboard_accounting/src/shared/accounting_format.dart';
 import 'package:dashboard_accounting/src/shared/statement_words.dart';
 import 'package:dashboard_api/dashboard_api.dart';
@@ -274,6 +275,65 @@ void main() {
       branch = null;
       await october(h);
       expect(find.textContaining('Tell Madar support'), findsOneWidget);
+    });
+
+    testWidgets('the profit and loss file has a column per branch when the '
+        'report is split', (tester) async {
+      final h = await pumpAccounting(tester, path: '/accounting/statements');
+      final revenue = (_loss['sections']! as List).first as Map;
+      final file = profitLossExcel(
+        h.container.read(tProvider),
+        h.container.read(formatProvider),
+        ProfitLoss.fromJson({
+          ..._loss,
+          'branches': [
+            {'branch_id': 'b1', 'branch_name': 'Maadi'},
+            {'branch_id': 'b2', 'branch_name': 'Zamalek'},
+          ],
+          'sections': [
+            {
+              ...revenue,
+              'rows': [
+                {
+                  'account_id': 'r1',
+                  'code': '4010',
+                  'name': 'Sales',
+                  'amount': 1000000,
+                  'by_branch': [
+                    {
+                      'branch_id': 'b2',
+                      'branch_name': 'Zamalek',
+                      'amount': 400000,
+                    },
+                    {
+                      'branch_id': 'b1',
+                      'branch_name': 'Maadi',
+                      'amount': 600000,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      final sheet = file.sheets.single as ExcelSheet<Object?>;
+      expect(sheet.columns.map((c) => c.header).skip(3), [
+        'Amount',
+        'Maadi',
+        'Zamalek',
+      ]);
+      // Sales, then its total, which has no split.
+      expect(
+        [
+          for (final row in sheet.rows.take(2))
+            [for (final c in sheet.columns.skip(3)) c.valueOf(row)],
+        ],
+        [
+          [1000000, 600000, 400000],
+          [1000000, null, null],
+        ],
+      );
     });
 
     test('a loss is shown as sent, in the order the statement reads', () {

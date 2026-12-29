@@ -39,13 +39,16 @@ bool mayEditBookingRules(Authz a) =>
 /// The words that refuse [draft], by the field they show under; empty = it may
 /// be sent. Days with a time missing show under `hours`.
 Map<String, String> bookingRulesErrors(Map<String, Object?> draft) => {
-  if ((draft['max_party']! as int) < (draft['min_party']! as int))
+  if ((draft['max_party']! as num) < (draft['min_party']! as num))
     'max_party': 'bookings.errPartyRange',
   if ([
     for (final h in (draft['hours']! as List).cast<Map<String, Object?>>())
       if (h['open'] == '' || h['close'] == '') h,
   ].isNotEmpty)
     'hours': 'bookings.errHours',
+  // NaN: its box could not read it.
+  for (final MapEntry(:key, :value) in draft.entries)
+    if (value is num && !value.isFinite) key: 'inputs.unreadable',
 };
 
 /// The fields a blank saves as null.

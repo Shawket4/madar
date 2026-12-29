@@ -201,13 +201,12 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
     String? hint,
     String? empty,
     String? suffix,
-    String? error,
   }) => DashNumberField(
     key: ValueKey('bkg-$key'),
     label: label,
-    value: (_s[key] as int?)?.toDouble(),
+    value: (_s[key] as num?)?.toDouble(),
     onChanged: (v) {
-      if (v != null || empty != null) _set(key, v?.round());
+      if (v != null || empty != null) _set(key, dashWhole(v));
     },
     min: min.toDouble(),
     max: max?.toDouble(),
@@ -217,14 +216,18 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
     allowEmpty: empty != null,
     emptyLabel: empty,
     description: hint,
-    errorText: error,
+    errorText: _error(key),
   );
+
+  /// Why [key] is refused, once Save was pressed.
+  String? _error(String key) {
+    final why = _tried ? bookingRulesErrors(_s)[key] : null;
+    return why == null ? null : ref.read(tProvider)(why);
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final errors = _tried ? bookingRulesErrors(_s) : const <String, String>{};
-    String? error(String key) => errors[key] == null ? null : t(errors[key]!);
     final min = t('bookings.unitMin');
 
     return Column(
@@ -252,7 +255,7 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
         DashFormSection(
           title: t('bookings.hours'),
           hint: t('bookings.hoursHint'),
-          children: [_week(t, error('hours')), _daysOff(t)],
+          children: [_week(t, _error('hours')), _daysOff(t)],
         ),
         DashFormSection(
           title: t('bookings.sectionTables'),
@@ -353,7 +356,6 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
                   t('bookings.maxParty'),
                   min: 1,
                   hint: t('bookings.maxPartyHint'),
-                  error: error('max_party'),
                 ),
                 _number(
                   'lead_time_minutes',

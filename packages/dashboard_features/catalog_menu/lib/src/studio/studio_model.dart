@@ -440,10 +440,12 @@ class AttachDraft {
   final Object? nameTranslations;
   final String? legacyAddonType;
   final String selectionType;
-  final int min;
+
+  /// NaN when its box could not read it ([attachUnreadable]).
+  final num min;
 
   /// Null = unlimited.
-  final int? max;
+  final num? max;
   final bool isRequired;
 
   /// Null = every option of the group is offered.
@@ -451,8 +453,8 @@ class AttachDraft {
   final List<AttachOption> allOptions;
 
   AttachDraft copyWith({
-    int? min,
-    int? Function()? max,
+    num? min,
+    num? Function()? max,
     bool? isRequired,
     List<String>? Function()? includedOptionIds,
   }) => AttachDraft(
@@ -552,6 +554,10 @@ List<AttachDraft> toAttachDrafts(StudioAggregate s) {
 /// A per-drink Min above its Max (a blank Max is unlimited, so never above).
 bool attachMinOverMax(AttachDraft a) => a.max != null && a.min > a.max!;
 
+/// How many may be picked holds a number its box could not read.
+bool attachUnreadable(AttachDraft a) =>
+    !a.min.isFinite || !(a.max ?? 0).isFinite;
+
 /// Whether any attached group that shows Min/Max has a Min above its Max
 /// ([doseGroupIds]: dose groups hide those fields, so they are not asked).
 bool studioMinOverMax(
@@ -571,8 +577,9 @@ String modifiersSig(List<AttachDraft> attached) => jsonEncode([
   for (final a in attached)
     [
       a.groupId,
-      a.min,
-      a.max,
+      // As words: JSON has none for a number a box could not read (NaN).
+      '${a.min}',
+      '${a.max}',
       a.isRequired,
       a.includedOptionIds == null ? null : ([...a.includedOptionIds!]..sort()),
     ],
@@ -938,8 +945,8 @@ PutModifierGroupsRequest modifiersPayload(List<AttachDraft> attached) =>
           GroupAttachInput(
             groupId: a.groupId,
             sort: i,
-            minOverride: a.min,
-            maxOverride: a.max,
+            minOverride: a.min.toInt(),
+            maxOverride: a.max?.toInt(),
             isRequiredOverride: a.isRequired,
             includedOptionIds: a.includedOptionIds,
             explicitNulls: const {'max_override', 'included_option_ids'},

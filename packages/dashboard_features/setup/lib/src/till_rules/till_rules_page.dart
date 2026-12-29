@@ -144,7 +144,7 @@ class _TillRulesFormState extends ConsumerState<TillRulesForm> {
   /// the draft, and a refusal keeps only what is still to save.
   Future<void> _save(TillRulesSave save) async {
     final t = ref.read(tProvider);
-    if (_unreadFloats.isNotEmpty) {
+    if (_unreadFloats.isNotEmpty || !_edits.readable) {
       DashToast.error(context, t('inputs.unreadable'));
       return;
     }
@@ -395,7 +395,14 @@ class _Rules {
         label: b.name,
         value: own[TillRule.orderFlow] == true,
         enabled: canEditBranches,
-        onChanged: (v) => onBranch(b.id, TillRule.orderFlow, v),
+        onChanged: (v) {
+          onBranch(b.id, TillRule.orderFlow, v);
+          // The minutes box goes with the switch: one that could not be read
+          // is as saved again.
+          if (own[TillRule.lateMinutes] case final num n when !n.isFinite) {
+            onBranch(b.id, TillRule.lateMinutes, b.orderFlowLateMinutes);
+          }
+        },
       ),
       if (own[TillRule.orderFlow] == true) ...[
         DashSwitchField(
@@ -413,9 +420,9 @@ class _Rules {
             child: DashNumberField(
               key: ValueKey('flow-late-${b.id}'),
               label: t('tillRules.lateAfter'),
-              value: (own[TillRule.lateMinutes] as int?)?.toDouble(),
+              value: (own[TillRule.lateMinutes] as num?)?.toDouble(),
               onChanged: (v) =>
-                  onBranch(b.id, TillRule.lateMinutes, v?.round()),
+                  onBranch(b.id, TillRule.lateMinutes, dashWhole(v)),
               allowEmpty: true,
               emptyLabel: '${lateMinutesRange.fallback}',
               min: lateMinutesRange.min.toDouble(),
@@ -461,11 +468,11 @@ class _Rules {
       final old = DashNumberField(
         key: ValueKey('old-bills-${b.id}'),
         label: t('tillRules.oldBills'),
-        value: (own[TillRule.oldBillHours]! as int).toDouble(),
+        value: (own[TillRule.oldBillHours]! as num).toDouble(),
         onChanged: (v) => onBranch(
           b.id,
           TillRule.oldBillHours,
-          v?.round() ?? oldBillHoursRange.fallback,
+          dashWhole(v) ?? oldBillHoursRange.fallback,
         ),
         min: oldBillHoursRange.min.toDouble(),
         max: oldBillHoursRange.max.toDouble(),

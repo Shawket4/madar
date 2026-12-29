@@ -1,5 +1,6 @@
 // The orders list against the factory mock: the seeded rows, the tabs, the
 // groups, and the buttons the caps decide.
+import 'package:dashboard_api/dashboard_api.dart' show ProductionPlanRow;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -121,6 +122,51 @@ void main() {
       );
       expect(h.location.queryParameters['tab'], isNull);
       expect(byKey('orders-new'), findsOneWidget);
+    });
+
+    testWidgets('drafts wait for a ticked product with something to make', (
+      tester,
+    ) async {
+      final s = factoryServer();
+      Map<String, Object?> row(String id, double suggested) => {
+        'output_item_id': id,
+        'name': id,
+        'unit': 'pcs',
+        'bom_id': 'b-$id',
+        'bom_version': 1,
+        'batch_qty': 12.0,
+        'on_hand': 20.0,
+        'par_min': 5.0,
+        'par_max': 20.0,
+        'open_requests': 0.0,
+        'planned': 0.0,
+        'need': suggested,
+        'batches': suggested ~/ 12,
+        'suggested': suggested,
+        'shortages': const <Object?>[],
+      };
+      s.server.on(
+        'GET',
+        '/production/branches/{branch_id}/plan',
+        (_) => MockResponse.ok([row('enough', 0), row('short', 12)]),
+      );
+      final h = await pumpFactory(
+        tester,
+        path: '/factory/orders?tab=plan',
+        server: s.server,
+        db: s.db,
+      );
+      Future<bool> on(Set<Object> ticked) async {
+        tester
+            .widget<DashDataTable<ProductionPlanRow>>(byKey('plan-table'))
+            .onSelectionChanged!(ticked);
+        await h.settle();
+        return tester.widget<DashButton>(byKey('plan-create')).onPressed !=
+            null;
+      }
+
+      expect(await on({'enough'}), isFalse);
+      expect(await on({'enough', 'short'}), isTrue);
     });
 
     testWidgets('it is not there for someone who cannot create orders', (

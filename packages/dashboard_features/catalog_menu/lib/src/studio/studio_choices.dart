@@ -512,7 +512,7 @@ class PickRuleSelect extends ConsumerWidget {
           number(
             t('choices.options.least'),
             value.min.toDouble(),
-            (v) => onChanged(DraftPick(min: (v ?? 0).round(), max: value.max)),
+            (v) => onChanged(DraftPick(min: dashWhole(v) ?? 0, max: value.max)),
           ),
           Text(
             t('choices.options.and'),
@@ -523,7 +523,7 @@ class PickRuleSelect extends ConsumerWidget {
           number(
             t('choices.options.most'),
             value.max?.toDouble(),
-            (v) => onChanged(DraftPick(min: value.min, max: v?.round())),
+            (v) => onChanged(DraftPick(min: value.min, max: dashWhole(v))),
             mayBeEmpty: true,
           ),
         ],
