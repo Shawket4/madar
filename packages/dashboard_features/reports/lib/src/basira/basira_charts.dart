@@ -103,6 +103,7 @@ double _textWidth(BuildContext context, String s, TextStyle style) {
   final tp = TextPainter(
     text: TextSpan(text: s, style: style),
     textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
     maxLines: 1,
   )..layout();
   final w = tp.width;
@@ -148,7 +149,7 @@ List<TextSpan> _tipLine(
   BuildContext context,
   BasiraSeries s,
   Color color,
-  double v,
+  double? v,
 ) {
   final c = context.madarColors;
   return [
@@ -161,7 +162,8 @@ List<TextSpan> _tipLine(
       style: DashType.small.copyWith(color: c.textSecondary),
     ),
     TextSpan(
-      text: dashFigure(s.format(v)),
+      // An unknown cost is not a free one.
+      text: v == null ? '—' : dashFigure(s.format(v)),
       style: DashType.monoMedium.copyWith(
         fontSize: DashType.small.fontSize,
         color: c.textPrimary,
@@ -425,7 +427,7 @@ class BasiraBarChart extends StatelessWidget {
                           context,
                           s,
                           colors[si],
-                          gi < s.values.length ? s.values[gi] ?? 0 : 0,
+                          gi < s.values.length ? s.values[gi] : null,
                         ),
                       ],
                     ],

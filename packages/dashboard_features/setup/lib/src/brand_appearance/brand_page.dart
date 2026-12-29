@@ -26,6 +26,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../qr/qr_providers.dart' show qrCodeProvider, qrTableSheetProvider;
+import '../rewards/tap_data.dart' show tapStandQrProvider;
 import 'brand_data.dart';
 import 'brand_image.dart';
 import 'card_face.dart';
@@ -176,6 +178,16 @@ class BrandPage extends ConsumerWidget {
     );
   }
 
+  /// After any change to the business's brand (the web's `refreshOrgBrand`).
+  static void _refresh(ProviderContainer container, String orgId) => container
+    ..invalidate(orgBrandProvider(orgId))
+    // The logo the frame and every exported file wear.
+    ..invalidate(publicBrandProvider)
+    // Codes are kept for good, and the server draws the logo into them.
+    ..invalidate(qrCodeProvider)
+    ..invalidate(qrTableSheetProvider)
+    ..invalidate(tapStandQrProvider);
+
   /// `PATCH /orgs/{id}` with the picture's field as null, after asking.
   static Future<void> _remove(
     BuildContext context,
@@ -206,10 +218,7 @@ class BrandPage extends ConsumerWidget {
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
       rethrow;
     }
-    container
-      ..invalidate(orgBrandProvider(orgId))
-      // The logo the frame and every exported file wear.
-      ..invalidate(publicBrandProvider);
+    _refresh(container, orgId);
   }
 
   static Future<DashPickedFile?> _pick(WidgetRef ref) async {
@@ -267,10 +276,7 @@ class BrandPage extends ConsumerWidget {
       if (context.mounted) DashToast.error(context, errorMessage(e, t));
       rethrow;
     }
-    container
-      ..invalidate(orgBrandProvider(orgId))
-      // The logo the frame and every exported file wear.
-      ..invalidate(publicBrandProvider);
+    _refresh(container, orgId);
     if (context.mounted) {
       DashToast.success(
         context,

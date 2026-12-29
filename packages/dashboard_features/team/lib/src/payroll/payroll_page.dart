@@ -614,6 +614,8 @@ class _PayslipsTable extends ConsumerWidget {
           text: (r) => r.salaryMissing
               ? t('dawam.notSet')
               : money(payslipLines(r, f).first.amount),
+          figure: (r) =>
+              r.salaryMissing ? '' : money(payslipLines(r, f).first.amount),
           cell: (context, r) => r.salaryMissing
               ? Align(
                   alignment: AlignmentDirectional.centerEnd,
@@ -639,6 +641,7 @@ class _PayslipsTable extends ConsumerWidget {
           hideable: false,
           minWidth: 160,
           text: (r) => money(r.netPiastres),
+          figure: (r) => money(r.netPiastres),
           cell: (context, r) => Wrap(
             alignment: WrapAlignment.end,
             crossAxisAlignment: WrapCrossAlignment.center,

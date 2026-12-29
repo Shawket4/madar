@@ -166,7 +166,11 @@ class DashStatValue extends StatelessWidget {
         var size = sizes.last;
         var found = false;
         // One painter for every candidate, each text formatted once.
-        final tp = TextPainter(textDirection: dir, maxLines: 1);
+        final tp = TextPainter(
+          textDirection: dir,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        );
         for (final r in reps) {
           final text = r(v);
           for (final s in sizes) {
@@ -192,10 +196,16 @@ class DashStatValue extends StatelessWidget {
           decorationStyle: TextDecorationStyle.dotted,
           decorationColor: c.textSecondary.withValues(alpha: 0.5),
         );
-        final figure = DashAnimatedNumber(
-          value: v,
-          style: style,
-          format: (n) => rep(isDecimal ? n : n.roundToDouble()),
+        // In very large text even the shortest form may not fit: it is then
+        // drawn smaller, never cut.
+        final figure = FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: DashAnimatedNumber(
+            value: v,
+            style: style,
+            format: (n) => rep(isDecimal ? n : n.roundToDouble()),
+          ),
         );
         if (!shortened) {
           return Align(
@@ -333,9 +343,10 @@ class DashStatCard extends StatelessWidget {
     final f = context.dashFormats;
     final pad = EdgeInsets.all(dense ? Space.lg : Space.card);
     final gap = dense ? Space.sm : Space.md;
-    final valueSlot = dense
-        ? DashStatValue.denseSizes.first
-        : DashStatValue.regularSizes.first;
+    // The figure's line, at the phone's text size.
+    final valueSlot = MediaQuery.textScalerOf(context).scale(
+      dense ? DashStatValue.denseSizes.first : DashStatValue.regularSizes.first,
+    );
     if (loading) {
       return DashCard(
         padding: pad,

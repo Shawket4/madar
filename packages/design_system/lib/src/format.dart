@@ -25,6 +25,12 @@ abstract final class MadarFormat {
   /// U+2069 POP DIRECTIONAL ISOLATE.
   static const String pdi = '\u2069';
 
+  /// Whether [s] holds any Arabic. The PDF engine joins and orders Arabic
+  /// letters only in a text whose own direction is right to left, whatever
+  /// the page's language: a typed name or note takes its direction from this.
+  static bool hasArabic(String s) => _arabic.hasMatch(s);
+  static final RegExp _arabic = RegExp('[\u0600-\u06FF]');
+
   /// [s] wrapped in an LTR isolate — a figure, a ref, a phone number dropped
   /// into a sentence that may be Arabic. The isolate keeps the figure's own
   /// order AND stops it from reordering the words around it (the

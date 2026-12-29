@@ -241,6 +241,7 @@ class ProductsTable extends ConsumerWidget {
           id: 'extra',
           label: t.f('factory.products.cols.extraCost', 'Extra cost per batch'),
           searchable: false,
+          figure: (p) => f.fmtMoney(p.activeBom?.extraCostPerBatch),
           cell: (context, p) =>
               FigureText(f.fmtMoney(p.activeBom?.extraCostPerBatch)),
           numeric: true,

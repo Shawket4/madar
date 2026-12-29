@@ -70,13 +70,15 @@ String _day(DateTime d) =>
 /// warning and, in some viewers, a box.
 String _plain(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
 
-/// The PDF bytes.
+/// The PDF bytes. [compress] off leaves the page's drawing readable (tests
+/// read it).
 Future<Uint8List> payslipPdf({
   required Slip slip,
   required String person,
   required String business,
   required bool arabic,
   PayMethod? paidWith,
+  bool compress = true,
 }) async {
   final regular = pw.Font.ttf(
     await rootBundle.load(
@@ -89,7 +91,13 @@ Future<Uint8List> payslipPdf({
     ),
   );
   final dir = arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+  // Typed words (a name, a note) read in their own script's direction and keep
+  // the page's edge.
+  pw.TextDirection? direction(String text) =>
+      MadarFormat.hasArabic(text) ? pw.TextDirection.rtl : null;
+  final edge = arabic ? pw.TextAlign.right : pw.TextAlign.left;
   final doc = pw.Document(
+    compress: compress,
     theme: pw.ThemeData.withFont(base: regular, bold: bold),
   );
   pw.Widget row(
@@ -104,6 +112,8 @@ Future<Uint8List> payslipPdf({
         pw.Expanded(
           child: pw.Text(
             _plain(label),
+            textAlign: edge,
+            textDirection: direction(label),
             style: pw.TextStyle(
               fontWeight: strong ? pw.FontWeight.bold : null,
               decoration: struck ? pw.TextDecoration.lineThrough : null,
@@ -132,6 +142,8 @@ Future<Uint8List> payslipPdf({
         children: [
           pw.Text(
             _plain(business),
+            textAlign: edge,
+            textDirection: direction(business),
             style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
           ),
           pw.SizedBox(height: 4),

@@ -310,6 +310,7 @@ class _EveryoneTabState extends ConsumerState<EveryoneTab> {
           numeric: true,
           minWidth: 200,
           sortValue: (p) => p.employee?.baseSalaryPiastres ?? -1,
+          figure: (p) => fmt.fmtMoney(p.employee?.baseSalaryPiastres),
           cell: (context, p) {
             final e = p.employee;
             return switch (e == null ? SalaryState.hidden : salaryStateOf(e)) {

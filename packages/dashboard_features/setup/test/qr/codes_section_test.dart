@@ -318,6 +318,42 @@ void main() {
     );
   });
 
+  testWidgets('the last unit\'s code is gone while the next one\'s is made; a '
+      'switch flipped keeps the same code up', (tester) async {
+    final m = setupMockServer();
+    final h = await pumpQr(tester, backend: m, query: atBranch(SeedIds.maadi));
+    Future<void> type(String key, String text) => h.enterText(
+      find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(EditableText),
+      ),
+      text,
+    );
+    await type('qr-place', 'Mall');
+    await type('qr-floor', '1');
+    await type('qr-unit', 'Unit 42');
+    await h.tap(generateOf(QrKind.branchOrderInMall));
+    expect(resultOf(QrKind.branchOrderInMall), findsOneWidget);
+
+    await type('qr-unit', 'Unit 43');
+    var gate = m.server.hold('GET', QrRoutes.branchQr);
+    await tester.tap(generateOf(QrKind.branchOrderInMall));
+    await tester.pump();
+    expect(resultOf(QrKind.branchOrderInMall), findsNothing);
+    gate.release();
+    await h.settle();
+    expect(resultOf(QrKind.branchOrderInMall), findsOneWidget);
+
+    gate = m.server.hold('GET', QrRoutes.branchQr);
+    h.container
+        .read(qrOutputProvider(SeedIds.sabahOrg).notifier)
+        .update(const QrOutput(unbranded: true));
+    await tester.pump();
+    expect(resultOf(QrKind.branchOrderInMall), findsOneWidget);
+    gate.release();
+    await h.settle();
+  });
+
   testWidgets('SET-QR-013 a failure clears on the next press; generating '
       'again keeps the code up while it is made again', (tester) async {
     final m = setupMockServer();

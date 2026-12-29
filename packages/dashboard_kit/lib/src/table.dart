@@ -154,6 +154,7 @@ class DashColumn<T> {
     required this.label,
     this.text,
     this.cell,
+    this.figure,
     this.sortValue,
     this.sortable,
     this.numeric = false,
@@ -180,6 +181,11 @@ class DashColumn<T> {
 
   /// A custom cell.
   final Widget Function(BuildContext context, T row)? cell;
+
+  /// The amount a custom [cell] writes on one line: the column is never
+  /// narrower than the widest one shown. A [numeric] column without a [cell]
+  /// keeps the room of its [text] by itself.
+  final String Function(T row)? figure;
 
   /// The value to sort by (numbers, dates, strings).
   final Comparable<Object?>? Function(T row)? sortValue;
@@ -831,14 +837,52 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
   static const double _selectWidth = DashMetrics.target;
   static const double _expandWidth = DashMetrics.target + Space.xs;
 
+  /// The room each column of figures needs for its widest one in [shown], at
+  /// the window's text size: money is never cut.
+  Map<String, double> _figureRoom(
+    BuildContext context,
+    List<DashColumn<T>> cols,
+    List<T> shown,
+  ) {
+    final style = DefaultTextStyle.of(context).style.merge(DashType.monoStrong);
+    final tp = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    final room = <String, double>{};
+    for (final c in cols) {
+      final read = c.figure ?? (c.numeric && c.cell == null ? c.text : null);
+      if (read == null) continue;
+      // Every digit is as wide as the next: the longest is the widest.
+      var longest = '';
+      for (final row in shown) {
+        final s = read(row);
+        if (s.length > longest.length) longest = s;
+      }
+      if (longest.isEmpty) continue;
+      tp
+        ..text = TextSpan(text: dashFigure(longest), style: style)
+        ..layout();
+      room[c.id] = tp.width.ceilToDouble() + _cellPad * 2;
+    }
+    tp.dispose();
+    return room;
+  }
+
   /// Column widths for [available]; the sum may exceed it (then it scrolls).
-  List<double> _widths(List<DashColumn<T>> cols, double available) {
+  List<double> _widths(
+    List<DashColumn<T>> cols,
+    double available,
+    Map<String, double> room,
+  ) {
+    double atLeast(DashColumn<T> c, double w) => math.max(w, room[c.id] ?? 0);
     var fixed = _rowPad * 2;
     if (widget.selectable) fixed += _selectWidth;
     if (widget.rowActions != null) fixed += widget.rowActionsWidth;
     if (widget.expandedBuilder != null) fixed += _expandWidth;
     for (final c in cols) {
-      if (c.width != null) fixed += c.width!;
+      if (c.width != null) fixed += atLeast(c, c.width!);
     }
     final flexCols = [
       for (final c in cols)
@@ -846,7 +890,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
     ];
     final widths = <String, double>{
       for (final c in cols)
-        if (c.width != null) c.id: c.width!,
+        if (c.width != null) c.id: atLeast(c, c.width!),
     };
     var remaining = available - fixed;
     var pool = [...flexCols];
@@ -855,7 +899,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
     while (pool.isNotEmpty) {
       final totalFlex = pool.fold<int>(0, (a, c) => a + c.flex);
       final under = pool
-          .where((c) => remaining * c.flex / totalFlex < c.minWidth)
+          .where((c) => remaining * c.flex / totalFlex < atLeast(c, c.minWidth))
           .toList();
       if (under.isEmpty) {
         for (final c in pool) {
@@ -864,8 +908,8 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
         break;
       }
       for (final c in under) {
-        widths[c.id] = c.minWidth;
-        remaining -= c.minWidth;
+        widths[c.id] = atLeast(c, c.minWidth);
+        remaining -= widths[c.id]!;
       }
       pool = pool.where((c) => !under.contains(c)).toList();
     }
@@ -875,6 +919,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
   Widget _grid(BuildContext context, List<T> shown) {
     final c = context.madarColors;
     final cols = _visible;
+    final room = _figureRoom(context, cols, shown);
     return Container(
       clipBehavior: widget.framed ? Clip.antiAlias : Clip.none,
       decoration: widget.framed
@@ -887,7 +932,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final avail = constraints.maxWidth;
-          final widths = _widths(cols, avail);
+          final widths = _widths(cols, avail, room);
           var extras = _rowPad * 2;
           if (widget.selectable) extras += _selectWidth;
           if (widget.rowActions != null) extras += widget.rowActionsWidth;

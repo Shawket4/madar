@@ -154,6 +154,7 @@ class InTransitView extends ConsumerWidget {
             DashColumn(
               id: 'value',
               label: t('inventory.transfers.value'),
+              figure: (x) => f.fmtMoney(x.value),
               cell: (context, x) =>
                   Text(x.value == null ? '—' : f.fmtMoney(x.value)),
               numeric: true,
@@ -319,6 +320,7 @@ class DifferenceReviewsTable extends ConsumerWidget {
         DashColumn(
           id: 'value',
           label: t('inventory.transfers.value'),
+          figure: (d) => f.fmtMoney(d.value, signed: true),
           cell: (context, d) =>
               Text(d.value == null ? '—' : f.fmtMoney(d.value, signed: true)),
           numeric: true,
@@ -444,6 +446,7 @@ class InternalChargesTable extends ConsumerWidget {
             DashColumn(
               id: 'cost',
               label: t('inventory.transfers.atCost'),
+              figure: (r) => f.fmtMoney(r.valueAtCost),
               cell: (context, r) => Text(f.fmtMoney(r.valueAtCost)),
               numeric: true,
               width: Space.xxl * 4,
@@ -451,6 +454,7 @@ class InternalChargesTable extends ConsumerWidget {
             DashColumn(
               id: 'charge',
               label: t('inventory.transfers.internalPrice'),
+              figure: (r) => f.fmtMoney(r.charge),
               cell: (context, r) => Text(f.fmtMoney(r.charge)),
               numeric: true,
               width: Space.xxl * 4,
@@ -458,6 +462,7 @@ class InternalChargesTable extends ConsumerWidget {
             DashColumn(
               id: 'margin',
               label: t('inventory.transfers.margin'),
+              figure: (r) => f.fmtMoney(r.margin),
               cell: (context, r) => Text(f.fmtMoney(r.margin)),
               numeric: true,
               width: Space.xxl * 4,

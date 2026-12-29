@@ -588,6 +588,7 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
                 label: t.nItemSales,
                 numeric: true,
                 text: (r) => f.fmtMoney(r.revenue),
+                figure: (r) => f.fmtMoney(r.revenue),
                 cell: (context, r) =>
                     Text(dashFigure(f.fmtMoney(r.revenue)), style: strong),
               ),
