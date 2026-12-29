@@ -141,8 +141,10 @@ hub_let_me_in
 hub_my_open_till
 hub_new_secret
 hub_payments
+hub_ran_out
 hub_release_bill
 hub_resolve_payment
+hub_sale_warning
 hub_setup
 hub_starting_seconds
 hub_status

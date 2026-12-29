@@ -175,6 +175,11 @@ cosmic-text = { version = "0.19", default-features = false, features = ["std", "
 qrcode = { version = "0.14", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
+# The time since the device was switched on, its sleep counted (`hub_run::Here`):
+# std's Instant stands still while a phone sleeps.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
+
 # The device key's secret, encrypted for the Windows user (`hub_secret`).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

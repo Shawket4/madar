@@ -45,6 +45,9 @@ class _Hub extends ChargeFake {
   /// Seconds left of a yes that came through the internet.
   int? left;
 
+  /// It was this sheet's, and nobody vouches for it now.
+  String? ranOut;
+
   /// The answer comes when this does, and what is said meanwhile.
   Completer<String?>? answer;
   String? asking;
@@ -75,12 +78,16 @@ class _Hub extends ChargeFake {
         return Future<void>.value();
       case #hubStillMine:
         return mine;
+      case #hubRanOut:
+        return ranOut;
       case #hubAsking:
         return asking;
       case #hubYesSeconds:
         return left;
       case #hubTookIt:
         asked.add('took it too');
+        ranOut = null;
+        mine = true;
         return null;
       case #hubBills:
         return bills;
@@ -94,6 +101,7 @@ class _Hub extends ChargeFake {
             : Future<String?>.error(no.removeAt(0));
       case #hubCardStarted:
         asked.add('card');
+        if (ranOut != null) throw _no('HUB_UNREACHABLE', 'Not reached');
         return null;
       case #hubLetGo:
         asked.add(a[#declined] == true ? 'declined' : 'let go');
@@ -147,7 +155,7 @@ Future<(Future<ChargeOutcome?>, ProviderContainer)> _open(
   _Hub hub, {
   ChargeTarget target = const ChargeTarget.bill(chargeTicket),
 }) async {
-  final container = await mountCharge(tester, hub);
+  final container = _up = await mountCharge(tester, hub);
   final pending = showCharge(
     tester.element(find.byType(ChargeHost)),
     target,
@@ -161,8 +169,19 @@ Future<(Future<ChargeOutcome?>, ProviderContainer)> _open(
   return (pending, container);
 }
 
+/// With the bill held the sheet looks every second: gone with the sheet.
+ProviderContainer? _up;
+
+void _test(String what, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(what, (tester) async {
+      await body(tester);
+      await tester.pumpWidget(const SizedBox());
+      _up?.dispose();
+      _up = null;
+    });
+
 void main() {
-  testWidgets('with no main device nothing is asked and nothing is shown', (
+  _test('with no main device nothing is asked and nothing is shown', (
     tester,
   ) async {
     final hub = _Hub(on: false);
@@ -178,7 +197,7 @@ void main() {
     expect(container.read(hubBillsProvider), isEmpty);
   });
 
-  testWidgets('a counter cart is never asked for', (tester) async {
+  _test('a counter cart is never asked for', (tester) async {
     final hub = _Hub();
     await _open(tester, hub, target: const ChargeTarget.cart());
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
@@ -186,7 +205,7 @@ void main() {
     expect(hub.asked, isEmpty);
   });
 
-  testWidgets('the bill is held while the sheet is up and let go after', (
+  _test('the bill is held while the sheet is up and let go after', (
     tester,
   ) async {
     final hub = _Hub();
@@ -199,7 +218,7 @@ void main() {
     expect(hub.asked, ['charge', 'let go']);
   });
 
-  testWidgets('a phone out of reach may have more: said, and Charge works', (
+  _test('a phone out of reach may have more: said, and Charge works', (
     tester,
   ) async {
     const words = "Offline, and may have more for this bill: Ahmed's phone";
@@ -210,7 +229,7 @@ void main() {
     expect(find.byKey(const ValueKey('charge.hub.act')), findsNothing);
   });
 
-  testWidgets('being paid on another till: said, Charge waits, and it is '
+  _test('being paid on another till: said, Charge waits, and it is '
       'asked again once that till lets go', (tester) async {
     final hub = _Hub()
       ..bills = [_bill('being_paid')]
@@ -237,7 +256,7 @@ void main() {
     }
   });
 
-  testWidgets('a till that is gone: a manager frees the bill with a PIN', (
+  _test('a till that is gone: a manager frees the bill with a PIN', (
     tester,
   ) async {
     final hub = _Hub()
@@ -256,7 +275,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('a card payment nobody saw the end of needs the number the '
+  _test('a card payment nobody saw the end of needs the number the '
       'machine printed', (tester) async {
     final hub = _Hub()
       ..bills = [_bill('payment_unknown', wayOut: 'check_machine')]
@@ -277,9 +296,7 @@ void main() {
     expect(hub.asked, ['charge', 'took', 'charge']);
   });
 
-  testWidgets('"check first" is a warning the cashier can overrule', (
-    tester,
-  ) async {
+  _test('"check first" is a warning the cashier can overrule', (tester) async {
     final hub = _Hub()..no.add(_no('HUB_CHECK_FIRST', 'May have been paid'));
     await _open(tester, hub);
     expect(_barOn(tester), isFalse);
@@ -289,7 +306,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('no main device yet: the seconds, then Charge by itself', (
+  _test('no main device yet: the seconds, then Charge by itself', (
     tester,
   ) async {
     final hub = _Hub()
@@ -305,9 +322,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('a card was in the machine: closing asks what it did', (
-    tester,
-  ) async {
+  _test('a card was in the machine: closing asks what it did', (tester) async {
     final hub = _Hub()..letGoSays = _no('HUB_CARD_STARTED', 'Finish it');
     final (pending, _) = await _open(tester, hub);
     await tester.tap(find.text('Card'));
@@ -347,7 +362,7 @@ void main() {
     await settleCharge(tester);
   }
 
-  testWidgets('no main device will come: a manager lets this till charge it', (
+  _test('no main device will come: a manager lets this till charge it', (
     tester,
   ) async {
     final hub = _Hub()
@@ -364,7 +379,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('a phone is told where to charge it, and is offered nothing', (
+  _test('a phone is told where to charge it, and is offered nothing', (
     tester,
   ) async {
     final words = coreWord('hub.charge_on_a_till');
@@ -374,7 +389,7 @@ void main() {
     expect(find.text(coreWord('hub.charge_here')), findsNothing);
   });
 
-  testWidgets('someone the list lacks is let in by a manager', (tester) async {
+  _test('someone the list lacks is let in by a manager', (tester) async {
     final hub = _Hub()..no.add(_no('HUB_PERSON', 'Not known'));
     await _open(tester, hub);
     await goOn(tester);
@@ -383,7 +398,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('a till open elsewhere is closed and the cashier goes on', (
+  _test('a till open elsewhere is closed and the cashier goes on', (
     tester,
   ) async {
     final hub = _Hub()..no.add(_no('HUB_TILL_OPEN', 'You have a till open'));
@@ -393,9 +408,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('what was put right meanwhile is tried again by a tap', (
-    tester,
-  ) async {
+  _test('what was put right meanwhile is tried again by a tap', (tester) async {
     for (final code in ['HUB_NEEDS_TILL', 'HUB_NOT_SAVED']) {
       final hub = _Hub()..no.add(_no(code, 'No'));
       await _open(tester, hub);
@@ -410,7 +423,7 @@ void main() {
     }
   });
 
-  testWidgets('a claim that ends while the sheet is up is said, and asked for '
+  _test('a claim that ends while the sheet is up is said, and asked for '
       'again before anything is taken', (tester) async {
     final hub = _Hub();
     final (_, container) = await _open(tester, hub);
@@ -428,7 +441,7 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
-  testWidgets('closed on another till meanwhile: only the cashier knows if the '
+  _test('closed on another till meanwhile: only the cashier knows if the '
       'money was taken here too', (tester) async {
     final hub = _Hub();
     final (_, container) = await _open(tester, hub);
@@ -448,6 +461,62 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
+  _test('the main device went out of reach while the sheet was up: it is '
+      'asked again, and another till may have the money', (tester) async {
+    const words = 'Another till may have taken the money';
+    final hub = _Hub();
+    await _open(tester, hub);
+    expect(_barOn(tester), isTrue);
+    // Back at once: nobody notices.
+    hub
+      ..mine = false
+      ..ranOut = words;
+    hub.answer = Completer();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(hub.asked, ['charge', 'charge']);
+    expect(_barOn(tester), isFalse, reason: 'nothing before the answer');
+    hub
+      ..mine = true
+      ..ranOut = null;
+    hub.answer!.complete(null);
+    hub.answer = null;
+    await settleCharge(tester);
+    expect(_barOn(tester), isTrue);
+
+    // Nobody answers.
+    hub
+      ..mine = false
+      ..ranOut = words
+      ..no.add(_no('HUB_PHONE', 'Charge it on: Till 1'));
+    await tester.pump(const Duration(seconds: 1));
+    await settleCharge(tester);
+    expect(_barOn(tester), isFalse);
+    expect(find.text(words), findsOneWidget);
+    expect(find.text('Charge it on: Till 1'), findsOneWidget);
+    await tester.tap(find.text(coreWord('hub.have_it')));
+    await settleCharge(tester);
+    expect(hub.asked.last, 'took it too');
+    expect(find.text(words), findsNothing);
+    expect(_barOn(tester), isTrue);
+  });
+
+  _test('a card tapped the moment the yes ran out: asked again first', (
+    tester,
+  ) async {
+    final hub = _Hub();
+    await _open(tester, hub);
+    hub
+      ..mine = false
+      ..ranOut = 'Another till may have taken the money'
+      ..no.add(_no('HUB_PHONE', 'Charge it on: Till 1'));
+    await tester.tap(find.text('Card'));
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'card', 'charge']);
+    expect(_barOn(tester), isFalse);
+    expect(find.text('Another till may have taken the money'), findsOneWidget);
+  });
+
   group('a phone out of the shop asks through the internet', () {
     const words = 'Asking through the internet';
     Future<(_Hub, Future<ChargeOutcome?>, ProviderContainer)> ask(
@@ -465,7 +534,7 @@ void main() {
       return (hub, pending, container);
     }
 
-    testWidgets('and says so until the answer is here', (tester) async {
+    _test('and says so until the answer is here', (tester) async {
       final (hub, _, _) = await ask(tester);
       hub.answer!.complete(null);
       await settleCharge(tester);
@@ -473,7 +542,7 @@ void main() {
       expect(_barOn(tester), isTrue);
     });
 
-    testWidgets('and can be left at any moment', (tester) async {
+    _test('and can be left at any moment', (tester) async {
       final (hub, pending, _) = await ask(tester);
       Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
       await settleCharge(tester);
@@ -485,7 +554,7 @@ void main() {
       expect(hub.asked, ['charge', 'let go', 'let go']);
     });
 
-    testWidgets('and with no answer hears which till to use', (tester) async {
+    _test('and with no answer hears which till to use', (tester) async {
       final (hub, _, _) = await ask(tester);
       hub.answer!.completeError(_no('HUB_PHONE', 'Charge it on Till 1'));
       hub.answer = null;
@@ -511,7 +580,7 @@ void main() {
       await settleCharge(tester);
     }
 
-    testWidgets('shows its last 30 seconds, and not once it is given anew', (
+    _test('shows its last 30 seconds, and not once it is given anew', (
       tester,
     ) async {
       final hub = _Hub()..left = 31;
@@ -532,7 +601,7 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('that runs out is asked for before any money', (tester) async {
+    _test('that runs out is asked for before any money', (tester) async {
       final hub = _Hub()..left = 1;
       await _open(tester, hub);
       hub
@@ -550,7 +619,7 @@ void main() {
       await close(tester);
     });
 
-    testWidgets('that runs out with nobody there says where to charge it', (
+    _test('that runs out with nobody there says where to charge it', (
       tester,
     ) async {
       final hub = _Hub()..left = 1;
@@ -565,7 +634,7 @@ void main() {
     });
   });
 
-  testWidgets('the countdown is over and nobody is there: it is asked once '
+  _test('the countdown is over and nobody is there: it is asked once '
       'more, to hear what now', (tester) async {
     final hub = _Hub()
       ..ready = false

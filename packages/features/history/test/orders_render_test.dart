@@ -411,6 +411,8 @@ class _FakeBridge implements MadarBridge {
 
   /// Two tills were paid for the sale's bill (a shop with a main device).
   List<HubPaymentView> payments = const [];
+  String? warning;
+  final List<String> plannedFor = [];
   final List<Map<Symbol, dynamic>> refundsAsked = [];
 
   @override
@@ -427,6 +429,12 @@ class _FakeBridge implements MadarBridge {
           );
         case #hubPayments:
           return payments;
+        case #hubSaleWarning:
+          return warning;
+        case #refundMethodPlan:
+          plannedFor.add(
+            invocation.namedArguments[#orderPaymentMethod] as String,
+          );
         case #decideOrderAct:
           return const ActDecisionView(outcome: 'allow', reason: '');
       }
@@ -1161,6 +1169,8 @@ void main() {
       amountMinor: 24000,
       leftMinor: 24000,
       isSale: true,
+      method: 'cash',
+      drawer: 'Till 1',
     );
     const other = HubPaymentView(
       paymentId: 'p-2',
@@ -1169,6 +1179,8 @@ void main() {
       amountMinor: 24000,
       leftMinor: 20000,
       isSale: false,
+      method: 'card',
+      drawer: 'This till',
     );
 
     Future<_FakeBridge> open(
@@ -1176,8 +1188,10 @@ void main() {
       List<HubPaymentView> payments, {
       bool full = false,
       int sale = 1042,
+      String? warning,
     }) async {
       final bridge = _FakeBridge(refundLines: true, fullyRefunded: full)
+        ..warning = warning
         ..payments = payments;
       await _shoot(
         tester,
@@ -1240,11 +1254,23 @@ void main() {
       await tester.tap(payment('p-2'));
       await tester.pump();
       expect(amount(tester), 20000, reason: 'what is left of that payment');
+      expect(bridge.plannedFor.last, 'card', reason: 'as that one was paid');
+      // Its own till is closed: the money comes from here.
+      final drawer = find.byKey(const ValueKey('refund.drawer'));
+      expect(tester.widget<Text>(drawer).data, contains('This till'));
       expect(find.byType(MadarStepper), findsNothing, reason: 'money only');
       await give(tester);
       expect(bridge.refundsAsked.single[#paymentId], 'p-2');
       expect(bridge.refundsAsked.single[#amountMinor], 20000);
       expect(bridge.refundsAsked.single[#lines], isEmpty);
+    });
+
+    testWidgets('more given back than was paid is said on the sale', (
+      tester,
+    ) async {
+      const words = 'More money was given back than was paid';
+      await open(tester, [own, other], warning: words);
+      expect(find.text(words), findsOneWidget);
     });
 
     testWidgets('the other one can still go back once the sale has', (

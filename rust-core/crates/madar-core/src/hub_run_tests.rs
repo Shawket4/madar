@@ -195,6 +195,7 @@ async fn where_there_is_no_hub_nothing_of_it_exists() {
     assert!(core.hub_unfinished().is_empty());
     core.hub_finish("refund:1".into(), true).unwrap();
     assert!(core.hub_still_mine(bill.clone()));
+    assert_eq!(core.hub_ran_out(bill.clone()), None);
     core.hub_took_it(bill.clone()).unwrap();
     assert_eq!(core.hub_starting_seconds(), None);
     settle(&core, &bill, &t, CASH).await.unwrap();

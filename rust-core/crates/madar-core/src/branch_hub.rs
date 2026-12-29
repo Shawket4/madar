@@ -89,6 +89,9 @@ pub(crate) struct Hub {
     asking: AtomicBool,
     /// The hub's rules, while the hub is on (`hub_run.rs`).
     pub(crate) running: crate::hub_run::Running,
+    /// How much longer the device has been on than it has: a test's sleep.
+    #[cfg(test)]
+    pub(crate) slept_ms: std::sync::atomic::AtomicI64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

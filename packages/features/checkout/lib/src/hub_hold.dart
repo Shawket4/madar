@@ -20,6 +20,7 @@ class HubHold {
     this.error,
     this.seconds,
     this.wayOut,
+    this.ranOut,
     this.busy = false,
   });
 
@@ -51,6 +52,10 @@ class HubHold {
   /// `release` or `check_machine`.
   final String? wayOut;
 
+  /// It was this sheet's, and nobody can say that it still is: another till may
+  /// have taken the money. Said beside why it cannot be asked for.
+  final String? ranOut;
+
   /// Being asked now.
   final bool busy;
 
@@ -66,6 +71,7 @@ class HubHold {
       other.error == error &&
       other.seconds == seconds &&
       other.wayOut == wayOut &&
+      other.ranOut == ranOut &&
       other.busy == busy;
 
   @override
@@ -79,6 +85,7 @@ class HubHold {
     error,
     seconds,
     wayOut,
+    ranOut,
     busy,
   );
 }
@@ -114,9 +121,6 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   bool _again = false;
   bool _checked = false;
   Timer? _clock;
-
-  /// The bill is held for a time, not for as long as the sheet is up.
-  bool _runsOut = false;
 
   /// The figures the bill was last asked for with.
   Object? _asked;
@@ -237,6 +241,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
           error: coded ? null : UiText.error(e),
           seconds: _seconds(coded ? e.resource : null),
           wayOut: _wayOut(id),
+          ranOut: bridge.hubRanOut(ticketId: id),
         ),
       );
     }
@@ -256,7 +261,6 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   /// any money is taken.
   void _held(HubHold now) {
     final left = _bridge.hubYesSeconds(ticketId: now.ticketId);
-    _runsOut = left != null;
     if (left == 0) {
       _set(HubHold(ticketId: now.ticketId));
       unawaited(ask());
@@ -290,7 +294,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     state = hold;
     final waits =
         hold?.code == HubRefusal.notReady ||
-        ((hold?.held ?? false) && _runsOut);
+        // The main device can go out of reach while the sheet is up.
+        (hold?.held ?? false) ||
+        hold?.ranOut != null;
     if (waits && _clock == null) {
       _clock = Timer.periodic(const Duration(seconds: 1), (_) => _look());
     } else if (!waits && !(hold?.busy ?? false)) {
@@ -326,6 +332,12 @@ class HubHoldNotifier extends Notifier<HubHold?> {
       final paying = ref.read(checkoutProvider);
       if (paying.isPlacingOrder || paying.outcome != null) return;
       if (_bridge.hubStillMine(ticketId: now.ticketId)) return _held(now);
+      // Nobody vouches for it any more: asked for again, before any money.
+      if (_bridge.hubRanOut(ticketId: now.ticketId) != null) {
+        _set(HubHold(ticketId: now.ticketId));
+        unawaited(ask());
+        return;
+      }
       _set(
         HubHold(
           ticketId: now.ticketId,
@@ -356,6 +368,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
         error: now.error,
         seconds: seconds,
         wayOut: bill?.wayOut,
+        ranOut: _bridge.hubRanOut(ticketId: now.ticketId),
       ),
     );
   }
@@ -371,6 +384,12 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     try {
       _bridge.hubCardStarted(ticketId: hold.ticketId);
     } on MadarError catch (e) {
+      // The yes ran out this very moment: asked for again, before the card.
+      if (_bridge.hubRanOut(ticketId: hold.ticketId) != null) {
+        _set(HubHold(ticketId: hold.ticketId));
+        unawaited(ask());
+        return;
+      }
       _set(HubHold(ticketId: hold.ticketId, error: UiText.error(e)));
     }
   }
@@ -388,8 +407,8 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     unawaited(ask());
   }
 
-  /// "Did you take this guest's money too?" Yes: the settle books it as a
-  /// second payment.
+  /// "Did you take this guest's money too?", or "I already took this money".
+  /// Yes: the settle books it, beside whatever another till took.
   void tookItToo() {
     final hold = state;
     if (hold == null) return;
@@ -448,4 +467,7 @@ bool hubSpeaks(HubHold? hold) =>
     hold != null &&
     (hold.held
         ? hold.missing != null || hold.left != null
-        : hold.words != null || hold.error != null || hold.seconds != null);
+        : hold.words != null ||
+              hold.error != null ||
+              hold.seconds != null ||
+              hold.ranOut != null);

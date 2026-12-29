@@ -106,6 +106,20 @@ class HubHoldPanel extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm,
       children: [
+        if (hold.ranOut case final ranOut?) ...[
+          NoticeBanner(
+            key: const ValueKey('charge.hub.ran_out'),
+            text: ranOut,
+            icon: 'exclamationmark.circle',
+          ),
+          MadarButton(
+            key: const ValueKey('charge.hub.have_it'),
+            label: tr('hub.have_it'),
+            variant: MadarButtonVariant.secondary,
+            enabled: !hold.busy,
+            onTap: notifier.tookItToo,
+          ),
+        ],
         NoticeBanner(
           text: words,
           icon: seconds == null && !hold.busy

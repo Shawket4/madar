@@ -231,6 +231,11 @@ pub struct HubPaymentView {
     pub left_minor: i64,
     /// The sale is this one's. Of another only money can be given back, no items.
     pub is_sale: bool,
+    /// How it was paid, as the settle said it; empty when nobody here knows.
+    pub method: String,
+    /// Whose drawer the money leaves: the till that took it while it is open,
+    /// else this device's.
+    pub drawer: String,
 }
 
 /// What a refund gives back ([`MadarCore::hub_payment_back`]).
@@ -279,6 +284,37 @@ impl Clock for Here {
             Some(core) => core.corrected_now_ms(),
             None => madar_time::OffsetDateTime::now_utc().unix_millis(),
         }
+    }
+
+    fn up_ms(&self) -> i64 {
+        #[cfg(test)]
+        if let Some(core) = self.0.upgrade() {
+            return up_ms() + core.hub.slept_ms.load(Ordering::Relaxed);
+        }
+        up_ms()
+    }
+}
+
+/// Ms since some moment in the past, the device's sleep counted. Nobody can set
+/// this clock.
+pub(crate) fn up_ms() -> i64 {
+    #[cfg(unix)]
+    {
+        use rustix::time::{clock_gettime, ClockId};
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let clock = ClockId::Boottime;
+        // Apple's goes on while the device sleeps.
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        let clock = ClockId::Monotonic;
+        let t = clock_gettime(clock);
+        t.tv_sec * 1_000 + t.tv_nsec / 1_000_000
+    }
+    // Windows' goes on too.
+    #[cfg(not(unix))]
+    {
+        static SINCE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let since = SINCE.get_or_init(std::time::Instant::now);
+        i64::try_from(since.elapsed().as_millis()).unwrap_or(i64::MAX)
     }
 }
 
@@ -1425,11 +1461,19 @@ impl MadarCore {
             return Ok(Gate::Go(None));
         };
         self.hub_question_first(okey)?;
+        self.hub_follow();
         let key = format!("void-sale:{okey}");
+        // A table's sale: the payment that goes back with it. A refund of the
+        // same money is refused from then on.
+        let made = self
+            .hub_payments_of(okey)
+            .into_iter()
+            .find(|(_, sale)| *sale);
         let act = AskAct::VoidSale {
             void: self.hub_void_id(&hub, &key, &asked.op.id),
             sale: SaleId::new(okey.to_lowercase()),
             reason: reason.to_string(),
+            of: made.map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment)),
         };
         self.hub_ask_first(&key, act, true, asked, approval).await
     }
@@ -1564,16 +1608,33 @@ impl MadarCore {
         }
         // One payment: the money leaves this till's drawer, as ever.
         let till = p.view.till.filter(|_| several || !sale);
-        let open = |t: &TillId| {
-            self.hub_running().is_some_and(|hub| {
-                hub.with(|r| r.node().state().tills.get(t).is_some_and(|t| t.open))
-            })
-        };
         Ok(Some(PaymentBack {
             payment: p.payment,
-            till: till.filter(open).map(|t| t.to_string()),
+            till: till
+                .filter(|t| self.hub_till_is_open(t))
+                .map(|t| t.to_string()),
             extra: !sale,
         }))
+    }
+
+    fn hub_till_is_open(&self, till: &TillId) -> bool {
+        let hub = self.hub_running();
+        hub.is_some_and(|hub| {
+            hub.with(|r| r.node().state().tills.get(till).is_some_and(|t| t.open))
+        })
+    }
+
+    /// How a payment was made, as the settle that took it said.
+    fn hub_method_of(&self, payment: &PaymentId) -> Option<String> {
+        self.hub_running()?.with(|r| {
+            let acts = r.node().ledger().ops();
+            acts.filter_map(|op| madar_hub::cloud::HubAct::of(&op.body))
+                .filter(|act| act.payment.as_ref() == Some(payment))
+                .find_map(|act| {
+                    let request = act.envelope.get("request")?;
+                    Some(ledger::s(request, "payment_method")?.to_string())
+                })
+        })
     }
 
     /// Before money is given back on a paid bill or a sale.
@@ -1959,8 +2020,19 @@ impl MadarCore {
             }
             return asked;
         }
-        self.hub_claim_now(ticket_id, till_id, collect, checked)
-            .await
+        let claim = self
+            .hub_claim_now(ticket_id, till_id, collect, checked)
+            .await;
+        // A phone with nobody to ask says where the bill can be charged.
+        if let Err(CoreError::Forbidden { resource, .. }) = &claim {
+            if resource == "HUB_NOT_READY"
+                && self.hub_carried()
+                && self.hub_starting_seconds().is_none()
+            {
+                return Err(self.hub_charge_elsewhere());
+            }
+        }
+        claim
     }
 
     async fn hub_claim_now(
@@ -2076,6 +2148,13 @@ impl MadarCore {
         serde_json::from_str(&raw).ok()
     }
 
+    /// What was taken here under this very claim, says the person or the card
+    /// machine: it is booked, whatever became of the bill.
+    fn hub_has_its_money(&self, bill: &BillId, claim: &ClaimId, card: bool) -> bool {
+        let took = self.store.kv_get(&format!("{K_TOOK}{bill}")).ok().flatten();
+        card || took.as_deref() == Some(claim.as_str())
+    }
+
     /// The claim is over in the log and nobody here said that money was taken:
     /// it was let go, or the bill was closed by another device. The sheet has to
     /// ask again before it takes anything.
@@ -2086,8 +2165,7 @@ impl MadarCore {
         let Some((claim, _, card)) = self.hub_remembered(bill) else {
             return false;
         };
-        let took = self.store.kv_get(&format!("{K_TOOK}{bill}")).ok().flatten();
-        if card || took.as_deref() == Some(claim.as_str()) {
+        if self.hub_has_its_money(bill, &claim, card) {
             return false;
         }
         hub.with(|r| {
@@ -2097,6 +2175,22 @@ impl MadarCore {
             let over = b.claims.get(&claim).is_some_and(|c| c.status.is_finished());
             over && !b.payments.contains_key(&PaymentId::of(&claim))
         })
+    }
+
+    /// The bill was given to this device, and nobody can say that it still is:
+    /// the main device is out of reach, its yes through the internet ran out, or
+    /// this app was started again. It has to be asked for again before money is
+    /// taken. A card in the machine, or money the person said they have, is not
+    /// asked about.
+    fn hub_yes_is_over(&self, bill: &BillId) -> bool {
+        let held = self.hub_running().and_then(|hub| hub.held(bill));
+        let Some((claim, _, card)) = held.or_else(|| self.hub_remembered(bill)) else {
+            return false;
+        };
+        !self.hub_has_its_money(bill, &claim, card)
+            && !self
+                .hub_running()
+                .is_some_and(|hub| hub.with(|r| r.stands(&claim)))
     }
 
     /// The bill was paid or closed on another device while it was on a sheet
@@ -2128,15 +2222,18 @@ impl MadarCore {
     /// whatever else is so by now, it was taken and is booked. `shown`: what the
     /// sheet collected; a sheet that shows something else (a discount changed)
     /// has to ask again, unless the card machine already has the first amount.
+    /// So has one whose yes is over.
     pub(crate) fn hub_taken(&self, ticket_id: &str, shown: Option<i64>) -> Option<(ClaimId, i64)> {
-        // Also while the hub does not run here (the app was started again): the
-        // money is in the drawer all the same.
         if !self.hub_on() {
             return None;
         }
         let bill = self.hub_bill_key(ticket_id);
         let held = self.hub_running().and_then(|hub| hub.held(&bill));
         if held.is_none() && self.hub_claim_ended(&bill) {
+            return None;
+        }
+        // At the moment the money is taken: nobody can vouch for it any more.
+        if self.hub_yes_is_over(&bill) {
             return None;
         }
         let (claim, amount, card) = held.or_else(|| self.hub_remembered(&bill))?;
@@ -2247,6 +2344,11 @@ impl MadarCore {
             Refusal::RefundTooBig { .. } => {
                 self.hub_error("REFUND_TOO_BIG", "hub.refund_too_big", "")
             }
+            Refusal::SaleRefunded => CoreError::Validation {
+                field: "order_id".into(),
+                detail: self.hub_words("sync.err_order_refunded", ""),
+            },
+            Refusal::SaleVoided => self.hub_error("SALE_VOIDED", "hub.sale_voided", ""),
             _ => self.hub_error("REFUSED", "hub.refused", ""),
         }
     }
@@ -2525,15 +2627,6 @@ impl MadarCore {
         let claim = self
             .hub_claim(&ticket_id, &till_id, &collect, checked)
             .await;
-        // A phone with nobody to ask says where the bill can be charged.
-        if let Err(CoreError::Forbidden { resource, .. }) = &claim {
-            if resource == "HUB_NOT_READY"
-                && self.hub_carried()
-                && self.hub_starting_seconds().is_none()
-            {
-                return Err(self.hub_charge_elsewhere());
-            }
-        }
         claim?;
         let Some(hub) = self.hub_running() else {
             return Ok(None);
@@ -2596,7 +2689,24 @@ impl MadarCore {
     /// and the sheet asks again before it takes anything. `true` where the
     /// branch has no hub.
     pub fn hub_still_mine(&self, ticket_id: String) -> bool {
-        !self.hub_on() || !self.hub_claim_ended(&self.hub_bill_key(&ticket_id))
+        if !self.hub_on() || self.hub_alone(&ticket_id) {
+            return true;
+        }
+        let bill = self.hub_bill_key(&ticket_id);
+        !self.hub_claim_ended(&bill) && !self.hub_yes_is_over(&bill)
+    }
+
+    /// The bill was given to this device and that is over, with nobody to ask:
+    /// another till may have taken this guest's money since. What to say, and
+    /// the person can answer that they have it already ([`Self::hub_took_it`]).
+    /// `None` otherwise, and always where the branch has no hub.
+    pub fn hub_ran_out(&self, ticket_id: String) -> Option<String> {
+        if !self.hub_on() || self.hub_alone(&ticket_id) {
+            return None;
+        }
+        let bill = self.hub_bill_key(&ticket_id);
+        (!self.hub_claim_ended(&bill) && self.hub_yes_is_over(&bill))
+            .then(|| self.hub_words("hub.ran_out", ""))
     }
 
     /// The bill on an open Charge sheet is being asked for through the server:
@@ -2641,7 +2751,16 @@ impl MadarCore {
             .map(|(p, sale)| {
                 let at = madar_time::wire::from_unix_millis(p.view.at)
                     .unwrap_or(madar_time::OffsetDateTime::UNIX_EPOCH);
+                let theirs = p.view.till.as_ref();
+                let theirs = theirs.is_some_and(|t| self.hub_till_is_open(t));
+                let drawer = if theirs {
+                    p.view.device.clone()
+                } else {
+                    DeviceId::new(self.lan_device_id())
+                };
                 HubPaymentView {
+                    method: self.hub_method_of(&p.payment).unwrap_or_default(),
+                    drawer: self.hub_device_name(&drawer),
                     payment_id: p.payment.to_string(),
                     device: self.hub_device_name(&p.view.device),
                     time: timefmt::format(&self.store, at, timefmt::TimeStyle::Time, &locale),
@@ -2653,6 +2772,19 @@ impl MadarCore {
             .collect()
     }
 
+    /// More money was given back on this sale than was paid: two tills that did
+    /// not hear each other. What to tell the person. `None` otherwise, and
+    /// always where the branch has no hub.
+    pub fn hub_sale_warning(&self, order_id: String) -> Option<String> {
+        let hub = self.hub_running()?;
+        let bill = self.hub_bill_of_sale(&self.sale_key(&order_id));
+        let twice = hub.with(|r| {
+            let bill = r.node().state().bill(&bill);
+            bill.is_some_and(|b| b.flags.contains(&madar_hub::Flag::GivenBackTwice))
+        });
+        twice.then(|| self.hub_words("hub.given_back_twice", ""))
+    }
+
     /// "Paid on Till 2. Did you take this money too?" Yes: it is booked as it was
     /// taken, a second payment, and flagged.
     pub fn hub_took_it(&self, ticket_id: String) -> Result<(), CoreError> {
@@ -2661,9 +2793,15 @@ impl MadarCore {
         }
         let bill = self.hub_bill_key(&ticket_id);
         match self.hub_remembered(&bill) {
-            Some((claim, ..)) => self
-                .store
-                .kv_put(&format!("{K_TOOK}{bill}"), claim.as_str()),
+            Some((claim, ..)) => {
+                if self.hub_ran_out(ticket_id).is_some() {
+                    // Nobody could be asked: the server hears that too.
+                    let said = past_hub("other", Some("yes_ran_out".into()), None);
+                    self.hub_keep_past(&bill, &said)?;
+                }
+                self.store
+                    .kv_put(&format!("{K_TOOK}{bill}"), claim.as_str())
+            }
             None => Err(self.hub_bill_changed()),
         }
     }
@@ -2680,12 +2818,23 @@ impl MadarCore {
         self.hub_answer_question(&key, gave)
     }
 
-    /// The guest's card is going into the machine.
+    /// The guest's card is going into the machine. Refused when nobody can say
+    /// any more that the bill is this device's: it asks again first.
     pub fn hub_card_started(&self, ticket_id: String) -> Result<(), CoreError> {
+        // On a manager's word, with no main device: there is no claim to mark.
+        if self.hub_alone(&ticket_id) {
+            return Ok(());
+        }
         let Some(hub) = self.hub_running() else {
             return Ok(());
         };
         let bill = self.hub_bill_key(&ticket_id);
+        // The person has this money already: nothing to hold the bill for.
+        if let Some((claim, _, card)) = self.hub_remembered(&bill) {
+            if self.hub_has_its_money(&bill, &claim, card) && hub.held(&bill).is_none_or(|h| !h.2) {
+                return Ok(());
+            }
+        }
         hub.card_started(&bill).map_err(|why| self.hub_no(&why))?;
         if let Some((claim, amount, card)) = hub.held(&bill) {
             self.hub_remember_taking(&bill, &claim, amount, card);

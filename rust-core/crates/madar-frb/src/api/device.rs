@@ -94,6 +94,8 @@ pub struct _HubPaymentView {
     pub amount_minor: i64,
     pub left_minor: i64,
     pub is_sale: bool,
+    pub method: String,
+    pub drawer: String,
 }
 
 #[frb(mirror(HubUnfinishedView))]
@@ -515,6 +517,19 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn hub_yes_seconds(&self, ticket_id: String) -> Option<u32> {
         self.inner.hub_yes_seconds(ticket_id)
+    }
+
+    /// The bill on the Charge sheet was given to this device and nobody can say
+    /// that it still is: what to tell the person. `None` otherwise.
+    #[frb(sync)]
+    pub fn hub_ran_out(&self, ticket_id: String) -> Option<String> {
+        self.inner.hub_ran_out(ticket_id)
+    }
+
+    /// More money was given back on this sale than was paid: what to say.
+    #[frb(sync)]
+    pub fn hub_sale_warning(&self, order_id: String) -> Option<String> {
+        self.inner.hub_sale_warning(order_id)
     }
 
     /// Two tills were paid for this sale's bill: its payments with money left,

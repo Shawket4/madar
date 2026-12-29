@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::branch_hub_tests::{server_with, till};
 use crate::error::CoreError;
 use crate::hub_mail_tests::{apart, ok, Mail};
-use crate::hub_run_tests::{charge, fire, open_till, refusal, settle, state, CASH};
+use crate::hub_run_tests::{charge, fire, open_till, queued, refusal, settle, state, CASH};
 use crate::hub_send_tests::send;
 use crate::offline_b_tests::seed_methods;
 use crate::testkit::{SeenRequest, Stub, StubResponse};
@@ -355,4 +355,46 @@ async fn a_phone_asks_again_before_its_time_runs_out() {
     let left = p.hub_yes_seconds(bill.clone()).unwrap();
     assert!((150..=165).contains(&left), "{left}");
     assert_eq!(claims(&a, &bill), [ClaimStatus::Held], "the same claim");
+}
+
+/// The phone's sheet stayed open past the three minutes the bill was held, and
+/// a till took it meanwhile, or nobody can say. The phone asks at the moment
+/// the money is taken, and the money its person already has is booked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_yes_that_ran_out_takes_no_money() {
+    let (asked, mail) = (Asked::default(), Mail::default());
+    let stub = server(&asked, &mail).await;
+    let (a, p, bill, t) = went_out(&stub).await;
+    asks(&a, &p, &bill, &t).await.unwrap();
+    assert!(p.hub_still_mine(bill.clone()));
+    assert_eq!(p.hub_ran_out(bill.clone()), None);
+
+    // Its clock put back does not help it.
+    let on = std::sync::atomic::Ordering::Relaxed;
+    p.clock_skew_secs.fetch_sub(120, on);
+    p.hub.slept_ms.fetch_add(200_000, on);
+    a.clock_skew_secs.fetch_add(200, on);
+    a.hub_tick();
+    asked.lock().unwrap().silent = true;
+    assert!(!p.hub_still_mine(bill.clone()));
+    let words = p.hub_ran_out(bill.clone()).unwrap();
+    assert!(words.contains("Another till may have"), "{words}");
+    assert!(p.hub_taken(&bill, None).is_none());
+    let (code, words) = refusal(settle(&p, &bill, &t, CASH).await);
+    assert_eq!(code, "HUB_PHONE");
+    assert!(words.ends_with(": Till"), "which till to use: {words}");
+    assert!(queued(&p, "settle_open_ticket").is_empty());
+    assert!(p.hub_ran_out(bill.clone()).is_some(), "still asked");
+    assert!(p.hub_card_started(bill.clone()).is_err(), "nor a card");
+
+    // The guest had paid the phone already: booked, and the server hears that
+    // nobody could be asked.
+    p.hub_took_it(bill.clone()).unwrap();
+    assert_eq!(p.hub_ran_out(bill.clone()), None);
+    assert!(p.hub_still_mine(bill.clone()));
+    p.hub_card_started(bill.clone()).expect("they have it");
+    settle(&p, &bill, &t, CASH).await.unwrap();
+    let sent = queued(&p, "settle_open_ticket");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["past_hub"]["reason"], "yes_ran_out");
 }

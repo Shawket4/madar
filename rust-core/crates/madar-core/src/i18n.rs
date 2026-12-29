@@ -2711,7 +2711,11 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.device_here" => "That device is still working. Finish the payment there.",
         "hub.refund_first" => "This bill has a payment on it. Refund it instead.",
         "hub.pick_payment" => "Two tills were paid for this bill. Which payment are you giving back?",
-        "hub.pick_payment_hint" => "The money leaves the drawer of the till that took it.",
+        "hub.pick_payment_hint" => "Pick the payment the guest gets back.",
+        "hub.leaves_drawer" => "The money leaves this drawer: {device}",
+        "hub.given_back_twice" => {
+            "More money was given back on this sale than was paid: two devices did it while they were cut off from each other. Tell a manager."
+        }
         "hub.refund_too_big" => "That is more than what is left to refund.",
         "hub.refused" => "The shop's main device did not allow it. Refresh, then try again.",
         "hub.starting" => "Ready to charge in {seconds} s",
@@ -2755,6 +2759,11 @@ fn en(key: &str) -> Option<&'static str> {
             "This bill was closed on {device}. Did you take this guest's money too?"
         }
         "hub.took_it_too" => "Yes, I took it too",
+        "hub.ran_out" => {
+            "This device could not check that this bill is still yours. Another till may have taken the money. Don't take it now, unless you have it already."
+        }
+        "hub.have_it" => "I already took this money",
+        "hub.sale_voided" => "This sale was voided, so its money already went back.",
         "hub.claim_ended" => "This bill is no longer held here. Ask again before you take money.",
         "hub.refund_given" => "This refund was allowed. Did you give the money back?",
         "hub.void_given" => "Voiding this sale was allowed. Did you give the money back?",
@@ -5923,7 +5932,11 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.device_here" => "الجهاز ده لسه شغال. كمّل الدفع عليه.",
         "hub.refund_first" => "الفاتورة دي عليها دفعة. اعمل استرجاع بدل الإلغاء.",
         "hub.pick_payment" => "الفاتورة دي اتدفعت على كاشيرين. هترجّع أنهي دفعة؟",
-        "hub.pick_payment_hint" => "الفلوس بتخرج من درج الكاشير اللي أخدها.",
+        "hub.pick_payment_hint" => "اختار الدفعة اللي هترجع للضيف.",
+        "hub.leaves_drawer" => "الفلوس هتطلع من درج: {device}",
+        "hub.given_back_twice" => {
+            "رجعت فلوس أكتر من اللي اتدفع في البيعة دي: جهازين رجّعوها وهما مش شايفين بعض. بلّغ المدير."
+        }
         "hub.refund_too_big" => "المبلغ أكبر من اللي باقي للاسترجاع.",
         "hub.refused" => "الجهاز الرئيسي للفرع ماسمحش بالعملية. حدّث الشاشة وجرّب تاني.",
         "hub.starting" => "جاهز للقبض بعد {seconds} ث",
@@ -5967,6 +5980,11 @@ fn ar(key: &str) -> Option<&'static str> {
             "الفاتورة دي اتقفلت على {device}. إنت كمان أخدت فلوسها من الضيف؟"
         }
         "hub.took_it_too" => "أيوه، أخدتها كمان",
+        "hub.ran_out" => {
+            "الجهاز ماقدرش يتأكد إن الفاتورة لسه معاك. ممكن كاشير تاني يكون أخد فلوسها. ماتقبضش دلوقتي، إلا لو الفلوس معاك خلاص."
+        }
+        "hub.have_it" => "الفلوس دي معايا خلاص",
+        "hub.sale_voided" => "البيعة دي اتلغت، وفلوسها رجعت خلاص.",
         "hub.claim_ended" => "الفاتورة مابقتش محجوزة هنا. اطلبها تاني قبل ما تقبض.",
         "hub.refund_given" => "الاسترجاع ده اتسمح بيه. رجّعت الفلوس للضيف؟",
         "hub.void_given" => "إلغاء البيعة دي اتسمح بيه. رجّعت الفلوس للضيف؟",

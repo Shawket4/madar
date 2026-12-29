@@ -12637,10 +12637,14 @@ impl MadarCore {
             .unwrap_or_else(|| order_id.clone());
         let reason_word = cmd.request.reason.clone();
         let note = cmd.request.note.clone().flatten();
+        // Where the tills tell each other what they did, one void has one name,
+        // whatever id each of them knows the sale by.
+        let named = if self.hub_on() { &okey } else { &order_id };
+        let op_id = format!("{named}:void");
         let op = store::NewOutboxOp {
-            id: format!("{order_id}:void"),
+            id: op_id.clone(),
             op_type: "void_order".into(),
-            idempotency_key: format!("{order_id}:void"),
+            idempotency_key: op_id.clone(),
             payload: serde_json::to_string(&cmd)?,
             event_at: voided_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&order_id)?,
@@ -12677,7 +12681,7 @@ impl MadarCore {
         };
         self.hub_commit(&asked, going)?;
         self.sale_voided_here(&order_id, &okey);
-        self.send_in_background(vec![format!("{order_id}:void")]);
+        self.send_in_background(vec![op_id]);
         Ok(())
     }
 

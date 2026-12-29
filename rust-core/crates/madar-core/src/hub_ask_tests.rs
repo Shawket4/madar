@@ -344,6 +344,8 @@ async fn a_fixed_till_charges_alone_on_a_managers_word() {
     ));
     alone("guest is leaving", ok()).unwrap();
     charge(&a, &bill, &t).await.unwrap();
+    a.hub_card_started(bill.clone())
+        .expect("a card is fine too");
     settle(&a, &bill, &t, CASH).await.unwrap();
     let sent = queued(&a, "settle_open_ticket");
     let past = &sent[0]["past_hub"];
@@ -427,6 +429,9 @@ async fn a_refund_names_the_payment_it_gives_back() {
     assert_eq!(views.len(), 2);
     let sale: Vec<bool> = views.iter().map(|v| v.is_sale).collect();
     assert_eq!(sale, [true, false]);
+    assert_eq!(views[0].method, CASH);
+    assert_eq!(views[1].method, "", "nobody here heard how");
+    assert_eq!(a.hub_sale_warning(bill.clone()), None);
     let refund = |payment: Option<String>| {
         a.refund_payment_approved(
             bill.clone(),
@@ -859,4 +864,90 @@ async fn a_pin_nobody_used_is_dropped() {
         .fetch_add(601, std::sync::atomic::Ordering::Relaxed);
     a.hub_tick();
     assert_eq!(a.hub.running.pins_kept(), 0);
+}
+
+/// A till that lost the main device, and one that was started again, ask before
+/// they take money for a bill they were given; a card in the machine does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_till_out_of_reach_asks_before_the_money() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    pass(&[&shop[0], &shop[1]], 25).await;
+    let main = usize::from(shop[1].hub_status().here);
+    let (hub, b) = (&*shop[main], &*shop[1 - main]);
+    let t = open_till(b).await;
+    let bill = fire(b, 5_000).await;
+    let card = fire(b, 3_000).await;
+    pass(&[hub, b], 2).await;
+    charge(b, &bill, &t).await.unwrap();
+    charge(b, &card, &t).await.unwrap();
+    b.hub_card_started(card.clone()).unwrap();
+    pass(&[hub, b], 60).await;
+    assert!(b.hub_still_mine(bill.clone()), "the main device is there");
+    hub.hub_links_stop();
+    hub.hub_run_drop();
+    pass(&[b], 13).await;
+    assert!(!b.hub_still_mine(bill.clone()));
+    assert!(b.hub_ran_out(bill.clone()).is_some());
+    assert!(b.hub_taken(&bill, None).is_none());
+    assert!(settle(b, &bill, &t, CASH).await.is_err());
+    assert!(queued(b, "settle_open_ticket").is_empty());
+    assert!(b.hub_still_mine(card.clone()));
+    assert!(b.hub_taken(&card, None).is_some());
+
+    // The shop is this till's now, and it says yes to itself again.
+    pass(&[b], 30).await;
+    assert!(b.hub_status().here);
+    let again = b.hub_charge(bill.clone(), t.clone(), vec![], None, None, false, true);
+    again.await.unwrap();
+    assert!(b.hub_still_mine(bill.clone()));
+    assert_eq!(b.hub_ran_out(bill.clone()), None);
+    killed(b).await;
+    assert!(!b.hub_still_mine(bill.clone()), "started again");
+    assert!(b.hub_taken(&card, None).is_some());
+    settle(b, &bill, &t, CASH).await.unwrap();
+    assert_eq!(queued(b, "settle_open_ticket").len(), 1, "it asked itself");
+}
+
+/// The void of a table's sale is written against its payment, under one name
+/// on whichever till; and what was given back is not given back again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_void_names_the_payment_it_gives_back() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    may(&a, TELLER, &[Act::Refund, Act::VoidSale]);
+    let (one, two) = (fire(&a, 5_000).await, fire(&a, 3_000).await);
+    pass(&[&a], 1).await;
+    settle(&a, &one, &t, CASH).await.unwrap();
+    settle(&a, &two, &t, CASH).await.unwrap();
+    pass(&[&a], 1).await;
+    let void = |id: &str| a.void_order_approved(id.into(), "mistake".into(), None, false, None);
+    void(&one).await.unwrap();
+    let voided = log_bill(&a, &one);
+    let back: Vec<_> = voided.refunds.values().collect();
+    let paid = voided.payments.keys().next().unwrap();
+    assert_eq!(back, [&(paid.clone(), 5_000)]);
+    let sent = queued(&a, "void_order");
+    assert_eq!(sent.len(), 1);
+    let key = format!("{}:void", a.sale_key(&one));
+    assert!(a.store.live_seq_of(&key).unwrap().is_some(), "{key}");
+
+    // Another till gave some of it back, which this one's own books lack.
+    let hub = a.hub_running().unwrap();
+    let paid = log_bill(&a, &two).payments.keys().next().unwrap().clone();
+    hub.with(|r| {
+        r.record(vec![OpBody::Refunded {
+            refund: "elsewhere".into(),
+            payment: paid,
+            bill: BillId::new(&*two),
+            amount: 1_000,
+        }])
+    })
+    .unwrap();
+    let no = void(&two).await.unwrap_err();
+    assert!(
+        matches!(&no, CoreError::Validation { field, .. } if field == "order_id"),
+        "{no:?}"
+    );
+    assert_eq!(queued(&a, "void_order").len(), 1);
 }

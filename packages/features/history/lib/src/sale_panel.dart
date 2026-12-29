@@ -581,6 +581,13 @@ class _Actions extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.sm,
         children: [
+          if (bridge.hubStatus().isOn)
+            if (bridge.hubSaleWarning(orderId: o.id) case final warning?)
+              NoticeBanner(
+                key: const ValueKey('sale.given_back_twice'),
+                text: warning,
+                icon: 'exclamationmark.circle',
+              ),
           if (canPreview || canAward)
             Row(
               spacing: Space.sm,
@@ -1057,8 +1064,26 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
             cap: _cap,
             deliveryMinor: widget.deliveryMinor,
           );
+    _planFor(payment);
     _error = null;
   });
+
+  /// How the money can go back, by how it was paid: the sale's own method, or
+  /// that of the payment the person picked.
+  void _planFor(HubPaymentView? payment) {
+    final paid = payment?.method ?? '';
+    try {
+      _plan = ref
+          .read(bridgeProvider)
+          .refundMethodPlan(
+            orderPaymentMethod: paid.isEmpty ? widget.order.paymentLabel : paid,
+            orderCreatedAt: widget.order.createdAt,
+          );
+      _method = _plan?.defaultCode;
+    } on MadarError catch (_) {
+      _plan = null;
+    }
+  }
 
   /// The sale's lines (null while loading or when they cannot be read — the
   /// refund then goes without lines) and how many units of each are picked.
@@ -1123,18 +1148,8 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   @override
   void initState() {
     super.initState();
-    try {
-      _plan = ref
-          .read(bridgeProvider)
-          .refundMethodPlan(
-            orderPaymentMethod: widget.order.paymentLabel,
-            orderCreatedAt: widget.order.createdAt,
-          );
-      _method = _plan?.defaultCode;
-    } on MadarError catch (_) {
-      _plan = null;
-    }
     _loadPayments();
+    _planFor(_payment);
     // The panel usually has this already; pressed before it does, the sheet
     // asks for itself.
     final prior = ref.read(historyProvider).refunds;
@@ -1320,6 +1335,16 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                           ),
                       ],
                     ),
+                    if (_payment case final picked?)
+                      Text(
+                        t(
+                          'hub.leaves_drawer',
+                        ).replaceAll('{device}', picked.drawer),
+                        key: const ValueKey('refund.drawer'),
+                        style: MadarType.bodySm.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
                   ],
                   if (_lines case final lines?
                       when lines.isNotEmpty && !_moneyOnly) ...[
