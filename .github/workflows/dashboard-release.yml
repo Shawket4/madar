@@ -135,13 +135,17 @@ jobs:
       - name: Pub get
         run: dart pub get
 
+      # One build number for every file: a phone goes from the APK to Play's.
+      # Flutter would add 2000 to the arm64 APK's by itself, and phones hold such
+      # numbers from before: a phone refuses a lower one, so both files count from 3000.
       - name: Build APKs (one per ABI) + App Bundle
         working-directory: apps/dashboard
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm64,android-arm \
-            --build-number=${{ github.run_number }}
-          flutter build appbundle --release --build-number=${{ github.run_number }}
+            -P force-version-code-ignoring-abi=true \
+            --build-number=$((GITHUB_RUN_NUMBER + 3000))
+          flutter build appbundle --release --build-number=$((GITHUB_RUN_NUMBER + 3000))
 
       - name: Upload APK to diawi (OTA install link)
         id: diawi
