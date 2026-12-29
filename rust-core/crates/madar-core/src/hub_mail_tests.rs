@@ -156,8 +156,8 @@ async fn a_phones_round_reaches_the_shop_through_the_server() {
     let asked = stub.requests("/devices/me/hub-mail").len();
     assert!((2..=5).contains(&asked), "{asked}");
 
-    let t = open_till(&a).await;
     send(&[&a], 30).await;
+    let t = open_till(&a).await;
     let held = |mail: &Mail| -> Vec<MailState> {
         let mail = mail.lock().unwrap();
         mail.held.iter().map(|h| h.1).collect()

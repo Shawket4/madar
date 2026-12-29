@@ -3,7 +3,7 @@
 //! did by itself, in the shop's log; and the ways on where the main device
 //! cannot say yes. Each of these fails without the rule it names.
 
-use madar_hub::{Act, BillId, OpBody, PersonId, Standing};
+use madar_hub::{Act, AskAct, BillId, OpBody, PersonId, Standing};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -45,6 +45,36 @@ pub(crate) fn may(core: &MadarCore, person: &str, acts: &[Act]) {
     who.may.extend(acts.iter().copied());
     people.version += 1;
     core.hub_running().unwrap().with(|r| r.set_people(people));
+}
+
+/// Somebody else opens `till`, as on another device of the shop.
+async fn another_opens(core: &MadarCore, till: &str) {
+    core.hub.running.stop_reading_people();
+    let mut people = core.hub_people();
+    people.version += 2;
+    let mut rights = people.people[&PersonId::new(TELLER)].clone();
+    rights.may.insert(Act::Refund);
+    let people = people
+        .with(TELLER, rights)
+        .with("mona", madar_hub::Person::may([Act::OpenTill]));
+    let hub = core.hub_running().unwrap();
+    let (session, mona) = (madar_hub::SessionId::new("s-mona"), PersonId::new("mona"));
+    hub.with(|r| {
+        r.set_people(people);
+        let device = r.node().device().clone();
+        r.record(vec![OpBody::SignedIn {
+            session: session.clone(),
+            person: mona.clone(),
+            device,
+        }])
+    })
+    .unwrap();
+    let act = AskAct::OpenTill {
+        till: madar_hub::TillId::new(till),
+    };
+    let request = madar_hub::RequestId::new("mona-opens");
+    let said = hub.ask(request, session, mona, act, None).await;
+    assert_eq!(said, madar_hub::Verdict::Yes);
 }
 
 /// The server's own row of a thing, as a pull leaves it.
@@ -407,22 +437,17 @@ async fn a_refund_names_the_payment_it_gives_back() {
     let other = "00000000-0000-0000-0000-0000000000f2".to_string();
     let twice = madar_hub::PaymentId::new("00000000-0000-0000-0000-0000000000f3");
     let hub = a.hub_running().unwrap();
+    another_opens(&a, &other).await;
     hub.with(|r| {
-        r.record(vec![
-            OpBody::TillOpened {
-                till: madar_hub::TillId::new(&*other),
-                person: PersonId::new("mona"),
-            },
-            OpBody::Paid {
-                payment: twice.clone(),
-                bill: BillId::new(&*bill),
-                amount: 5_000,
-                claim: None,
-                covers: None,
-                reference: None,
-                till: Some(madar_hub::TillId::new(&*other)),
-            },
-        ])
+        r.record(vec![OpBody::Paid {
+            payment: twice.clone(),
+            bill: BillId::new(&*bill),
+            amount: 5_000,
+            claim: None,
+            covers: None,
+            reference: None,
+            till: Some(madar_hub::TillId::new(&*other)),
+        }])
     })
     .unwrap();
     let views = a.hub_payments(bill.clone());
@@ -455,7 +480,7 @@ async fn a_refund_names_the_payment_it_gives_back() {
     assert_eq!(of(&other)[0].amount_minor, -5_000);
     assert!(of(&t).is_empty());
     let left = a.list_order_refunds(bill.clone()).await.unwrap();
-    assert_eq!(left.refundable_remaining_minor, 5_000, "the sale stands");
+    assert_eq!(left.refundable_remaining_minor, 5_700, "the sale stands");
     // One left, the sale's own: as any refund, from this drawer.
     assert!(a.hub_payments(bill.clone()).is_empty());
     refund(None).await.unwrap();
@@ -464,7 +489,7 @@ async fn a_refund_names_the_payment_it_gives_back() {
     assert!(sent.get("payment_extra").is_none());
     assert_eq!(sent["request"]["till_id"], *t);
     let left = a.list_order_refunds(bill.clone()).await.unwrap();
-    assert_eq!(left.refundable_remaining_minor, 0);
+    assert_eq!(left.refundable_remaining_minor, 700);
 }
 
 /// The sale is voided and the other till's money is still in its drawer: that
@@ -553,6 +578,8 @@ async fn a_managers_word_does_not_stand_for_ever() {
     assert!(charge(&a, &bill, &t).await.is_err(), "the word is over");
 
     word();
+    // Its rows are read by the next start: it runs again.
+    a.hub_pull_past(0);
     killed(&a).await;
     charge(&a, &bill, &t).await.unwrap();
     let hub = a.hub_running().unwrap();
@@ -569,6 +596,13 @@ async fn a_managers_word_does_not_stand_for_ever() {
 async fn a_customer_changed_back_is_changed_back() {
     let stub = server(Arc::default()).await;
     let (a, _) = alone(&stub).await;
+    if let Some(s) = a.session.write().unwrap().as_mut() {
+        let caps = ["orders.create", "payments.take", "customers.attach"];
+        s.authz = Some(crate::session::AuthzGrants {
+            capabilities: caps.map(String::from).to_vec(),
+            ..Default::default()
+        });
+    }
     let bill = fire(&a, 5_000).await;
     assert!(a.hub_follow());
     let (one, two) = (
@@ -623,7 +657,7 @@ async fn a_sheet_whose_claim_ended_takes_nothing_unasked() {
         payment: madar_hub::PaymentId::new("other"),
         bill: id.clone(),
         claim: None,
-        amount: 5_000,
+        amount: 5_700,
         covers: None,
         reference: None,
         till: None,
@@ -675,6 +709,7 @@ async fn a_refund_nobody_heard_of_is_a_question() {
         assert!(refund().await.is_err(), "allowed, and not written here");
         full(&a, false);
         killed(&a).await;
+        may(&a, TELLER, &[Act::Refund]);
         assert!(
             queued(&a, "refund_order").is_empty(),
             "nobody said it was given"
@@ -887,7 +922,14 @@ async fn a_till_out_of_reach_asks_before_the_money() {
     assert!(b.hub_still_mine(bill.clone()), "the main device is there");
     hub.hub_links_stop();
     hub.hub_run_drop();
-    pass(&[b], 13).await;
+    // Twelve seconds after the last it heard, and before it takes over.
+    for _ in 0..16 {
+        if !b.hub_still_mine(bill.clone()) {
+            break;
+        }
+        pass(&[b], 1).await;
+    }
+    assert!(!b.hub_status().here);
     assert!(!b.hub_still_mine(bill.clone()));
     assert!(b.hub_ran_out(bill.clone()).is_some());
     assert!(b.hub_taken(&bill, None).is_none());
@@ -927,24 +969,21 @@ async fn a_void_names_the_payment_it_gives_back() {
     let voided = log_bill(&a, &one);
     let back: Vec<_> = voided.refunds.values().collect();
     let paid = voided.payments.keys().next().unwrap();
-    assert_eq!(back, [&(paid.clone(), 5_000)]);
+    assert_eq!(back, [&(paid.clone(), 5_700)]);
     let sent = queued(&a, "void_order");
     assert_eq!(sent.len(), 1);
     let key = format!("{}:void", a.sale_key(&one));
     assert!(a.store.live_seq_of(&key).unwrap().is_some(), "{key}");
 
     // Another till gave some of it back, which this one's own books lack.
-    let hub = a.hub_running().unwrap();
     let paid = log_bill(&a, &two).payments.keys().next().unwrap().clone();
-    hub.with(|r| {
-        r.record(vec![OpBody::Refunded {
-            refund: "elsewhere".into(),
-            payment: paid,
-            bill: BillId::new(&*two),
-            amount: 1_000,
-        }])
-    })
-    .unwrap();
+    let elsewhere = AskAct::Refund {
+        refund: madar_hub::RefundId::new("elsewhere"),
+        payment: paid,
+        bill: BillId::new(&*two),
+        amount: 1_000,
+    };
+    a.hub_asked(elsewhere, None).await.unwrap();
     let no = void(&two).await.unwrap_err();
     assert!(
         matches!(&no, CoreError::Validation { field, .. } if field == "order_id"),

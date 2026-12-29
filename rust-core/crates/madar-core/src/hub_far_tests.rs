@@ -288,6 +288,9 @@ async fn with_the_hub_off_or_no_phone_nothing_of_it_exists() {
     core.set_manual_scheduling(true);
     seed_methods(&core);
     let t = open_till(&core).await;
+    // The lists it asked for at the sign-in are in: this server knows no bill,
+    // and a late one of them would take this one off the board.
+    send(&[&core], 5).await;
     let bill = fire(&core, 5_000).await;
     charge(&core, &bill, &t).await.unwrap();
     assert_eq!(core.hub_questions_pass().await, None);
@@ -331,11 +334,10 @@ async fn a_phone_asks_again_before_its_time_runs_out() {
     p.hub_ask_again().await;
     assert_eq!(asked.lock().unwrap().held.len(), 1);
 
-    let skew = |core: &MadarCore, by: i64| {
-        core.clock_skew_secs
-            .fetch_add(by, std::sync::atomic::Ordering::Relaxed);
-    };
-    skew(&p, 120);
+    // Two minutes go by, whatever its clock says.
+    p.hub
+        .slept_ms
+        .fetch_add(120_000, std::sync::atomic::Ordering::Relaxed);
     asked.lock().unwrap().silent = true;
     p.hub_ask_again().await;
     let left = p.hub_yes_seconds(bill.clone()).unwrap();
