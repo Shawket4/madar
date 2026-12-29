@@ -190,6 +190,22 @@ impl MadarCore {
         serde_json::from_str(&about).ok()
     }
 
+    /// A guest the server deleted (erased, or merged into another) is blanked in
+    /// this device's copy of the shop's log as well.
+    pub(crate) fn hub_forget(&self, page: &crate::sync_pull::PullResponse) {
+        let Some(hub) = self.hub_running() else {
+            return;
+        };
+        for c in page.changes.as_deref().unwrap_or_default() {
+            let gone = c.op == "delete" || c.data.is_null();
+            if gone && c.r#type == crate::customer_sync::TYPE {
+                if let Err(e) = hub.with(|r| r.forget(&c.id.to_string())) {
+                    self.push_diag("warn", format!("hub: a guest is still in the log: {e}"));
+                }
+            }
+        }
+    }
+
     /// The hub stopped here: a copy with something left out must not be sent
     /// for the act. The others wait for the server as a relay's copy does.
     pub(crate) fn hub_drop_cut_copies(&self) {

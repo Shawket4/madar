@@ -221,6 +221,8 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   HubBillView? _of(String id) => _bridge
       .hubBills()
       .where((b) => b.ticketId == id || b.billKey == id)
+      // A round of it still on its way keeps nobody from charging it.
+      .where((b) => b.state != 'not_sent')
       .firstOrNull;
 
   void _set(HubHold? hold) {

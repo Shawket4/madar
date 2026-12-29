@@ -1352,6 +1352,9 @@ impl MadarCore {
     /// as waiting though it went a blink later; offline it never waits. A
     /// refused op has not gone either.
     async fn waits_after_sending(&self, id: &str) -> Result<bool, CoreError> {
+        if self.hub_running().is_some() {
+            return Ok(!self.hub_gets(id, K_ROUND_SENT_WAIT).await);
+        }
         if self.current_session().is_some_and(|s| s.online) {
             let _ = tokio::time::timeout(K_ROUND_SENT_WAIT, self.drain_outbox()).await;
         }

@@ -117,7 +117,8 @@ pub struct HubBillView {
     pub bill_key: String,
     /// The bill, by the server's id when this device knows it.
     pub ticket_id: String,
-    /// `free`, `being_paid`, `payment_unknown` or `check_first`.
+    /// `free`, `being_paid`, `payment_unknown` or `check_first`; `not_sent`: free,
+    /// and a round of it made here has not reached the main device.
     pub state: String,
     /// On this very device.
     pub here: bool,
@@ -1330,21 +1331,34 @@ impl MadarCore {
         u32::try_from(ms.saturating_add(999) / 1_000).ok()
     }
 
-    /// Every bill someone is charging or whose payment must be looked at.
+    /// Every bill someone is charging or whose payment must be looked at, and
+    /// every one with a round nobody else has yet.
     pub fn hub_bills(&self) -> Vec<HubBillView> {
         let Some(hub) = self.hub_running() else {
             return Vec::new();
         };
-        let busy: Vec<(BillId, Charging)> = hub.with(|r| {
+        let (busy, unsent) = hub.with(|r| {
             let n = r.node();
             let open = n.state().bills.iter().filter(|(_, b)| b.is_open());
-            open.map(|(id, _)| (id.clone(), n.charging(id)))
+            let busy: Vec<(BillId, Charging)> = open
+                .map(|(id, _)| (id.clone(), n.charging(id)))
                 .filter(|(_, c)| *c != Charging::Free)
-                .collect()
+                .collect();
+            (busy, n.bills_not_sent())
         });
-        busy.into_iter()
-            .map(|(id, c)| self.hub_bill_view(&id, c))
-            .collect()
+        let mut views: Vec<HubBillView> = Vec::new();
+        for id in unsent {
+            // Who is charging it comes first.
+            if busy.iter().all(|(b, _)| *b != id) {
+                let mut view = self.hub_bill_view(&id, Charging::Free);
+                view.state = "not_sent".into();
+                view.here = true;
+                view.words = self.hub_words("hub.not_sent", "");
+                views.push(view);
+            }
+        }
+        views.extend(busy.into_iter().map(|(id, c)| self.hub_bill_view(&id, c)));
+        views
     }
 
     /// The Charge sheet opened: nobody else can charge this bill until it is

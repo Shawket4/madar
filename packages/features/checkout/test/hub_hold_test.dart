@@ -174,7 +174,8 @@ void main() {
     expect(_barOn(tester), isFalse);
     expect(find.byKey(const ValueKey('charge.hub.act')), findsNothing);
 
-    hub.bills = const [];
+    // A round of it still on its way keeps nobody from charging it.
+    hub.bills = [_bill('not_sent')];
     container.read(ticketTickProvider.notifier).bump();
     await settleCharge(tester);
     expect(hub.asked, ['charge', 'charge']);

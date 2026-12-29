@@ -907,7 +907,15 @@ class CartNotifier extends Notifier<CartState> {
         _order._dropPendingCovers(arg);
       }
       _order.showToast(
-        _tr(fired.queuedOffline ? 'waiter.not_sent' : 'waiter.fired'),
+        _tr(
+          !fired.queuedOffline
+              ? 'waiter.fired'
+              // With a main device in the shop it waits for that, not for the
+              // internet.
+              : _bridge.hubStatus().on
+              ? 'hub.not_sent'
+              : 'waiter.not_sent',
+        ),
         tone: fired.queuedOffline ? ChipTone.warning : ChipTone.success,
         icon: fired.queuedOffline ? 'wifi.slash' : 'checkmark.circle',
       );

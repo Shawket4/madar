@@ -124,6 +124,34 @@ impl MadarCore {
             .is_some_and(|act| hub.with(|r| r.fate(&act)) != Fate::Unknown)
     }
 
+    /// Whether the main device has row `id`, given a moment for it. Never waits
+    /// for the internet, nor when no main device is in reach.
+    pub(crate) async fn hub_gets(&self, id: &str, most: std::time::Duration) -> bool {
+        self.hub_follow();
+        let until = tokio::time::Instant::now() + most;
+        loop {
+            let Some(hub) = self.hub_running() else {
+                return false;
+            };
+            let rows = self.store.list_active().unwrap_or_default();
+            // Gone from the queue: the server has it.
+            let Some(row) = rows.iter().find(|r| r.id == id) else {
+                return true;
+            };
+            let act = self.hub_act_of(row).unwrap_or_default();
+            match hub.with(|r| r.fate(&act)) {
+                Fate::WithHub | Fate::Booked => return true,
+                Fate::Refused(_) => return false,
+                Fate::Here | Fate::Unknown => {}
+            }
+            let alone = hub.with(|r| r.node().hub().is_none());
+            if alone || tokio::time::Instant::now() >= until {
+                return false;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+    }
+
     fn hub_act_of(&self, row: &OutboxItem) -> Option<String> {
         if !self.hub_takes(row) {
             return None;

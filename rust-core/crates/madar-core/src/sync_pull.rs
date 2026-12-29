@@ -1788,6 +1788,7 @@ impl MadarCore {
                 paging.as_mut(),
                 &mut |_| Ok(()),
             )?;
+            self.hub_forget(&resp);
             drop(raw);
             drop(body);
             if resp.full {

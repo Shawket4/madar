@@ -57,6 +57,50 @@ async fn a_round_and_its_payment_show_on_the_other_till_with_no_internet() {
     assert_eq!(paid(a), 0, "its own act needs no copy");
 }
 
+/// A phone out of the main device's reach says so of its round, at once and on
+/// the bill, and stops saying it when the round arrived. In reach nobody waits
+/// for the internet.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_the_main_device_does_not_have_says_so() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 1).await;
+    let a = &*shop[0];
+    let add = |c: &MadarCore| {
+        c.cart_add(
+            None,
+            uuid::Uuid::new_v4().to_string(),
+            "Latte".into(),
+            5_000,
+        )
+        .unwrap();
+    };
+    // Nobody is the main device yet.
+    add(a);
+    let from = std::time::Instant::now();
+    let fired = a
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    assert!(fired.queued_offline);
+    assert!(
+        from.elapsed() < std::time::Duration::from_secs(1),
+        "it waited"
+    );
+    let said = a.hub_bills();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].state, "not_sent");
+    assert!(said[0].words.starts_with("Not sent yet."));
+
+    pass(&[a], 25).await;
+    assert!(a.hub_bills().is_empty());
+    add(a);
+    let fired = a
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    assert!(!fired.queued_offline);
+}
+
 /// The latest tap on a dish stands, whichever way round the taps are heard.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_late_tap_does_not_undo_a_later_one() {
