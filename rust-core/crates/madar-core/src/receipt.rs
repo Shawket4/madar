@@ -1971,7 +1971,7 @@ pub fn kitchen_chit_layout(
     // that must not need looking at twice.
     if let Some(t) = chit.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
         out.push(Line {
-            text: format!("{} {}", labels.table, t.trim()),
+            text: crate::render::labelled(&labels.table, t),
             align: Align::Center,
             bold: true,
             size: Size::Double,

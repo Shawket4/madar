@@ -700,7 +700,7 @@ Future<void> editLiveOrderName(
                   return MadarButton(
                     label: label == null
                         ? bridge.tr(key: 'tables.assign')
-                        : '${bridge.tr(key: 'order.table')} · $label',
+                        : '${bridge.tr(key: 'order.table')} · ${MadarFormat.isolate(label)}',
                     icon: 'square.grid.2x2',
                     variant: MadarButtonVariant.outline,
                     onTap: () => unawaited(() async {
