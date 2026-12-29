@@ -1631,8 +1631,8 @@ impl MadarCore {
             acts.filter_map(|op| madar_hub::cloud::HubAct::of(&op.body))
                 .filter(|act| act.payment.as_ref() == Some(payment))
                 .find_map(|act| {
-                    let request = act.envelope.get("request")?;
-                    Some(ledger::s(request, "payment_method")?.to_string())
+                    let method = act.envelope.get("request")?.get("payment_method")?;
+                    method.as_str().map(str::to_string)
                 })
         })
     }
