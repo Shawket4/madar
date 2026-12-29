@@ -9,6 +9,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/menu_text.dart' show sizeLabelText;
 import 'choice_draft.dart';
 import 'choice_widgets.dart';
 import 'choices_providers.dart';
@@ -168,7 +169,7 @@ class StepReview extends ConsumerWidget {
                 FieldLabel(t('choices.review.stockLine')),
                 for (final l in preview.stockSample)
                   Text(
-                    '${l.itemName}${l.sizeLabel == null ? '' : ' (${l.sizeLabel})'}: '
+                    '${l.itemName}${l.sizeLabel == null ? '' : ' (${sizeLabelText(l.sizeLabel!, t('recipes.oneSize'))})'}: '
                     '${amountText(l.quantity)} ${l.unit} ${l.ingredientName}',
                     style: DashType.body.copyWith(color: c.textPrimary),
                   ),

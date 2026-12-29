@@ -524,7 +524,7 @@ class _DrinkSettings extends ConsumerWidget {
             ),
             for (final label in sizes)
               _SizeRow(
-                label: label,
+                label: sizeLabelText(label, t('recipes.oneSize')),
                 size:
                     u.sizes.where((z) => z.label == label).firstOrNull ??
                     DraftSize(label: label),
