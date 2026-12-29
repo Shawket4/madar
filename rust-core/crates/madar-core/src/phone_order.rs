@@ -320,6 +320,11 @@ impl MadarCore {
         // call, and the order's own with this order alone.
         input.delivery_notes = checkout::note_text(Some(&draft.note)).map(Some);
         input.order_note = checkout::note_text(order_note.as_deref()).map(Some);
+        // For the kitchen's screens, in the words a cart sent ahead has there.
+        let (noted, note) = cart::noted_for_screen(&self.store, None, &self.current_locale())?;
+        let whole = receipt::joined_notes(order_note.as_deref(), note.as_deref());
+        let for_kitchen = crate::kds::kitchen_notes(&noted, whole.as_deref());
+        input.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         input.prepaid_method = (draft.prepaid && !methods.is_cash(&method)).then_some(Some(method));
         input.quoted_total = Some(Some(quoted_total_minor));
         Ok((ring, input))

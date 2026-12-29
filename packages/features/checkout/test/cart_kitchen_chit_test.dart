@@ -104,6 +104,18 @@ void main() {
     await press();
     await press();
     expect(printer.sent, [1, 2, 2]);
+    var ended = 0;
+    await sheet.print(
+      _chit(1),
+      tableId: 't5',
+      start: () => false,
+      end: () => ended++,
+    );
+    expect(
+      (printer.sent.length, ended),
+      (3, 0),
+      reason: 'the paper before it is still printing',
+    );
     expect(bridge.cleared, isEmpty, reason: 'the notes are the order’s');
   });
 }

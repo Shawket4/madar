@@ -881,7 +881,9 @@ impl MadarCore {
         let dishes = gone
             .into_iter()
             .filter(|p| now - p.made < SALE_VOID_MS)
-            .filter(Paper::may_be_there)
+            // A changed note's paper is about a dish that was sent ahead: it is
+            // there whether this one printed or not.
+            .filter(|p| p.may_be_there() || p.slip.mark.is_some())
             .map(|p| (p.target, p.slip.items))
             .collect();
         self.cancel_papers(

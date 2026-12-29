@@ -2979,7 +2979,8 @@ async fn a_kitchen_note_stays_with_its_order_until_it_is_over() {
         assert_eq!(dishes.len(), 1, "that dish alone");
         assert!(dishes[0].2.starts_with("REPRINT"));
         assert!(dishes[0].2.ends_with("Note changed: no ice, no sugar"));
-        assert!(screen[0].1.contains("no ice, no sugar"));
+        assert!(screen[0].1.ends_with("Note changed: no ice, no sugar"));
+        assert!(!screen[1].1.contains("changed"), "the other dish's is not");
         till.cart_set_kitchen_note(None, Some("nuts, milk".into()))
             .unwrap();
         let (mark, top, dishes, _) = to_kitchen(&till).await;
@@ -3047,6 +3048,42 @@ async fn a_note_written_while_the_printer_works_is_not_taken_as_printed() {
     till.cart_mark_kitchen_sent(None).unwrap();
     let slip = build().unwrap().slip;
     assert_eq!((slip.mark, slip.items.len()), (None, 1));
+
+    // Parked while it prints, with another rung meanwhile: the parked one is on
+    // paper when it is back, and the other never was.
+    till.hold_cart(None, "Sara".into(), None, None).unwrap();
+    till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    till.cart_mark_kitchen_sent(None).unwrap();
+    assert_eq!(till.cart_lines_unsent_to_kitchen(None).unwrap().len(), 1);
+    assert_eq!(build().unwrap().slip.mark, None);
+    till.cart_clear(None).unwrap();
+    let id = till.list_drafts().unwrap().remove(0).id;
+    till.restore_draft(None, id).unwrap();
+    assert!(till.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
+    assert!(build().unwrap().slip.mark.unwrap().starts_with("REPRINT"));
+}
+
+/// A note changed after the dish went to the screens says so there, and still
+/// does when the order is charged: the sale's words replace the ones sent ahead.
+#[tokio::test]
+async fn a_changed_note_says_so_on_the_screens_until_the_order_is_over() {
+    let till = kitchen_branch_core("kds", true).await;
+    till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    write_on(&till, "Cola", Some("nuts"));
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    write_on(&till, "Cola", Some("milk"));
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    let sent: Vec<_> = cart_sends(&till)
+        .iter()
+        .map(|s| s["lines"][0]["notes"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(sent, ["nuts", "Note changed: milk"]);
+    till.checkout(None, checkout_input()).await.unwrap();
+    let sold = logged(&till, "kitchen.fired").pop().unwrap().data;
+    let sold: kds::KdsTicketView = serde_json::from_str(&sold).unwrap();
+    assert_eq!(sold.items[0].notes.as_deref(), Some("Note changed: milk"));
 }
 
 /// A cart that printed and becomes a table's bill takes its notes along: to the

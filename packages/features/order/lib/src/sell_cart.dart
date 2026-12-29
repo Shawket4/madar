@@ -2651,6 +2651,11 @@ Future<void> _previewWholeCartKitchenChit(
   String? ticketRef,
 }) async {
   final bridge = ref.read(bridgeProvider);
+  // One paper of this cart at a time: the core takes the last one made for the
+  // one that printed.
+  final job = kitchenPrintJob('cart', tableId);
+  final printing = ref.read(kitchenPrintingProvider.notifier);
+  if (ref.read(kitchenPrintingProvider).contains(job)) return;
   final CartKitchenChit chit;
   try {
     chit = await buildCartKitchenChit(
@@ -2672,7 +2677,12 @@ Future<void> _previewWholeCartKitchenChit(
   await showMadarSheet<void>(
     context,
     size: SheetSize.large,
-    builder: (_) => CartKitchenChitSheet(chit: chit, tableId: tableId),
+    builder: (_) => CartKitchenChitSheet(
+      chit: chit,
+      tableId: tableId,
+      start: () => printing.start(job),
+      end: () => printing.end(job),
+    ),
   );
 }
 

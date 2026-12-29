@@ -14661,12 +14661,12 @@ impl MadarCore {
         if !matches!(routing.mode.as_deref(), Some("kds") | Some("both")) {
             return Ok(false);
         }
-        let lines = cart::lines(&self.store, None)?;
+        // The board's lines carry the order's notes, as the sale's own will.
+        let (lines, kitchen_note) =
+            cart::noted_for_screen(&self.store, None, &self.current_locale())?;
         if lines.is_empty() {
             return Ok(false);
         }
-        // The board's lines carry the order's notes, as the sale's own will.
-        let kitchen_note = cart::kitchen_note(&self.store, None)?;
         let lines = kds::noted(
             &lines,
             cart::note(&self.store, None)?.as_deref(),

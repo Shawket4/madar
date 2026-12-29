@@ -963,8 +963,8 @@ pub(crate) fn prepare(
         .or(crate::cart::note(store, ctx)?)
         .map(Some);
     // What only the kitchen reads, for its screens; its paper has it already.
-    let for_kitchen =
-        crate::kds::kitchen_notes(&lines, crate::cart::kitchen_note(store, ctx)?.as_deref());
+    let (noted, note) = cart::noted_for_screen(store, ctx, locale)?;
+    let for_kitchen = crate::kds::kitchen_notes(&noted, note.as_deref());
     request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
     // Split payments: resolve each leg's method to its raw name.
     if !input.splits.is_empty() {
