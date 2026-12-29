@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "The location notice says plainly what is collected and why, also when the app is closed. An approved request that is cancelled later brings its deduction back while the month is open. Refusals and reasons for deductions are in Arabic. The screens have a calmer look.",
+    "ar": "رسالة الموقع بقت بتقول بوضوح إيه اللي بيتسجل وليه، حتى لو التطبيق مقفول. الطلب اللي اتوافق عليه وبعدين اتلغى بيرجّع الخصم بتاعه طول ما الشهر لسه مفتوح. أسباب الرفض والخصم بقت بالعربي. والشاشات شكلها أهدى."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
