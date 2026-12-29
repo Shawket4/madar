@@ -161,7 +161,7 @@ void main() {
             ? {
                 'needs_org': true,
                 'orgs': [
-                  {'org_id': 'o1', 'org_name': 'Rue', 'active': true},
+                  {'org_id': 'o1', 'org_name': 'Corner Café', 'active': true},
                   {
                     'org_id': 'o2',
                     'org_name': 'Zamalek Bakery',
@@ -177,7 +177,7 @@ void main() {
         await t.tap(find.text(tr('staff.verify')));
         await check(t, 'business step');
         expect(find.text('Zamalek Bakery'), findsOneWidget);
-        await t.tap(find.text('Rue'));
+        await t.tap(find.text('Corner Café'));
         await check(t, 'privacy step');
         expect(find.text(tr('staff.i_agree')), findsOneWidget);
         await finish(t);
@@ -218,7 +218,7 @@ void main() {
         ? {
             'needs_org': true,
             'orgs': [
-              {'org_id': 'o1', 'org_name': 'Rue', 'active': true},
+              {'org_id': 'o1', 'org_name': 'Corner Café', 'active': true},
               {'org_id': 'o2', 'org_name': 'Zamalek Bakery', 'active': true},
             ],
           }
@@ -234,7 +234,7 @@ void main() {
     }
 
     await toBusinesses();
-    await t.tap(find.text('Rue'));
+    await t.tap(find.text('Corner Café'));
     await frames(t);
     expect(find.text('No active code'), findsOneWidget);
     await t.tap(find.text(tr('staff.change_number')));
