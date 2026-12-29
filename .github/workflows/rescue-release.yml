@@ -46,7 +46,7 @@ jobs:
       - name: Compose release notes
         run: |
           {
-            (cd src && python3 .github/scripts/whats_new.py --app rescue --tag "$GITHUB_REF_NAME")
+            (cd src && python3 .github/scripts/whats_new.py --app rescue --tag "$GITHUB_REF_NAME") || echo "::warning::No What's new: the script failed." >&2
             cat <<'EOF'
           **Madar Rescue for Linux.** Copies the till's database (`madar.db`, `madar.db-wal`, `madar.db-shm`) to `~/Downloads/MadarDump` without opening it. Close Madar Cashier first, run this, then copy the three files to a USB stick.
 

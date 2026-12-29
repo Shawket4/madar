@@ -486,7 +486,7 @@ jobs:
           DIAWI_URL: ${{ needs.build-android.outputs.diawi_url }}
         run: |
           {
-            (cd src && python3 .github/scripts/whats_new.py --app staff --tag "$GITHUB_REF_NAME")
+            (cd src && python3 .github/scripts/whats_new.py --app staff --tag "$GITHUB_REF_NAME") || echo "::warning::No What's new: the script failed." >&2
             if [ -n "$DIAWI_URL" ]; then
               echo "## 📱 Android — install over the air"
               echo ""

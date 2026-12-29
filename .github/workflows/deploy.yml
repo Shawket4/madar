@@ -676,7 +676,7 @@ jobs:
           install -m 600 /dev/null "$RUNNER_TEMP/update.pem"
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.pem"
           trap 'shred -u "$RUNNER_TEMP/update.pem" 2>/dev/null || rm -f "$RUNNER_TEMP/update.pem"' EXIT
-          python3 .github/scripts/whats_new.py --app pos --tag "$TAG" --format text > "$RUNNER_TEMP/whats_new.txt"
+          python3 .github/scripts/whats_new.py --app pos --tag "$TAG" --format text > "$RUNNER_TEMP/whats_new.txt" || echo "::warning::No What's new from the commit names."
           python3 tool/ota/make_release.py --app pos \
             --commit-notes "$RUNNER_TEMP/whats_new.txt" \
             --zip artifacts/windows-build/MadarPOS-Windows.zip --name "$NAME" \
@@ -747,7 +747,7 @@ jobs:
           TAG: ${{ inputs.windows_release_tag }}
         run: |
           {
-            (cd src && python3 .github/scripts/whats_new.py --app pos --tag "$TAG")
+            (cd src && python3 .github/scripts/whats_new.py --app pos --tag "$TAG") || echo "::warning::No What's new: the script failed." >&2
             echo "## 🪟 Windows"
             echo ""
             echo "Download **MadarPOS-Windows.zip** below and unzip it somewhere permanent: the .exe needs the DLLs and \`data/\` folder beside it. Unsigned, so SmartScreen asks once."
@@ -823,7 +823,7 @@ jobs:
           DIAWI_URL: ${{ needs.build-android.outputs.diawi_url }}
         run: |
           {
-            (cd src && python3 .github/scripts/whats_new.py --app pos --tag "$GITHUB_REF_NAME")
+            (cd src && python3 .github/scripts/whats_new.py --app pos --tag "$GITHUB_REF_NAME") || echo "::warning::No What's new: the script failed." >&2
             if [ -n "$DIAWI_URL" ]; then
               echo "## 📱 Android — install over the air"
               echo ""

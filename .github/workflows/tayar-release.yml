@@ -505,7 +505,7 @@ jobs:
       - name: Compose release notes
         run: |
           {
-            (cd src && python3 .github/scripts/whats_new.py --app tayar --tag "$GITHUB_REF_NAME")
+            (cd src && python3 .github/scripts/whats_new.py --app tayar --tag "$GITHUB_REF_NAME") || echo "::warning::No What's new: the script failed." >&2
             echo "## Files"
             echo
             echo "**app-arm64-v8a-release.apk** is what a rider installs (an old phone: armeabi-v7a). The same files are on https://downloads.madar-pos.cloud."

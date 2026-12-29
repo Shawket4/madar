@@ -529,7 +529,7 @@ jobs:
       - name: Compose release notes
         run: |
           {
-            (cd src && python3 .github/scripts/whats_new.py --app kitchen --tag "$GITHUB_REF_NAME")
+            (cd src && python3 .github/scripts/whats_new.py --app kitchen --tag "$GITHUB_REF_NAME") || echo "::warning::No What's new: the script failed." >&2
             echo "Madar Kitchen ${{ needs.version.outputs.version }}, build ${{ github.run_number }}."
             echo
             echo "- **Android:** \`MadarKitchen-${{ needs.version.outputs.version }}.aab\` for Play Console, \`.apk\` to sideload a kitchen tablet."
