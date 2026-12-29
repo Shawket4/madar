@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/src/kitchen_papers.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:feature_checkout/src/receipt_sheet.dart';
 import 'package:flutter/material.dart';
@@ -113,7 +114,7 @@ class CartChitPreviewState {
 }
 
 /// The whole-cart chit preview's state holder. [print] goes through
-/// [printCartKitchenChit] and, on success, tells the core it is on paper —
+/// [printCartToKitchen] and, on success, tells the core it is on paper —
 /// exactly what the cart-level tap does.
 class CartChitPreviewNotifier extends Notifier<CartChitPreviewState> {
   bool _live = false;
@@ -147,9 +148,10 @@ class CartChitPreviewNotifier extends Notifier<CartChitPreviewState> {
     PrintState result;
     try {
       final slip = chit.slip;
-      result = await printCartKitchenChit(
+      result = await printCartToKitchen(
+        bridge,
         ref.read(printerServiceProvider),
-        _printed
+        () async => _printed
             ? await buildCartKitchenChit(
                 bridge,
                 tableId: tableId,
@@ -158,13 +160,9 @@ class CartChitPreviewNotifier extends Notifier<CartChitPreviewState> {
                 ticketRef: slip.ticketRef,
               )
             : chit,
+        tableId: tableId,
       );
-      if (result == PrintState.printed) {
-        _printed = true;
-        // What it carried is sent: the automatic chits after the receipt leave
-        // it out, so no line reaches the kitchen twice.
-        await bridge.cartMarkKitchenSent(tableId: tableId);
-      }
+      if (result == PrintState.printed) _printed = true;
     } on Object {
       result = PrintState.failed;
     } finally {

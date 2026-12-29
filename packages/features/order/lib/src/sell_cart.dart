@@ -27,7 +27,7 @@ import 'package:feature_checkout/feature_checkout.dart'
         buildCartKitchenChit,
         buildCartLineChit,
         discountLabel,
-        printCartKitchenChit,
+        printCartToKitchen,
         sayChitPrint;
 import 'package:feature_order/src/cart_anchor.dart';
 import 'package:feature_order/src/customer_picks.dart';
@@ -2644,17 +2644,19 @@ Future<void> _printWholeCartToKitchen(
   }
   PrintState result;
   try {
-    final chit = await buildCartKitchenChit(
+    final dineIn = ref.read(dineInProvider(tableId));
+    result = await printCartToKitchen(
       bridge,
+      ref.read(printerServiceProvider),
+      () => buildCartKitchenChit(
+        bridge,
+        tableId: tableId,
+        dineIn: dineIn,
+        tableLabel: tableLabel,
+        ticketRef: ticketRef,
+      ),
       tableId: tableId,
-      dineIn: ref.read(dineInProvider(tableId)),
-      tableLabel: tableLabel,
-      ticketRef: ticketRef,
     );
-    result = await printCartKitchenChit(ref.read(printerServiceProvider), chit);
-    if (result == PrintState.printed) {
-      await bridge.cartMarkKitchenSent(tableId: tableId);
-    }
   } on Object {
     result = PrintState.failed;
   } finally {

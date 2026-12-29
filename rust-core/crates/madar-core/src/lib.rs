@@ -4875,14 +4875,11 @@ impl LanBridge {
             }
             // The till that fired it was refused by the server (sweep CORE-W2-6).
             "kitchen.retracted" => {
-                if let Some(id) = serde_json::from_str::<serde_json::Value>(&e.data)
-                    .ok()
-                    .and_then(|v| {
-                        v.get("kitchen_ticket_id")
-                            .and_then(|x| x.as_str())
-                            .map(String::from)
-                    })
-                {
+                let said: serde_json::Value = serde_json::from_str(&e.data).unwrap_or_default();
+                if let Some(id) = said["kitchen_ticket_id"].as_str().map(String::from) {
+                    if said["voided"] == true {
+                        lan_kds_call_off(&self.store, &self.branch_id, std::slice::from_ref(&id));
+                    }
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
             }
@@ -6211,7 +6208,12 @@ impl MadarCore {
                     &item.event_at,
                     routing.get_or_insert_with(|| self.projection_routing()),
                 )
-                .and_then(|p| serde_json::to_string(&p).ok())
+                .and_then(|mut p| {
+                    if !lan_kds_sends(&self.store, &p.id).is_empty() {
+                        self.as_a_later_send(&mut p);
+                    }
+                    serde_json::to_string(&p).ok()
+                })
                 .unwrap_or_else(|| "{}".into()),
                 "bump_kitchen" | "unbump_kitchen" => {
                     let mut data = serde_json::json!({ "item_id": envelope.get("item_id") });
@@ -6914,9 +6916,14 @@ impl MadarCore {
         &self,
         table_id: Option<&str>,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
-        let loc = self.current_locale();
-        let again = i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &self.chit_time());
+        let (loc, again) = (self.current_locale(), self.chit_again());
         Ok(cart::unsent_to_kitchen(&self.store, table_id, &loc, &again)?.all())
+    }
+
+    /// How a kitchen paper made now says that it is a copy.
+    fn chit_again(&self) -> String {
+        i18n::tr(&self.current_locale(), "kitchen.slip_reprint")
+            .replace("{time}", &self.chit_time())
     }
 
     /// Shared by [`Self::cart_line_chit`] and [`Self::cart_kitchen_chit`]: one
@@ -7254,7 +7261,7 @@ impl MadarCore {
         let (loc, at) = (self.current_locale(), self.chit_time());
         let marked = |key: &str| i18n::tr(&loc, key).replace("{time}", &at);
         let again = marked("kitchen.slip_reprint");
-        cart::chit_built(&self.store, table_id.as_deref())?;
+        cart::chit_built(&self.store, table_id.as_deref(), table_label.as_deref())?;
         // After a change, only what the kitchen has no paper of; the whole order
         // again, asked for on purpose, says that it is a copy.
         let left = cart::not_on_paper(&self.store, table_id.as_deref(), &loc, &again)?;
@@ -10048,7 +10055,7 @@ impl MadarCore {
             return;
         };
         let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
-        self.withdraw_kitchen_ticket(&kt);
+        self.withdraw_kitchen_ticket(&kt, false);
     }
 
     /// A send of an order is later than the one before it, also when this till's
@@ -10063,6 +10070,13 @@ impl MadarCore {
                 t.created_at = at.rfc3339();
             }
         }
+    }
+
+    /// What a cart sent ahead became is, for the screens, its last send: laid
+    /// over the board's lines of it, which a round's own ticket never is.
+    fn as_a_later_send(&self, t: &mut kds::KdsTicketView) {
+        t.source_type = "order".into();
+        self.stamp_after_last_send(t);
     }
 
     /// A projection this device published: watched until the server's answer
@@ -10134,7 +10148,7 @@ impl MadarCore {
                 })
                 .unwrap_or(true);
             if !known {
-                self.withdraw_kitchen_ticket(&kt);
+                self.withdraw_kitchen_ticket(&kt, false);
             }
             let _ = self.store.kv_delete(&key);
         }
@@ -10155,13 +10169,15 @@ impl MadarCore {
             })
     }
 
-    /// Drop this device's LAN copy of a kitchen ticket and tell the LAN.
-    fn withdraw_kitchen_ticket(&self, kt: &str) {
+    /// Drop this device's LAN copy of a kitchen ticket and tell the LAN. `voided`:
+    /// its food was called off, so the server's row of it goes too; an older
+    /// device drops its copy only.
+    fn withdraw_kitchen_ticket(&self, kt: &str, voided: bool) {
         lan_kds_drop(&self.store, kt, self.corrected_now_ms());
         self.tell_kitchens(
             format!("{RETRACT_KEY}{kt}"),
             "kitchen.retracted",
-            serde_json::json!({ "kitchen_ticket_id": kt }),
+            serde_json::json!({ "kitchen_ticket_id": kt, "voided": voided }),
         );
     }
 
@@ -10177,7 +10193,7 @@ impl MadarCore {
         lan_kds_call_off(&self.store, &branch, &ids);
         if void["op"] != "void_ticket_line" {
             for kt in &ids {
-                self.withdraw_kitchen_ticket(kt);
+                self.withdraw_kitchen_ticket(kt, true);
             }
         }
         self.store.emit_changes([changes::KITCHEN]);
@@ -12040,6 +12056,7 @@ impl MadarCore {
         let in_hand = cart::draft_in_hand(&self.store, table_id.as_deref());
         // What the kitchen is told was sold (T6), read before the cart is spent.
         let sold_lines = cart::lines(&self.store, table_id.as_deref()).unwrap_or_default();
+        self.note_owed_by_sale(table_id.as_deref(), &okey);
         let ((), spent_cart) = self
             .store
             .kv_capture(|| cart::clear(&self.store, table_id.as_deref()))?;
@@ -13063,7 +13080,7 @@ impl MadarCore {
         // it go now, not when the void lands.
         if let Some(kt) = kds::derive_kitchen_ticket_id(&okey) {
             let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
-            self.withdraw_kitchen_ticket(&kt);
+            self.withdraw_kitchen_ticket(&kt, true);
         }
         for id in [&okey, &order_id] {
             self.call_off_in_kitchen(serde_json::json!({ "op": "void_order", "order_id": id }));
@@ -13584,7 +13601,10 @@ impl MadarCore {
             .filter(|s| !s.trim().is_empty())
             .or(cart::note(&self.store, table_id.as_deref())?);
         let ticket_id = uuid::Uuid::new_v4();
-        let round_id = uuid::Uuid::new_v4();
+        // A cart already on the kitchen's screens goes on the bill under its key:
+        // the ticket there is this round's (`cart::kitchen_key`).
+        let sent_ahead = cart::kitchen_key(&self.store, table_id.as_deref())?;
+        let round_id = sent_ahead.unwrap_or_else(uuid::Uuid::new_v4);
         let table_uuid = table_id
             .as_deref()
             .and_then(|s| uuid::Uuid::parse_str(s).ok());
@@ -13642,8 +13662,10 @@ impl MadarCore {
         // Read now: sending empties the cart they are written on.
         let order_note = request.notes.clone().flatten();
         let kitchen_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
-        let for_kitchen = kds::kitchen_notes(&lines, kitchen_note.as_deref());
-        let on_screen = kds::noted(&lines, order_note.as_deref(), &for_kitchen);
+        let (noted, whole) =
+            cart::noted_for_screen(&self.store, table_id.as_deref(), &self.current_locale())?;
+        let for_kitchen = kds::kitchen_notes(&noted, whole.as_deref());
+        let on_screen = kds::noted(&noted, order_note.as_deref(), &for_kitchen);
         request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         let cmd = tickets::FireTicketCommand {
             ticket_id: ticket_id.to_string(),
@@ -13698,7 +13720,7 @@ impl MadarCore {
         // Routed as the server will route it, with the table's name (sweep
         // APPS-W2-5): a screen bound to one section sees its lines, offline too.
         self.say_papers(&papers);
-        let projection = kds::build_fire_projection(
+        let mut projection = kds::build_fire_projection(
             &round_id.to_string(),
             &on_screen,
             held::table_label(&self.store, table_id.as_deref()),
@@ -13706,7 +13728,10 @@ impl MadarCore {
             self.corrected_now().rfc3339(),
             &self.projection_routing(),
         );
-        if let Some(p) = &projection {
+        if let Some(p) = &mut projection {
+            if sent_ahead.is_some() {
+                self.as_a_later_send(p);
+            }
             self.watch_projection(&p.id);
         }
         let data = projection
@@ -13755,11 +13780,15 @@ impl MadarCore {
             .and_then(|(_, bill)| bill.lines.iter().map(|l| l.round_number).max())
             .map_or(2, |r| r + 1)
             .max(2);
-        let round_id = uuid::Uuid::new_v4();
+        // As in `fire_ticket`: food sent ahead is this round's.
+        let sent_ahead = cart::kitchen_key(&self.store, table_id.as_deref())?;
+        let round_id = sent_ahead.unwrap_or_else(uuid::Uuid::new_v4);
         let note = cart::note(&self.store, table_id.as_deref())?;
         let kitchen_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
-        let for_kitchen = kds::kitchen_notes(&lines, kitchen_note.as_deref());
-        let on_screen = kds::noted(&lines, note.as_deref(), &for_kitchen);
+        let (noted, whole) =
+            cart::noted_for_screen(&self.store, table_id.as_deref(), &self.current_locale())?;
+        let for_kitchen = kds::kitchen_notes(&noted, whole.as_deref());
+        let on_screen = kds::noted(&noted, note.as_deref(), &for_kitchen);
         let mut request = tickets::build_round_request(items, round_id, note.clone());
         request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         let cmd = tickets::AddRoundCommand {
@@ -13804,7 +13833,7 @@ impl MadarCore {
         // Instant LAN delivery of the new round — its own kitchen ticket (derived
         // from THIS round's id), projected for offline visibility + a mirror envelope.
         self.say_papers(&papers);
-        let projection = kds::build_fire_projection(
+        let mut projection = kds::build_fire_projection(
             &round_id.to_string(),
             &on_screen,
             held::table_label(&self.store, table_id.as_deref()),
@@ -13812,7 +13841,10 @@ impl MadarCore {
             self.corrected_now().rfc3339(),
             &self.projection_routing(),
         );
-        if let Some(p) = &projection {
+        if let Some(p) = &mut projection {
+            if sent_ahead.is_some() {
+                self.as_a_later_send(p);
+            }
             self.watch_projection(&p.id);
         }
         let data = projection
@@ -13933,7 +13965,16 @@ impl MadarCore {
             let of = serde_json::from_str::<serde_json::Value>(&item.payload).unwrap_or_default();
             let of = of["ticket_id"].as_str();
             if of == Some(ticket_id.as_str()) || (of.is_some() && of == own.as_deref()) {
-                self.retract_kitchen_projection(&item);
+                let Some(kt) = projected_ticket_of(&item) else {
+                    continue;
+                };
+                // Sent ahead, the server's row may still be the cart's, which
+                // names no bill.
+                if let Ok(branch) = self.session_branch_id() {
+                    lan_kds_call_off(&self.store, &branch, std::slice::from_ref(&kt));
+                }
+                let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
+                self.withdraw_kitchen_ticket(&kt, true);
             }
         }
         // A kitchen with only paper is told on paper.
@@ -14765,7 +14806,10 @@ impl MadarCore {
     /// kitchen"): what it carried is sent, so the automatic chits after the
     /// receipt leave it out (Release B; no line reaches the kitchen twice).
     pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), CoreError> {
-        cart::mark_kitchen_paper(&self.store, table_id.as_deref())
+        if let Some(chit) = cart::mark_kitchen_paper(&self.store, table_id.as_deref())? {
+            self.chit_came_out(&chit);
+        }
+        Ok(())
     }
 
     /// The cart's lines the kitchen has not had yet, or had with another note

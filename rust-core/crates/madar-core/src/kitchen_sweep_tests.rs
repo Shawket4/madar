@@ -2420,7 +2420,7 @@ fn cart_row(
 ) -> serde_json::Value {
     let items = sent.items.iter().enumerate().map(|(i, l)| {
         serde_json::json!({ "id": l.id, "qty": l.qty, "bumped": made.contains(&i),
-            "line": { "name": l.name, "qty": l.qty, "modifiers": l.modifiers } })
+            "line": { "name": l.name, "qty": l.qty, "modifiers": l.modifiers, "notes": l.notes } })
     });
     serde_json::json!({ "id": sent.id, "branch_id": testkit::BRANCH, "status": "firing", "source_type": source,
         "source_id": uid("the-cart"), "round_number": 1, "created_at": rfc(first), "items": items.collect::<Vec<_>>() })
@@ -3168,6 +3168,7 @@ async fn a_tables_bill_has_the_kitchen_notes_that_printed_before() {
     till.cart_set_kitchen_note(None, Some("nuts".into()))
         .unwrap();
     paper(&till);
+    write_on(&till, "Cola", Some("no ice, no sugar"));
     till.fire_ticket(None, None, None, None, None, None)
         .await
         .unwrap();
@@ -3181,6 +3182,208 @@ async fn a_tables_bill_has_the_kitchen_notes_that_printed_before() {
         assert!(said.contains("no ice") && said.contains("nuts"), "{said}");
     }
     assert_eq!(till.cart_kitchen_note(None).unwrap(), None);
+}
+
+// ── Food sent ahead, then put on a table's bill ─────────────────────────────
+
+/// Table 5 of the floor, as this till knows it.
+fn seat_table_5(core: &MadarCore) -> String {
+    let table = uid("table-5");
+    let tables = serde_json::json!([{ "id": table, "branch_id": testkit::BRANCH, "label": "5" }]);
+    core.store
+        .kv_put(crate::held::K_FLOOR_TABLES, &tables.to_string())
+        .unwrap();
+    assert_eq!(
+        crate::held::table_label(&core.store, Some(&table)).as_deref(),
+        Some("5")
+    );
+    table
+}
+
+/// The counter's cart goes to `table`, and onto its bill: a new one, or `bill`.
+async fn onto_the_bill(till: &MadarCore, table: &str, bill: Option<String>) -> String {
+    till.hold_cart(None, "Sara".into(), None, None).unwrap();
+    let id = till.list_drafts().unwrap().remove(0).id;
+    till.restore_draft(Some(table.into()), id).unwrap();
+    let table = Some(table.to_string());
+    match bill {
+        Some(id) => till.add_ticket_round(table, id).await.unwrap(),
+        None => till
+            .fire_ticket(table, None, None, None, None, None)
+            .await
+            .unwrap(),
+    }
+    .ticket_id
+}
+
+/// The last ticket this till put on the screens, and the round behind it.
+fn last_fire(till: &MadarCore) -> (kds::KdsTicketView, serde_json::Value) {
+    let e = logged(till, "kitchen.fired").pop().unwrap();
+    let op = serde_json::from_str(&e.replay_op.expect("the round goes along")).unwrap();
+    (serde_json::from_str(&e.data).unwrap(), op)
+}
+
+/// Sent ahead, one of it made, one more dish added, and put on a bill: on every
+/// screen it is the ticket they have, at its table now, with the made dish made
+/// and only the new one asked for; whether the server's row of the cart came
+/// before, after or never. An older till's or screen's send of it that comes
+/// late changes nothing.
+#[tokio::test]
+async fn a_sent_cart_put_on_a_bill_is_the_ticket_the_screens_have() {
+    for open_already in [false, true] {
+        for row in ["never", "before", "after"] {
+            let case = format!("open already: {open_already}, row: {row}");
+            let till = kitchen_branch_core("kds", true).await;
+            let table = seat_table_5(&till);
+            let bill = if open_already {
+                till.cart_add(None, uid("fries"), "Fries".into(), 900)
+                    .unwrap();
+                let first = onto_the_bill(&till, &table, None).await;
+                Some(first)
+            } else {
+                None
+            };
+            for d in ["Cola", "Tea"] {
+                till.cart_add(None, uid(&d.to_lowercase()), d.into(), 1_000)
+                    .unwrap();
+            }
+            write_on(&till, "Cola", Some("nuts"));
+            assert!(till.kitchen_send_cart(None).await.unwrap());
+            let sent: kds::KdsTicketView =
+                serde_json::from_str(&logged(&till, "kitchen.fired").pop().unwrap().data).unwrap();
+
+            let screen = kitchen_branch_core("kds", true).await;
+            let b = bridge(&screen, Arc::new(Heard::default()));
+            let at = kds::sent_ms(&sent);
+            hears(&b, "m-sent", &sent);
+            if row == "before" {
+                land(&screen, cart_row(&sent, at, "cart", &[]), 5);
+            }
+            screen.kds_bump(sent.items[0].id.clone()).await.unwrap();
+
+            till.cart_add(None, uid("cake"), "Cake".into(), 2_000)
+                .unwrap();
+            write_on(&till, "Tea", Some("milk"));
+            onto_the_bill(&till, &table, bill).await;
+            let (fired, op) = last_fire(&till);
+            assert_eq!(fired.id, sent.id, "{case}");
+            assert_eq!(fired.table_label.as_deref(), Some("5"), "{case}");
+            let key = op["request"]["round_idempotency_key"]
+                .as_str()
+                .or(op["request"]["idempotency_key"].as_str());
+            assert_eq!(key, cart_sends(&till)[0]["cart_key"].as_str(), "{case}");
+            let entry = logged(&till, "kitchen.fired").pop().unwrap();
+            lan::LanInbound::lan_sync(&b, &offer(vec![entry]));
+            if row == "after" {
+                land(&screen, cart_row(&sent, at, "cart", &[]), 5);
+            }
+            for late in [false, true] {
+                if late {
+                    hears(&b, "m-sent-late", &sent);
+                }
+                let shown = screen.board_ticket(&sent.id).unwrap();
+                assert_eq!(shown.table_label.as_deref(), Some("5"), "{case}");
+                let dishes: Vec<_> = shown
+                    .items
+                    .iter()
+                    .map(|l| (l.name.as_str(), l.qty, l.bumped))
+                    .collect();
+                let all = [("Cola", 1, true), ("Tea", 1, false), ("Cake", 1, false)];
+                assert_eq!(dishes, all, "{case}, late: {late}");
+                let tea = shown.items[1].notes.clone().unwrap();
+                assert_eq!(tea.matches("milk").count(), 1, "{case}: {tea}");
+            }
+            // The server made it the bill's: the row is the word from here.
+            let mut row = cart_row(&fired, now_ms(), "open_ticket", &[0]);
+            row["table_label"] = "5".into();
+            land(&screen, row, 9);
+            assert_eq!(to_make(&screen).await, ["Tea", "Cake"], "{case}");
+        }
+    }
+}
+
+/// The bill is called off with the internet down: the food sent ahead for it
+/// comes off this till's screen and another's, which have the server's row of the
+/// cart, or only heard of it.
+#[tokio::test]
+async fn a_voided_bill_calls_off_the_food_that_was_sent_ahead_of_it() {
+    for with_row in [false, true] {
+        let till = kitchen_branch_core("kds", true).await;
+        let table = seat_table_5(&till);
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        assert!(till.kitchen_send_cart(None).await.unwrap());
+        let sent: kds::KdsTicketView =
+            serde_json::from_str(&logged(&till, "kitchen.fired")[0].data).unwrap();
+        let screen = kitchen_branch_core("kds", true).await;
+        let b = bridge(&screen, Arc::new(Heard::default()));
+        if with_row {
+            for core in [&till, &screen] {
+                land(core, cart_row(&sent, kds::sent_ms(&sent), "cart", &[]), 5);
+            }
+        }
+        let bill = onto_the_bill(&till, &table, None).await;
+        lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.fired")));
+        assert_eq!(to_make(&screen).await, ["Cola"], "with the row: {with_row}");
+        till.session.write().unwrap().as_mut().unwrap().authz = Some(crate::session::AuthzGrants {
+            capabilities: vec!["tickets.void".into()],
+            ..Default::default()
+        });
+        till.void_ticket(bill, None, None).await.unwrap();
+        lan::LanInbound::lan_sync(&b, &offer(said_of_a_void(&till, false)));
+        for core in [&till, &screen] {
+            assert!(to_make(core).await.is_empty(), "with the row: {with_row}");
+        }
+    }
+}
+
+/// One line taken off such a bill. Before the server has heard of the bill the
+/// till says that it cannot yet, queues nothing and leaves the food with the cook;
+/// once it has, the dish comes off every screen, and the rest is still made.
+#[tokio::test]
+async fn a_line_taken_off_a_bill_calls_off_the_food_that_was_sent_ahead_of_it() {
+    let till = kitchen_branch_core("kds", true).await;
+    let table = seat_table_5(&till);
+    for d in ["Cola", "Tea"] {
+        till.cart_add(None, uid(&d.to_lowercase()), d.into(), 1_000)
+            .unwrap();
+    }
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    let screen = kitchen_branch_core("kds", true).await;
+    let b = bridge(&screen, Arc::new(Heard::default()));
+    let bill = onto_the_bill(&till, &table, None).await;
+    lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.fired")));
+    let ok = || Some(crate::trust_tests::approval("tickets.void"));
+    let line = till.get_ticket(bill.clone()).await.unwrap().lines[0]
+        .id
+        .clone();
+    let said = till
+        .void_ticket_line(bill.clone(), line, Some("mistake".into()), ok())
+        .await;
+    assert!(matches!(said, Err(crate::CoreError::Validation { .. })));
+    let queued = till.store.pending().unwrap();
+    assert!(queued.iter().all(|o| o.op_type != "void_ticket_line"));
+    for core in [&till, &screen] {
+        assert_eq!(to_make(core).await, ["Cola", "Tea"]);
+    }
+
+    // The bill has landed: its lines have names at the server.
+    let (fired, _) = last_fire(&till);
+    let mut row = cart_row(&fired, now_ms(), "open_ticket", &[]);
+    row["source_id"] = bill.clone().into();
+    for (i, name) in ["Cola", "Tea"].into_iter().enumerate() {
+        row["items"][i]["open_ticket_item_id"] = uid(&format!("bill-{name}")).into();
+    }
+    for core in [&till, &screen] {
+        land(core, row.clone(), 9);
+    }
+    till.void_ticket_line(bill, uid("bill-Cola"), Some("mistake".into()), ok())
+        .await
+        .unwrap();
+    lan::LanInbound::lan_sync(&b, &offer(said_of_a_void(&till, false)));
+    for core in [&till, &screen] {
+        assert_eq!(to_make(core).await, ["Tea"]);
+    }
 }
 
 // ── A combo's chits after its receipt ───────────────────────────────────────
