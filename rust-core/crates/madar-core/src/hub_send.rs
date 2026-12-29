@@ -11,17 +11,21 @@
 //!   punch, and everything once the hub is switched off goes as it always did.
 //!   The server books an act once whatever road it comes by.
 //!
-//! **Where the branch has no hub, none of this runs**: [`MadarCore::hub_pass`]
-//! returns before it reads or writes anything.
+//! **Where the branch never had a hub, none of this runs**: the first
+//! [`MadarCore::hub_pass`] looks for one key, once, and writes nothing.
+//!
+//! After a switch-off, for a week, the log's own rest is sent from every device
+//! that could have been the hub (`madar_hub_run::after`).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use madar_hub::cloud::{ActAnswer, HubPush, HubPushAnswer};
 use madar_hub::{Generation, Op};
+use madar_hub_run::after::After;
 use madar_hub_run::desk::act_of;
 use madar_hub_run::post::{heard, Failed, Fate, Post, Then};
-use madar_hub_run::Shared;
+use madar_hub_run::{sqlite, Change, Shared};
 use madar_outbox::pump::PassReport;
 
 use crate::error::CoreError;
@@ -32,6 +36,8 @@ use crate::{changes, net, outbox_words, till_review, MadarCore};
 /// The answer a refused act already had here (its key, its number in it): the
 /// same row queued again after that is a person's next try.
 pub(crate) const K_ANSWERED: &str = "hub:answered:";
+/// Since when the hub is off here, until its log is with the server.
+const K_AFTER: &str = "hub:after";
 /// Kept by the server for the owner to look at: never sent again.
 const KEPT_FOR_REVIEW: &str = "KEPT_FOR_REVIEW";
 /// Posts in one pass, so that a day's work does not hold a punch behind it.
@@ -47,6 +53,8 @@ pub(crate) struct Sending {
     token: Mutex<Option<String>>,
     /// A pass has something to do, signed in or not.
     wants: AtomicBool,
+    /// What a hub that is off still has to send, once looked for.
+    after: Mutex<Option<Leftover>>,
     /// How much of the log the server had, the last time a pass was asked for.
     confirmed: AtomicU64,
 }
@@ -58,6 +66,20 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(serde::Deserialize)]
 struct Session {
     token: String,
+}
+
+/// What this device's log has for the server after a switch-off.
+enum Leftover {
+    /// The branch never had a hub, or all of it is sent.
+    None,
+    Some(Box<After>),
+}
+
+/// `hub:after`, as kept on the disk.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Since {
+    since_ms: i64,
+    heard: bool,
 }
 
 impl Sending {
@@ -98,6 +120,7 @@ impl MadarCore {
     /// done. `false`: the branch has no hub, and nothing happened.
     pub(crate) async fn hub_pass(&self, report: &mut PassReport) -> Result<bool, CoreError> {
         if self.hub_running().is_none() {
+            self.hub_post_after().await;
             return Ok(false);
         }
         self.hub_sending().wants.store(false, SeqCst);
@@ -317,6 +340,116 @@ impl MadarCore {
         }
         // More than one pass's worth: the pump comes round again.
         self.hub_sending().wants.store(true, SeqCst);
+        self.wake_pump();
+    }
+
+    // ── After the switch-off ────────────────────────────────────────────────
+
+    /// The hub was switched off here: for a week, what the log has and the
+    /// server lacks is this device's to send, the dead main device's own words
+    /// too. A phone's copies are not whole: never from there.
+    pub(crate) fn hub_left_off(&self) {
+        let since = Since {
+            since_ms: self.corrected_now_ms(),
+            heard: false,
+        };
+        let _ = self
+            .store
+            .kv_put(K_AFTER, &serde_json::json!(since).to_string());
+        *lock(&self.hub_sending().after) = None;
+        self.hub_sending().wants.store(true, SeqCst);
+        self.wake_pump();
+    }
+
+    /// The branch has a hub again: it sends what is left.
+    pub(crate) fn hub_on_again(&self) {
+        *lock(&self.hub_sending().after) = None;
+        if matches!(self.store.kv_get(K_AFTER), Ok(Some(_))) {
+            let _ = self.store.kv_delete(K_AFTER);
+        }
+    }
+
+    /// Read once: where the branch never had a hub there is nothing, for good.
+    fn hub_leftover(&self) -> Leftover {
+        let raw = self.store.kv_get(K_AFTER).ok().flatten();
+        let since = raw.and_then(|v| serde_json::from_str::<Since>(&v).ok());
+        let Some(since) = since else {
+            return Leftover::None;
+        };
+        match self
+            .store
+            .with_conn(|c| sqlite::load(c).map_err(crate::hub_run::store_error))
+        {
+            Ok(saved) => Leftover::Some(Box::new(After::new(saved, since.since_ms, since.heard))),
+            Err(_) => Leftover::None,
+        }
+    }
+
+    async fn hub_post_after(&self) {
+        if self.hub_on() {
+            return;
+        }
+        for _ in 0..POSTS_A_PASS {
+            let now = self.corrected_now_ms();
+            let push = {
+                let mut after = lock(&self.hub_sending().after);
+                let after = after.get_or_insert_with(|| self.hub_leftover());
+                let Leftover::Some(left) = after else {
+                    return;
+                };
+                if left.is_done(now) {
+                    let _ = self.store.kv_delete(K_AFTER);
+                    *after = Leftover::None;
+                    self.hub_sending().wants.store(false, SeqCst);
+                    return;
+                }
+                // Until it is done, signed in or not.
+                self.hub_sending().wants.store(true, SeqCst);
+                left.next(now)
+            };
+            let Some(push) = push else {
+                return;
+            };
+            let said = self.hub_push(&push).await;
+            let now = self.corrected_now_ms();
+            let mut after = lock(&self.hub_sending().after);
+            // Switched on again meanwhile.
+            let Some(Leftover::Some(left)) = after.as_mut() else {
+                return;
+            };
+            match said {
+                Ok(answer) => {
+                    self.note_connectivity(true);
+                    let said = heard(&push, &answer);
+                    let change = Change {
+                        confirmed: said
+                            .confirmed
+                            .iter()
+                            .map(|id| (id.clone(), push.generation.clone()))
+                            .collect(),
+                        ..Change::default()
+                    };
+                    let since = Since {
+                        since_ms: left.since_ms(),
+                        heard: true,
+                    };
+                    let _ = self.store.with_tx(|tx| {
+                        sqlite::keep(tx, &change).map_err(crate::hub_run::store_error)?;
+                        crate::sync_pull::put_kv(tx, K_AFTER, &serde_json::to_string(&since)?)
+                    });
+                    left.answered(now, &push, &said);
+                }
+                Err(why) => {
+                    if matches!(why, Failed::Network) {
+                        self.note_connectivity(false);
+                    }
+                    if left.failed(now, &push, &why) == Then::NewSession {
+                        *lock(&self.hub_sending().token) = None;
+                    }
+                    return;
+                }
+            }
+        }
         self.wake_pump();
     }
 

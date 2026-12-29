@@ -465,3 +465,33 @@ async fn an_act_sent_the_old_way_has_its_name_and_moment() {
     let at = madar_time::wire::unix_millis(at.to_offset(madar_time::UtcOffset::UTC));
     assert_eq!(at, logged.at_ms);
 }
+
+/// Off for a while and on again: a bill the server closed meanwhile is not
+/// open in the shop's log; one the server still has is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bill_closed_while_the_hub_was_off_is_over() {
+    let stub = server(Arc::default()).await;
+    let (a, _) = alone(&stub).await;
+    let (gone, still) = (fire(&a, 5_000).await, fire(&a, 700).await);
+    pass(&[&a], 1).await;
+    let key = a.hub_own().unwrap().key().unwrap().public();
+    let people = people_of(&a);
+    let fixed = |v, on| list_of(v, on, &[(&a, Some(key))], Standing::Fixed);
+    bundle(&a, Some(fixed(3, false))).await;
+    // Both went out the old way, and one was paid by the internet.
+    a.store
+        .with_conn(|c| Ok(c.execute("DELETE FROM outbox", [])?))
+        .unwrap();
+    row(
+        &a,
+        "open_ticket",
+        &still,
+        &json!({ "id": still, "client_key": still, "status": "open" }),
+    );
+    bundle(&a, Some(fixed(4, true))).await;
+    put_people(&a, people);
+    assert!(a.hub_running().is_some());
+    assert!(log_bill(&a, &gone).ended);
+    assert!(log_bill(&a, &still).is_open());
+    assert!(a.store.kv_get("hub:was_off").unwrap().is_none());
+}

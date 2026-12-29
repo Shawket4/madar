@@ -55,6 +55,8 @@ const PIN_KEPT_MS: i64 = 10 * 60_000;
 const K_FOLLOWED: &str = "hub:followed";
 /// The session the shop's devices know this device's person by.
 const K_SESSION: &str = "hub:session";
+/// The hub was off here since it last ran.
+const K_WAS_OFF: &str = "hub:was_off";
 /// Who a manager is letting in, by the approval, until it is queued.
 const K_LET_IN: &str = "hub:let_in:";
 /// The branch whose log this device holds.
@@ -318,7 +320,14 @@ impl MadarCore {
         let list = own.directory();
         let me = list.device(list.me()).map(|d| d.profile());
         let Some(me) = me.filter(|_| list.hub_on()) else {
+            let ran = self.hub_running().is_some() && list.device(list.me()).is_some();
             self.hub_run_stop();
+            if ran {
+                let _ = self.store.kv_put(K_WAS_OFF, "1");
+                if !self.hub_carried() {
+                    self.hub_left_off();
+                }
+            }
             return;
         };
         let devices: Vec<Profile> = list.devices().iter().map(|d| d.profile()).collect();
@@ -359,6 +368,16 @@ impl MadarCore {
                 return;
             }
         }
+        self.hub_on_again();
+        // Weeks away: what it remembers of the shop is of no use.
+        let now = self.corrected_now_ms();
+        let _ = self.store.with_tx(|tx| {
+            let saved = sqlite::load(tx).map_err(store_error)?;
+            if madar_hub_run::after::is_spent(&saved, now) {
+                sqlite::forget(tx).map_err(store_error)?;
+            }
+            Ok(())
+        });
         let around = || Box::new(Here(self.me.clone()));
         let started = Shared::start(around(), |app| {
             Run::start(
@@ -376,6 +395,7 @@ impl MadarCore {
                 hub.with(|r| r.set_in_front(front));
                 *lock(&self.hub.running.run) = Some(hub);
                 self.hub.running.people_at_ms.store(0, Ordering::SeqCst);
+                self.hub_over_while_off();
                 self.hub_heard_meanwhile();
                 self.hub_read_feed();
                 self.hub_tick();
@@ -1339,6 +1359,50 @@ impl MadarCore {
             if let Some(row) = self.hub_ticket_row(bill.as_str()) {
                 self.hub_lines_off(&hub, &bill, &row);
             }
+        }
+    }
+
+    /// Switched on again: the bills the log still has open and the server does
+    /// not were closed while it was off. This device pulled past the switch,
+    /// which sent every open bill once more. What is not sent yet stays.
+    fn hub_over_while_off(&self) {
+        if !matches!(self.store.kv_get(K_WAS_OFF), Ok(Some(_))) {
+            return;
+        }
+        let Some(hub) = self.hub_running() else {
+            return;
+        };
+        let waiting = self.store.pending().unwrap_or_default();
+        let at = self.corrected_now_ms();
+        let me = DeviceId::new(self.lan_device_id());
+        let gone: Vec<OpBody> = hub.with(|r| {
+            let saved = r.node().saved();
+            let unsent: BTreeSet<&BillId> = saved
+                .ledger
+                .entries()
+                .filter(|(id, op)| {
+                    op.stamp.author != me
+                        && !madar_hub::ledger::is_confirmed(id, op, &saved.cloud_confirmed)
+                })
+                .filter_map(|(_, op)| op.body.bill())
+                .collect();
+            let bills = r.node().state().bills.iter();
+            bills
+                .filter(|(id, b)| {
+                    b.is_open()
+                        && !unsent.contains(id)
+                        && !waiting.iter().any(|row| row.payload.contains(id.as_str()))
+                        && self.hub_ticket_row(id.as_str()).is_none()
+                })
+                .map(|(id, b)| OpBody::BillEnded {
+                    bill: id.clone(),
+                    rounds: b.rounds.iter().cloned().collect(),
+                    at,
+                })
+                .collect()
+        });
+        if gone.is_empty() || hub.with(|r| r.record(gone)).is_ok() {
+            let _ = self.store.kv_delete(K_WAS_OFF);
         }
     }
 

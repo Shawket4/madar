@@ -234,3 +234,49 @@ async fn switched_off_the_queue_sends_what_is_left() {
         .collect();
     assert!(!sent.is_empty());
 }
+
+/// Switched off: what the main device's log has and the server lacks goes for
+/// a week, the main device's own words too, with nobody signed in; and once
+/// with nothing, so that the owner knows it was heard. Then never again.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_the_switch_off_the_log_is_brought_to_the_server() {
+    let stub = shop_server(&Refuses::default()).await;
+    let shop = shop(&stub, 2).await;
+    let (a, b) = (&*shop[0], &*shop[1]);
+    pass(&[a, b], 25).await;
+    let t = open_till(a).await;
+    let bill = fire(a, 5_000).await;
+    charge(a, &bill, &t).await.unwrap();
+    settle(a, &bill, &t, CASH).await.unwrap();
+    pass(&[a, b], 3).await;
+    assert!(stub.requests("/sync/hub").is_empty(), "no pass yet");
+
+    // Only b is left, and it was not the one that took the money.
+    let both: Vec<_> = [a, b]
+        .iter()
+        .map(|c| (*c, Some(c.hub_own().unwrap().key().unwrap().public())))
+        .collect();
+    bundle(b, Some(list(3, false, &both))).await;
+    assert!(b.hub_running().is_none());
+    sign_out(b);
+    for _ in 0..4 {
+        let _ = b.drain_outbox().await;
+    }
+    assert_eq!(of(&stub, "settle_open_ticket").len(), 1);
+    let sent: Vec<HubPush> = stub
+        .requests("/sync/hub")
+        .iter()
+        .map(|r| serde_json::from_value(r.json()).unwrap())
+        .collect();
+    let claims = |p: &HubPush| {
+        let claim = |op: &madar_hub::Op| matches!(op.body, madar_hub::OpBody::ClaimGranted { .. });
+        p.ops.iter().any(claim)
+    };
+    assert!(sent.iter().any(claims), "the hub's own decisions too");
+    let posts = sent.len();
+    for _ in 0..4 {
+        let _ = b.drain_outbox().await;
+    }
+    assert_eq!(stub.requests("/sync/hub").len(), posts, "said once");
+    assert!(b.store.kv_get("hub:after").unwrap().is_none());
+}
