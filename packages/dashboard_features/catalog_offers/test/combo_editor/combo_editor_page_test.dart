@@ -885,6 +885,33 @@ void main() {
       expect(editorText('Choose Image'), findsOneWidget);
     });
 
+    testWidgets('a price changed while the save runs stays, still to be '
+        'saved', (tester) async {
+      final h = await pumpEditor(tester, path: comboPath('coffee-cookie'));
+      final price = find.descendant(
+        of: labelled('Combo price'),
+        matching: find.byType(EditableText),
+      );
+      await typeInto(h, 'Combo price', '125');
+      final gate = h.server.hold('PUT', _combo);
+      await tapLabelled(h, 'Save');
+      await tester.enterText(price, '130');
+      await tester.pump();
+      gate.release();
+      await h.settle();
+      await debounce(h);
+      await h.flushTimers();
+      expect(tester.widget<EditableText>(price).controller.text, '130');
+      expect(saveBar, findsWidgets);
+      await tapLabelled(h, 'Save');
+      await h.settle();
+      final puts = h.server.callsTo(_combo, method: 'PUT');
+      expect([for (final p in puts) (p.body! as Map)['price']], [12500, 13000]);
+      expect(saveBar, findsNothing);
+      await debounce(h);
+      await h.flushTimers();
+    });
+
     testWidgets('OFFR-CED-079 Arabic: the page reads right to left, the '
         'Arabic boxes stay right to left and money left to right', (
       tester,
