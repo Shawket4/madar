@@ -9102,6 +9102,16 @@ impl MadarCore {
     /// offline. EMPTY when the branch has no layout — the host's feature gate.
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
         let mut view = held::layout(&self.store, &self.lan_device_id())?;
+        // A booking says "seated" until it ends; the table says who is there.
+        // Once their party has left it is empty, or somebody else's: neither
+        // is shown under their name.
+        for t in view.tables.iter_mut() {
+            if t.booking_status.as_deref() == Some("seated")
+                && !t.booking_id.as_deref().is_some_and(|b| self.sits_there(b, &t.id))
+            {
+                t.no_booking();
+            }
+        }
         held::attach_guests(&mut view, &self.booking_guests());
         let room = self.room()?;
         stay::attach(self, &mut view, &room);

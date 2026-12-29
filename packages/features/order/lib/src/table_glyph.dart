@@ -561,18 +561,23 @@ extension on _TableGlyphState {
         ? null
         : MadarFormat.elapsed(seated, locale: widget.locale);
     final amount = model.billTotalMinor;
-    // Past their time: "Over by 10 min", amber, instead of the clock; "+10m"
-    // on a table too small for the words.
+    // Past their time: "Over by 10 min", amber, instead of the clock. On a
+    // table too small for the words "+10m", down to "+1h": it always says so.
     void sitting() {
-      final before = chips.length;
       if (t.overBy case final over?) {
-        chip(over, tone: MadarTone.warning);
-        if (chips.length == before) {
-          final short = MadarFormat.elapsed(
-            Duration(minutes: t.overByMinutes ?? 0),
-            locale: widget.locale,
-          );
-          chip('+$short', glyph: MadarGlyph.clock, tone: MadarTone.warning);
+        final by = Duration(minutes: t.overByMinutes ?? 0);
+        final short = '+${MadarFormat.elapsed(by, locale: widget.locale)}';
+        final h = by.inHours;
+        for (final (text, glyph) in [
+          (over, null),
+          (short, MadarGlyph.clock),
+          (short, null),
+          if (h > 0)
+            (MadarFormat.isArabic(widget.locale) ? '+$h س' : '+${h}h', null),
+        ]) {
+          final before = chips.length;
+          chip(text, glyph: glyph, tone: MadarTone.warning);
+          if (chips.length > before) break;
         }
       } else if (clock != null) {
         chip(clock, glyph: MadarGlyph.clock, tone: waitTone(seated));
