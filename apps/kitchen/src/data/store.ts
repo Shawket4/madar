@@ -22,7 +22,8 @@ interface KitchenState {
   parts: KitchenPart[];
   /** When this device finished a part, so it lingers green for a moment. */
   finishedAt: Record<string, number>;
-  /** Expo hand-offs (EX-4). Device-local: the server has no hand-off yet. */
+  /** Expo hand-offs (EX-4). Device-local: the server has no hand-off yet. An
+   * order with something to make again is back (`reparts`). */
   handedOff: Record<string, true>;
   connected: boolean;
   /** The LAN relay (LN-1..5): running, and how many peers it can reach. */
@@ -115,6 +116,15 @@ export const useKitchen = create<KitchenState>((set, get) => {
       if (step.ring) ring();
     }
     set({ tickets, parts });
+    if (!fromRead) return;
+    // Recalled, or a dish added, after it was handed off: the pass has it
+    // again. One that left the board is forgotten.
+    const orders = new Map<string, boolean>();
+    for (const p of parts) orders.set(p.orderId, (orders.get(p.orderId) ?? true) && p.done);
+    const kept = Object.keys(get().handedOff).filter((id) => orders.get(id));
+    if (kept.length < Object.keys(get().handedOff).length) {
+      set({ handedOff: Object.fromEntries(kept.map((id) => [id, true as const])) });
+    }
   };
 
   const loadSections = async () => {
