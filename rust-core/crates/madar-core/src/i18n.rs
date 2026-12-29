@@ -2719,6 +2719,29 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.card_declined" => "The card was declined",
         "hub.may_have_more" => "Offline, and may have more for this bill: {device}",
         "hub.not_sent" => "Not sent yet. The kitchen and the till can't see this.",
+        "hub.not_running" => {
+            "This device can't work with the shop's main device yet. Bring it online for a moment."
+        }
+        "hub.no_credential" => {
+            "This device is not registered with the shop. Sign in here once with internet."
+        }
+        "hub.charge_on_a_till" => {
+            "A phone can't charge a bill without the shop's main device. Charge it on a till."
+        }
+        "hub.say_why" => "Say why, in a few words.",
+        "hub.charge_here" => "Charge it here anyway",
+        "hub.charge_here_hint" => {
+            "Another till may have taken this money. A manager's PIN and a reason are needed, and it is recorded."
+        }
+        "hub.let_in" => "Let them work here",
+        "hub.let_in_hint" => {
+            "A manager's PIN lets them work on this device. It is recorded."
+        }
+        "hub.close_other_till" => "Close the other till",
+        "hub.close_other_till_hint" => {
+            "It stays open on another device. A manager's PIN closes it, and it is recorded."
+        }
+        "hub.reason" => "Why?",
         "review.why_card_marked_by_hand" => "A manager marked this card payment by hand.",
         "review.why_payment_unknown" => "Nobody could say whether the card was charged.",
         "review.why_kept_for_review" => {
@@ -5874,6 +5897,27 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.card_declined" => "الكارت اترفض",
         "hub.not_sent" => "لسه ما اتبعتش. المطبخ والكاشير مش شايفينه.",
         "hub.may_have_more" => "مش متصل، وممكن يكون عليه طلبات تانية للفاتورة دي: {device}",
+        "hub.not_running" => {
+            "الجهاز ده لسه مش شغال مع الجهاز الرئيسي للفرع. وصّله بالإنترنت شوية."
+        }
+        "hub.no_credential" => {
+            "الجهاز ده مش متسجل في الفرع. سجّل دخولك عليه مرة والإنترنت شغال."
+        }
+        "hub.charge_on_a_till" => {
+            "الموبايل مايقدرش يقبض فاتورة من غير الجهاز الرئيسي للفرع. اقبضها على الكاشير."
+        }
+        "hub.say_why" => "اكتب السبب في كلمتين.",
+        "hub.charge_here" => "اقبض هنا برضه",
+        "hub.charge_here_hint" => {
+            "ممكن يكون كاشير تاني أخد الفلوس دي. محتاج رقم المدير السري وسبب، وبيتسجل."
+        }
+        "hub.let_in" => "اسمح له يشتغل هنا",
+        "hub.let_in_hint" => "رقم المدير السري يخليه يشتغل على الجهاز ده. وبيتسجل.",
+        "hub.close_other_till" => "اقفل الدرج التاني",
+        "hub.close_other_till_hint" => {
+            "لسه مفتوح على جهاز تاني. رقم المدير السري يقفله، وبيتسجل."
+        }
+        "hub.reason" => "ليه؟",
         "review.why_card_marked_by_hand" => "المدير سجّل دفعة الكارت دي بإيده.",
         "review.why_payment_unknown" => "محدش قدر يأكد إذا كان الكارت اتخصم.",
         "review.why_kept_for_review" => {

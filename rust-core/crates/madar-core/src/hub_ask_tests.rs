@@ -1,0 +1,467 @@
+//! What stops in the middle, and staff who must go on: a yes that is never
+//! lost, whatever is killed between the answer and the queue; what the server
+//! did by itself, in the shop's log; and the ways on where the main device
+//! cannot say yes. Each of these fails without the rule it names.
+
+use madar_hub::{Act, BillId, OpBody, PersonId, Standing};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+use crate::branch_hub_tests::{bundle, list_of, server, server_with};
+use crate::error::CoreError;
+use crate::hub_run_tests::{
+    charge, fire, open_till, pass, people_of, put_people, queued, refusal, settle, shop, state,
+    CASH,
+};
+use crate::testkit::{Stub, StubResponse, BRANCH, TELLER};
+use crate::trust_tests::approval;
+use crate::MadarCore;
+
+const MANAGER: &str = "00000000-0000-0000-0000-0000000000c3";
+
+/// The queue's disk is full, or is not again.
+fn full(core: &MadarCore, full: bool) {
+    let sql = if full {
+        "CREATE TRIGGER full BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'full'); END"
+    } else {
+        "DROP TRIGGER full"
+    };
+    core.store.with_conn(|c| Ok(c.execute_batch(sql)?)).unwrap();
+}
+
+/// The app is killed and started again.
+async fn killed(core: &MadarCore) {
+    core.hub_run_drop();
+    core.hub_run_sync();
+    assert!(core.hub_running().is_some());
+    pass(&[core], 25).await;
+}
+
+/// The people the main device knows may do these.
+fn may(core: &MadarCore, person: &str, acts: &[Act]) {
+    core.hub.running.stop_reading_people();
+    let mut people = core.hub_people();
+    let who = people.people.get_mut(&PersonId::new(person)).unwrap();
+    who.may.extend(acts.iter().copied());
+    people.version += 1;
+    core.hub_running().unwrap().with(|r| r.set_people(people));
+}
+
+/// The server's own row of a thing, as a pull leaves it.
+fn row(core: &MadarCore, ty: &str, id: &str, data: &Value) {
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, ?2, ?3, 1, ?4)
+                 ON CONFLICT DO UPDATE SET data = excluded.data",
+                [BRANCH, ty, id, &data.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// A till alone that is its shop's main device, with its till open.
+async fn alone(stub: &Stub) -> (Arc<MadarCore>, String) {
+    let a = shop(stub, 1).await.remove(0);
+    pass(&[&a], 25).await;
+    let t = open_till(&a).await;
+    (a, t)
+}
+
+fn log_bill(core: &MadarCore, bill: &str) -> madar_hub::BillView {
+    let hub = core.hub_running().unwrap();
+    hub.with(|r| r.node().state().bill(&BillId::new(bill)).unwrap().clone())
+}
+
+// ── A yes is never lost ─────────────────────────────────────────────────────
+
+/// Yes to a new till, and the app dies before it is queued: it is queued at the
+/// next start, under the id the shop knows, and opening again opens no second.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_till_allowed_and_not_queued_is_queued_at_the_next_start() {
+    for restart in [true, false] {
+        let stub = server(Arc::default()).await;
+        let a = shop(&stub, 1).await.remove(0);
+        pass(&[&a], 25).await;
+        full(&a, true);
+        assert!(a.open_till(0, None).await.is_err());
+        assert!(queued(&a, "open_till").is_empty());
+        let known = a.hub_my_open_till().expect("the shop has it open");
+        full(&a, false);
+        if restart {
+            killed(&a).await;
+            assert_eq!(queued(&a, "open_till").len(), 1, "finished by itself");
+        }
+        // Whoever pressed never heard of it, and presses again.
+        assert_eq!(open_till(&a).await, known);
+        let sent = queued(&a, "open_till");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["request"]["id"], known);
+        assert!(a.current_till().unwrap().is_some());
+    }
+}
+
+/// The same for a till closed for somebody else, and a bill voided.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_shop_said_yes_to_is_queued_once_whatever_was_killed() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    may(&a, TELLER, &[Act::ForceCloseTill, Act::Void]);
+    let bill = fire(&a, 5_000).await;
+    pass(&[&a], 1).await;
+    full(&a, true);
+    let pin = || Some(approval("tickets.void"));
+    let why = || Some("mistake".to_string());
+    assert!(a.void_ticket(bill.clone(), why(), pin()).await.is_err());
+    assert!(log_bill(&a, &bill).void.is_some(), "the shop said yes");
+    assert!(a.force_close_till(t.clone(), "left".into()).await.is_err());
+    full(&a, false);
+    killed(&a).await;
+    assert_eq!(queued(&a, "void_ticket").len(), 1);
+    assert_eq!(queued(&a, "force_close_till").len(), 1);
+    // And not again.
+    killed(&a).await;
+    assert_eq!(queued(&a, "void_ticket").len(), 1);
+    assert_eq!(queued(&a, "force_close_till").len(), 1);
+}
+
+/// A check that can fail comes before the ask: nothing in the log that no
+/// queue will ever carry.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_asked_for_that_cannot_be_queued() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    let (a, b) = (&*shop[0], &*shop[1]);
+    pass(&[a, b], 25).await;
+    let t = open_till(a).await;
+    let bill = fire(a, 5_000).await;
+    charge(a, &bill, &t).await.unwrap();
+    a.hub_card_started(bill.clone()).unwrap();
+    pass(&[a, b], 2).await;
+    a.hub_links_stop();
+    a.hub_run_drop();
+    pass(&[b], 60).await;
+    may(b, TELLER, &[Act::ResolvePayment]);
+    // Cash is not what a card machine took.
+    let mark = b.hub_resolve_payment(bill.clone(), CASH.into(), Some("0042".into()), None);
+    assert!(matches!(mark.await, Err(CoreError::Validation { .. })));
+    assert!(log_bill(b, &bill).payments.is_empty(), "never asked");
+    assert_eq!(state(b, &bill), "payment_unknown");
+}
+
+// ── What the server did by itself ───────────────────────────────────────────
+
+/// A till closed on the dashboard is closed for the shop's devices too: its
+/// person can open another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_till_the_server_closed_keeps_nobody_from_opening_one() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    let (a, b) = (&*shop[0], &*shop[1]);
+    pass(&[a, b], 25).await;
+    let t = open_till(a).await;
+    pass(&[a, b], 1).await;
+    let twice = b.open_till(0, None).await.map(|_| ());
+    assert_eq!(refusal(twice).0, "HUB_TILL_OPEN");
+    assert_eq!(b.hub_my_open_till(), Some(t.clone()), "and which one it is");
+    row(
+        b,
+        "till",
+        &t,
+        &json!({ "id": t, "force_closed_at": "2026-12-29T01:00:00Z" }),
+    );
+    b.hub_read_feed();
+    pass(&[a, b], 1).await;
+    assert_ne!(open_till(b).await, t);
+}
+
+/// A dish taken off at the server is off in the shop's log: the bill can be
+/// charged at what is left.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dish_the_server_took_off_is_off_in_the_shop() {
+    let stub = server(Arc::default()).await;
+    let (a, _) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    pass(&[&a], 1).await;
+    let had = log_bill(&a, &bill);
+    let round = had.rounds.first().unwrap().to_string();
+    let was = json!({ "id": bill, "client_key": bill, "status": "open",
+        "rounds": [{ "id": round, "number": 1, "client_key": round }],
+        "items": [{ "id": "i1", "round_number": 1, "line_no": 0, "line_total": 5_000,
+                    "voided_at": "2026-12-29T01:00:00Z" }] });
+    row(&a, "open_ticket", &bill, &was);
+    a.hub_read_feed();
+    let now = log_bill(&a, &bill);
+    assert!(now.lines.values().all(|l| l.cancelled), "{now:?}");
+    let before = now.version;
+    a.hub_read_feed();
+    assert_eq!(log_bill(&a, &bill).version, before, "said once");
+}
+
+/// The log has a round the sheet does not: the first time the sheet is read
+/// again; the second the cashier goes on, and the settle says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bill_that_stays_different_is_charged_as_shown_and_recorded() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    pass(&[&a], 1).await;
+    let round = uuid::Uuid::from_u128(77);
+    let unseen = OpBody::RoundAdded {
+        bill: BillId::new(bill.as_str()),
+        round: madar_hub::RoundId::new(round.to_string()),
+        lines: madar_hub::ops::round_lines(round, &[(700, 1)]),
+        papers: vec![],
+        kitchen_knows: false,
+        at: a.corrected_now_ms(),
+    };
+    let hub = a.hub_running().unwrap();
+    hub.with(|r| r.record(vec![unseen])).unwrap();
+    assert_eq!(refusal(charge(&a, &bill, &t).await).0, "HUB_BILL_CHANGED");
+    charge(&a, &bill, &t).await.unwrap();
+    settle(&a, &bill, &t, CASH).await.unwrap();
+    let sent = queued(&a, "settle_open_ticket");
+    assert_eq!(sent[0]["past_hub"]["why"], "other");
+    assert_eq!(sent[0]["past_hub"]["reason"], "figure_shown");
+}
+
+/// The dashboard deleted a guest while the hub was not running here: the log
+/// hears of it when it starts.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_feed_says_meanwhile_is_kept_for_the_log() {
+    let stub = server(Arc::default()).await;
+    let (a, _) = alone(&stub).await;
+    a.hub_run_drop();
+    let guest = uuid::Uuid::from_u128(5).to_string();
+    let page = serde_json::from_value(json!({ "full": false, "has_more": false, "next": 3,
+        "changes": [{ "type": "customer", "id": guest, "op": "delete", "seq": 3, "data": null }] }));
+    a.hub_heard_from_server(&page.unwrap());
+    let hub = a.hub_running().expect("started again by the pull");
+    hub.with(|r| assert!(r.node().saved().erased.contains_key(&guest)));
+    assert!(a.store.kv_list_prefix("hub:heard:").unwrap().is_empty());
+}
+
+// ── On, and not running ─────────────────────────────────────────────────────
+
+/// The switch went on and this device has not pulled past it: nothing is
+/// charged on names nobody shares, nothing says "no hub", and it starts by
+/// itself once it has.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_and_not_running_is_never_no_hub() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    a.hub_run_drop();
+    a.hub_pull_past(10);
+    a.hub_run_ensure();
+    assert!(a.hub_running().is_none());
+    let status = a.hub_status();
+    assert!(status.on && !status.ready);
+    assert!(!status.problem.is_empty(), "and it says why");
+    let (code, words) = refusal(charge(&a, &bill, &t).await);
+    assert_eq!(code, "HUB_NOT_READY");
+    assert!(!words.is_empty());
+
+    a.store
+        .kv_put(&format!("{}{BRANCH}", crate::sync_pull::K_NEXT), "10")
+        .unwrap();
+    a.hub_run_ensure();
+    pass(&[&a], 25).await;
+    assert_eq!(a.hub_status().problem, "");
+    charge(&a, &bill, &t).await.unwrap();
+}
+
+/// A server's row that does not name its rounds is never called by the
+/// server's id: it is read again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_without_its_names_is_read_again() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = uuid::Uuid::from_u128(9).to_string();
+    row(
+        &a,
+        "open_ticket",
+        &bill,
+        &json!({ "id": bill, "status": "open", "items": [] }),
+    );
+    assert_eq!(refusal(charge(&a, &bill, &t).await).0, "HUB_BILL_CHANGED");
+    let hub = a.hub_running().unwrap();
+    let named = BillId::new(bill.as_str());
+    assert!(hub.with(|r| r.node().state().bill(&named).is_none()));
+}
+
+// ── Staff can always go on ──────────────────────────────────────────────────
+
+/// A till closes with a payment in it, and with no main device: recorded.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_till_always_closes() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    charge(&a, &bill, &t).await.unwrap();
+    a.hub_card_started(bill.clone()).unwrap();
+    a.close_till(0, None, vec![]).await.unwrap();
+    let closed = queued(&a, "close_till");
+    assert_eq!(closed[0]["past_hub"]["why"], "card_unknown");
+
+    let (b, _) = alone(&stub).await;
+    b.hub_run_drop();
+    b.hub_pull_past(10);
+    b.close_till(0, None, vec![]).await.unwrap();
+    let closed = queued(&b, "close_till");
+    assert_eq!(closed[0]["past_hub"]["why"], "no_main_device");
+    assert!(closed[0]["past_hub"]["approved_by"].is_null());
+}
+
+/// No main device will come: a fixed till charges the bill on a manager's word
+/// with a reason, and the settle carries both. Not while there is one to ask.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fixed_till_charges_alone_on_a_managers_word() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    let ok = || Some(approval("till.force_close"));
+    let alone = |why: &str, by| a.hub_charge_alone(bill.clone(), why.into(), by);
+    assert_eq!(refusal(alone("guest", ok())).0, "HUB_NOT_READY", "ask it");
+    a.hub_run_drop();
+    a.hub_pull_past(10);
+    assert_eq!(refusal(alone("guest", None)).0, "approval");
+    assert!(matches!(
+        alone(" ", ok()),
+        Err(CoreError::Validation { .. })
+    ));
+    alone("guest is leaving", ok()).unwrap();
+    charge(&a, &bill, &t).await.unwrap();
+    settle(&a, &bill, &t, CASH).await.unwrap();
+    let sent = queued(&a, "settle_open_ticket");
+    let past = &sent[0]["past_hub"];
+    assert_eq!(past["why"], "no_main_device");
+    assert_eq!(past["reason"], "guest is leaving");
+    assert_eq!(past["approved_by"], MANAGER);
+    assert!(uuid::Uuid::parse_str(past["id"].as_str().unwrap()).is_ok());
+}
+
+/// A phone leaves the shop: it never charges a shared bill alone, and says
+/// where to.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_never_charges_alone() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    let key = a.hub_own().unwrap().key().unwrap().public();
+    let people = people_of(&a);
+    let phone = list_of(3, true, &[(&a, Some(key))], Standing::Carried);
+    bundle(&a, Some(phone)).await;
+    put_people(&a, people);
+    pass(&[&a], 60).await;
+    let ok = Some(approval("till.force_close"));
+    let no = a.hub_charge_alone(bill.clone(), "guest".into(), ok);
+    let (code, words) = refusal(no);
+    assert_eq!(code, "HUB_PHONE");
+    assert_eq!(words, crate::i18n::tr("en", "hub.charge_on_a_till"));
+    assert_eq!(refusal(charge(&a, &bill, &t).await).0, "HUB_PHONE");
+}
+
+/// Somebody new today, whom the shop's list lacks: a manager's PIN lets them
+/// work, and it is recorded.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_manager_lets_someone_new_work() {
+    let stub = server(Arc::default()).await;
+    let a = shop(&stub, 1).await.remove(0);
+    let mut people = people_of(&a);
+    let mut manager = people[0].clone();
+    manager["user_id"] = MANAGER.into();
+    manager["name"] = "Mona".into();
+    manager["role"] = "branch_manager".into();
+    people[0] = manager;
+    put_people(&a, people);
+    a.hub.running.stop_reading_people();
+    a.hub_running()
+        .unwrap()
+        .with(|r| r.set_people(a.hub_people()));
+    may(&a, MANAGER, &[Act::VouchPerson]);
+    pass(&[&a], 25).await;
+    let no = a.open_till(0, None).await.map(|_| ());
+    assert_eq!(refusal(no).0, "HUB_PERSON");
+    let ok = approval("till.force_close");
+    a.hub_keep_pin(&ok.id, "1234");
+    // The app dies once the shop has the manager's word: nothing is lost.
+    full(&a, true);
+    let said = a.hub_let_me_in("started today".into(), ok).await;
+    assert!(said.is_err());
+    full(&a, false);
+    killed(&a).await;
+    open_till(&a).await;
+    let said = queued(&a, "record_let_in");
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0]["teller_id"], TELLER);
+    assert_eq!(said[0]["request"]["approved_by"], MANAGER);
+    assert_eq!(said[0]["request"]["reason"], "started today");
+}
+
+// ── Small ones ──────────────────────────────────────────────────────────────
+
+/// A copy with something left out is still known as one after a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_does_not_forget_which_copies_are_the_shops() {
+    let stub = server(Arc::default()).await;
+    let (a, _) = alone(&stub).await;
+    a.store
+        .kv_put("hub:act:row-1", r#"["act-1",true]"#)
+        .unwrap();
+    // As at a start: nothing is held, and the list is taken from the disk.
+    a.hub_reset();
+    a.hub_take_list().await;
+    let kept = a.store.kv_list_prefix("hub:act:").unwrap();
+    assert_eq!(kept.len(), 1);
+}
+
+/// Without its credential the device cannot send, and the internet is not what
+/// is missing.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_credential_is_not_offline() {
+    let stub = server_with(Arc::default(), |req| {
+        req.path
+            .starts_with("/devices/me/hub-session")
+            .then(|| StubResponse::json(200, json!({ "token": "t" })))
+    })
+    .await;
+    let (a, _) = alone(&stub).await;
+    fire(&a, 5_000).await;
+    a.store.kv_delete(crate::K_DEVICE_CREDENTIAL).unwrap();
+    a.note_connectivity(true);
+    for _ in 0..4 {
+        pass(&[&a], 1).await;
+        let _ = a.drain_outbox().await;
+    }
+    assert!(stub.requests("/sync/hub").is_empty());
+    assert!(a.current_session().unwrap().online, "it is there");
+    assert_eq!(
+        a.hub_status().problem,
+        crate::i18n::tr("en", "hub.no_credential")
+    );
+}
+
+/// What goes the old way from a shop that knows a hub names its act and when it
+/// was done, so a second copy by the other road changes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_act_sent_the_old_way_has_its_name_and_moment() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    a.hub_follow();
+    let logged = a.hub_running().unwrap().with(|r| {
+        let acts = r.node().ledger().ops();
+        let mut acts = acts.filter_map(|op| madar_hub::cloud::HubAct::of(&op.body));
+        acts.find(|x| x.envelope["op"] == "open_till").unwrap()
+    });
+    let mut sent = queued(&a, "open_till").remove(0);
+    assert_eq!(sent["request"]["id"], t);
+    let op = a.store.queued_after(0, 10).unwrap();
+    let op = op.iter().find(|r| r.op_type == "open_till").unwrap();
+    a.hub_name_act(op, &mut sent);
+    assert_eq!(sent["act"], logged.act);
+    let at = madar_time::wire::parse_rfc3339(sent["occurred_at"].as_str().unwrap()).unwrap();
+    let at = madar_time::wire::unix_millis(at.to_offset(madar_time::UtcOffset::UTC));
+    assert_eq!(at, logged.at_ms);
+}

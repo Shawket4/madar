@@ -13,7 +13,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
-import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
+import 'package:feature_checkout/feature_checkout.dart'
+    show hubCodeOf, openCashDrawer;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Family TYPE annotations moved to the misc library in Riverpod 3.
@@ -438,6 +439,7 @@ class OpenTillState {
     this.carryoverUnknown = false,
     this.busy = false,
     this.error,
+    this.hubCode,
     this.elsewhere,
     this.notice,
     this.isManager = false,
@@ -482,6 +484,9 @@ class OpenTillState {
   /// The last submit error (human message), or null.
   final UiText? error;
 
+  /// The shop's main device said no (`HUB_…`): a manager may go past it.
+  final String? hubCode;
+
   /// The count deviates from the drawer's last declared close (0 included)
   /// → a reason is required, exactly when the server records it as edited.
   /// A float-only suggestion never asks: the server has nothing to compare.
@@ -497,6 +502,7 @@ class OpenTillState {
     bool? carryoverUnknown,
     bool? busy,
     Object? error = _unset,
+    Object? hubCode = _unset,
     Object? elsewhere = _unset,
     Object? notice = _unset,
     bool? isManager,
@@ -517,6 +523,7 @@ class OpenTillState {
       carryoverUnknown: carryoverUnknown ?? this.carryoverUnknown,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
+      hubCode: hubCode == _unset ? this.hubCode : hubCode as String?,
     );
   }
 }
@@ -715,7 +722,7 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
       shell.refresh();
       return;
     }
-    state = state.copyWith(busy: true, error: null);
+    state = state.copyWith(busy: true, error: null, hubCode: null);
     try {
       final outcome = await _bridge.openTill(
         openingCashMinor: state.openingMinor,
@@ -736,7 +743,11 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
       shell.refresh();
     } on MadarError catch (e) {
       if (_disposed) return;
-      state = state.copyWith(busy: false, error: UiText.error(e));
+      state = state.copyWith(
+        busy: false,
+        error: UiText.error(e),
+        hubCode: hubCodeOf(e),
+      );
     } on Exception catch (_) {
       if (_disposed) return;
       state = state.copyWith(

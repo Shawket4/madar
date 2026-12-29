@@ -124,7 +124,13 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     s.waiveService,
     s.billDiscount,
     s.billDiscountCleared,
-    s.rewardRedemptions.length,
+    // Each reward: one swapped for another of the same worth is another bill.
+    s.rewardRedemptions
+        .map(
+          (r) =>
+              '${r.itemIndex}/${r.ticketLineId}/${r.units}/${r.track}/${r.gift}',
+        )
+        .join(','),
   );
 
   void _follow(CheckoutState s) {
@@ -245,7 +251,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     final bill = _of(now.ticketId);
     final waits = now.code == HubRefusal.notReady;
     final seconds = _seconds(now.code);
-    if (waits ? seconds == null : (bill == null && _wasSomebody(now.code))) {
+    // A device that does not work with the hub at all says why until it does.
+    final found = waits && seconds == null && _bridge.hubStatus().ready;
+    if (waits ? found : (bill == null && _wasSomebody(now.code))) {
       unawaited(ask());
       return;
     }

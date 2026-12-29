@@ -5,6 +5,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_strings.dart';
 import 'package:feature_checkout/src/checkout_provider.dart';
 import 'package:feature_checkout/src/hub_hold.dart';
+import 'package:feature_checkout/src/hub_way_on.dart';
 import 'package:feature_checkout/src/manager_approval_sheet.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +44,9 @@ class HubHoldPanel extends ConsumerWidget {
       _ => null,
     };
     if (words == null) return const SizedBox.shrink();
+    final way = hold.seconds != null
+        ? null
+        : HubWay.of(hold.code, charging: true);
     final act = switch (hold) {
       HubHold(code: HubRefusal.checkFirst) => (
         'hub.i_checked',
@@ -60,7 +64,20 @@ class HubHoldPanel extends ConsumerWidget {
         'hub.check_machine',
         () => unawaited(_checkMachine(context, ref, hold)),
       ),
-      _ => null,
+      _ when way != null => (
+        way.key,
+        () => unawaited(
+          takeHubWay(context, ref, way, ticketId: hold.ticketId).then((ok) {
+            if (ok && context.mounted) unawaited(notifier.ask());
+          }),
+        ),
+      ),
+      // Waiting, or somebody else's until they let go: it asks by itself.
+      HubHold(seconds: int()) ||
+      HubHold(code: HubRefusal.beingPaid) ||
+      HubHold(code: HubRefusal.paymentUnknown) => null,
+      // Anything else that was put right meanwhile (a till opened, space made).
+      _ => ('staff.try_again', () => unawaited(notifier.ask())),
     };
     return Column(
       key: const ValueKey('charge.hub'),

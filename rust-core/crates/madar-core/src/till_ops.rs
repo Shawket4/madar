@@ -8,6 +8,7 @@ use madar_api::models;
 use madar_time::ext::*;
 
 use crate::error::CoreError;
+use crate::hub_ask;
 use crate::till::{self, TillRecord, TillView};
 use crate::{cash_i32, checkout, device, net, store, till_views, MadarCore};
 
@@ -438,8 +439,18 @@ impl MadarCore {
             till::OpenDecision::Allow(v) => v,
         };
 
-        let till_id = uuid::Uuid::new_v4();
-        self.hub_may_open_till(&till_id.to_string()).await?;
+        // Asked before with no answer: the same till again, or the shop would
+        // know of one nobody has.
+        let hub_key = format!("open-till:{}", sp.user_id);
+        let earlier = match self.hub_before(&hub_key) {
+            hub_ask::Before::Asked(madar_hub::AskAct::OpenTill { till }) => {
+                uuid::Uuid::parse_str(till.as_str()).ok()
+            }
+            // It was opened after all: that one, as above.
+            hub_ask::Before::Done => return self.till_open_here(),
+            _ => None,
+        };
+        let till_id = earlier.unwrap_or_else(uuid::Uuid::new_v4);
         let opened_at = self.corrected_now();
         let opening_cash = cash_i32(opening_cash_minor, "opening_cash")?;
         let reason = opening_reason.filter(|r| !r.trim().is_empty());
@@ -479,7 +490,11 @@ impl MadarCore {
             id: till_id.to_string(),
             op_type: "open_till".into(),
             idempotency_key: till_id.to_string(),
-            payload: serde_json::to_string(&cmd)?,
+            payload: crate::hub_run::with_past_hub(
+                serde_json::to_string(&cmd)?,
+                self.hub_opens_alone()
+                    .then(|| crate::hub_run::past_hub("no_main_device", None, None)),
+            ),
             event_at: opened_at.rfc3339_own(),
             user_id,
             clock_offset_ms,
@@ -489,25 +504,30 @@ impl MadarCore {
             entity_id: Some(till_id.to_string()),
             ..Default::default()
         };
-        // The till's row, the person's device slot and the queued open commit
-        // together: the till cannot exist without its open, nor the reverse.
-        let record = serde_json::to_value(&local)?;
-        self.store.with_tx_touch(|tx, touched| {
-            crate::ledger::local::commit_open_till(tx, &op, &record)?;
-            if !local.teller_id.is_empty() {
-                tx.execute(
-                    "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
-                     ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                    rusqlite::params![
-                        till::device_till_key(&local.teller_id),
-                        local.id,
-                        madar_time::OffsetDateTime::now_utc().rfc3339()
-                    ],
-                )?;
-            }
-            touched.extend(crate::changes::tables_for_op("open_till"));
-            Ok(())
-        })?;
+        let asked = hub_ask::Asked {
+            op,
+            facts: None,
+            what: hub_ask::What::OpenTill {
+                till_id: local.id.clone(),
+                teller_id: local.teller_id.clone(),
+                record: serde_json::to_value(&local)?,
+            },
+        };
+        // One open till per person in the whole shop, where there is a hub. On
+        // a device that does not run it yet, opened all the same.
+        let gate = if self.hub_opens_alone() {
+            hub_ask::Gate::Go(None)
+        } else {
+            let act = madar_hub::AskAct::OpenTill {
+                till: crate::hub_run::till_key(&local.id),
+            };
+            self.hub_ask_first(&hub_key, act, false, &asked, None)
+                .await?
+        };
+        let hub_ask::Gate::Go(going) = gate else {
+            return self.till_open_here();
+        };
+        self.hub_commit(&asked, going)?;
         self.lan_sync_open_tills();
         self.spawn_till_open_sync(till_id.to_string());
         Ok(till::OpenTillOutcome {
@@ -515,6 +535,20 @@ impl MadarCore {
             verification: verification.to_string(),
             open_elsewhere: None,
             already_open: false,
+        })
+    }
+
+    /// The signed-in person's till, open on this device already.
+    fn till_open_here(&self) -> Result<till::OpenTillOutcome, CoreError> {
+        let cur = till::current(&self.store)?.filter(|t| t.is_open);
+        Ok(till::OpenTillOutcome {
+            verification: cur
+                .as_ref()
+                .map(|t| t.verification.clone())
+                .unwrap_or_default(),
+            till: cur,
+            open_elsewhere: None,
+            already_open: true,
         })
     }
 
@@ -806,7 +840,6 @@ impl MadarCore {
             });
         }
         let t = self.open_till_or_err()?;
-        self.hub_may_close_till(&t.id).await?;
         let preview = self.close_till_preview().await.ok();
         // A blind count: the person gave what they see; the core decides
         // whether it agrees with the system (a disagreement lands in the
@@ -856,13 +889,16 @@ impl MadarCore {
             device_id: Some(dev.clone()),
             request,
         };
+        // Nobody is asked: a close is never blocked. What was not in order
+        // about it goes with it.
+        let past = self.hub_closes_past(&t.id);
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let close_id = format!("{}:close", t.id);
         let op = store::NewOutboxOp {
             id: close_id.clone(),
             op_type: "close_till".into(),
             idempotency_key: close_id.clone(),
-            payload: serde_json::to_string(&cmd)?,
+            payload: crate::hub_run::with_past_hub(serde_json::to_string(&cmd)?, past),
             event_at: closed_at.rfc3339(),
             depends_on_seq: self.store.live_seq_of(&t.id)?,
             user_id,
@@ -921,9 +957,17 @@ impl MadarCore {
         approval: Option<crate::approvals::ApprovalView>,
     ) -> Result<(), CoreError> {
         let sp = self.session_parts()?;
-        // The shop's own devices close it with no internet, where there is a hub.
-        let hub = self.hub_running().is_some();
+        // The shop's own devices close it with no internet, where there is a hub
+        // and a main device to ask; else the server does, as always.
+        let hub = self.hub_ready();
         if !sp.online && !hub {
+            if self.hub_on() {
+                return Err(if self.hub_opens_alone() {
+                    self.hub_not_running()
+                } else {
+                    self.hub_no(&madar_hub::Refusal::NoHub)
+                });
+            }
             return Err(CoreError::Offline {
                 detail: "a forced close is the server's call to make".into(),
             });
@@ -958,7 +1002,6 @@ impl MadarCore {
             // What still waits here goes before the close, in the same queue.
             self.hub_force_close_till(&till_id, &reason, approval.as_ref())
                 .await?;
-            self.force_closed_here(&till_id)?;
             self.send_in_background(Vec::new());
             return Ok(());
         }
@@ -988,7 +1031,7 @@ impl MadarCore {
         self.force_closed_here(&till_id)
     }
 
-    fn force_closed_here(&self, till_id: &str) -> Result<(), CoreError> {
+    pub(crate) fn force_closed_here(&self, till_id: &str) -> Result<(), CoreError> {
         if let Some(mut r) = till::record(&self.store, till_id) {
             r.status = "force_closed".into();
             till::update_record(&self.store, &r)?;

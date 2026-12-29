@@ -1,0 +1,340 @@
+//! Asking the shop's main device for something, so that nothing it says yes to
+//! is ever lost (phase A3).
+//!
+//! The main device writes its yes in the shop's log and this device queues the
+//! act afterwards. Between the two the answer can be lost, or the app killed.
+//! So, for every act that is asked for:
+//!
+//! 1. everything that can fail here is checked first, and the whole act is
+//!    built ([`Asked`]);
+//! 2. it is written on this disk, under a key that is the same for the same
+//!    thing asked again ([`madar_hub_run::intent`]);
+//! 3. then the main device is asked;
+//! 4. the act is queued, and the note is taken off the disk, in one write.
+//!
+//! What stops in between is finished at the next tick, or the next start
+//! ([`MadarCore::hub_finish_due`]).
+//!
+//! **Where the branch has no hub**, 2 and 3 do not exist and 4 is the write it
+//! always was.
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use madar_hub::{AskAct, Refusal};
+use madar_hub_run::intent::{Going, Intent};
+use madar_hub_run::said::Facts;
+use madar_hub_run::{sqlite, Shared};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::approvals::ApprovalView;
+use crate::error::{CoreError, CoreResult};
+use crate::hub_run::{store_error, K_FACTS};
+use crate::store::{enqueue_on, NewOutboxOp};
+use crate::{changes, ledger, till, MadarCore};
+
+/// An act, whole: what queues it needs nothing else.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct Asked {
+    pub op: NewOutboxOp,
+    /// What the till knows beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<Facts>,
+    pub what: What,
+}
+
+/// What is written with the queued row.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "is", rename_all = "snake_case")]
+pub(crate) enum What {
+    OpenTill {
+        till_id: String,
+        teller_id: String,
+        record: Value,
+    },
+    ForceCloseTill {
+        till_id: String,
+    },
+    VoidSale {
+        order_id: String,
+        okey: String,
+        at: String,
+        reason: String,
+        note: Option<String>,
+    },
+    Refund {
+        row: Value,
+    },
+    VoidBill {
+        ticket_id: String,
+    },
+    VoidLine {
+        ticket_id: String,
+        item_id: String,
+    },
+    /// A payment a manager marked by hand.
+    MarkedPayment,
+}
+
+/// What an earlier press of the same thing came to.
+pub(crate) enum Before {
+    /// There was none, or it is over.
+    Nothing,
+    /// Asked, and never answered: the same ids again.
+    Asked(AskAct),
+    /// Allowed, and queued since. Whoever pressed never heard of it.
+    Done,
+}
+
+/// What to do with an act now.
+pub(crate) enum Gate {
+    /// Queue it ([`MadarCore::hub_commit`]).
+    Go(Option<Going>),
+    /// It is queued already.
+    Done,
+}
+
+/// What is remembered around the asks.
+#[derive(Default)]
+pub(crate) struct Asking {
+    /// One at a time: setting out for something, and finishing what was left.
+    one: Mutex<()>,
+    /// Asked here with no answer the person could read, by its key; `true`:
+    /// queued since.
+    unheard: Mutex<BTreeMap<String, bool>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The log never heard of the thing: it is older than the hub.
+fn unknown(said: &Result<(), Refusal>) -> bool {
+    matches!(
+        said,
+        Err(Refusal::NoSuchTill
+            | Refusal::NoSuchBill
+            | Refusal::NoSuchSale
+            | Refusal::NoSuchPayment
+            | Refusal::NoSuchLine)
+    )
+}
+
+impl Asking {
+    pub(crate) fn clear(&self) {
+        lock(&self.unheard).clear();
+    }
+}
+
+impl MadarCore {
+    /// The running hub; `None` where the branch has none. A branch that has
+    /// one, on a device that does not run it (its disk refused, or it has not
+    /// heard enough from the server yet), is "not ready" and never "no hub":
+    /// another till may be charging the very bill.
+    pub(crate) fn hub_or_wait(&self) -> Result<Option<Shared>, CoreError> {
+        match self.hub_running() {
+            Some(hub) => Ok(Some(hub)),
+            None if self.hub_on() => Err(self.hub_not_running()),
+            None => Ok(None),
+        }
+    }
+
+    /// "Not ready", and why it will not be by waiting.
+    pub(crate) fn hub_not_running(&self) -> CoreError {
+        self.hub_error("NOT_READY", "hub.not_running", "")
+    }
+
+    /// What an earlier press under `key` came to, before anything is built.
+    pub(crate) fn hub_before(&self, key: &str) -> Before {
+        let Some(hub) = self.hub_running() else {
+            return Before::Nothing;
+        };
+        self.hub_finish_due();
+        let mut unheard = lock(&self.hub.running.asking.unheard);
+        if unheard.get(key) == Some(&true) {
+            unheard.remove(key);
+            return Before::Done;
+        }
+        drop(unheard);
+        match hub.with(|r| r.intended(key).map(|i| i.act.clone())) {
+            Some(act) => Before::Asked(act),
+            None => Before::Nothing,
+        }
+    }
+
+    /// Ask for `asked` as `act`: on disk first, under `key`. `if_known`: the
+    /// thing may be older than the hub, and goes to the server as it always did
+    /// when the shop's log never heard of it.
+    pub(crate) async fn hub_ask_first(
+        &self,
+        key: &str,
+        act: AskAct,
+        if_known: bool,
+        asked: &Asked,
+        approval: Option<&ApprovalView>,
+    ) -> Result<Gate, CoreError> {
+        let Some(hub) = self.hub_or_wait()? else {
+            return Ok(Gate::Go(None));
+        };
+        if matches!(self.hub_before(key), Before::Done) {
+            return Ok(Gate::Done);
+        }
+        let intent = Intent {
+            key: key.to_string(),
+            act: act.clone(),
+            keep: serde_json::to_value(asked)?,
+            at_ms: 0,
+            unanswered: 0,
+        };
+        let going = {
+            let _one = lock(&self.hub.running.asking.one);
+            hub.set_out(intent).map_err(|why| self.hub_no(&why))?
+        };
+        let said = match self.hub_ask_as(&hub, act, approval).await {
+            Ok(said) => said,
+            // Never asked: a wrong PIN, or nobody signed in.
+            Err(e) => {
+                going.answered(&Err(Refusal::SignedOut));
+                return Err(e);
+            }
+        };
+        going.answered(&said);
+        let mut unheard = lock(&self.hub.running.asking.unheard);
+        match said {
+            Ok(()) => {}
+            said if if_known && unknown(&said) => {}
+            Err(why) => {
+                if hub.with(|r| r.intended(key).is_some()) {
+                    unheard.insert(key.to_string(), false);
+                }
+                return Err(self.hub_no(&why));
+            }
+        }
+        unheard.remove(key);
+        Ok(Gate::Go(Some(going)))
+    }
+
+    /// Queue `asked`. The note of it goes in the same write.
+    pub(crate) fn hub_commit(&self, asked: &Asked, going: Option<Going>) -> CoreResult<()> {
+        // A yes that cannot be queued now is queued at the next tick.
+        self.hub_write(asked, going.as_ref().map(Going::key))?;
+        if let Some(going) = going {
+            going.done();
+        }
+        Ok(())
+    }
+
+    fn hub_write(&self, asked: &Asked, intent: Option<&str>) -> CoreResult<()> {
+        let op = &asked.op;
+        self.store.with_tx_touch(|tx, touched| {
+            match &asked.what {
+                What::OpenTill {
+                    till_id,
+                    teller_id,
+                    record,
+                } => {
+                    // The till's row, the person's device slot and the queued
+                    // open commit together: the till cannot exist without its
+                    // open, nor the reverse.
+                    ledger::local::commit_open_till(tx, op, record)?;
+                    if !teller_id.is_empty() {
+                        tx.execute(
+                            "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+                             ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+                            rusqlite::params![
+                                till::device_till_key(teller_id),
+                                till_id,
+                                madar_time::wire::rfc3339(madar_time::OffsetDateTime::now_utc())
+                            ],
+                        )?;
+                    }
+                }
+                What::VoidSale {
+                    at, reason, note, ..
+                } => {
+                    ledger::local::commit_void(tx, op, at, reason, note.as_deref())?;
+                }
+                What::Refund { row } => {
+                    ledger::local::commit_refund(tx, op, row)?;
+                }
+                What::ForceCloseTill { .. }
+                | What::VoidBill { .. }
+                | What::VoidLine { .. }
+                | What::MarkedPayment => {
+                    enqueue_on(tx, op)?;
+                }
+            }
+            if let Some(facts) = &asked.facts {
+                crate::sync_pull::put_kv(
+                    tx,
+                    &format!("{K_FACTS}{}", op.id),
+                    &serde_json::to_string(facts)?,
+                )?;
+            }
+            if let Some(key) = intent {
+                sqlite::drop_intent(tx, key).map_err(store_error)?;
+            }
+            touched.extend(changes::tables_for_op(&op.op_type));
+            Ok(())
+        })
+    }
+
+    /// Queue what the shop's log says yes to and this device never queued: the
+    /// answer was lost, or the app was killed.
+    pub(crate) fn hub_finish_due(&self) {
+        let Some(hub) = self.hub_running() else {
+            return;
+        };
+        let _one = lock(&self.hub.running.asking.one);
+        if let Err(e) = self.hub_queue_let_in() {
+            self.push_diag("warn", format!("hub: let in, not queued yet: {e}"));
+        }
+        for intent in hub.with(|r| r.due()) {
+            let Ok(asked) = serde_json::from_value::<Asked>(intent.keep.clone()) else {
+                self.push_diag("error", format!("hub: {} cannot be finished", intent.key));
+                hub.with(|r| r.drop_intent(&intent.key));
+                continue;
+            };
+            // The bill as it stood: once its void is queued it reads as gone.
+            let bill = match &asked.what {
+                What::VoidBill { ticket_id } | What::VoidLine { ticket_id, .. } => {
+                    self.cached_ticket(ticket_id).map(|(_, bill)| bill)
+                }
+                _ => None,
+            };
+            // The disk is full: the next tick tries again.
+            if self.hub_write(&asked, Some(&intent.key)).is_err() {
+                continue;
+            }
+            hub.with(|r| r.intent_done(&intent.key));
+            if let Some(done) = lock(&self.hub.running.asking.unheard).get_mut(&intent.key) {
+                *done = true;
+            }
+            if let Err(e) = self.hub_finished(&asked, bill.as_ref()) {
+                self.push_diag("warn", format!("hub: {} after it: {e}", intent.key));
+            }
+        }
+    }
+
+    /// What the screens and the kitchen do after an act, when nobody was
+    /// waiting for it any more.
+    fn hub_finished(
+        &self,
+        asked: &Asked,
+        bill: Option<&crate::tickets::TicketView>,
+    ) -> CoreResult<()> {
+        match &asked.what {
+            What::OpenTill { .. } => self.lan_sync_open_tills(),
+            What::ForceCloseTill { till_id } => self.force_closed_here(till_id)?,
+            What::VoidSale { order_id, okey, .. } => self.sale_voided_here(order_id, okey),
+            What::VoidBill { ticket_id } => self.bill_voided_here(ticket_id, bill)?,
+            What::VoidLine { ticket_id, item_id } => {
+                self.cancel_bill_papers(bill, ticket_id, Some(item_id));
+            }
+            What::Refund { .. } | What::MarkedPayment => {}
+        }
+        self.wake_pump();
+        Ok(())
+    }
+}

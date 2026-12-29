@@ -125,6 +125,8 @@ pub(crate) fn capability_for_op(op_type: &str, payload: &str) -> Option<&'static
         "record_waste" => "inventory.waste.record",
         "record_staff_drink" => "orders.staff_drink.record",
         "spot_report_view" => "till.cash_spot_check",
+        // Queued only where the branch has a hub.
+        crate::hub_run::FORCE_CLOSE_OP => "till.force_close",
         // A counter sale or a settled table bill is only ever refused live for
         // its discount; the kind of discount decides which cap.
         "create_order" | "settle_open_ticket" => discount_cap(payload)?,
@@ -219,6 +221,10 @@ pub(crate) const DASHBOARD_ONLY_REASONS: &[&str] = &[
     "card_marked_by_hand",
     "payment_unknown",
     "kept_for_review",
+    // Money or a till handled with no main device in reach, and a person a
+    // manager let in: a manager allowed them already.
+    "without_main_device",
+    "let_in_by_manager",
 ];
 
 /// The `kind` of a listed flag only the dashboard clears.

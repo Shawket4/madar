@@ -462,6 +462,40 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// Charge a shared bill on this till with no main device possible, by a
+    /// manager's word and a reason. The next `hub_charge` and the settle go
+    /// through; a phone is always refused.
+    #[frb(sync)]
+    pub fn hub_charge_alone(
+        &self,
+        ticket_id: String,
+        reason: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .hub_charge_alone(ticket_id, reason, approval)
+            .map_err(MadarError::from)
+    }
+
+    /// The till the shop knows the signed-in person to have open somewhere.
+    #[frb(sync)]
+    pub fn hub_my_open_till(&self) -> Option<String> {
+        self.inner.hub_my_open_till()
+    }
+
+    /// A manager's PIN lets the signed-in person work on this device though the
+    /// main device's list lacks them (`HUB_PERSON`).
+    pub async fn hub_let_me_in(
+        &self,
+        reason: String,
+        approval: ApprovalView,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .hub_let_me_in(reason, approval)
+            .await
+            .map_err(MadarError::from)
+    }
+
     /// This device's native Bonjour advert, or `None` while the relay is down.
     #[frb(sync)]
     pub fn lan_advert(&self) -> Option<LanAdvertView> {

@@ -34,7 +34,7 @@ fn core() -> Arc<MadarCore> {
 }
 
 /// `who` signed in at BRANCH holding exactly `caps`.
-fn sign_in(core: &MadarCore, who: &str, caps: &[&str]) {
+pub(crate) fn sign_in(core: &MadarCore, who: &str, caps: &[&str]) {
     core.persist_and_set(SessionState {
         snapshot: SessionSnapshot {
             user_id: who.into(),

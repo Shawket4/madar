@@ -427,7 +427,7 @@ class _FakeBridge implements MadarBridge {
     if (hubSays case final bill?) {
       switch (invocation.memberName) {
         case #hubStatus:
-          return const HubStatusView(on: true, here: false, ready: true);
+          return const HubStatusView(on: true, here: false, ready: true, problem: '');
         case #hubBills:
           return [bill];
         case #hubStartingSeconds:

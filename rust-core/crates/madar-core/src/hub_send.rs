@@ -14,7 +14,7 @@
 //! **Where the branch has no hub, none of this runs**: [`MadarCore::hub_pass`]
 //! returns before it reads or writes anything.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use madar_hub::cloud::{ActAnswer, HubPush, HubPushAnswer};
@@ -48,7 +48,7 @@ pub(crate) struct Sending {
     /// A pass has something to do, signed in or not.
     wants: AtomicBool,
     /// How much of the log the server had, the last time a pass was asked for.
-    confirmed: AtomicUsize,
+    confirmed: AtomicU64,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -86,7 +86,7 @@ impl MadarCore {
     /// The server has more of the log than the last time: rows here may be
     /// done. Called as time passes.
     pub(crate) fn hub_look_at_rows(&self, hub: &Shared) {
-        let now = hub.with(|r| r.kept().cloud_confirmed.len());
+        let now = hub.with(|r| r.node().confirmed_news());
         if self.hub_sending().confirmed.swap(now, SeqCst) != now {
             self.hub_sending().wants.store(true, SeqCst);
             self.wake_pump();
@@ -214,8 +214,11 @@ impl MadarCore {
                     self.hub_try_again(hub, row, &act);
                     return Ok(());
                 }
-                self.hub_refused(row, &no)?;
+                // First: stopped between the two, it goes once more by itself.
+                // The other way round, a person's next try would only show
+                // this refusal again.
                 self.store.kv_put(&answered, &no.act)?;
+                self.hub_refused(row, &no)?;
                 report.dead += 1;
             }
         }
@@ -287,7 +290,14 @@ impl MadarCore {
                     ops.retain(|op| !said.confirmed.contains(&op.id()));
                 }
                 Err(why) => {
-                    self.note_connectivity(why != Failed::Network);
+                    match why {
+                        Failed::Network => self.note_connectivity(false),
+                        // Nothing was sent: it says nothing of the internet.
+                        Failed::NoCredential => {
+                            self.push_diag("warn", "hub: this device has no credential");
+                        }
+                        Failed::Status { .. } => self.note_connectivity(true),
+                    }
                     let now = self.pump.clock.now_ms();
                     let then = lock(&self.hub_sending().post).failed(now, &push, &why);
                     match then {
@@ -311,7 +321,7 @@ impl MadarCore {
     }
 
     async fn hub_push(&self, push: &HubPush) -> Result<HubPushAnswer, Failed> {
-        let credential = self.device_credential().ok_or(Failed::Network)?;
+        let credential = self.device_credential().ok_or(Failed::NoCredential)?;
         let device = self.lan_device_id();
         let me = [
             (net::header::DEVICE, device.as_str()),

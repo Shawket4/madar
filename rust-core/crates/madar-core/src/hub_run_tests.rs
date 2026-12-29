@@ -151,20 +151,20 @@ pub(crate) async fn settle(
     .map(|_| ())
 }
 
-fn refusal(r: Result<(), CoreError>) -> (String, String) {
+pub(crate) fn refusal(r: Result<(), CoreError>) -> (String, String) {
     match r {
         Err(CoreError::Forbidden { resource, action }) => (resource, action),
         other => panic!("{other:?}"),
     }
 }
 
-fn state(core: &MadarCore, bill: &str) -> String {
+pub(crate) fn state(core: &MadarCore, bill: &str) -> String {
     let bills = core.hub_bills();
     let of = bills.iter().find(|b| b.bill_key == bill);
     of.map_or("free".into(), |b| b.state.clone())
 }
 
-fn queued(core: &MadarCore, op_type: &str) -> Vec<Value> {
+pub(crate) fn queued(core: &MadarCore, op_type: &str) -> Vec<Value> {
     let rows = core.store.queued_after(0, 1_000).unwrap();
     rows.iter()
         .filter(|r| r.op_type == op_type)
@@ -192,6 +192,13 @@ async fn where_there_is_no_hub_nothing_of_it_exists() {
     assert_eq!(paid.len(), 1);
     assert!(paid[0]["request"].get("card_reference").is_none());
     core.close_till(5_700, None, vec![]).await.unwrap();
+    for op in ["open_till", "settle_open_ticket", "close_till"] {
+        for sent in queued(&core, op) {
+            for new in ["act", "past_hub"] {
+                assert!(sent.get(new).is_none(), "{op}: {new}");
+            }
+        }
+    }
     core.hub_tick();
     core.hub_follow();
     assert!(core.hub_running().is_none());
@@ -241,9 +248,6 @@ async fn a_lone_till_waits_then_charges_and_the_bill_is_paid_once() {
     assert_eq!(state(a, &bill), "free");
 
     charge(a, &bill, &t).await.unwrap();
-    // The till cannot close with a bill being charged in it.
-    let closing = a.close_till(0, None, vec![]).await.map(|_| ());
-    assert_eq!(refusal(closing).0, "HUB_TILL_CHARGING");
     settle(a, &bill, &t, CASH).await.unwrap();
     let hub = a.hub_running().unwrap();
     hub.with(|r| {

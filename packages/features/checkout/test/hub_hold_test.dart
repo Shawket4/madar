@@ -28,6 +28,12 @@ class _Hub extends ChargeFake {
   ApprovalView? approval;
   String? reference;
 
+  /// What a manager let this till do, with the reason given.
+  final List<String> wentOn = [];
+
+  /// Whether a main device is ready to answer.
+  bool? ready;
+
   /// What it says beside a yes: who may have more for the bill.
   String? missing;
 
@@ -36,7 +42,25 @@ class _Hub extends ChargeFake {
     final a = invocation.namedArguments;
     switch (invocation.memberName) {
       case #hubStatus:
-        return HubStatusView(on: on, here: false, ready: on);
+        return HubStatusView(
+          on: on,
+          here: false,
+          ready: ready ?? on,
+          problem: '',
+        );
+      case #hubChargeAlone:
+        wentOn.add('alone ${a[#ticketId]}: ${a[#reason]}');
+        approval = a[#approval] as ApprovalView?;
+        return null;
+      case #hubLetMeIn:
+        wentOn.add('let in: ${a[#reason]}');
+        approval = a[#approval] as ApprovalView?;
+        return Future<void>.value();
+      case #hubMyOpenTill:
+        return 'till-9';
+      case #forceCloseTillApproved:
+        wentOn.add('close ${a[#tillId]}: ${a[#reason]}');
+        return Future<void>.value();
       case #hubBills:
         return bills;
       case #hubStartingSeconds:
@@ -274,5 +298,85 @@ void main() {
     await settleCharge(tester);
     expect(await pending, isNull);
     expect(hub.asked.last, 'declined');
+  });
+
+  /// Why, then the manager's PIN.
+  Future<void> goOn(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
+    await settleCharge(tester);
+    final go = find.byKey(const ValueKey('hub.why.go'));
+    expect(tester.widget<MadarButton>(go).enabled, isFalse);
+    await tester.enterText(find.byType(EditableText).last, 'guest is leaving');
+    await settleCharge(tester);
+    await tester.tap(go);
+    await settleCharge(tester);
+    final pin = find.text(coreWord('approval.approve'));
+    if (pin.evaluate().isEmpty) return;
+    await tester.enterText(find.byType(EditableText).last, '1234');
+    await tester.tap(pin);
+    await settleCharge(tester);
+  }
+
+  testWidgets('no main device will come: a manager lets this till charge it', (
+    tester,
+  ) async {
+    final hub = _Hub()
+      ..ready = false
+      ..no.add(_no('HUB_NOT_READY', 'Not yet'));
+    await _open(tester, hub);
+    // Not asked over and over while nothing can answer.
+    await tester.pump(const Duration(seconds: 3));
+    expect(hub.asked, ['charge']);
+    expect(find.text(coreWord('hub.charge_here')), findsOneWidget);
+    await goOn(tester);
+    expect(hub.wentOn, ['alone tk-1: guest is leaving']);
+    expect(hub.asked, ['charge', 'charge']);
+    expect(_barOn(tester), isTrue);
+  });
+
+  testWidgets('a phone is told where to charge it, and is offered nothing', (
+    tester,
+  ) async {
+    final words = coreWord('hub.charge_on_a_till');
+    final hub = _Hub()..no.add(_no('HUB_PHONE', words));
+    await _open(tester, hub);
+    expect(find.text(words), findsOneWidget);
+    expect(find.text(coreWord('hub.charge_here')), findsNothing);
+  });
+
+  testWidgets('someone the list lacks is let in by a manager', (tester) async {
+    final hub = _Hub()..no.add(_no('HUB_PERSON', 'Not known'));
+    await _open(tester, hub);
+    await goOn(tester);
+    expect(hub.wentOn, ['let in: guest is leaving']);
+    expect(hub.approval?.approverName, 'Mona');
+    expect(_barOn(tester), isTrue);
+  });
+
+  testWidgets('a till open elsewhere is closed and the cashier goes on', (
+    tester,
+  ) async {
+    final hub = _Hub()..no.add(_no('HUB_TILL_OPEN', 'You have a till open'));
+    await _open(tester, hub);
+    await goOn(tester);
+    expect(hub.wentOn, ['close till-9: guest is leaving']);
+    expect(_barOn(tester), isTrue);
+  });
+
+  testWidgets('what was put right meanwhile is tried again by a tap', (
+    tester,
+  ) async {
+    for (final code in ['HUB_NEEDS_TILL', 'HUB_NOT_SAVED']) {
+      final hub = _Hub()..no.add(_no(code, 'No'));
+      await _open(tester, hub);
+      expect(_barOn(tester), isFalse);
+      expect(find.text(coreWord('staff.try_again')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
+      await settleCharge(tester);
+      expect(hub.asked, ['charge', 'charge']);
+      expect(_barOn(tester), isTrue);
+      Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+      await settleCharge(tester);
+    }
   });
 }

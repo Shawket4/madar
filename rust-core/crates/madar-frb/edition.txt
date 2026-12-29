@@ -132,8 +132,11 @@ hold_cart_on_table
 hub_bills
 hub_card_started
 hub_charge
+hub_charge_alone
 hub_in_front
 hub_let_go
+hub_let_me_in
+hub_my_open_till
 hub_new_secret
 hub_release_bill
 hub_resolve_payment

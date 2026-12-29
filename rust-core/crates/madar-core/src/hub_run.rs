@@ -27,10 +27,12 @@ use madar_hub::{
     LineId, Op, OpBody, PaymentId, People, Person, PersonId, PinPurpose, PinResult, Profile,
     RefundId, Refusal, ReleaseReason, RequestId, Role, SaleId, Saved, SessionId, TillId,
 };
-use madar_hub_run::desk::{price_for, queued_as, Asker, Brought, NotWritten, Queued, Sheet};
+use madar_hub_run::desk::{
+    act_of, price_for, queued_as, Asker, Brought, NotWritten, Queued, Sheet,
+};
 use madar_hub_run::said::Facts;
 use madar_hub_run::{
-    sqlite, App, Change, Clock, Disk, DiskError, Links as Ways, News, PinCheck, Run, Shared,
+    sqlite, App, Change, Clock, Disk, DiskError, Intent, Links as Ways, News, PinCheck, Run, Shared,
 };
 use madar_link::{LinkMsg, Pin};
 use madar_time::ext::*;
@@ -38,6 +40,7 @@ use serde_json::Value;
 
 use crate::approvals::ApprovalView;
 use crate::error::{CoreError, CoreResult};
+use crate::hub_ask::{Asked, Asking, Before, Gate, What};
 use crate::hub_send::Sending;
 use crate::store::{NewOutboxOp, OutboxItem, Store};
 use crate::{changes, checkout, i18n, session, tickets, MadarCore};
@@ -46,24 +49,50 @@ use crate::{changes, checkout, i18n, session, tickets, MadarCore};
 const TICK: Duration = Duration::from_millis(250);
 /// How often the people and their rights are read again.
 const PEOPLE_EVERY_MS: i64 = 30_000;
+/// How long an approval lives, and the PIN typed for it here.
+const PIN_KEPT_MS: i64 = 10 * 60_000;
 /// The last queue row in the log.
 const K_FOLLOWED: &str = "hub:followed";
 /// The session the shop's devices know this device's person by.
 const K_SESSION: &str = "hub:session";
+/// Who a manager is letting in, by the approval, until it is queued.
+const K_LET_IN: &str = "hub:let_in:";
 /// The branch whose log this device holds.
-const K_BRANCH: &str = "hub:branch";
+pub(crate) const K_BRANCH: &str = "hub:branch";
+/// Where the branch's feed stood when its hub was switched on, by the server.
+const K_PULL_PAST: &str = "hub:pull_past";
 /// The claim this device took for a bill, until the bill is booked or let go:
 /// the hub can lose it or give it away meanwhile, the money in hand cannot.
 const K_TAKING: &str = "hub:taking:";
+/// What was decided for a bill without the main device ([`past_hub`]), until it
+/// is booked or let go.
+const K_PAST: &str = "hub:past:";
 /// What the till knows beside a queued row, until it is in the log.
-const K_FACTS: &str = "hub:facts:";
+pub(crate) const K_FACTS: &str = "hub:facts:";
 /// A till closed for someone else, as a queued act (only where a hub is on).
 pub(crate) const FORCE_CLOSE_OP: &str = "force_close_till";
+/// A person a manager let in, as a queued act (only where a hub is on).
+pub(crate) const LET_IN_OP: &str = "record_let_in";
 /// How a refusal by the main device begins, for the app (`CoreError::Forbidden`).
 pub const HUB_REFUSED: &str = "HUB_";
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LetIn {
+    op: NewOutboxOp,
+    at_ms: i64,
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A bill whose lines are not the log's: the sheet's, the log's, and the last
+/// pull there was when it was said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Differs {
+    shown: usize,
+    log: usize,
+    pull: Option<String>,
 }
 
 /// The running hub and what is remembered around it.
@@ -75,7 +104,11 @@ pub(crate) struct Running {
     /// One reader of the queue at a time: rows go in in order.
     following: Mutex<()>,
     /// PINs typed for an approval, until the act it is for is asked.
-    pins: Mutex<BTreeMap<String, Pin>>,
+    pins: Mutex<BTreeMap<String, (Pin, i64)>>,
+    /// What this device asks for (`hub_ask.rs`).
+    pub(crate) asking: Asking,
+    /// Bills whose lines differ from the shop's log: how, and since which pull.
+    differs: Mutex<BTreeMap<BillId, Differs>>,
     /// When the people were last read.
     people_at_ms: AtomicI64,
     /// What the screens were last told.
@@ -85,6 +118,7 @@ pub(crate) struct Running {
     /// What the other devices did, not on the screens yet (`hub_hear.rs`).
     news: Mutex<Vec<News>>,
     hearing: Mutex<()>,
+    starting: Mutex<()>,
 }
 
 #[cfg(test)]
@@ -107,6 +141,8 @@ pub struct HubStatusView {
     pub here: bool,
     /// It is ready: bills can be charged.
     pub ready: bool,
+    /// What is wrong on this very device, in its language. Empty: nothing.
+    pub problem: String,
 }
 
 /// A bill someone is charging, or whose payment has to be looked at.
@@ -161,7 +197,7 @@ fn disk_error(e: CoreError) -> DiskError {
     DiskError(e.to_string())
 }
 
-fn store_error(e: DiskError) -> CoreError {
+pub(crate) fn store_error(e: DiskError) -> CoreError {
     CoreError::Internal {
         detail: e.to_string(),
     }
@@ -176,6 +212,21 @@ impl Disk for OnDisk {
     fn keep(&self, change: &Change) -> Result<(), DiskError> {
         self.0
             .with_tx(|tx| sqlite::keep(tx, change).map_err(store_error))
+            .map_err(disk_error)
+    }
+    fn intents(&self) -> Result<Vec<Intent>, DiskError> {
+        self.0
+            .with_conn(|c| sqlite::intents(c).map_err(store_error))
+            .map_err(disk_error)
+    }
+    fn keep_intent(&self, intent: &Intent) -> Result<(), DiskError> {
+        self.0
+            .with_conn(|c| sqlite::keep_intent(c, intent).map_err(store_error))
+            .map_err(disk_error)
+    }
+    fn drop_intent(&self, key: &str) -> Result<(), DiskError> {
+        self.0
+            .with_conn(|c| sqlite::drop_intent(c, key).map_err(store_error))
             .map_err(disk_error)
     }
 }
@@ -272,6 +323,8 @@ impl MadarCore {
         };
         let devices: Vec<Profile> = list.devices().iter().map(|d| d.profile()).collect();
         let front = !self.hub_away();
+        // One start at a time.
+        let _one = lock(&self.hub.running.starting);
         if let Some(hub) = self.hub_running() {
             hub.with(|r| {
                 r.set_listed(devices);
@@ -279,15 +332,24 @@ impl MadarCore {
             });
             return;
         }
+        // Bills from before the switch have no names the devices share until
+        // they were pulled again.
+        if !self.hub_pulled_enough() {
+            return;
+        }
         // The log of a branch it was in before says nothing here.
         let branch = list.branch().to_string();
         if self.store.kv_get(K_BRANCH).ok().flatten().as_deref() != Some(&branch) {
+            self.hub_drop_cut_copies();
             let new = self.store.with_tx(|tx| {
                 sqlite::forget(tx).map_err(store_error)?;
                 tx.execute(
                     "DELETE FROM kv WHERE k LIKE 'hub:taking:%' OR k LIKE 'hub:facts:%' \
                      OR k LIKE 'hub:answered:%' \
                      OR k LIKE 'hub:act:%' \
+                     OR k LIKE 'hub:past:%' \
+                     OR k LIKE 'hub:heard:%' \
+                     OR k LIKE 'hub:let_in:%' \
                      OR k IN (?1, ?2)",
                     [K_FOLLOWED, K_SESSION],
                 )?;
@@ -314,6 +376,8 @@ impl MadarCore {
                 hub.with(|r| r.set_in_front(front));
                 *lock(&self.hub.running.run) = Some(hub);
                 self.hub.running.people_at_ms.store(0, Ordering::SeqCst);
+                self.hub_heard_meanwhile();
+                self.hub_read_feed();
                 self.hub_tick();
                 self.hub_keep_ticking();
             }
@@ -321,8 +385,41 @@ impl MadarCore {
         }
     }
 
+    /// The server said how far to pull before working with the hub.
+    pub(crate) fn hub_pull_past(&self, seq: i64) {
+        let _ = self.store.kv_put(K_PULL_PAST, &seq.to_string());
+    }
+
+    /// This device's rows are from after the switch. `false` too while the
+    /// server has not said where that is.
+    fn hub_pulled_enough(&self) -> bool {
+        let number = |key: &str| {
+            let raw = self.store.kv_get(key).ok().flatten();
+            raw.and_then(|v| v.parse::<i64>().ok())
+        };
+        let (Some(past), Some(branch)) = (number(K_PULL_PAST), self.bound_branch()) else {
+            return false;
+        };
+        number(&format!("{}{branch}", crate::sync_pull::K_NEXT)).unwrap_or(0) >= past
+    }
+
+    /// The branch has a hub and nothing runs here yet: try again. Called
+    /// wherever something could have changed that (a pull, a pass, a start).
+    pub(crate) fn hub_run_ensure(&self) {
+        if self.hub_running().is_none() && self.hub_on() {
+            self.hub_run_sync();
+        }
+    }
+
     /// The hub is off for this branch, or the device left it. Its log stays.
     pub(crate) fn hub_run_stop(&self) {
+        // What was allowed and not queued yet, while the log can say so.
+        self.hub_follow();
+        self.hub_finish_due();
+        if matches!(self.store.kv_get(K_PULL_PAST), Ok(Some(_))) {
+            // The next switch-on says its own.
+            let _ = self.store.kv_delete(K_PULL_PAST);
+        }
         // Whoever is writing a row into the log finishes first.
         let _one = lock(&self.hub.running.following);
         let ran = lock(&self.hub.running.run).take().is_some();
@@ -335,6 +432,12 @@ impl MadarCore {
         if !ran {
             return;
         }
+        // Nobody is left to say yes to the rest: it is asked the server again.
+        let _ = self
+            .store
+            .with_conn(|c| sqlite::drop_intents(c).map_err(store_error));
+        self.hub.running.asking.clear();
+        lock(&self.hub.running.differs).clear();
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
         self.hub_sending().stop();
@@ -350,6 +453,8 @@ impl MadarCore {
         lock(&self.hub.running.run).take();
         self.hub_news();
         self.hub_drop_cut_copies();
+        self.hub.running.asking.clear();
+        lock(&self.hub.running.differs).clear();
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
         self.hub_sending().stop();
@@ -401,7 +506,14 @@ impl MadarCore {
         }
         hub.with(Run::tick);
         let _ = self.hub_asker(&hub, false);
-        self.hub_follow();
+        lock(&self.hub.running.pins)
+            .retain(|_, (_, at)| now >= *at && now.saturating_sub(*at) < PIN_KEPT_MS);
+        let all = self.hub_follow();
+        self.hub_finish_due();
+        if all {
+            // A payment may wait in the queue: only once all of it is read.
+            hub.with(Run::let_go_left_claims);
+        }
         self.hub_hear();
         self.hub_look_at_rows(&hub);
         let shown = Some((self.hub_status(), self.hub_bills()));
@@ -445,7 +557,11 @@ impl MadarCore {
                 });
             }
         }
-        if let Some((session, _)) = held {
+        if let Some((session, whose)) = held {
+            if person.as_ref() != Some(&whose) {
+                // Typed for whoever was here before.
+                lock(&self.hub.running.pins).clear();
+            }
             let _ = self.store.kv_delete(K_SESSION);
             let _ = hub.with(|r| r.record(vec![OpBody::SignedOut { session }]));
         }
@@ -518,7 +634,8 @@ impl MadarCore {
     /// What the till knows beside the envelope it is about to queue as
     /// `op_id`. Nothing where the branch has no hub.
     pub(crate) fn hub_note(&self, op_id: &str, facts: impl FnOnce() -> Facts) {
-        if self.hub_running().is_none() {
+        // Also while it does not run here yet: the row is read once it does.
+        if !self.hub_on() {
             return;
         }
         if let Ok(raw) = serde_json::to_string(&facts()) {
@@ -527,42 +644,43 @@ impl MadarCore {
     }
 
     /// Write every row queued since the last time into the shop's log, in
-    /// order. Reading one twice (cut short in between) changes nothing.
-    pub(crate) fn hub_follow(&self) {
+    /// order. Reading one twice (cut short in between) changes nothing. `true`:
+    /// every one of them is there.
+    pub(crate) fn hub_follow(&self) -> bool {
         if self.hub_running().is_none() {
-            return;
+            return false;
         }
         let _one = lock(&self.hub.running.following);
         let Some(hub) = self.hub_running() else {
-            return;
+            return false;
         };
         let held = self.store.kv_get(K_FOLLOWED).ok().flatten();
         let mut at = match held.and_then(|v| v.parse::<i64>().ok()) {
             Some(at) => at,
             None => match self.store.follow_from() {
                 Ok(at) => at,
-                Err(_) => return,
+                Err(_) => return false,
             },
         };
         loop {
             let Ok(rows) = self.store.queued_after(at, 50) else {
-                return;
+                return false;
             };
             if rows.is_empty() {
-                return;
+                return true;
             }
             for row in rows {
                 if let Some(queued) = self.hub_queued(&row) {
                     match hub.with(|r| r.follow(queued)) {
                         Ok(()) => {}
                         // The disk is full: the row waits, and those after it.
-                        Err(NotWritten::Later(Refusal::NotSaved)) => return,
+                        Err(NotWritten::Later(Refusal::NotSaved)) => return false,
                         Err(why) => self.push_diag("warn", format!("hub: {} {why:?}", row.op_type)),
                     }
                 }
                 at = row.seq;
                 if self.store.kv_put(K_FOLLOWED, &at.to_string()).is_err() {
-                    return;
+                    return false;
                 }
                 let _ = self.store.kv_delete(&format!("{K_FACTS}{}", row.id));
             }
@@ -611,12 +729,7 @@ impl MadarCore {
             .ok()
             .flatten()
             .and_then(|raw| serde_json::from_str::<(SessionId, PersonId)>(&raw).ok());
-        let at_ms = madar_time::wire::parse_rfc3339(&row.event_at)
-            .map(|t| t.to_offset(madar_time::UtcOffset::UTC).unix_millis())
-            .map_or_else(
-                || self.corrected_now_ms(),
-                |t| t.saturating_add(self.rebase_delta_ms(row)),
-            );
+        let at_ms = self.hub_done_at(row);
         Some(Queued {
             key: row.idempotency_key.clone(),
             again: 0,
@@ -628,6 +741,42 @@ impl MadarCore {
         })
     }
 
+    /// An act this queue sends itself, on a device that knows a hub or knew one:
+    /// it says which act it is and when it was done, as its copy in the shop's
+    /// log does, so the server never does it twice. Nothing where the branch
+    /// never had one.
+    pub(crate) fn hub_name_act(&self, row: &OutboxItem, envelope: &mut Value) {
+        if row.op_type == "lan_mirror" || !matches!(self.store.kv_get(K_BRANCH), Ok(Some(_))) {
+            return;
+        }
+        let Some(act) = act_of(&row.idempotency_key, envelope) else {
+            return;
+        };
+        let act = act.to_string();
+        let logged = self
+            .store
+            .with_conn(|c| Ok(sqlite::act_at(c, &act)))
+            .ok()
+            .flatten();
+        let at = logged.unwrap_or_else(|| self.hub_done_at(row));
+        if let Some(at) = madar_time::wire::from_unix_millis(at) {
+            let at =
+                madar_time::wire::rfc3339_opts(at, madar_time::wire::SecondsFormat::Millis, true);
+            envelope["occurred_at"] = at.into();
+        }
+        envelope["act"] = act.into();
+    }
+
+    /// When a queued row was done, by the shop's clock.
+    fn hub_done_at(&self, row: &OutboxItem) -> i64 {
+        madar_time::wire::parse_rfc3339(&row.event_at)
+            .map(|t| t.to_offset(madar_time::UtcOffset::UTC).unix_millis())
+            .map_or_else(
+                || self.corrected_now_ms(),
+                |t| t.saturating_add(self.rebase_delta_ms(row)),
+            )
+    }
+
     // ── A bill by the names the shop's devices use ──────────────────────────
 
     /// The server's own row of an open bill, whole: it names the bill, its
@@ -635,19 +784,7 @@ impl MadarCore {
     pub(crate) fn hub_ticket_row(&self, ticket_id: &str) -> Option<Value> {
         let branch = self.bound_branch()?;
         let id = self.server_ticket_id(ticket_id);
-        self.store
-            .with_conn(|c| {
-                use rusqlite::OptionalExtension;
-                Ok(c.query_row(
-                    "SELECT data FROM sync_rows WHERE branch_id=?1 AND type='open_ticket' AND id=?2",
-                    [&branch, &id],
-                    |r| r.get::<_, String>(0),
-                )
-                .optional()?)
-            })
-            .ok()
-            .flatten()
-            .and_then(|raw| serde_json::from_str(&raw).ok())
+        crate::sync_pull::row_of(&self.store, &branch, "open_ticket", &id)
     }
 
     /// The bill's own key: what the device that opened it called it.
@@ -665,6 +802,29 @@ impl MadarCore {
             })
             .unwrap_or_else(|| ticket_id.to_string());
         BillId::new(key.to_lowercase())
+    }
+
+    /// [`Self::hub_bill_key`], for something that cannot be taken back. A row
+    /// from before the hub does not say what the others call the bill: it is
+    /// read again first, or one bill would go by two names.
+    fn hub_bill_named(&self, ticket_id: &str) -> Result<BillId, CoreError> {
+        let row = self.hub_ticket_row(ticket_id);
+        if row.is_some_and(|r| r.get("rounds").is_none()) {
+            self.hub_read_again();
+            return Err(self.hub_bill_changed());
+        }
+        Ok(self.hub_bill_key(ticket_id))
+    }
+
+    /// Bring what the server has, behind whatever the screen shows.
+    fn hub_read_again(&self) {
+        let (Some(core), Ok(handle)) = (self.me.upgrade(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        handle.spawn(async move {
+            let _ = core.pull_incremental().await;
+        });
     }
 
     /// An open bill as the server has it, for a log that does not know it.
@@ -688,7 +848,7 @@ impl MadarCore {
         act: AskAct,
         approval: Option<&ApprovalView>,
     ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
+        let Some(hub) = self.hub_or_wait()? else {
             return Ok(());
         };
         self.hub_follow();
@@ -696,31 +856,7 @@ impl MadarCore {
         asked.map_err(|why| self.hub_no(&why))
     }
 
-    /// [`Self::hub_asked`], where the thing may be older than the hub: what the
-    /// shop's log never heard of goes to the server as it always did.
-    async fn hub_asked_if_known(
-        &self,
-        act: AskAct,
-        approval: Option<&ApprovalView>,
-    ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
-            return Ok(());
-        };
-        self.hub_follow();
-        match self.hub_ask_as(&hub, act, approval).await? {
-            Ok(())
-            | Err(
-                Refusal::NoSuchTill
-                | Refusal::NoSuchBill
-                | Refusal::NoSuchSale
-                | Refusal::NoSuchPayment
-                | Refusal::NoSuchLine,
-            ) => Ok(()),
-            Err(why) => Err(self.hub_no(&why)),
-        }
-    }
-
-    async fn hub_ask_as(
+    pub(crate) async fn hub_ask_as(
         &self,
         hub: &Shared,
         act: AskAct,
@@ -755,7 +891,8 @@ impl MadarCore {
     /// device checks it itself.
     pub(crate) fn hub_keep_pin(&self, approval: &str, pin: &str) {
         if self.hub_running().is_some() {
-            lock(&self.hub.running.pins).insert(approval.to_string(), Pin::new(pin.trim()));
+            let pin = (Pin::new(pin.trim()), self.corrected_now_ms());
+            lock(&self.hub.running.pins).insert(approval.to_string(), pin);
         }
     }
 
@@ -766,15 +903,26 @@ impl MadarCore {
         act: &AskAct,
         approval: &ApprovalView,
     ) -> Result<ApprovalId, CoreError> {
+        let needs = hub.with(|r| madar_hub::asks::needs(r.node().state(), act));
+        self.hub_given(hub, needs, act.on(), approval).await
+    }
+
+    async fn hub_given(
+        &self,
+        hub: &Shared,
+        act: Act,
+        on: String,
+        approval: &ApprovalView,
+    ) -> Result<ApprovalId, CoreError> {
         let id = ApprovalId::new(approval.id.to_lowercase());
-        let Some(pin) = lock(&self.hub.running.pins).remove(&approval.id) else {
+        let Some((pin, _)) = lock(&self.hub.running.pins).remove(&approval.id) else {
             // Given before (the act was asked and no answer came).
             return Ok(id);
         };
         let purpose = PinPurpose::Approve {
             approval: id.clone(),
-            act: hub.with(|r| madar_hub::asks::needs(r.node().state(), act)),
-            on: act.on(),
+            act,
+            on,
         };
         let person = Some(PersonId::new(approval.approver_id.to_lowercase()));
         match hub.pin(request_id(), person, purpose, pin).await {
@@ -838,7 +986,17 @@ impl MadarCore {
         };
         let answer = hub
             .pin(request_id(), None, purpose, Pin::new(pin.trim()))
-            .await?;
+            .await;
+        if !matches!(answer, Some(PinResult::Ok { .. })) {
+            // The main device may have said yes and nobody heard it: that
+            // session is nobody's.
+            let _ = hub.with(|r| {
+                r.record(vec![OpBody::SignedOut {
+                    session: session.clone(),
+                }])
+            });
+        }
+        let answer = answer?;
         Some(match answer {
             PinResult::Ok { person } => {
                 let state = session::session_of(&self.store, person.as_str(), branch)?;
@@ -862,26 +1020,63 @@ impl MadarCore {
 
     // ── Tills ───────────────────────────────────────────────────────────────
 
-    /// Before a till is opened: one open till per person in the whole shop.
-    pub(crate) async fn hub_may_open_till(&self, till_id: &str) -> Result<(), CoreError> {
-        self.hub_asked(
-            AskAct::OpenTill {
-                till: till_key(till_id),
-            },
-            None,
-        )
-        .await
+    /// The till the shop knows the signed-in person to have open, on whichever
+    /// device: what stands behind "You already have a till open". Someone who
+    /// may closes it from here (`force_close_till_approved`) and goes on.
+    pub(crate) fn hub_till_of_mine(&self) -> Option<String> {
+        let hub = self.hub_running()?;
+        let me = PersonId::new(self.current_session()?.user_id.to_lowercase());
+        hub.with(|r| {
+            let tills = &r.node().state().tills;
+            let mine = |t: &madar_hub::state::TillView| t.open && t.person.as_ref() == Some(&me);
+            tills
+                .iter()
+                .find(|(_, t)| mine(t))
+                .map(|(id, _)| id.to_string())
+        })
     }
 
-    /// Before a person's own till is closed.
-    pub(crate) async fn hub_may_close_till(&self, till_id: &str) -> Result<(), CoreError> {
-        self.hub_asked_if_known(
-            AskAct::CloseTill {
-                till: till_key(till_id),
-            },
-            None,
-        )
-        .await
+    /// A till is opened where the main device cannot be asked, because the hub
+    /// does not run here: opened all the same, and recorded.
+    pub(crate) fn hub_opens_alone(&self) -> bool {
+        self.hub_on() && self.hub_running().is_none()
+    }
+
+    /// What a closing till says beside it, where the branch has a hub and this
+    /// close is not a plain one: no main device in reach, or a payment in the
+    /// till that is not finished. A close is never held back by either.
+    pub(crate) fn hub_closes_past(&self, till_id: &str) -> Option<Value> {
+        if !self.hub_on() {
+            return None;
+        }
+        let Some(hub) = self.hub_running() else {
+            return Some(past_hub("no_main_device", None, None));
+        };
+        let till = till_key(till_id);
+        let (alone, card, bill) = hub.with(|r| {
+            let n = r.node();
+            let mut card = false;
+            let mut bill = false;
+            for b in n.state().bills.values() {
+                for c in b.claims.values() {
+                    if c.till.as_ref() == Some(&till) && !c.status.is_finished() {
+                        bill = true;
+                        card |= c.card_started;
+                    }
+                }
+            }
+            (n.hub().is_none(), card, bill)
+        });
+        let why = if card {
+            "card_unknown"
+        } else if bill {
+            "other"
+        } else if alone {
+            "no_main_device"
+        } else {
+            return None;
+        };
+        Some(past_hub(why, None, None))
     }
 
     /// Close someone else's till through the shop's own devices: it needs no
@@ -892,117 +1087,147 @@ impl MadarCore {
         reason: &str,
         approval: Option<&ApprovalView>,
     ) -> Result<(), CoreError> {
-        self.hub_asked_if_known(
-            AskAct::ForceCloseTill {
-                till: till_key(till_id),
-            },
-            approval,
-        )
-        .await?;
         let closed_at = self.corrected_now();
-        let id = uuid::Uuid::new_v4().to_string();
+        // A till is closed for someone once.
+        let id = format!("{till_id}:force-close");
         let mut payload = serde_json::json!({
             "till_id": till_id,
-            "request": { "id": id, "reason": reason, "closed_at": crate::time_compat::serde_text(closed_at) },
+            "request": { "id": queued_as(&id).to_string(), "reason": reason,
+                         "closed_at": crate::time_compat::serde_text(closed_at) },
         });
         if let Some(a) = approval {
             payload["approval"] = crate::approvals::approval_wire(a);
         }
         let (user_id, clock_offset_ms) = self.outbox_meta();
-        self.store.enqueue(&NewOutboxOp {
-            id: id.clone(),
-            op_type: FORCE_CLOSE_OP.into(),
-            idempotency_key: id,
-            payload: payload.to_string(),
-            event_at: closed_at.rfc3339(),
-            depends_on_seq: self.store.live_seq_of(till_id)?,
-            user_id,
-            clock_offset_ms,
-            till_id: Some(till_id.to_string()),
-            device_id: Some(self.lan_device_id()),
-            ..Default::default()
-        })?;
-        Ok(())
+        let asked = Asked {
+            op: NewOutboxOp {
+                id: id.clone(),
+                op_type: FORCE_CLOSE_OP.into(),
+                idempotency_key: id,
+                payload: payload.to_string(),
+                event_at: closed_at.rfc3339(),
+                depends_on_seq: self.store.live_seq_of(till_id)?,
+                user_id,
+                clock_offset_ms,
+                till_id: Some(till_id.to_string()),
+                device_id: Some(self.lan_device_id()),
+                ..Default::default()
+            },
+            facts: None,
+            what: What::ForceCloseTill {
+                till_id: till_id.to_string(),
+            },
+        };
+        let act = AskAct::ForceCloseTill {
+            till: till_key(till_id),
+        };
+        let key = format!("force-close:{till_id}");
+        match self
+            .hub_ask_first(&key, act, true, &asked, approval)
+            .await?
+        {
+            Gate::Done => Ok(()),
+            Gate::Go(going) => {
+                self.hub_commit(&asked, going)?;
+                self.force_closed_here(till_id)
+            }
+        }
     }
 
     // ── Voids and refunds ───────────────────────────────────────────────────
 
-    /// Before a line comes off a shared bill.
-    pub(crate) async fn hub_may_void_line(
+    /// Before a line comes off a shared bill: `asked` is the queued void.
+    pub(crate) async fn hub_ask_void_line(
         &self,
         ticket_id: &str,
         item_id: &str,
+        asked: &Asked,
         approval: Option<&ApprovalView>,
-    ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
-            return Ok(());
+    ) -> Result<Gate, CoreError> {
+        let Some(hub) = self.hub_or_wait()? else {
+            return Ok(Gate::Go(None));
         };
-        let bill = self.hub_bill_key(ticket_id);
+        let bill = self.hub_bill_named(ticket_id)?;
         self.hub_bring_in(&hub, ticket_id);
         let Some(line) = self.hub_line(ticket_id, item_id) else {
             return Err(self.hub_bill_changed());
         };
-        self.hub_asked(AskAct::VoidLine { bill, line }, approval)
-            .await
+        let key = format!("void-line:{line}");
+        let act = AskAct::VoidLine { bill, line };
+        self.hub_ask_first(&key, act, false, asked, approval).await
     }
 
-    /// Before a shared bill is voided; `op_id` is the queued void's.
-    pub(crate) async fn hub_may_void_bill(
+    /// Before a shared bill is voided.
+    pub(crate) async fn hub_ask_void_bill(
         &self,
         ticket_id: &str,
-        op_id: &str,
         reason: &str,
+        asked: &Asked,
         approval: Option<&ApprovalView>,
-    ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
-            return Ok(());
+    ) -> Result<Gate, CoreError> {
+        let Some(hub) = self.hub_or_wait()? else {
+            return Ok(Gate::Go(None));
         };
+        let bill = self.hub_bill_named(ticket_id)?;
         self.hub_bring_in(&hub, ticket_id);
-        self.hub_asked_if_known(
-            AskAct::VoidBill {
-                void: EventId::new(queued_as(op_id).to_string()),
-                bill: self.hub_bill_key(ticket_id),
-                reason: reason.to_string(),
-            },
-            approval,
-        )
-        .await
+        let key = format!("void-bill:{bill}");
+        let act = AskAct::VoidBill {
+            void: EventId::new(queued_as(&asked.op.id).to_string()),
+            bill,
+            reason: reason.to_string(),
+        };
+        self.hub_ask_first(&key, act, true, asked, approval).await
     }
 
     /// Before a sale is voided; `okey` is the sale's own key.
-    pub(crate) async fn hub_may_void_sale(
+    pub(crate) async fn hub_ask_void_sale(
         &self,
         okey: &str,
-        op_id: &str,
         reason: &str,
+        asked: &Asked,
         approval: Option<&ApprovalView>,
-    ) -> Result<(), CoreError> {
-        self.hub_asked_if_known(
-            AskAct::VoidSale {
-                void: EventId::new(queued_as(op_id).to_string()),
-                sale: SaleId::new(okey.to_lowercase()),
-                reason: reason.to_string(),
-            },
-            approval,
-        )
-        .await
+    ) -> Result<Gate, CoreError> {
+        let act = AskAct::VoidSale {
+            void: EventId::new(queued_as(&asked.op.id).to_string()),
+            sale: SaleId::new(okey.to_lowercase()),
+            reason: reason.to_string(),
+        };
+        let key = format!("void-sale:{okey}");
+        self.hub_ask_first(&key, act, true, asked, approval).await
+    }
+
+    /// The id of this very refund at an earlier press that was never answered:
+    /// the same again, or the shop's log counts two. `None`: a new one.
+    /// `Err(())`: it was allowed after all, and is queued.
+    pub(crate) fn hub_refund_id(&self, key: &str) -> Result<Option<uuid::Uuid>, ()> {
+        match self.hub_before(key) {
+            Before::Done => Err(()),
+            Before::Nothing => Ok(None),
+            Before::Asked(AskAct::Refund { refund, .. } | AskAct::RefundSale { refund, .. }) => {
+                Ok(uuid::Uuid::parse_str(refund.as_str()).ok())
+            }
+            Before::Asked(_) => Ok(None),
+        }
     }
 
     /// Before money is given back on a paid bill or a sale.
-    pub(crate) async fn hub_may_refund(
+    pub(crate) async fn hub_ask_refund(
         &self,
+        key: &str,
         okey: &str,
         refund: &str,
         amount: i64,
+        asked: &Asked,
         approval: Option<&ApprovalView>,
-    ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
-            return Ok(());
+    ) -> Result<Gate, CoreError> {
+        let Some(hub) = self.hub_or_wait()? else {
+            return Ok(Gate::Go(None));
         };
         self.hub_follow();
         let refund = RefundId::new(refund.to_lowercase());
         let bill = self.hub_bill_key(okey);
-        // The payment with the most left to give back.
+        // The payment with the most left to give back. A bill has more than one
+        // only when it was charged twice, and each of those is its own sale.
         let payment = hub.with(|r| {
             let bill = r.node().state().bill(&bill)?;
             let given = |p: &PaymentId| -> i64 {
@@ -1028,12 +1253,13 @@ impl MadarCore {
                 amount,
             },
         };
-        self.hub_asked_if_known(act, approval).await
+        self.hub_ask_first(key, act, true, asked, approval).await
     }
 
     // ── Charging ────────────────────────────────────────────────────────────
 
-    /// A bill opened before the shop had a hub, or that no device here sent.
+    /// A bill opened before the shop had a hub, or that no device here sent, and
+    /// what the server took off one.
     fn hub_bring_in(&self, hub: &Shared, ticket_id: &str) {
         self.hub_follow();
         if let Some(bill) = self.hub_brought(ticket_id) {
@@ -1041,6 +1267,221 @@ impl MadarCore {
                 self.push_diag("warn", format!("hub: bring in {why:?}"));
             }
         }
+        if let Some(row) = self.hub_ticket_row(ticket_id) {
+            self.hub_lines_off(hub, &self.hub_bill_key(ticket_id), &row);
+        }
+    }
+
+    /// The lines the server took off a bill, off the log's too.
+    fn hub_lines_off(&self, hub: &Shared, bill: &BillId, row: &Value) {
+        let off = voided_lines(row);
+        if off.is_empty() {
+            return;
+        }
+        let wrote = hub.with(|r| {
+            let Some(b) = r.node().state().bill(bill) else {
+                return Ok(());
+            };
+            let new: Vec<OpBody> = off
+                .into_iter()
+                .filter(|l| b.lines.get(l).is_some_and(|v| v.added && !v.cancelled))
+                .map(|line| OpBody::LineOffByServer {
+                    bill: bill.clone(),
+                    line,
+                })
+                .collect();
+            if new.is_empty() {
+                Ok(())
+            } else {
+                r.record(new)
+            }
+        });
+        if let Err(why) = wrote {
+            self.push_diag("warn", format!("hub: lines off {why:?}"));
+        }
+    }
+
+    /// What the server did by itself (from the dashboard, or by an old till),
+    /// written into the shop's log: tills it closed and lines it took off, by
+    /// the rows this device holds. After every pull, and at a start.
+    pub(crate) fn hub_read_feed(&self) {
+        let (Some(hub), Some(branch)) = (self.hub_running(), self.bound_branch()) else {
+            return;
+        };
+        self.hub_follow();
+        let (tills, bills) = hub.with(|r| {
+            let s = r.node().state();
+            let tills = s.tills.iter().filter(|(_, t)| t.open);
+            let bills = s.bills.iter().filter(|(_, b)| b.is_open());
+            (
+                tills.map(|(id, _)| id.clone()).collect::<Vec<_>>(),
+                bills.map(|(id, _)| id.clone()).collect::<Vec<_>>(),
+            )
+        });
+        let over: Vec<OpBody> = tills
+            .into_iter()
+            .filter(|t| {
+                let row = crate::sync_pull::row_of(&self.store, &branch, "till", t.as_str());
+                let ended = |row: &Value| {
+                    let set = |k: &str| row.get(k).is_some_and(|v| !v.is_null());
+                    set("closed_at") || set("force_closed_at")
+                };
+                row.as_ref().is_some_and(ended)
+            })
+            .map(|till| OpBody::TillOverByServer { till })
+            .collect();
+        if !over.is_empty() {
+            if let Err(why) = hub.with(|r| r.record(over)) {
+                self.push_diag("warn", format!("hub: tills over {why:?}"));
+            }
+        }
+        for bill in bills {
+            if let Some(row) = self.hub_ticket_row(bill.as_str()) {
+                self.hub_lines_off(&hub, &bill, &row);
+            }
+        }
+    }
+
+    /// The bill's lines on the sheet are not the log's. The first time it is
+    /// read again; still the same after that, the cashier goes on with the
+    /// figure shown, and it is recorded: they are standing in front of the
+    /// guest, and nothing here can say who is right.
+    fn hub_differs(&self, bill: &BillId, shown: usize, log: usize) -> Result<(), CoreError> {
+        let pull = self.bound_branch().and_then(|b| {
+            let key = format!("{}{b}", crate::sync_pull::K_LAST_OK);
+            self.store.kv_get(&key).ok().flatten()
+        });
+        let now = Differs { shown, log, pull };
+        let mut differs = lock(&self.hub.running.differs);
+        let online = self.current_session().is_some_and(|s| s.online);
+        let read_since = differs
+            .get(bill)
+            .is_some_and(|b| b.shown == shown && b.log == log && (!online || b.pull != now.pull));
+        if read_since {
+            return Ok(());
+        }
+        // Said again before the pull came: the first one stands.
+        differs
+            .entry(bill.clone())
+            .and_modify(|b| {
+                if (b.shown, b.log) != (shown, log) {
+                    *b = now.clone();
+                }
+            })
+            .or_insert(now);
+        drop(differs);
+        self.hub_read_again();
+        Err(self.hub_bill_changed())
+    }
+
+    // ── Going on without the main device ────────────────────────────────────
+
+    /// A phone: it leaves the shop, so it is never the last word on a bill.
+    fn hub_carried(&self) -> bool {
+        self.hub_own().is_some_and(|o| {
+            let list = o.directory();
+            list.device(list.me())
+                .is_some_and(|d| d.standing == madar_hub::Standing::Carried)
+        })
+    }
+
+    pub(crate) fn hub_ready(&self) -> bool {
+        self.hub_running().is_some_and(|hub| {
+            hub.with(|r| {
+                let n = r.node();
+                n.hub().is_some() && matches!(n.role(), Role::Hub { .. } | Role::Client { .. })
+            })
+        })
+    }
+
+    fn hub_alone(&self, ticket_id: &str) -> bool {
+        self.hub_past_of(ticket_id)
+            .is_some_and(|p| p["why"] == "no_main_device")
+    }
+
+    /// What was decided for `ticket_id` without the main device, for its
+    /// queued settle (`past_hub`).
+    pub(crate) fn hub_past_of(&self, ticket_id: &str) -> Option<Value> {
+        if !self.hub_on() {
+            return None;
+        }
+        let key = format!("{K_PAST}{}", self.hub_bill_key(ticket_id));
+        let raw = self.store.kv_get(&key).ok()??;
+        serde_json::from_str(&raw).ok()
+    }
+
+    /// The person signed in here is not on the main device's list (new today,
+    /// and the shop has no internet): a manager's PIN lets them work on this
+    /// device, and it is recorded.
+    pub(crate) async fn hub_vouch(
+        &self,
+        reason: String,
+        approval: &ApprovalView,
+    ) -> Result<(), CoreError> {
+        let Some(hub) = self.hub_or_wait()? else {
+            return Ok(());
+        };
+        let sp = self.session_parts()?;
+        let person = PersonId::new(sp.user_id.to_lowercase());
+        let on = madar_hub::claims::vouch_on(&person);
+        let at = self.corrected_now();
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        let id = uuid::Uuid::new_v4().to_string();
+        let op = NewOutboxOp {
+            id: id.clone(),
+            op_type: LET_IN_OP.into(),
+            idempotency_key: id.clone(),
+            payload: serde_json::json!({
+                "branch_id": sp.branch_id,
+                "request": { "id": id, "approved_by": approval.approver_id, "reason": reason.trim() },
+            })
+            .to_string(),
+            event_at: at.rfc3339(),
+            user_id,
+            clock_offset_ms,
+            device_id: Some(self.lan_device_id()),
+            ..Default::default()
+        };
+        // On disk before the PIN goes: the shop may say yes and nobody here
+        // live to hear it.
+        let given = approval.id.to_lowercase();
+        let kept = LetIn {
+            op,
+            at_ms: self.corrected_now_ms(),
+        };
+        let key = format!("{K_LET_IN}{given}");
+        self.store.kv_put(&key, &serde_json::to_string(&kept)?)?;
+        self.hub_given(&hub, Act::VouchPerson, on, approval).await?;
+        self.hub_queue_let_in()?;
+        self.send_in_background(Vec::new());
+        Ok(())
+    }
+
+    /// Queue who was let in, once the shop's log has the manager's word.
+    pub(crate) fn hub_queue_let_in(&self) -> CoreResult<()> {
+        let Some(hub) = self.hub_running() else {
+            return Ok(());
+        };
+        for (key, kept) in self.store.kv_list_prefix(K_LET_IN)? {
+            let kept: Option<LetIn> = serde_json::from_str(&kept).ok();
+            let given = ApprovalId::new(&key[K_LET_IN.len()..]);
+            let said = hub.with(|r| r.node().state().approvals.contains_key(&given));
+            // No answer comes for it any more.
+            let over = kept
+                .as_ref()
+                .is_none_or(|k| self.corrected_now_ms() - k.at_ms > PIN_KEPT_MS);
+            if !said && !over {
+                continue;
+            }
+            self.store.with_tx(|tx| {
+                if let Some(k) = kept.as_ref().filter(|_| said) {
+                    crate::store::enqueue_on(tx, &k.op)?;
+                }
+                tx.execute("DELETE FROM kv WHERE k = ?1", [&key])?;
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     /// Claim a bill for `till_id` before any money is taken: `collect` is what
@@ -1053,17 +1494,24 @@ impl MadarCore {
         collect: &tickets::TicketBillView,
         checked: bool,
     ) -> Result<Option<ClaimId>, CoreError> {
-        let Some(hub) = self.hub_running() else {
+        // A manager let this till go on by itself: the money may be in the drawer
+        // already, whoever is back by now.
+        if self.hub_alone(ticket_id) {
+            return Ok(None);
+        }
+        let Some(hub) = self.hub_or_wait()? else {
             return Ok(None);
         };
         let hub = &hub;
+        let bill = self.hub_bill_named(ticket_id)?;
         self.hub_bring_in(hub, ticket_id);
-        let bill = self.hub_bill_key(ticket_id);
         let till = till_key(till_id);
         // A till opened before the shop had a hub is told to it now.
-        let known = hub.with(|r| r.node().state().tills.contains_key(&till));
-        if !known {
-            self.hub_may_open_till(till_id).await?;
+        // Its row is queued or booked already, so there is nothing to lose here.
+        let open = hub.with(|r| r.node().state().tills.get(&till).is_some_and(|t| t.open));
+        if !open {
+            let act = AskAct::OpenTill { till: till.clone() };
+            self.hub_asked(act, None).await?;
         }
         let (goods, lines) = hub.with(|r| {
             r.node().state().bill(&bill).map_or((0, 0), |b| {
@@ -1079,8 +1527,14 @@ impl MadarCore {
         });
         // The sheet was opened on other lines than the shop's log has: a round
         // or a void it has not seen. A price that moved is not that.
-        if shown != Some(lines) {
+        let Some(shown) = shown else {
             return Err(self.hub_bill_changed());
+        };
+        let differ = shown != lines;
+        if differ {
+            self.hub_differs(&bill, shown, lines)?;
+        } else {
+            lock(&self.hub.running.differs).remove(&bill);
         }
         let on_top = if collect.tax_inclusive {
             0
@@ -1118,6 +1572,13 @@ impl MadarCore {
             .await
             .map_err(|why| self.hub_no(&why))?;
         self.hub_remember_taking(&bill, &claim, sheet.amount, false);
+        let past = format!("{K_PAST}{bill}");
+        if differ {
+            let said = past_hub("other", Some("figure_shown".into()), None);
+            let _ = self.store.kv_put(&past, &said.to_string());
+        } else {
+            let _ = self.store.kv_delete(&past);
+        }
         Ok(Some(claim))
     }
 
@@ -1129,6 +1590,7 @@ impl MadarCore {
 
     fn hub_forget_taking(&self, bill: &BillId) {
         let _ = self.store.kv_delete(&format!("{K_TAKING}{bill}"));
+        let _ = self.store.kv_delete(&format!("{K_PAST}{bill}"));
     }
 
     /// The claim this device took the money of `ticket_id` under, and how much:
@@ -1136,9 +1598,14 @@ impl MadarCore {
     /// sheet collected; a sheet that shows something else (a discount changed)
     /// has to ask again, unless the card machine already has the first amount.
     pub(crate) fn hub_taken(&self, ticket_id: &str, shown: Option<i64>) -> Option<(ClaimId, i64)> {
-        let hub = self.hub_running()?;
+        // Also while the hub does not run here (the app was started again): the
+        // money is in the drawer all the same.
+        if !self.hub_on() {
+            return None;
+        }
         let bill = self.hub_bill_key(ticket_id);
-        let (claim, amount, card) = hub.held(&bill).or_else(|| {
+        let held = self.hub_running().and_then(|hub| hub.held(&bill));
+        let (claim, amount, card) = held.or_else(|| {
             let raw = self.store.kv_get(&format!("{K_TAKING}{bill}")).ok()??;
             serde_json::from_str(&raw).ok()
         })?;
@@ -1147,18 +1614,18 @@ impl MadarCore {
 
     /// The settle of `ticket_id` is queued.
     pub(crate) fn hub_booked(&self, ticket_id: &str) {
-        if self.hub_running().is_some() {
+        if self.hub_on() {
             self.hub_forget_taking(&self.hub_bill_key(ticket_id));
         }
     }
 
     // ── Words ───────────────────────────────────────────────────────────────
 
-    fn hub_words(&self, key: &str, device: &str) -> String {
+    pub(crate) fn hub_words(&self, key: &str, device: &str) -> String {
         i18n::tr(&self.current_locale(), key).replace("{device}", device)
     }
 
-    fn hub_error(&self, code: &str, key: &str, device: &str) -> CoreError {
+    pub(crate) fn hub_error(&self, code: &str, key: &str, device: &str) -> CoreError {
         CoreError::Forbidden {
             resource: format!("{HUB_REFUSED}{code}"),
             action: self.hub_words(key, device),
@@ -1182,7 +1649,7 @@ impl MadarCore {
     }
 
     /// The main device's no, as the person reads it.
-    fn hub_no(&self, why: &Refusal) -> CoreError {
+    pub(crate) fn hub_no(&self, why: &Refusal) -> CoreError {
         let named = |d: &Option<DeviceId>| match d {
             Some(d) => self.hub_device_name(d),
             None => self.hub_words("hub.another_device", ""),
@@ -1317,7 +1784,15 @@ impl MadarCore {
     /// The main device now. All empty where the branch has no hub.
     pub fn hub_status(&self) -> HubStatusView {
         let Some(hub) = self.hub_running() else {
-            return HubStatusView::default();
+            if !self.hub_on() {
+                return HubStatusView::default();
+            }
+            // Never as if there were none: bills are not charged as usual.
+            return HubStatusView {
+                on: true,
+                problem: self.hub_words("hub.not_running", ""),
+                ..Default::default()
+            };
         };
         let (main, here, ready) = hub.with(|r| {
             let n = r.node();
@@ -1332,6 +1807,11 @@ impl MadarCore {
             main_device: main.map(|d| self.hub_device_name(&d)),
             here,
             ready,
+            problem: if self.device_credential().is_none() {
+                self.hub_words("hub.no_credential", "")
+            } else {
+                String::new()
+            },
         }
     }
 
@@ -1423,9 +1903,14 @@ impl MadarCore {
         waive_service: bool,
         checked: bool,
     ) -> Result<Option<String>, CoreError> {
-        let Some(hub) = self.hub_running() else {
+        if !self.hub_on() {
             return Ok(None);
-        };
+        }
+        // The sheet opens (again) and a main device is back: it decides.
+        if self.hub_ready() && self.hub_alone(&ticket_id) {
+            let key = format!("{K_PAST}{}", self.hub_bill_key(&ticket_id));
+            self.store.kv_delete(&key)?;
+        }
         if self.cached_ticket(&ticket_id).is_none() {
             return Err(self.hub_bill_changed());
         }
@@ -1445,8 +1930,22 @@ impl MadarCore {
                     waive_service,
                 )
             });
-        self.hub_claim(&ticket_id, &till_id, &collect, checked)
-            .await?;
+        let claim = self
+            .hub_claim(&ticket_id, &till_id, &collect, checked)
+            .await;
+        // A phone with nobody to ask says where the bill can be charged.
+        if let Err(CoreError::Forbidden { resource, .. }) = &claim {
+            if resource == "HUB_NOT_READY"
+                && self.hub_carried()
+                && self.hub_starting_seconds().is_none()
+            {
+                return Err(self.hub_error("PHONE", "hub.charge_on_a_till", ""));
+            }
+        }
+        claim?;
+        let Some(hub) = self.hub_running() else {
+            return Ok(None);
+        };
         let away = hub.may_be_missing(&self.hub_bill_key(&ticket_id));
         if away.is_empty() {
             return Ok(None);
@@ -1455,6 +1954,50 @@ impl MadarCore {
         Ok(Some(
             self.hub_words("hub.may_have_more", &names.join(" · ")),
         ))
+    }
+
+    /// Charge a shared bill on this fixed till with no main device possible:
+    /// "Another till may have taken this money." A manager's PIN and a reason,
+    /// recorded; if another till did take it, both are booked and flagged. A
+    /// phone never can: where to charge it instead is in the words.
+    pub fn hub_charge_alone(
+        &self,
+        ticket_id: String,
+        reason: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), CoreError> {
+        if !self.hub_on() {
+            return Ok(());
+        }
+        if self.hub_carried() {
+            return Err(self.hub_error("PHONE", "hub.charge_on_a_till", ""));
+        }
+        // One came back, or is on its way: it decides.
+        if self.hub_ready() || self.hub_starting_seconds().is_some() {
+            return Err(self.hub_error("NOT_READY", "hub.not_ready", ""));
+        }
+        let reason = reason.trim().to_string();
+        if reason.is_empty() {
+            return Err(CoreError::Validation {
+                field: "reason".into(),
+                detail: self.hub_words("hub.say_why", ""),
+            });
+        }
+        let cap = Cap::TillForceClose.key();
+        let by = match &approval {
+            Some(a) if a.capability == cap => Some(a.approver_id.clone()),
+            _ if self.can(cap.to_string()) => self.current_session().map(|s| s.user_id),
+            _ => {
+                return Err(CoreError::Forbidden {
+                    resource: "approval".into(),
+                    action: self.hub_words("approval.why_not_held", ""),
+                })
+            }
+        };
+        let bill = self.hub_bill_key(&ticket_id);
+        let past = past_hub("no_main_device", Some(reason), by);
+        self.store
+            .kv_put(&format!("{K_PAST}{bill}"), &past.to_string())
     }
 
     /// The guest's card is going into the machine.
@@ -1474,6 +2017,10 @@ impl MadarCore {
     /// no.
     pub fn hub_let_go(&self, ticket_id: String, declined: bool) -> Result<(), CoreError> {
         let Some(hub) = self.hub_running() else {
+            if self.hub_on() {
+                let key = format!("{K_PAST}{}", self.hub_bill_key(&ticket_id));
+                let _ = self.store.kv_delete(&key);
+            }
             return Ok(());
         };
         let why = if declined {
@@ -1498,7 +2045,7 @@ impl MadarCore {
         ticket_id: String,
         approval: Option<ApprovalView>,
     ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
+        let Some(hub) = self.hub_or_wait()? else {
             return Ok(());
         };
         let claim = self.hub_lost_claim(&hub, &self.hub_bill_key(&ticket_id))?;
@@ -1516,7 +2063,7 @@ impl MadarCore {
         reference: Option<String>,
         approval: Option<ApprovalView>,
     ) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
+        let Some(hub) = self.hub_or_wait()? else {
             return Ok(());
         };
         let bill = self.hub_bill_key(&ticket_id);
@@ -1528,40 +2075,59 @@ impl MadarCore {
         {
             return Err(self.hub_no(&Refusal::ReferenceNeeded));
         }
+        let act = AskAct::ResolvePayment {
+            claim: claim.clone(),
+            found: reference.clone(),
+        };
+        // The machine took nothing: nothing to book, and asking again is
+        // harmless.
+        let Some(reference) = reference else {
+            return self.hub_asked(act, approval.as_ref()).await;
+        };
+        let method = checkout::raw_payment_method(&self.store, &payment_method_id)?
+            .filter(|m| !m.is_cash)
+            .ok_or_else(|| CoreError::Validation {
+                field: "payment_method".into(),
+                detail: "unknown payment method".into(),
+            })?
+            .name;
         // Whose till it was taken in, and how much: the dead till's own claim.
-        let taken = hub.with(|r| {
-            let c = r.node().state().bill(&bill)?.claims.get(&claim)?.clone();
-            Some((c.amount, c.till?))
-        });
-        let method = match &reference {
-            Some(_) => Some(
-                checkout::raw_payment_method(&self.store, &payment_method_id)?
-                    .filter(|m| !m.is_cash)
-                    .ok_or_else(|| CoreError::Validation {
-                        field: "payment_method".into(),
-                        detail: "unknown payment method".into(),
-                    })?
-                    .name,
-            ),
-            None => None,
-        };
-        self.hub_asked(
-            AskAct::ResolvePayment {
-                claim: claim.clone(),
-                found: reference.clone(),
-            },
-            approval.as_ref(),
-        )
-        .await?;
-        let (Some(reference), Some(method)) = (reference, method) else {
-            return Ok(());
-        };
-        // The main device wrote the payment; this is what the server books.
-        let (amount, till) = taken.ok_or_else(|| self.hub_bill_changed())?;
-        self.hub_queue_marked_payment(&ticket_id, &claim, &till, method, reference, amount)?;
+        let (amount, till) = hub
+            .with(|r| {
+                let c = r.node().state().bill(&bill)?.claims.get(&claim)?;
+                Some((c.amount, c.till.clone()?))
+            })
+            .ok_or_else(|| self.hub_bill_changed())?;
+        let asked =
+            self.hub_marked_payment(&ticket_id, &claim, &till, method, reference, amount)?;
+        // The main device writes the payment; this is what the server books.
+        let key = format!("resolve:{claim}");
+        if let Gate::Go(going) = self
+            .hub_ask_first(&key, act, false, &asked, approval.as_ref())
+            .await?
+        {
+            self.hub_commit(&asked, going)?;
+        }
         self.hub_follow();
         self.send_in_background(Vec::new());
         Ok(())
+    }
+
+    /// The till that stands behind "You already have a till open", wherever it
+    /// is: a manager's PIN closes it (`force_close_till_approved`), and the
+    /// person goes on. `None`: none is known, or the branch has no hub.
+    pub fn hub_my_open_till(&self) -> Option<String> {
+        self.hub_till_of_mine()
+    }
+
+    /// Someone new whom the main device's list lacks (`HUB_PERSON`): a manager's
+    /// PIN lets them work on this device until the list has them.
+    pub async fn hub_let_me_in(
+        &self,
+        reason: String,
+        approval: ApprovalView,
+    ) -> Result<(), CoreError> {
+        self.hub_vouch(reason, &approval).await
     }
 
     /// [`Self::force_close_till`] with a manager's PIN, for someone who may not
@@ -1577,7 +2143,7 @@ impl MadarCore {
 }
 
 impl MadarCore {
-    fn hub_queue_marked_payment(
+    fn hub_marked_payment(
         &self,
         ticket_id: &str,
         claim: &ClaimId,
@@ -1585,7 +2151,7 @@ impl MadarCore {
         method: String,
         reference: String,
         amount: i64,
-    ) -> CoreResult<()> {
+    ) -> CoreResult<Asked> {
         let till_id = uuid::Uuid::parse_str(till.as_str()).map_err(|_| CoreError::Validation {
             field: "till_id".into(),
             detail: "bad shift id".into(),
@@ -1602,26 +2168,29 @@ impl MadarCore {
         };
         // Its own row: the dead till may still come back with the same payment.
         let op_id = format!("{ticket_id}:settle:{claim}");
-        self.hub_note(&op_id, || Facts {
+        let facts = Facts {
             claim: Some(claim.clone()),
             payment_written: true,
             amount: Some(amount),
             ..Facts::default()
-        });
+        };
         let (user_id, clock_offset_ms) = self.outbox_meta();
-        self.store.enqueue(&NewOutboxOp {
-            id: op_id.clone(),
-            op_type: "settle_open_ticket".into(),
-            idempotency_key: op_id,
-            payload: serde_json::to_string(&cmd)?,
-            event_at: paid_at.rfc3339(),
-            depends_on_seq: self.store.live_seq_of(ticket_id)?,
-            user_id,
-            clock_offset_ms,
-            till_id: None,
-            ..Default::default()
-        })?;
-        Ok(())
+        Ok(Asked {
+            op: NewOutboxOp {
+                id: op_id.clone(),
+                op_type: "settle_open_ticket".into(),
+                idempotency_key: op_id,
+                payload: serde_json::to_string(&cmd)?,
+                event_at: paid_at.rfc3339(),
+                depends_on_seq: self.store.live_seq_of(ticket_id)?,
+                user_id,
+                clock_offset_ms,
+                till_id: None,
+                ..Default::default()
+            },
+            facts: Some(facts),
+            what: What::MarkedPayment,
+        })
     }
 }
 
@@ -1631,8 +2200,34 @@ fn request_id() -> RequestId {
     RequestId::new(uuid::Uuid::new_v4().to_string())
 }
 
-fn till_key(till_id: &str) -> TillId {
+pub(crate) fn till_key(till_id: &str) -> TillId {
     TillId::new(till_id.to_lowercase())
+}
+
+/// A decision taken without the main device, or over its word, as the act's
+/// envelope carries it: booked as always, and flagged for the owner once.
+pub(crate) fn past_hub(why: &str, reason: Option<String>, approved_by: Option<String>) -> Value {
+    serde_json::json!({
+        "id": uuid::Uuid::new_v4().to_string(),
+        "why": why,
+        "reason": reason,
+        "approved_by": approved_by,
+    })
+}
+
+/// `payload` with the decision beside it, for `replay_envelope` to put on the
+/// envelope. Without one, the very same text.
+pub(crate) fn with_past_hub(payload: String, past: Option<Value>) -> String {
+    let Some(past) = past else {
+        return payload;
+    };
+    match serde_json::from_str::<Value>(&payload) {
+        Ok(mut v) if v.is_object() => {
+            v["past_hub"] = past;
+            v.to_string()
+        }
+        _ => payload,
+    }
 }
 
 /// What a cart's or a round's lines are to the shop's devices: each line's
@@ -1665,6 +2260,7 @@ const RIGHTS: &[(Act, &[Cap])] = &[
     (Act::ForceCloseTill, &[Cap::TillForceClose]),
     (Act::ReleaseClaim, &[Cap::TillForceClose]),
     (Act::ResolvePayment, &[Cap::TillForceClose]),
+    (Act::VouchPerson, &[Cap::TillForceClose]),
 ];
 
 /// A person's rights as the main device checks them. "Only their own" is
@@ -1727,6 +2323,15 @@ fn placed(row: &Value) -> Vec<(i64, i64, &Value)> {
             *next = place + 1;
             (round, place, item)
         })
+        .collect()
+}
+
+/// The lines of the server's row that were taken off, by the shop's names.
+fn voided_lines(row: &Value) -> Vec<LineId> {
+    placed(row)
+        .into_iter()
+        .filter(|(_, _, i)| i.get("voided").and_then(Value::as_bool) == Some(true))
+        .filter_map(|(_, _, i)| line_of(row, i.get("id")?.as_str()?))
         .collect()
 }
 

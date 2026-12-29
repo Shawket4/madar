@@ -19,7 +19,7 @@ use crate::MadarCore;
 
 /// What the server says of the acts of an op, by its name: a status and a code.
 /// Every other act, and every operation, is kept.
-type Refuses = Arc<Mutex<BTreeMap<&'static str, (u16, &'static str)>>>;
+pub(crate) type Refuses = Arc<Mutex<BTreeMap<&'static str, (u16, &'static str)>>>;
 
 fn says(req: &SeenRequest, refuses: &Refuses) -> Option<StubResponse> {
     if req.path.starts_with("/devices/me/hub-session") {
@@ -59,13 +59,13 @@ fn says(req: &SeenRequest, refuses: &Refuses) -> Option<StubResponse> {
     ))
 }
 
-async fn shop_server(refuses: &Refuses) -> Stub {
+pub(crate) async fn shop_server(refuses: &Refuses) -> Stub {
     let refuses = refuses.clone();
     server_with(Arc::default(), move |req| says(req, &refuses)).await
 }
 
 /// Time passes, and every device's pump makes its passes.
-async fn send(cores: &[&MadarCore], seconds: i64) {
+pub(crate) async fn send(cores: &[&MadarCore], seconds: i64) {
     for _ in 0..seconds {
         pass(cores, 1).await;
         for core in cores {

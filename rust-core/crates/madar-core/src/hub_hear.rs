@@ -19,6 +19,8 @@ use crate::{hub_run, kds, lan_sync, mirror_id, LanBridge, MadarCore};
 /// The act a copy stands for, by the copy's id, and whether something was left
 /// out of it ([`HubAct::cut`]).
 pub(crate) const K_ACT: &str = "hub:act:";
+/// What the feed deleted while the hub did not run here, for its log.
+const K_HEARD: &str = "hub:heard:";
 
 impl MadarCore {
     /// Tell the shop's devices something nobody books. `false`: the branch has
@@ -142,6 +144,9 @@ impl MadarCore {
         }
         // First, so that the copy is never taken for one to send.
         if self.store.kv_put(&key, &about).is_ok() {
+            // Sent from here once the hub is off, it says which act it is.
+            let mut envelope = envelope.clone();
+            envelope["act"] = act.into();
             crate::mirror_replay_op_at(
                 &self.store,
                 &envelope.to_string(),
@@ -190,20 +195,103 @@ impl MadarCore {
         serde_json::from_str(&about).ok()
     }
 
-    /// A guest the server deleted (erased, or merged into another) is blanked in
-    /// this device's copy of the shop's log as well.
-    pub(crate) fn hub_forget(&self, page: &madar_api::models::PullResponse) {
-        let Some(hub) = self.hub_running() else {
+    /// What a page of the feed says that the shop's log has to know: a guest the
+    /// server deleted (erased, or merged into another) is blanked in this
+    /// device's copy as well, and a bill it closed by itself (on the dashboard,
+    /// or by an old till) is over. While the hub does not run here it is kept:
+    /// the feed says each of them once.
+    pub(crate) fn hub_heard_from_server(&self, page: &madar_api::models::PullResponse) {
+        let known = || matches!(self.store.kv_get(hub_run::K_BRANCH), Ok(Some(_)));
+        let hub = self.hub_running();
+        let on = self.hub_on();
+        if !on && !known() {
             return;
-        };
+        }
         for c in page.changes.as_deref().unwrap_or_default() {
-            let gone = c.op == "delete" || c.data.is_null();
-            if gone && c.r#type == crate::customer_sync::TYPE {
-                if let Err(e) = hub.with(|r| r.forget(&c.id.to_string())) {
-                    self.push_diag("warn", format!("hub: a guest is still in the log: {e}"));
+            // By what it says it is: a bill's deletion carries how it ended.
+            if c.op != "delete" && !c.data.is_null() {
+                continue;
+            }
+            let ours = match c.r#type.as_str() {
+                crate::customer_sync::TYPE => true,
+                "open_ticket" => on,
+                _ => false,
+            };
+            if !ours {
+                continue;
+            }
+            let id = c.id.to_string();
+            let told = hub
+                .as_ref()
+                .is_some_and(|hub| self.hub_tell_log(hub, &c.r#type, &id, &c.data));
+            if !told {
+                let key = format!("{K_HEARD}{}:{id}", c.r#type);
+                if let Err(e) = self.store.kv_put(&key, &c.data.to_string()) {
+                    self.push_diag("warn", format!("hub: {} not kept: {e}", c.r#type));
                 }
             }
         }
+        // Tills it closed, and lines it took off a bill.
+        self.hub_run_ensure();
+        self.hub_read_feed();
+    }
+
+    /// What was heard while the hub did not run here.
+    pub(crate) fn hub_heard_meanwhile(&self) {
+        let Some(hub) = self.hub_running() else {
+            return;
+        };
+        for (key, data) in self.store.kv_list_prefix(K_HEARD).unwrap_or_default() {
+            let Some((ty, id)) = key[K_HEARD.len()..].split_once(':') else {
+                continue;
+            };
+            let data = serde_json::from_str(&data).unwrap_or(Value::Null);
+            if self.hub_tell_log(&hub, ty, id, &data) {
+                let _ = self.store.kv_delete(&key);
+            }
+        }
+    }
+
+    /// `false`: not on the disk, so say it again later.
+    fn hub_tell_log(&self, hub: &madar_hub_run::Shared, ty: &str, id: &str, data: &Value) -> bool {
+        if ty == crate::customer_sync::TYPE {
+            return match hub.with(|r| r.forget(id)) {
+                Ok(()) => true,
+                Err(e) => {
+                    self.push_diag("warn", format!("hub: a guest is still in the log: {e}"));
+                    false
+                }
+            };
+        }
+        // An older server says only that the bill is gone, and not how.
+        if data.get("status").and_then(Value::as_str).is_none() {
+            return true;
+        }
+        self.hub_follow();
+        let name = data.get("client_key").and_then(Value::as_str).unwrap_or(id);
+        let bill = madar_hub::BillId::new(name.to_lowercase());
+        let rounds = data
+            .get("rounds")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|r| Some(madar_hub::RoundId::new(r.as_str()?.to_lowercase())))
+            .collect();
+        let at = ["settled_at", "voided_at"]
+            .iter()
+            .find_map(|k| madar_time::wire::parse_rfc3339(data.get(*k)?.as_str()?))
+            .map_or_else(
+                || self.corrected_now_ms(),
+                |t| madar_time::wire::unix_millis(t.to_offset(madar_time::UtcOffset::UTC)),
+            );
+        let wrote = hub.with(|r| {
+            // Only a bill the shop still takes for open.
+            if !r.node().state().bill(&bill).is_some_and(|b| b.is_open()) {
+                return Ok(());
+            }
+            r.record(vec![madar_hub::OpBody::BillEnded { bill, rounds, at }])
+        });
+        wrote.is_ok()
     }
 
     /// The hub stopped here: a copy with something left out must not be sent

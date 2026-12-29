@@ -46,6 +46,11 @@ struct HubListAnswer {
     /// `None`: the hub is switched off, stop asking.
     #[serde(default)]
     again_in_seconds: Option<u32>,
+    /// How far this device's pull must be before it works with the hub: bills
+    /// from before the switch-on have no names the devices share. `None` with
+    /// the hub on: not known yet.
+    #[serde(default)]
+    pull_past: Option<i64>,
 }
 
 /// What the app must do for the hub here, and what Settings shows.
@@ -162,10 +167,14 @@ impl MadarCore {
             Arc::new(Kept(self.store.clone())),
             &self.hub_server_keys(),
         ));
-        *held = Some(own.clone());
+        let another = held.replace(own.clone()).is_some();
         drop(held);
-        self.hub_links_stop();
-        self.hub_run_drop();
+        // Only when it was somebody else a moment ago: at a start there is
+        // nothing to stop, and what is known of the others' acts stays.
+        if another {
+            self.hub_links_stop();
+            self.hub_run_drop();
+        }
         Some(own)
     }
 
@@ -196,25 +205,36 @@ impl MadarCore {
 
     /// Take the list the offline bundle just brought, if it brought one.
     pub(crate) async fn hub_take_list(&self) {
-        let Some(list) = self
+        let Some(bundle) = self
             .store
             .kv_get(crate::session::BUNDLE_KEY)
             .ok()
             .flatten()
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
-            .and_then(|v| v.get("device_list").cloned())
+        else {
+            return;
+        };
+        let Some(list) = bundle
+            .get("device_list")
+            .cloned()
             .and_then(|l| serde_json::from_value::<SignedList>(l).ok())
         else {
             return;
         };
-        self.hub_take(list).await;
+        let past = bundle
+            .get("hub_pull_past")
+            .and_then(serde_json::Value::as_i64);
+        self.hub_take(list, past).await;
         self.hub_keep_asking();
     }
 
-    async fn hub_take(&self, list: SignedList) {
+    async fn hub_take(&self, list: SignedList, pull_past: Option<i64>) {
         let Some(own) = self.hub_own() else {
             return;
         };
+        if let Some(seq) = pull_past {
+            self.hub_pull_past(seq);
+        }
         let mut taken = own.take(list.clone(), &self.hub_server_keys());
         if taken == Err(ListProblem::UnknownKey) && self.fetch_authz_keys().await.is_some() {
             taken = own.take(list, &self.hub_server_keys());
@@ -258,7 +278,7 @@ impl MadarCore {
         let Some(answer) = answer else {
             return Some(LIST_AGAIN);
         };
-        self.hub_take(answer.list).await;
+        self.hub_take(answer.list, answer.pull_past).await;
         answer
             .again_in_seconds
             .map(|s| Duration::from_secs(s.into()).max(LIST_SOONEST))
@@ -424,6 +444,9 @@ impl MadarCore {
         if !own.asked() {
             return Ok(());
         }
+        // The rules first, whatever becomes of the key: a device without one is
+        // cut off from the others, not without a hub.
+        self.hub_run_ensure();
         own.unlock(secret).map_err(|e| CoreError::Internal {
             detail: e.to_string(),
         })?;
@@ -489,6 +512,7 @@ impl MadarCore {
         if !self.hub_own().is_some_and(|o| o.asked()) {
             return Ok(());
         }
+        self.hub_run_ensure();
         let secret = crate::hub_secret::kept(&self.config.db_path)
             .map_err(|detail| CoreError::Internal { detail })?;
         self.hub_unlock_with(&secret).await
@@ -501,6 +525,7 @@ impl MadarCore {
     pub async fn hub_in_front(&self, front: bool) {
         let stays = self.hub_setup().keep_awake;
         self.hub.away.store(!front && !stays, Ordering::Relaxed);
+        self.hub_run_ensure();
         if self.hub_own().is_some_and(|o| o.asked()) {
             self.hub_links().await;
         }

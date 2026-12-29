@@ -102,7 +102,7 @@ fn dawam_stuck_sql(alias: &str, before_ms: i64) -> String {
 
 /// An op to enqueue. `id` is the client uuid (re-enqueue with the same `id` is a
 /// no-op, so retries/replays don't duplicate).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct NewOutboxOp {
     pub id: String,
     pub op_type: String,

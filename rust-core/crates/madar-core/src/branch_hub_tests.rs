@@ -26,6 +26,16 @@ pub(crate) fn list(
     on: bool,
     devices: &[(&MadarCore, Option<PublicKey>)],
 ) -> SignedList {
+    list_of(version, on, devices, madar_hub::line::Standing::Fixed)
+}
+
+/// [`list`], of devices that all stand in the shop as `standing`.
+pub(crate) fn list_of(
+    version: i64,
+    on: bool,
+    devices: &[(&MadarCore, Option<PublicKey>)],
+    standing: madar_hub::line::Standing,
+) -> SignedList {
     let body = serde_json::to_string(&ListBody {
         v: ListBody::VERSION,
         org_id: ORG.into(),
@@ -39,7 +49,7 @@ pub(crate) fn list(
                 device: madar_hub::DeviceId::new(core.lan_device_id()),
                 key: *key,
                 name: "Till".into(),
-                standing: madar_hub::line::Standing::Fixed,
+                standing,
                 registered_at_ms: 1,
                 checks_pins: true,
             })
@@ -76,7 +86,11 @@ pub(crate) async fn server_with(
         if req.path.starts_with("/devices/me/hub-list") {
             let l = list.lock().unwrap().clone();
             return l.map(|l| {
-                StubResponse::json(200, json!({ "list": l, "again_in_seconds": 60 })).on_auth()
+                StubResponse::json(
+                    200,
+                    json!({ "list": l, "again_in_seconds": 60, "pull_past": 0 }),
+                )
+                .on_auth()
             });
         }
         if req.method == "POST" && req.path.starts_with("/devices/me/hub-key") {
@@ -119,6 +133,10 @@ pub(crate) async fn bundle(core: &MadarCore, list: Option<SignedList>) {
         .unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
     if let Some(l) = list {
+        // The server says how far to pull with every list that is on.
+        if serde_json::from_str::<ListBody>(&l.body).is_ok_and(|b| b.hub_on) {
+            v["hub_pull_past"] = 0.into();
+        }
         v["device_list"] = serde_json::to_value(l).unwrap();
     }
     core.store

@@ -62,6 +62,7 @@ export 'src/delivery_printing.dart' show printDeliveryPaper;
 export 'src/discount_sheet.dart' show cartDiscountLabel, showCartDiscountSheet;
 export 'src/done_card.dart'
     show DoneCard, DoneCardResult, DonePage, showDoneCard, showDonePage;
+export 'src/hub_way_on.dart' show HubWay, HubWayOn, hubCodeOf;
 export 'src/kitchen_chit_sheet.dart'
     show
         CartChitPreviewNotifier,
