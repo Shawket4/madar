@@ -5934,6 +5934,14 @@ fn notice_text(locale: &str, key: &str, args: &Value) -> String {
                     w
                 }
             }
+            ("method", Value::String(x)) => {
+                let w = i18n::tr(locale, &format!("staff.paid_by_{x}"));
+                if w.starts_with("staff.") {
+                    x.clone()
+                } else {
+                    w
+                }
+            }
             ("date", Value::String(x)) => wire::parse_date_ymd(&x[..x.len().min(10)])
                 .map(|d| {
                     format!(
@@ -12476,6 +12484,17 @@ mod tests {
             "Your shifts on 3 Oct, 5 Oct changed"
         );
         assert!(n("ar", "staff.n_shift_changed", many).contains("3 أكتوبر، 5 أكتوبر"));
+    }
+
+    /// The way someone was paid is a code: the inbox says it in words, as the
+    /// server's push does (`push::render`).
+    #[test]
+    fn a_paid_notice_names_the_way_in_the_readers_language() {
+        let paid = |lang: &str, m: &str| notice_text(lang, "staff.n_paid", &json!({ "method": m }));
+        assert_eq!(paid("en", "bank"), "Your pay is marked paid (bank)");
+        assert_eq!(paid("ar", "cash"), "مرتبك اتعلّم إنه اتدفع (كاش)");
+        assert_eq!(paid("ar", "wallet"), "مرتبك اتعلّم إنه اتدفع (محفظة)");
+        assert_eq!(paid("ar", "cheque"), "مرتبك اتعلّم إنه اتدفع (cheque)");
     }
 
     #[test]
