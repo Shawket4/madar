@@ -94,6 +94,53 @@ jobs:
           path: bindings.patch
           retention-days: 3
 
+  kitchen-bindings:
+    name: The kitchen app's bindings, generated
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          base=https://github.com/Shawket4/madar-shared
+          git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+          {
+            echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+            echo GIT_CONFIG_COUNT=1
+            echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+            echo "GIT_CONFIG_VALUE_0=$base"
+          } >> "$GITHUB_ENV"
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: hub-kitchen-bindings
+          cache-on-failure: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/kitchen/package-lock.json
+      - run: npm ci
+        working-directory: apps/kitchen
+      - run: cargo build -p madar_kitchen_ffi --locked
+        working-directory: rust-core
+      - run: |
+          ../../node_modules/.bin/ubrn generate jsi bindings --library \
+            --ts-dir src/generated --cpp-dir cpp/generated \
+            ../../../../rust-core/target/debug/libmadar_kitchen_ffi.so
+        working-directory: apps/kitchen/modules/madar-kitchen-core
+      - run: git add -A && git diff --cached --stat && git diff --cached --binary > kitchen.patch
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kitchen-bindings
+          path: kitchen.patch
+          retention-days: 3
+
   core:
     name: Core tests (${{ matrix.name }})
     runs-on: ubuntu-latest
