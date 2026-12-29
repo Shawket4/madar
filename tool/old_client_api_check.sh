@@ -7,7 +7,7 @@
 # gift loyalty responses in tool/old_client_api_check/loyalty_tracks/
 # (tests/loyalty_tracks_parse.rs) instead of the till goldens.
 #
-# The FIELD releases (v0.19.0 to v0.30.0, every build in the field) are checked
+# The FIELD releases (v0.19.0 to v0.31.0, every build in the field) are checked
 # one per distinct pair of generated models (madar-api) and pinned madar-shared
 # tag, by the patch named below; the other patches share its models:
 #   v0.19.1  covers v0.19.0           (madar-api 6396166b, shared v0.16.0)
@@ -24,6 +24,7 @@
 #   v0.27.0                           (madar-api 24473b52, shared v0.27.0)
 #   v0.28.0                           (madar-api e505d431, shared v0.28.0)
 #   v0.30.0  covers v0.29.0           (madar-api cc006305, shared v0.29.0)
+#   v0.31.0                           (madar-api 4b31f5ae, shared v0.30.0)
 # A new POS tag gets its own line here when its madar-api tree or its
 # madar-shared tag is new (`git rev-parse <tag>:rust-core/crates/madar-api`).
 #
@@ -70,8 +71,8 @@ declare -a RELEASES=("v0.5.0:v0.5.0:v050" "v0.5.1:v0.5.1:v051" "v0.6.0:97c4a29:v
                      "v0.21.7:v0.21.7:v0217" "v0.22.1:v0.22.1:v0221" "v0.23.0:v0.23.0:v0230"
                      "v0.24.1:v0.24.1:v0241" "v0.25.0:v0.25.0:v0250"
                      "v0.26.0:v0.26.0:v0260" "v0.27.0:v0.27.0:v0270" "v0.28.0:v0.28.0:v0280"
-                     "v0.30.0:v0.30.0:v0300")
-FIELD_FEATURES=" v0191 v0201 v0203 v0217 v0221 v0230 v0241 v0250 v0260 v0270 v0280 v0300 "
+                     "v0.30.0:v0.30.0:v0300" "v0.31.0:v0.31.0:v0310")
+FIELD_FEATURES=" v0191 v0201 v0203 v0217 v0221 v0230 v0241 v0250 v0260 v0270 v0280 v0300 v0310 "
 
 REGEN=0
 ONLY=()
