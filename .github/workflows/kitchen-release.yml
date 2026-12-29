@@ -228,6 +228,8 @@ jobs:
     name: Build iOS + upload to TestFlight
     needs: version
     runs-on: macos-26
+    outputs:
+      testflight: ${{ steps.asc.outputs.ready }}
     env:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -389,6 +391,18 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" apps/kitchen/GoogleService-Info.plist 2>/dev/null || true
 
+  # What to Test on that build, from the commit names.
+  testflight-notes:
+    name: TestFlight notes
+    needs: build-ios
+    if: needs.build-ios.outputs.testflight == 'true'
+    uses: ./.github/workflows/testflight-notes.yml
+    with:
+      app: kitchen
+      bundle_id: cloud.madar.kitchen
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    secrets: inherit
+
   # ── Linux AppImage (Tauri) ───────────────────────────────────────────────
   # The kitchen screens (react-native-web, `expo export -p web`) in a Tauri 2
   # window, madar-core linked natively (apps/kitchen/src-tauri calls
@@ -495,6 +509,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Every commit and tag: What's new is written from the commit names.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          path: src
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -509,6 +529,7 @@ jobs:
       - name: Compose release notes
         run: |
           {
+            (cd src && python3 .github/scripts/whats_new.py --app kitchen --tag "$GITHUB_REF_NAME")
             echo "Madar Kitchen ${{ needs.version.outputs.version }}, build ${{ github.run_number }}."
             echo
             echo "- **Android:** \`MadarKitchen-${{ needs.version.outputs.version }}.aab\` for Play Console, \`.apk\` to sideload a kitchen tablet."
@@ -527,7 +548,6 @@ jobs:
           prerelease: ${{ steps.meta.outputs.pre == 'true' }}
           # The repo's "Latest" release is the POS's; a kitchen one never takes it.
           make_latest: "false"
-          generate_release_notes: true
           body_path: notes.md
           files: artifacts/**/*
 
@@ -535,11 +555,6 @@ jobs:
       # (tool/downloads/madar-downloads-pull, a timer every 5 minutes): it takes this
       # release once downloads.json is on it, so attaching it is the step that must
       # not fail. Runs AFTER the GitHub release above exists.
-      - uses: actions/checkout@v7
-        if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
-        with:
-          sparse-checkout: .github/scripts
-          path: src
       - name: Stage for downloads.madar-pos.cloud
         if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
         env:
