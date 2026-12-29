@@ -238,8 +238,9 @@ class NamePair extends StatelessWidget {
   }
 }
 
-/// A number box that never shows more than two decimals; [onChanged] gets
-/// null for an emptied box.
+/// A number box: two [decimals] for an amount on a dial, three for a quantity
+/// of an ingredient (what a recipe keeps). [onChanged] gets NaN while it holds
+/// no number, null when emptied and [allowEmpty].
 class AmountBox extends StatelessWidget {
   const AmountBox({
     required this.value,
@@ -247,6 +248,7 @@ class AmountBox extends StatelessWidget {
     required this.semanticLabel,
     this.allowEmpty = false,
     this.max = 1000000,
+    this.decimals = 2,
     this.suffix,
     super.key,
   });
@@ -256,6 +258,7 @@ class AmountBox extends StatelessWidget {
   final String semanticLabel;
   final bool allowEmpty;
   final double max;
+  final int decimals;
   final String? suffix;
 
   @override
@@ -263,7 +266,7 @@ class AmountBox extends StatelessWidget {
     value: value,
     onChanged: onChanged,
     semanticLabel: semanticLabel,
-    decimals: 2,
+    decimals: decimals,
     max: max,
     step: 0.5,
     allowEmpty: allowEmpty,

@@ -127,6 +127,7 @@ class StepStock extends ConsumerWidget {
                 child: AmountBox(
                   key: ValueKey('$keyPrefix-qty-$i'),
                   value: l.quantity,
+                  decimals: 3,
                   semanticLabel: t('choices.stock.quantity'),
                   onChanged: (v) => onChanged([
                     for (final (j, y) in lines.indexed)
