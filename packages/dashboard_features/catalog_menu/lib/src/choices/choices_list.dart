@@ -9,9 +9,9 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart'
     show ChoiceDoc, GroupOptionOut, GroupOut;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:design_system/design_system.dart' show foldForSearch;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../items/items_data.dart' show normalizeSearch;
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import 'choice_draft.dart';
@@ -77,10 +77,10 @@ List<ChoiceRow> searchChoices(
   List<GroupOut> choices,
   String query,
 ) {
-  final q = normalizeSearch(query);
+  final q = foldForSearch(query);
   if (q.isEmpty) return [for (final c in choices) (choice: c, found: const [])];
   bool hit(String name, Object? tr, [String shown = '']) =>
-      normalizeSearch('$name ${arOf(tr)} $shown').contains(q);
+      foldForSearch('$name ${arOf(tr)} $shown').contains(q);
   final rows = <ChoiceRow>[];
   for (final c in choices) {
     if (hit(c.name, c.nameTranslations, choiceName(t, c))) {

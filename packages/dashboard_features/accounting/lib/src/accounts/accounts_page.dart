@@ -98,14 +98,10 @@ class AccountsList extends ConsumerWidget {
       read: ref.watch(accountsListProvider(key)),
       retry: () => ref.invalidate(accountsListProvider(key)),
       builder: (all) {
-        final wanted = query.trim().toLowerCase();
         final groups = groupByType<Account>(
           [
             for (final a in all)
-              if ('${a.code} ${a.nameEn} ${a.nameAr}'.toLowerCase().contains(
-                wanted,
-              ))
-                a,
+              if (searchFinds(query, ['${a.code} ${a.nameEn} ${a.nameAr}'])) a,
           ],
           typeOf: (a) => a.type.value,
           codeOf: (a) => a.code,

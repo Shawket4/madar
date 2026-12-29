@@ -19,6 +19,26 @@ List<Map<String, dynamic>> _cases(String key) =>
     (_fixtures()[key] as List).cast<Map<String, dynamic>>();
 
 void main() {
+  test('a name is found however it is typed', () {
+    for (final (typed, name) in [
+      ('قهوه', 'قهوة'),
+      ('اسبريسو', 'إسبريسو'),
+      ('ايس', 'آيس لاتيه'),
+      ('حلوي', 'حلوى'),
+      ('قهوة', 'قَهْوَة'),
+      ('شاي', 'شـــاي'),
+      ('سوايل', 'سوائل'),
+      ('7', 'كومبو ٧'),
+      ('۷', 'Combo 7'),
+      ('creme', 'Crème brûlée'),
+      ('  ICE   cream ', 'Ice Cream'),
+      ('  ', null),
+    ]) {
+      expect(searchFinds(typed, [name]), isTrue, reason: '$typed: $name');
+    }
+    expect(searchFinds('قهوه', ['شاي']), isFalse);
+  });
+
   test('money matches the core fixtures', () {
     for (final c in _cases('money')) {
       expect(

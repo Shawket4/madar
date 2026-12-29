@@ -6,42 +6,16 @@
 library;
 
 import 'package:dashboard_core/dashboard_core.dart';
-
-const _arabicIndic = '٠١٢٣٤٥٦٧٨٩';
-const _easternArabicIndic = '۰۱۲۳۴۵۶۷۸۹';
-
-/// [s] lower-cased with Arabic written one way: tashkeel and tatweel gone,
-/// أ إ آ as ا, ة as ه, ى as ي, Arabic-Indic digits as Latin.
-String normalizeSearchText(String s) {
-  final out = StringBuffer();
-  for (final r in s.toLowerCase().runes) {
-    if ((r >= 0x064B && r <= 0x065F) || r == 0x0670 || r == 0x0640) continue;
-    final ch = String.fromCharCode(r);
-    switch (ch) {
-      case 'أ' || 'إ' || 'آ' || 'ٱ':
-        out.write('ا');
-      case 'ة':
-        out.write('ه');
-      case 'ى':
-        out.write('ي');
-      default:
-        final a = _arabicIndic.indexOf(ch);
-        final b = _easternArabicIndic.indexOf(ch);
-        out.write(a >= 0 ? '$a' : (b >= 0 ? '$b' : ch));
-    }
-  }
-  return out.toString();
-}
+import 'package:design_system/design_system.dart' show foldForSearch;
 
 /// The words of a query, normalised (none when it is blank).
-List<String> searchWords(String query) => normalizeSearchText(
-  query,
-).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+List<String> searchWords(String query) =>
+    foldForSearch(query).split(' ').where((w) => w.isNotEmpty).toList();
 
 /// Whether every word of [words] (from [searchWords]) is in [haystacks].
 bool matchesAllWords(List<String> words, Iterable<String?> haystacks) {
   if (words.isEmpty) return true;
-  final text = normalizeSearchText(haystacks.whereType<String>().join('\n'));
+  final text = foldForSearch(haystacks.whereType<String>().join('\n'));
   return words.every(text.contains);
 }
 

@@ -1,6 +1,7 @@
 // The items page's browser-side rules (items_data.dart) as plain functions.
 import 'package:dashboard_api/dashboard_api.dart' show Category;
 import 'package:dashboard_catalog_menu/src/items/items_data.dart';
+import 'package:design_system/design_system.dart' show foldForSearch;
 import 'package:flutter_test/flutter_test.dart';
 
 final DateTime _t0 = DateTime.utc(2026, 1, 1);
@@ -17,10 +18,10 @@ Category _cat(String id, String name) => Category(
 );
 
 void main() {
-  test('normalizeSearch: case, Latin accents, Arabic tashkeel, trim', () {
-    expect(normalizeSearch('  Caffè LATTE '), 'caffe latte');
-    expect(normalizeSearch('Frappé'), 'frappe');
-    expect(normalizeSearch('قَهْوَة'), 'قهوة');
+  test('foldForSearch: case, Latin accents, Arabic tashkeel, trim', () {
+    expect(foldForSearch('  Caffè LATTE '), 'caffe latte');
+    expect(foldForSearch('Frappé'), 'frappe');
+    expect(foldForSearch('قَهْوَة'), 'قهوه');
   });
 
   test('searchRows folds both sides; blank keeps all', () {

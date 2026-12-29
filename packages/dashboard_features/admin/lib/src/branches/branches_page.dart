@@ -139,13 +139,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage>
     final needle = _query.trim().toLowerCase();
     final shown = [
       for (final b in all)
-        if (needle.isEmpty ||
-            [
-              b.name,
-              b.address,
-              b.phone,
-            ].any((s) => s?.toLowerCase().contains(needle) ?? false))
-          b,
+        if (searchFinds(_query, [b.name, b.address, b.phone])) b,
     ];
 
     final tab = context.queryParam('tab');

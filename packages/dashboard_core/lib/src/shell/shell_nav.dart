@@ -10,6 +10,7 @@ import 'package:dashboard_core/src/authz/plan_gate.dart';
 import 'package:dashboard_core/src/generated/nav.dart';
 import 'package:dashboard_core/src/routes/nav.dart';
 import 'package:dashboard_core/src/shell/shell_prefs.dart';
+import 'package:design_system/design_system.dart' show foldForSearch;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Whether a leaf shows for the signed-in person (the web's `visible`):
@@ -203,10 +204,9 @@ List<BottomShortcut> bottomShortcuts(bool Function(NavLeaf) visible) {
 /// 0 = no match. (Letters in any place would find "Sales by table" for
 /// "tablets".)
 double matchPlace(String name, String rest, String typed) {
-  final n = name.toLowerCase();
-  final r = rest.toLowerCase();
-  final words = typed.toLowerCase().split(RegExp(r'\s+'))
-    ..removeWhere((w) => w.isEmpty);
+  final n = foldForSearch(name);
+  final r = foldForSearch(rest);
+  final words = foldForSearch(typed).split(' ')..removeWhere((w) => w.isEmpty);
   if (words.isEmpty) return 1;
   if (words.every(n.contains)) return n.startsWith(words.first) ? 1 : 0.8;
   return words.every((w) => n.contains(w) || r.contains(w)) ? 0.4 : 0;
