@@ -220,6 +220,7 @@ pub(crate) const DASHBOARD_ONLY_REASONS: &[&str] = &[
     "pin_wrong_branch",
     "card_marked_by_hand",
     "payment_unknown",
+    "till_counted_twice",
     "kept_for_review",
     // Money or a till handled with no main device in reach, and a person a
     // manager let in: a manager allowed them already.
@@ -243,6 +244,7 @@ fn why_key(kind: &str, reason: &str) -> &'static str {
         (_, "settled_twice") => "review.why_settled_twice",
         (_, "card_marked_by_hand") => "review.why_card_marked_by_hand",
         (_, "payment_unknown") => "review.why_payment_unknown",
+        (_, "till_counted_twice") => "review.why_till_counted_twice",
         (_, "kept_for_review") => "review.why_kept_for_review",
         ("flagged", _) => "review.why_flagged",
         _ => "review.why_refused",

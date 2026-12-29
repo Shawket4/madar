@@ -2762,6 +2762,7 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.reason" => "Why?",
         "review.why_card_marked_by_hand" => "A manager marked this card payment by hand.",
         "review.why_payment_unknown" => "Nobody could say whether the card was charged.",
+        "review.why_till_counted_twice" => "This till was counted twice, with different figures.",
         "review.why_kept_for_review" => {
             "The server could not book this. It is kept for the owner."
         }
@@ -5956,6 +5957,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.reason" => "ليه؟",
         "review.why_card_marked_by_hand" => "المدير سجّل دفعة الكارت دي بإيده.",
         "review.why_payment_unknown" => "محدش قدر يأكد إذا كان الكارت اتخصم.",
+        "review.why_till_counted_twice" => "الدرج ده اتعد مرتين بأرقام مختلفة.",
         "review.why_kept_for_review" => {
             "السيرفر ماقدرش يسجّل العملية دي. محفوظة لصاحب المحل."
         }
