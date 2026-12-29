@@ -5257,7 +5257,7 @@
  "access.review.reasons.mail_never_collected": "شيء أرسله هاتف من خارج الفرع لم يصل إليه. تأكد أنه مسجّل على فاتورة",
  "access.review.reasons.till_counted_twice": "عُدّ درج واحد على جهازين. العدّ الأول هو المعتمد",
  "access.review.reasons.refund_over_payment": "رُدّ مبلغ أكبر من المتبقي من الدفعة، وهو مسجّل",
- "access.review.reasons.mail_taken_in_split": "الطلبات دي وصلت لجزء واحد بس من الفرع. راجع إنها اتعملت واتحاسبت",
+ "access.review.reasons.mail_taken_in_split": "هذه الطلبات وصلت إلى جزء واحد فقط من الفرع. تأكد من أنها أُعدّت وحُوسب عليها",
  "access.review.reasons.without_main_device": "تم بدون الجهاز الرئيسي",
  "access.review.reasons.let_in_by_manager": "سمح مدير بدخول شخص لم يتمكن الجهاز من التحقق منه",
  "access.review.reasons.outside_main_device": "جهاز بتطبيق قديم يعمل خارج الجهاز الرئيسي",
