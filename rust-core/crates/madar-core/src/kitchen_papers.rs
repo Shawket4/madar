@@ -383,6 +383,9 @@ impl MadarCore {
             .store
             .with_conn(|c| lan_sync::log_insert(c, &branch, &entry, at))
             .unwrap_or(false);
+        if self.hub_tells(&msg_id, "kitchen", event, &data) {
+            return;
+        }
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // A screen's tap may come from outside the runtime; catch-up still
         // carries what is logged.

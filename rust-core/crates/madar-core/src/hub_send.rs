@@ -25,6 +25,7 @@ use madar_hub_run::Shared;
 use madar_outbox::pump::PassReport;
 
 use crate::error::CoreError;
+use crate::hub_hear::K_ACT;
 use crate::store::OutboxItem;
 use crate::{changes, net, outbox_words, till_review, MadarCore};
 
@@ -116,6 +117,9 @@ impl MadarCore {
         let Some(hub) = self.hub_running() else {
             return false;
         };
+        if self.hub_copy_of(row).is_some() {
+            return true;
+        }
         self.hub_act_of(row)
             .is_some_and(|act| hub.with(|r| r.fate(&act)) != Fate::Unknown)
     }
@@ -135,6 +139,30 @@ impl MadarCore {
         row: &OutboxItem,
         report: &mut PassReport,
     ) -> Result<(), CoreError> {
+        if let Some((act, cut)) = self.hub_copy_of(row) {
+            match hub.with(|r| r.fate(&act)) {
+                Fate::Here | Fate::WithHub => {}
+                Fate::Booked => {
+                    self.store.mark_acked(row.seq, None)?;
+                    let _ = self.store.kv_delete(&format!("{K_ACT}{}", row.id));
+                    report.acked += 1;
+                    self.store
+                        .emit_changes(changes::lan_mirror_tables(&crate::discard_op_of(
+                            &row.op_type,
+                            &row.payload,
+                        )));
+                }
+                // The device it was done on says so, and who deals with it.
+                Fate::Refused(_) => self.hub_end_copy(row),
+                // Gone from the log, so the server has it.
+                Fate::Unknown if cut => self.hub_end_copy(row),
+                Fate::Unknown => {
+                    self.store.mark_acked(row.seq, None)?;
+                    let _ = self.store.kv_delete(&format!("{K_ACT}{}", row.id));
+                }
+            }
+            return Ok(());
+        }
         let Some(act) = self.hub_act_of(row) else {
             return Ok(());
         };

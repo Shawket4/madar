@@ -27,6 +27,13 @@ use crate::MadarCore;
 /// taken. Beside `lan::DEFAULT_TCP_PORT` and the beacons'.
 pub const DEFAULT_LINK_PORT: u16 = 47602;
 
+/// The hub version this app goes by: everything between the devices through
+/// the shop's log, nothing by the old relay. The branch cannot be switched on
+/// while one of its devices says less.
+const HUB_VERSION: u32 = 1;
+/// The key and the version last given to the server.
+pub(crate) const K_SPOKE: &str = "hub:spoke";
+
 /// How soon to ask for the list again when the server did not say (no internet).
 const LIST_AGAIN: Duration = Duration::from_secs(60);
 /// ... and never sooner than this, whatever it said.
@@ -294,24 +301,37 @@ impl MadarCore {
     /// Hand this device's key to the server when it asks for one it does not
     /// list. `true`: it took it, and its next list says so.
     pub(crate) async fn hub_send_key(&self) -> bool {
-        let Some(key) = self.hub_own().and_then(|o| o.to_send()) else {
+        let Some(own) = self.hub_own() else {
+            return false;
+        };
+        // Listed already, by an app that did not go by the hub yet: once more.
+        let said = |key: &madar_link::KeyToSend| format!("{}:{HUB_VERSION}", key.public_key);
+        let told = self.store.kv_get(K_SPOKE).ok().flatten();
+        let again = || own.key_again().filter(|k| told != Some(said(k)));
+        let Some(key) = own.to_send().or_else(again) else {
             return false;
         };
         let Some(credential) = self.device_credential() else {
             return false;
         };
         let device = self.lan_device_id();
-        self.api
+        let sent = self
+            .api
             .post_with_header(
                 "/devices/me/hub-key",
-                &serde_json::json!({ "public_key": key.public_key, "proof": key.proof }),
+                &serde_json::json!({ "public_key": key.public_key, "proof": key.proof,
+                                     "speaks": HUB_VERSION }),
                 &[
                     (crate::net::header::DEVICE, device.as_str()),
                     (crate::net::header::DEVICE_TOKEN, credential.as_str()),
                 ],
             )
             .await
-            .is_ok()
+            .is_ok();
+        if sent {
+            let _ = self.store.kv_put(K_SPOKE, &said(&key));
+        }
+        sent
     }
 
     /// Open the links when the hub is on, and close them when it is not, when

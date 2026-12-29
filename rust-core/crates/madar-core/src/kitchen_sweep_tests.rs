@@ -454,6 +454,7 @@ async fn a_cloud_event_under_a_reused_sse_id_still_reaches_a_lan_only_tablet() {
         store: till.store.clone(),
         device_id: "till-1".into(),
         skew: till.clock_skew_secs.clone(),
+        core: std::sync::Weak::new(),
     };
     let ev = |t: &str, d: &str| crate::realtime::RealtimeEvent {
         event_type: t.into(),
@@ -1183,6 +1184,7 @@ async fn relay_stamps_and_done_times_use_the_corrected_clock() {
         store: core.store.clone(),
         device_id: "till-1".into(),
         skew: core.clock_skew_secs.clone(),
+        core: std::sync::Weak::new(),
     };
     let ev = crate::realtime::RealtimeEvent {
         event_type: "booking.created".into(),

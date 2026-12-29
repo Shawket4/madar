@@ -174,6 +174,7 @@ async fn preparing_makes_the_key_and_nothing_else() {
     let own = core.hub_own().unwrap();
     let key = own.key().unwrap().public();
     assert_eq!(sent[0].json()["public_key"], key.to_string());
+    assert_eq!(sent[0].json()["speaks"], 1);
     let proof = sent[0].json()["proof"].as_str().unwrap().to_string();
     assert!(key.proves(&core.lan_device_id(), &proof));
     assert_eq!(core.hub_link_port(), None, "preparing opens no link");
@@ -183,6 +184,27 @@ async fn preparing_makes_the_key_and_nothing_else() {
     for (k, v) in core.store.kv_list_prefix("hub:").unwrap() {
         assert!(!v.contains(&secret), "{k}");
     }
+}
+
+/// A key listed by an app that did not go by the hub yet: this one says once
+/// that it does, or the branch could never be switched on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_device_says_once_that_its_app_goes_by_the_hub() {
+    let stub = server(Arc::default()).await;
+    let core = till(&stub).await;
+    bundle(&core, Some(list(1, false, &[(&core, None)]))).await;
+    core.hub_unlock(core.hub_new_secret().unwrap())
+        .await
+        .unwrap();
+    let key = core.hub_own().unwrap().key().unwrap().public();
+    bundle(&core, Some(list(2, false, &[(&core, Some(key))]))).await;
+    let sent = stub.requests("/devices/me/hub-key").len();
+    core.hub_refresh_list().await;
+    assert_eq!(stub.requests("/devices/me/hub-key").len(), sent, "said");
+    core.store.kv_delete(crate::branch_hub::K_SPOKE).unwrap();
+    core.hub_refresh_list().await;
+    core.hub_refresh_list().await;
+    assert_eq!(stub.requests("/devices/me/hub-key").len(), sent + 1);
 }
 
 /// On: the device is on the network and linked with nobody signed in, and a

@@ -10,6 +10,10 @@
 //! drains to `POST /sync/replay` on reconnect, deduped on the client-minted id.
 //! The LAN just makes it visible NOW; nothing ever lives only on the LAN.
 //!
+//! **Where the branch has a hub** (`branch_hub`), this relay only finds the
+//! devices: it says and takes no message ([`LanInbound::silent`]). What people do
+//! then goes through the shop's log (`hub_run`, `hub_hear`).
+//!
 //! This file holds the foundation — the signed message envelope, the per-branch
 //! HMAC, and the peer registry. The async embedded relay server + mDNS/beacon
 //! discovery + mesh gossip build on top (added next).
@@ -340,6 +344,12 @@ const BEACON_EVERY: Duration = Duration::from_millis(3_000);
 /// (robustness #4 — the fire reaches the cloud even if the originator dies first).
 pub trait LanInbound: Send + Sync {
     fn on_lan_message(&self, msg: &LanMessage);
+
+    /// The branch has a hub: its log carries what people do, and this relay
+    /// neither says nor takes a message. It goes on finding devices.
+    fn silent(&self) -> bool {
+        false
+    }
 
     /// Wall clock CORRECTED by the last-known server skew. Two devices that
     /// have both synced agree on this even when their own clocks do not, so
@@ -1090,6 +1100,9 @@ impl Drop for LanRelay {
 /// Fan a signed line out to every live same-branch peer (excluding self), each send
 /// independent so a slow/dead peer can't stall the others.
 async fn fanout(shared: &Arc<RelayShared>, line: String) {
+    if shared.inbound.silent() {
+        return;
+    }
     let mut targets = {
         let reg = shared.registry.lock().unwrap();
         reg.relay_targets(&shared.cfg.branch_id, &shared.cfg.device_id, now_ms())

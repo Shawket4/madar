@@ -42,12 +42,12 @@ pub(crate) mod api_compat;
 /// bytes back, refusals worded EN/AR) and its event streams. Dashboard-only.
 pub mod api_raw;
 pub mod assets;
-/// Cart — client-only in-progress order state, priced via `pricing`.
-pub mod bookings;
 /// Taking, moving and seating a booking at the till.
 pub mod booking_desk;
 #[cfg(test)]
 mod booking_desk_tests;
+/// Cart — client-only in-progress order state, priced via `pricing`.
+pub mod bookings;
 /// The branch hub on this device: its key, the signed list, encrypted links.
 pub mod branch_hub;
 #[cfg(test)]
@@ -102,10 +102,13 @@ mod filestore;
 /// Server-backed held orders (parked carts that own floor tables), the
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
-mod hub_secret;
+mod hub_hear;
+#[cfg(test)]
+mod hub_hear_tests;
 pub mod hub_run;
 #[cfg(test)]
 mod hub_run_tests;
+mod hub_secret;
 mod hub_send;
 #[cfg(test)]
 mod hub_send_tests;
@@ -125,13 +128,17 @@ mod i18n_tayar {
 pub mod i18n {
     include!(concat!(env!("OUT_DIR"), "/i18n.rs"));
 }
+/// A booked table that is not free: alerts, ways out, and "They're here".
+pub mod clash;
+#[cfg(test)]
+mod clash_tests;
 pub(crate) mod integrity;
 /// Kitchen Display System — station feed + per-line bump (kitchen topic consumer).
 pub mod kds;
-/// The people of the branch on a kitchen screen that stays in the shop, and PIN checks there.
-pub mod kitchen_people;
 /// What the kitchen has on paper: printed once, offered when it was not, called off.
 pub mod kitchen_papers;
+/// The people of the branch on a kitchen screen that stays in the shop, and PIN checks there.
+pub mod kitchen_people;
 #[cfg(test)]
 mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
@@ -220,6 +227,10 @@ pub mod staff_comp;
 mod staff_comp_tests;
 pub mod staff_drink;
 pub mod staff_pool;
+/// How long a table is taken: the shared rule over the floor and the bills.
+pub mod stay;
+#[cfg(test)]
+mod stay_tests;
 /// Local store — SQLite mirror + durable outbox + id_map + sync cursors (PLAN §8).
 pub mod store;
 pub mod sync_pull;
@@ -261,14 +272,6 @@ mod trust_tests;
 pub mod updates;
 #[cfg(test)]
 mod walk_in_tests;
-/// How long a table is taken: the shared rule over the floor and the bills.
-pub mod stay;
-#[cfg(test)]
-mod stay_tests;
-/// A booked table that is not free: alerts, ways out, and "They're here".
-pub mod clash;
-#[cfg(test)]
-mod clash_tests;
 pub mod waste;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
@@ -1414,7 +1417,9 @@ impl MadarCore {
         // teller-scoped drain stranded a prior teller's ops on a shared till — the
         // "must be the same teller to sync" bug.
         for item in self.store.due_for_sync(due_at, None)? {
-            if hub_on && self.hub_sends(&item) {
+            if hub_on && self.hub_sends(&item)
+                || self.hub_copy_of(&item).is_some_and(|(_, cut)| cut)
+            {
                 continue;
             }
             // Per-till gating (TILLS_CONTRACT §4.4): FIFO within a till, a dead op
@@ -4520,6 +4525,7 @@ impl MadarCore {
             store: self.store.clone(),
             device_id: self.lan_device_id(),
             skew: self.clock_skew_secs.clone(),
+            core: self.me.clone(),
         });
         let handle = realtime::spawn_supervisor(client, branch_id, topics, listener, Some(relay));
         let mut slot = self.realtime.lock().unwrap_or_else(|e| e.into_inner());
@@ -4679,6 +4685,7 @@ struct LanCloudRelay {
     device_id: String,
     /// The server skew the core corrects its clock by (review S13).
     skew: Arc<std::sync::atomic::AtomicI64>,
+    core: std::sync::Weak<MadarCore>,
 }
 
 /// The LAN topic of a cloud event type.
@@ -4738,9 +4745,16 @@ impl realtime::CloudRelay for LanCloudRelay {
             event,
             at,
         );
+        let topic = lan_topic_of(&event.event_type);
+        if self
+            .core
+            .upgrade()
+            .is_some_and(|c| c.hub_tells(&msg_id, &topic, &event.event_type, &event.data))
+        {
+            return;
+        }
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let Some(relay) = relay else { return };
-        let topic = lan_topic_of(&event.event_type);
         let event = event.clone();
         tokio::spawn(async move {
             relay
@@ -4765,6 +4779,20 @@ pub(crate) struct LanBridge {
 }
 
 impl LanBridge {
+    /// File an event and run its effects, unless this device had it already.
+    /// Whether it was new.
+    fn take(&self, entry: &lan_sync::LogEntry) -> bool {
+        let now = lan::LanInbound::corrected_now_ms(self);
+        let filed = self
+            .store
+            .with_conn(|c| lan_sync::accept(c, &self.branch_id, entry, now));
+        let Ok(Some(filed)) = filed else {
+            return false;
+        };
+        self.effects(&filed);
+        true
+    }
+
     /// Run a newly accepted LAN event's effects, once: the kitchen overlay, the
     /// listener (board refresh + alert), the mirror backup.
     fn effects(&self, e: &lan_sync::LogEntry) {
@@ -4891,6 +4919,10 @@ fn relays_for(store: &store::Store, envelope_json: &str) -> bool {
 }
 
 impl lan::LanInbound for LanBridge {
+    fn silent(&self) -> bool {
+        self.core.upgrade().is_some_and(|c| c.hub_on())
+    }
+
     fn corrected_now_ms(&self) -> i64 {
         match self.core.upgrade() {
             Some(core) => core.corrected_now_ms(),
@@ -4921,6 +4953,9 @@ impl lan::LanInbound for LanBridge {
     }
 
     fn on_lan_message(&self, msg: &lan::LanMessage) {
+        if lan::LanInbound::silent(self) {
+            return;
+        }
         let entry = lan_sync::LogEntry {
             key: lan_sync::event_key(&msg.msg_id, msg.replay_op.as_deref()),
             topic: msg.topic.clone(),
@@ -4933,16 +4968,13 @@ impl lan::LanInbound for LanBridge {
         // Persistent dedup: an event this device already processed (live, by
         // catch-up, or before a restart) is not processed again. A relayed
         // cloud event is filed by its content (`lan_sync::accept`).
-        let now = lan::LanInbound::corrected_now_ms(self);
-        if let Ok(Some(filed)) = self
-            .store
-            .with_conn(|c| lan_sync::accept(c, &self.branch_id, &entry, now))
-        {
-            self.effects(&filed);
-        }
+        self.take(&entry);
     }
 
     fn lan_digest(&self) -> Option<serde_json::Value> {
+        if lan::LanInbound::silent(self) {
+            return None;
+        }
         if let Some(core) = self.core.upgrade() {
             core.lan_log_own_queue();
         }
@@ -4956,6 +4988,9 @@ impl lan::LanInbound for LanBridge {
     }
 
     fn lan_sync(&self, body: &serde_json::Value) -> Vec<serde_json::Value> {
+        if lan::LanInbound::silent(self) {
+            return Vec::new();
+        }
         let Ok(body) = serde_json::from_value::<lan_sync::SyncBody>(body.clone()) else {
             return Vec::new();
         };
@@ -5200,6 +5235,35 @@ fn lan_kds_note_tap(store: &store::Store, branch: &str, line: &str) {
     }
 }
 
+/// What tells one act of a kind from another in the copies of peers' acts: every
+/// op but a kitchen tap is distinct (its own idempotency key), and the first
+/// copy is kept.
+fn mirror_handle<'a>(env: &'a serde_json::Value, op: &'a str) -> &'a str {
+    env.get("request")
+        .and_then(|r| {
+            r.get("idempotency_key")
+                .or_else(|| r.get("client_ref"))
+                .or_else(|| r.get("id"))
+        })
+        .and_then(|v| v.as_str())
+        .or_else(|| env.get("item_id").and_then(|v| v.as_str()))
+        // A customer edit is one per edit (its client-minted id).
+        .or_else(|| env.get("edit_id").and_then(|v| v.as_str()))
+        .or_else(|| env.get("order_id").and_then(|v| v.as_str()))
+        .or_else(|| env.get("ticket_id").and_then(|v| v.as_str()))
+        .unwrap_or(op)
+}
+
+/// The outbox id of the copy [`mirror_replay_op_at`] keeps of an act.
+pub(crate) fn mirror_id(env: &serde_json::Value) -> String {
+    let op = env.get("op").and_then(|v| v.as_str()).unwrap_or_default();
+    if op == "bump_kitchen_item" || op == "unbump_kitchen_item" {
+        let line = env.get("item_id").and_then(|v| v.as_str()).unwrap_or(op);
+        return format!("lanmirror:kline:{line}");
+    }
+    format!("lanmirror:{op}:{}", mirror_handle(env, op))
+}
+
 /// Enqueue a received LAN write-op into the local outbox (robustness #4). The
 /// envelope is the `/sync/replay` body; we re-wrap it as a `lan_mirror` outbox row
 /// keyed on the op's idempotency key so a duplicate (we + the originator both drain
@@ -5244,22 +5308,7 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
         return;
     }
 
-    // Every other op is distinct (its own idempotency key) → keep-first dedup on the
-    // op kind + its primary idempotency handle.
-    let handle = env
-        .get("request")
-        .and_then(|r| {
-            r.get("idempotency_key")
-                .or_else(|| r.get("client_ref"))
-                .or_else(|| r.get("id"))
-        })
-        .and_then(|v| v.as_str())
-        .or_else(|| env.get("item_id").and_then(|v| v.as_str()))
-        // A customer edit is one per edit (its client-minted id).
-        .or_else(|| env.get("edit_id").and_then(|v| v.as_str()))
-        .or_else(|| env.get("order_id").and_then(|v| v.as_str()))
-        .or_else(|| env.get("ticket_id").and_then(|v| v.as_str()))
-        .unwrap_or(op);
+    let handle = mirror_handle(&env, op);
     // Carry the peer's TILL. Without it a mirrored backup sat outside the
     // per-till FIFO entirely (`must_wait` keys on `till_id`), so a mirrored
     // sale could be sent before the mirrored opening it belongs to — and the
@@ -5651,6 +5700,12 @@ impl MadarCore {
                 lan_kds_merge_ticket(&self.store, t, self.corrected_now_ms());
                 self.store.emit_changes([changes::KITCHEN]);
             }
+        }
+        // Where the branch has a hub: an act is in its log, and this tells the
+        // rest. A staff drink's act does not carry the row the peers count.
+        let told = replay_op.is_some() && event_type != "staff_drink.recorded";
+        if told && self.hub_on() || !told && self.hub_tells(&key, topic, event_type, &data) {
+            return;
         }
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let Some(relay) = relay {
@@ -9622,6 +9677,9 @@ impl MadarCore {
             .store
             .with_conn(|c| lan_sync::log_insert(c, &branch, &entry, at))
             .unwrap_or(false);
+        if self.hub_tells(&msg_id, "kitchen", "kitchen.retracted", &data) {
+            return;
+        }
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if let (true, Some(relay), Ok(rt)) = (logged, relay, tokio::runtime::Handle::try_current())
         {
@@ -10557,7 +10615,11 @@ impl MadarCore {
 
     /// Fetch and cache the offline bundle, keying this tablet first when it
     /// holds no credential and the person signed in may give it one.
-    pub(crate) async fn refresh_offline_bundle(&self, org_id: &str, snapshot: &session::SessionSnapshot) {
+    pub(crate) async fn refresh_offline_bundle(
+        &self,
+        org_id: &str,
+        snapshot: &session::SessionSnapshot,
+    ) {
         if self.device_credential().is_none() {
             self.key_this_device().await;
         }
@@ -21452,10 +21514,7 @@ impl MadarCore {
         self.enqueue_held_op(
             "no_show_booking",
             // Its own id each time: one brought back may be a no-show again.
-            format!(
-                "booking-no-show:{booking_id}:{}",
-                self.corrected_now_ms()
-            ),
+            format!("booking-no-show:{booking_id}:{}", self.corrected_now_ms()),
             &serde_json::to_string(&cmd)?,
         )
     }

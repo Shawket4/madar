@@ -82,6 +82,9 @@ pub(crate) struct Running {
     shown: Mutex<Option<(HubStatusView, Vec<HubBillView>)>>,
     /// The shop's work to the server (`hub_send.rs`).
     sending: Sending,
+    /// What the other devices did, not on the screens yet (`hub_hear.rs`).
+    news: Mutex<Vec<News>>,
+    hearing: Mutex<()>,
 }
 
 #[cfg(test)]
@@ -189,8 +192,12 @@ impl Ways for Here {
 
 impl App for Here {
     fn told(&self, news: News) {
-        if let (News::Hub(_), Some(core)) = (news, self.0.upgrade()) {
-            core.store.emit_changes([changes::OPEN_TICKETS]);
+        let Some(core) = self.0.upgrade() else { return };
+        match news {
+            News::Hub(_) => core.store.emit_changes([changes::OPEN_TICKETS]),
+            // Shown outside the rules, which this must not call back.
+            News::Acts(_) | News::Said(_) => lock(&core.hub.running.news).push(news),
+            News::Pin { .. } => {}
         }
     }
 
@@ -221,6 +228,14 @@ impl App for Here {
 // ── Starting and stopping ───────────────────────────────────────────────────
 
 impl MadarCore {
+    pub(crate) fn hub_news(&self) -> Vec<News> {
+        std::mem::take(&mut *lock(&self.hub.running.news))
+    }
+
+    pub(crate) fn hub_hearing(&self) -> MutexGuard<'_, ()> {
+        lock(&self.hub.running.hearing)
+    }
+
     pub(crate) fn hub_sending(&self) -> &Sending {
         &self.hub.running.sending
     }
@@ -259,6 +274,7 @@ impl MadarCore {
                 tx.execute(
                     "DELETE FROM kv WHERE k LIKE 'hub:taking:%' OR k LIKE 'hub:facts:%' \
                      OR k LIKE 'hub:answered:%' \
+                     OR k LIKE 'hub:act:%' \
                      OR k IN (?1, ?2)",
                     [K_FOLLOWED, K_SESSION],
                 )?;
@@ -296,7 +312,14 @@ impl MadarCore {
     pub(crate) fn hub_run_stop(&self) {
         // Whoever is writing a row into the log finishes first.
         let _one = lock(&self.hub.running.following);
-        if lock(&self.hub.running.run).take().is_none() {
+        let ran = lock(&self.hub.running.run).take().is_some();
+        {
+            // And whoever is putting the others' work on the screens.
+            let _one = self.hub_hearing();
+            self.hub_news();
+            self.hub_drop_cut_copies();
+        }
+        if !ran {
             return;
         }
         lock(&self.hub.running.pins).clear();
@@ -312,6 +335,8 @@ impl MadarCore {
     /// something with it ends by themselves.
     pub(crate) fn hub_run_drop(&self) {
         lock(&self.hub.running.run).take();
+        self.hub_news();
+        self.hub_drop_cut_copies();
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
         self.hub_sending().stop();
@@ -364,6 +389,7 @@ impl MadarCore {
         hub.with(Run::tick);
         let _ = self.hub_asker(&hub, false);
         self.hub_follow();
+        self.hub_hear();
         self.hub_look_at_rows(&hub);
         let shown = Some((self.hub_status(), self.hub_bills()));
         let mut last = lock(&self.hub.running.shown);
@@ -379,6 +405,7 @@ impl MadarCore {
     pub(crate) fn hub_said(&self, from: &DeviceId, msg: LinkMsg) {
         if let Some(hub) = self.hub_running() {
             hub.with(|r| r.heard(from, msg));
+            self.hub_hear();
         }
     }
 
@@ -592,7 +619,7 @@ impl MadarCore {
 
     /// The server's own row of an open bill, whole: it names the bill, its
     /// rounds and its lines as the shop's devices do.
-    fn hub_ticket_row(&self, ticket_id: &str) -> Option<Value> {
+    pub(crate) fn hub_ticket_row(&self, ticket_id: &str) -> Option<Value> {
         let branch = self.bound_branch()?;
         let id = self.server_ticket_id(ticket_id);
         self.store
