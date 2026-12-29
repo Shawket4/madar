@@ -494,6 +494,9 @@ fn en(key: &str) -> Option<&'static str> {
         "staff.good_evening" => "Good evening, {name}",
         "staff.expires_in" => "Expires in {time}",
         "staff.employee_evenings" => "Employee · evenings",
+        // Google Play's prominent disclosure: keep "location", every feature that
+        // uses it in the background, and "even when the app is closed or not in use".
+        "staff.privacy_background" => "Dawam collects location data to enable attendance tracking during your shift and alerts when you leave your branch, even when the app is closed or not in use.",
         "staff.privacy_pings" => "Your location is checked when you clock in or out, about every 15 minutes on shift, and when you leave your branch. Never after you clock out.",
         "staff.privacy_off_shift" => "Never off shift. Tracking stops the moment you clock out.",
         "staff.privacy_wipe" => "Exact coordinates are deleted once that month's payroll is approved.",
@@ -3785,6 +3788,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "staff.good_evening" => "مساء الخير يا {name}",
         "staff.expires_in" => "ينتهي بعد {time}",
         "staff.employee_evenings" => "موظف · مسائي",
+        "staff.privacy_background" => "دوام بيجمع بيانات موقعك عشان يتابع حضورك وقت الوردية وينبّه لما تخرج من فرعك، حتى لو التطبيق مقفول أو مش مستخدم.",
         "staff.privacy_pings" => "موقعك بيتشاف وإنت بتسجل حضور أو انصراف، وكل 15 دقيقة تقريباً وإنت في الوردية، ولما تخرج من فرعك. وعمره ما بيتشاف بعد ما تسجل انصراف.",
         "staff.privacy_off_shift" => "أبداً برّه الوردية. التتبع بيقف أول ما تسجل انصراف.",
         "staff.privacy_wipe" => "الإحداثيات بالظبط بتتمسح أول ما مرتبات الشهر تتعمد.",

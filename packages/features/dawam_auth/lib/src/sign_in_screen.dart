@@ -259,7 +259,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     MadarCard.column(
       children: [
         for (final (g, line) in [
-          (MadarGlyph.globe, tr('staff.privacy_pings')),
+          (MadarGlyph.globe, tr('staff.privacy_background')),
+          (MadarGlyph.clock, tr('staff.privacy_pings')),
           (MadarGlyph.lock, tr('staff.privacy_off_shift')),
           (MadarGlyph.trash, tr('staff.privacy_wipe')),
         ])
