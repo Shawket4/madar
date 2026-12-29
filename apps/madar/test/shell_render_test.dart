@@ -38,6 +38,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 part 'shell_order_messages.dart';
 part 'shell_tap_question.dart';
+part 'shell_till_close.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
@@ -1406,6 +1407,7 @@ void main() {
   group('one page shell', pageShellMain);
   group('spec board', specBoardMain);
   group('one till owner', tillStateMain);
+  group('a close always says so', tillCloseMain);
   group('order messages reach the screen', orderMessagesMain);
   group('the sell tile after a meal', mealTileMain);
   group('a customer tapped the stand', tapQuestionMain);

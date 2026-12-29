@@ -1055,6 +1055,9 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
     // THE till being closed, from its one owner, captured before the close
     // clears it — the Z report after the close is this till's.
     final tillId = ref.read(shellProvider).till?.id;
+    // Taken now: the shell can hear the till is gone before the core answers,
+    // and leave this page. A close that went through is still one.
+    final carts = ref.read(cartsClearedTickProvider.notifier);
     state = state.copyWith(busy: true, error: null, attempted: true);
     try {
       final trimmed = note.trim();
@@ -1077,7 +1080,7 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
         leaveHeldOpen: leaveHeldOpen,
       );
       // The core emptied this person's carts with the till; screens re-read.
-      ref.read(cartsClearedTickProvider.notifier).bump();
+      carts.bump();
       if (!_disposed) {
         state = state.copyWith(busy: false, closedTillId: tillId);
       }
