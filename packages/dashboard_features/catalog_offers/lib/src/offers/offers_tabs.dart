@@ -5,6 +5,7 @@ library;
 
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart' show searchFinds;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,10 +111,7 @@ bool matchesOffer({
   required OfferStatus status,
 }) {
   if (status != OfferStatus.all && isActive != status.isActive) return false;
-  final q = query.trim().toLowerCase();
-  return q.isEmpty ||
-      name.toLowerCase().contains(q) ||
-      (arabicOf(translations) ?? '').toLowerCase().contains(q);
+  return searchFinds(query, [name, arabicOf(translations)]);
 }
 
 /// The same filter on every list of Offers.

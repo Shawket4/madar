@@ -517,15 +517,13 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
 
   List<T> get _processed {
     var rows = widget.rows;
-    final q = _query.trim().toLowerCase();
-    if (q.isNotEmpty) {
+    if (_query.trim().isNotEmpty) {
       rows = [
         for (final r in rows)
-          if (widget.columns.any(
-            (c) =>
-                c.searchable &&
-                (c.text?.call(r).toLowerCase().contains(q) ?? false),
-          ))
+          if (searchFinds(_query, [
+            for (final c in widget.columns)
+              if (c.searchable) c.text?.call(r),
+          ]))
             r,
       ];
     }

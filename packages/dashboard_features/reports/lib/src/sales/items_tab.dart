@@ -263,11 +263,10 @@ class _SalesItemsTabState extends ConsumerState<SalesItemsTab> {
     final category = categories.contains(_category)
         ? _category
         : _allCategories;
-    final q = _query.trim().toLowerCase();
     final rows = [
       for (final r in all)
         if ((category == _allCategories || r.category == category) &&
-            (q.isEmpty || r.names.any((n) => n.toLowerCase().contains(q))))
+            searchFinds(_query, r.names))
           r,
     ];
     final topShare = all.fold<double>(

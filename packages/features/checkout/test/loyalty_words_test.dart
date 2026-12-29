@@ -71,6 +71,28 @@ void main() {
     );
   });
 
+  test('stamps on another track are not "no points"', () {
+    LoyaltyAwardOutcome earned(int onSecond) => LoyaltyAwardOutcome(
+      member: _member(),
+      queued: false,
+      alreadyCollected: false,
+      pointsAwarded: 0,
+      headline: '',
+      detail: '',
+      tracks: [
+        LoyaltyTrackAward(
+          position: 2,
+          name: 'Sandwiches',
+          awarded: onSecond,
+          balance: 2,
+          size: 6,
+        ),
+      ],
+    );
+    expect(loyaltyAwardHeadline(_tr, earned(2)), 'loyalty.points_added');
+    expect(loyaltyAwardHeadline(_tr, earned(0)), 'loyalty.no_points');
+  });
+
   // A press made offline is queued: there is no member and no balance, only
   // what the core could say from the till's own customer list.
   LoyaltyAwardOutcome queued(String detail) => LoyaltyAwardOutcome(

@@ -41,10 +41,7 @@ class StepUsedOn extends ConsumerWidget {
         if (i.isActive || d.usedOn.any((u) => u.itemId == i.id)) i,
     ];
     final categories = ref.menuCategories(org);
-    final query = ref
-        .watch(choiceSearchProvider(editorKey))
-        .trim()
-        .toLowerCase();
+    final query = ref.watch(choiceSearchProvider(editorKey));
     final attached = {for (final u in d.usedOn) u.itemId: u};
     final private = d.ownerItemId != null;
     String nameOf(MenuItem i) =>
@@ -104,9 +101,7 @@ class StepUsedOn extends ConsumerWidget {
 
     final byCategory = <String?, List<MenuItem>>{};
     for (final i in items) {
-      if (query.isNotEmpty && !nameOf(i).toLowerCase().contains(query)) {
-        continue;
-      }
+      if (!searchFinds(query, [nameOf(i)])) continue;
       (byCategory[i.categoryId] ??= []).add(i);
     }
     final ordered = <(String?, String, List<MenuItem>)>[

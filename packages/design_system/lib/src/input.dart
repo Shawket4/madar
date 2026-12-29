@@ -249,8 +249,10 @@ class MadarDigitsFormatter extends TextInputFormatter {
   /// A comma in a typed figure. The decimal key of a comma-locale keypad (an
   /// Android decimal pad, a Windows numpad) types `,`, and dropping it read
   /// "12,50" as 1,250.00. Beside a point every comma is grouping and goes;
-  /// alone, one comma is the decimal point; several are grouping.
-  static String commaAsDecimal(String s) {
+  /// alone, one comma is the decimal point; several are grouping. The Arabic
+  /// keyboard's comma (U+060C) is the same key.
+  static String commaAsDecimal(String text) {
+    final s = text.replaceAll('\u060C', ',');
     final commas = ','.allMatches(s).length;
     if (commas == 0) return s;
     if (commas > 1 || s.contains('.')) return s.replaceAll(',', '');

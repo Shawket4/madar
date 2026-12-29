@@ -26,6 +26,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show PayoutItemTotal, PayoutRow, PayoutsReport;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:design_system/design_system.dart' show searchFinds;
 
 /// The trend's period sizes (`granularity`).
 const List<String> payoutGranularities = ['day', 'week', 'month'];
@@ -384,7 +385,6 @@ List<PayoutRow> filterPayoutRows(
   String? item,
   String query = '',
 }) {
-  final q = query.trim().toLowerCase();
   return [
     for (final r in rows)
       if ((type == null || payoutTypeKey(r.payoutType) == type) &&
@@ -394,7 +394,7 @@ List<PayoutRow> filterPayoutRows(
                   ? r.payoutType == payoutStockPurchase &&
                         r.payoutItemId == null
                   : r.payoutItemId == item)) &&
-          (q.isEmpty || r.note.toLowerCase().contains(q)))
+          searchFinds(query, [r.note]))
         r,
   ];
 }

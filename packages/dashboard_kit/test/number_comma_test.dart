@@ -27,6 +27,18 @@ void main() {
     expect(dashParseNumber('−1,250'), -1250);
   });
 
+  test("the Arabic keyboard's comma is read as a comma", () {
+    expect(dashParseNumber('١٢،٥'), 12.5);
+    expect(dashParseNumber('١،٢٥٠'), 1250);
+    expect(dashParseNumber('١،٢٥٠،٠٠٠'), 1250000);
+    expect(dashNumberText('1،250', refuseAmbiguousComma: true), isNull);
+    var typed = const TextEditingValue(text: '١٢،٥');
+    for (final f in dashAmountInput) {
+      typed = f.formatEditUpdate(TextEditingValue.empty, typed);
+    }
+    expect(typed.text, '12,5', reason: 'kept in the box, never dropped');
+  });
+
   test('a comma that is neither is not a number', () {
     for (final bad in ['1,25,0', '0,250.5', '1,2.5', '12,50,0', '1,,5']) {
       expect(dashParseNumber(bad), isNull, reason: bad);

@@ -249,13 +249,7 @@ class _OrgsPageState extends ConsumerState<OrgsPage> with DashRememberedState {
     final needle = _query.trim().toLowerCase();
     final shown = [
       for (final o in orgs)
-        if (needle.isEmpty ||
-            [
-              o.name,
-              o.slug,
-              o.currencyCode,
-            ].any((s) => s?.toLowerCase().contains(needle) ?? false))
-          o,
+        if (searchFinds(_query, [o.name, o.slug, o.currencyCode])) o,
     ];
 
     return DashPageScope(

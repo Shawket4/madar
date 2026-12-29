@@ -6,6 +6,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_kit/dashboard_kit.dart'
     show DashTone, dashParseNumber;
+import 'package:design_system/design_system.dart' show searchFinds;
 
 /// Attendance status → pill tone (the backend's five values).
 const Map<String, DashTone> attendanceStatusTone = {
@@ -89,8 +90,5 @@ class _AnyShift {
 
 /// Whether what was typed is in any of [texts] (the web's `matches`): a list
 /// that is all on the page is searched with this; nothing typed matches all.
-bool saysTyped(String typed, Iterable<String?> texts) {
-  final wanted = typed.trim().toLowerCase();
-  return wanted.isEmpty ||
-      texts.any((s) => s != null && s.toLowerCase().contains(wanted));
-}
+bool saysTyped(String typed, Iterable<String?> texts) =>
+    searchFinds(typed, texts);
