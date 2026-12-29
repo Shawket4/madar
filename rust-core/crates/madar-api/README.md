@@ -165,16 +165,27 @@ Class | Method | HTTP request | Description
 *DeliveryPublicApi* | [**public_geocode**](docs/DeliveryPublicApi.md#public_geocode) | **GET** /public/geocode | Address search for the delivery map: up to six places in Egypt. Public and rate-limited per IP; the geocoder is reached only from the server.
 *DeliveryPublicApi* | [**public_menu**](docs/DeliveryPublicApi.md#public_menu) | **GET** /public/branches/{id}/menu | A branch's menu for one ordering channel, with prices in piastres.
 *DeliveryPublicApi* | [**track_delivery_order**](docs/DeliveryPublicApi.md#track_delivery_order) | **GET** /public/delivery-orders/{id}/track | An online order's status, timeline and totals, from the id in its tracking link.
+*DevicesApi* | [**ask**](docs/DevicesApi.md#ask) | **POST** /devices/me/hub-ask | Ask the branch's hub whether a bill may be charged. Held until it answers or the question's 12 seconds are over. The same `request` again is the same question. Types: `madar_hub::cloud`.
+*DevicesApi* | [**collect**](docs/DevicesApi.md#collect) | **POST** /devices/me/hub-mail/collect | The hub says what it dealt with, and is given what waits, oldest first. A message comes again until it is named in `taken` or `refused`.
 *DevicesApi* | [**create_code**](docs/DevicesApi.md#create_code) | **POST** /devices/activation-codes | 
 *DevicesApi* | [**device_snapshot**](docs/DevicesApi.md#device_snapshot) | **GET** /devices/me/authz-snapshot | 
+*DevicesApi* | [**get_hub**](docs/DevicesApi.md#get_hub) | **GET** /branch-hub/{branch_id} | 
+*DevicesApi* | [**get_mail**](docs/DevicesApi.md#get_mail) | **GET** /devices/me/hub-mail | Where the caller's messages are.
+*DevicesApi* | [**hub_list**](docs/DevicesApi.md#hub_list) | **GET** /devices/me/hub-list | The branch's list on its own, for a device that asks while it works and with nobody signed in on it: a device taken off the branch is refused by the others within a minute, not at their next sign-in.
+*DevicesApi* | [**hub_session**](docs/DevicesApi.md#hub_session) | **POST** /devices/me/hub-session | The session a device sends with while it is the hub and nobody is signed in on it. Not a person: each op keeps the name of whoever did it. Given to any device that can be the hub, since the line decides which one is.
 *DevicesApi* | [**list_client_versions**](docs/DevicesApi.md#list_client_versions) | **GET** /devices/client-versions | 
 *DevicesApi* | [**list_codes**](docs/DevicesApi.md#list_codes) | **GET** /devices/activation-codes | 
 *DevicesApi* | [**list_devices**](docs/DevicesApi.md#list_devices) | **GET** /devices | 
 *DevicesApi* | [**mint_credential**](docs/DevicesApi.md#mint_credential) | **POST** /devices/me/credential | A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
+*DevicesApi* | [**post_mail**](docs/DevicesApi.md#post_mail) | **POST** /devices/me/hub-mail | Leave rounds for the branch's hub. The same one twice is one message. Types: `madar_hub::cloud`.
+*DevicesApi* | [**put_hub**](docs/DevicesApi.md#put_hub) | **PUT** /branch-hub/{branch_id} | Madar's switch. On is refused until every device of the branch is ready; off is never refused.
+*DevicesApi* | [**put_key**](docs/DevicesApi.md#put_key) | **POST** /devices/me/hub-key | A device hands in its public key, once the branch is being prepared. The same key again changes nothing; a new one replaces it (the app lost its own), and the list says so from then on.
+*DevicesApi* | [**questions**](docs/DevicesApi.md#questions) | **POST** /devices/me/hub-questions | The hub's answers, and the questions that wait for one. With neither, held for `hold_ms` (15 s at most). An answer in time is named in `taken` and the phone hears it; a late one in `late`, and nobody ever does; one to a question the server does not know in neither.
 *DevicesApi* | [**register_device**](docs/DevicesApi.md#register_device) | **POST** /devices/register | 
 *DevicesApi* | [**reset_credential_seen**](docs/DevicesApi.md#reset_credential_seen) | **POST** /devices/{id}/credential-seen/reset | The owner forgets that this till has shown its own key (T1b, R4-S2): a till rolled back to an app that sends no key, or one that lost its key, vouches for who signed in on it again (\"rule 3c\"). The till keeps its key; the next time it shows it, the mark is set again. Owner only (403 `OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it and when are kept on the device (`credential_seen_reset_by/_at`).
 *DevicesApi* | [**revoke_code**](docs/DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 *DevicesApi* | [**update_device**](docs/DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
+*DevicesApi* | [**withdraw**](docs/DevicesApi.md#withdraw) | **POST** /devices/me/hub-ask/withdraw | The sheet was closed: the question is over, whatever the hub says now.
 *DiagnosticsApi* | [**close_request**](docs/DiagnosticsApi.md#close_request) | **POST** /admin/diag/requests/{id}/close | 
 *DiagnosticsApi* | [**complete_upload**](docs/DiagnosticsApi.md#complete_upload) | **POST** /diag/uploads/{id}/complete | 
 *DiagnosticsApi* | [**list_diag_requests**](docs/DiagnosticsApi.md#list_diag_requests) | **GET** /admin/diag/requests | 
@@ -887,6 +898,7 @@ Class | Method | HTTP request | Description
 *StocktakesApi* | [**upsert_items**](docs/StocktakesApi.md#upsert_items) | **PUT** /stocktakes/{id}/items | 
 *StocktakesApi* | [**variance_report**](docs/StocktakesApi.md#variance_report) | **GET** /stocktakes/{id}/variance-report | 
 *SyncApi* | [**pull**](docs/SyncApi.md#pull) | **POST** /sync/pull | 
+*SyncApi* | [**push**](docs/SyncApi.md#push) | **POST** /sync/hub | The hub's own copy of the shop's log, up to 200 operations, oldest first. Each is answered in order; the hub sends again what was neither kept nor refused. Types: `madar_hub::cloud`.
 *SyncApi* | [**replay_batch**](docs/SyncApi.md#replay_batch) | **POST** /sync/replay/batch | POST /sync/replay/batch
 *TillsApi* | [**add_cash_movement**](docs/TillsApi.md#add_cash_movement) | **POST** /tills/{till_id}/cash-movements | 
 *TillsApi* | [**close_preview**](docs/TillsApi.md#close_preview) | **GET** /tills/{till_id}/close-preview | 
@@ -1004,6 +1016,7 @@ Class | Method | HTTP request | Description
  - [BalanceSheet](docs/BalanceSheet.md)
  - [BillControl](docs/BillControl.md)
  - [BillFromOrders](docs/BillFromOrders.md)
+ - [BillPayment](docs/BillPayment.md)
  - [BilledNotReceived](docs/BilledNotReceived.md)
  - [BirthdayGiftView](docs/BirthdayGiftView.md)
  - [BirthdayPreview](docs/BirthdayPreview.md)
@@ -1022,6 +1035,7 @@ Class | Method | HTTP request | Description
  - [BranchDeliverySettings](docs/BranchDeliverySettings.md)
  - [BranchDoseStops](docs/BranchDoseStops.md)
  - [BranchFairness](docs/BranchFairness.md)
+ - [BranchHub](docs/BranchHub.md)
  - [BranchKind](docs/BranchKind.md)
  - [BranchMenuOverride](docs/BranchMenuOverride.md)
  - [BranchMenuOverrideInput](docs/BranchMenuOverrideInput.md)
@@ -1397,6 +1411,11 @@ Class | Method | HTTP request | Description
  - [HolidayDecision](docs/HolidayDecision.md)
  - [HolidayView](docs/HolidayView.md)
  - [HoursEntry](docs/HoursEntry.md)
+ - [HubDevice](docs/HubDevice.md)
+ - [HubList](docs/HubList.md)
+ - [HubSession](docs/HubSession.md)
+ - [HubState](docs/HubState.md)
+ - [HubWait](docs/HubWait.md)
  - [InTransitReport](docs/InTransitReport.md)
  - [InTransitRow](docs/InTransitRow.md)
  - [IngredientBranchStock](docs/IngredientBranchStock.md)
@@ -1551,6 +1570,7 @@ Class | Method | HTTP request | Description
  - [OpenShift](docs/OpenShift.md)
  - [OpenShiftRequest](docs/OpenShiftRequest.md)
  - [OpenTicketItemView](docs/OpenTicketItemView.md)
+ - [OpenTicketRoundView](docs/OpenTicketRoundView.md)
  - [OpenTicketView](docs/OpenTicketView.md)
  - [OpenTillRequest](docs/OpenTillRequest.md)
  - [OptionPrice](docs/OptionPrice.md)
@@ -1816,12 +1836,14 @@ Class | Method | HTTP request | Description
  - [PutAllocations](docs/PutAllocations.md)
  - [PutAllowedAddonsRequest](docs/PutAllowedAddonsRequest.md)
  - [PutAttendanceSettingsRequest](docs/PutAttendanceSettingsRequest.md)
+ - [PutBranchHubRequest](docs/PutBranchHubRequest.md)
  - [PutCardDesign](docs/PutCardDesign.md)
  - [PutCardEndorsement](docs/PutCardEndorsement.md)
  - [PutCoverage](docs/PutCoverage.md)
  - [PutDayRequest](docs/PutDayRequest.md)
  - [PutEarningItems](docs/PutEarningItems.md)
  - [PutEmployeeRequest](docs/PutEmployeeRequest.md)
+ - [PutHubKeyRequest](docs/PutHubKeyRequest.md)
  - [PutItemOptionsRequest](docs/PutItemOptionsRequest.md)
  - [PutMappingRow](docs/PutMappingRow.md)
  - [PutModifierGroupsRequest](docs/PutModifierGroupsRequest.md)

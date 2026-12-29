@@ -6,7 +6,9 @@ part of '../models.dart';
 class OfflineAuthBundle {
   const OfflineAuthBundle({
     this.branchId,
+    this.deviceList,
     required this.generatedAt,
+    this.hubPullPast,
     this.lanBranchKey,
     required this.lanSecret,
     required this.orgId,
@@ -17,9 +19,17 @@ class OfflineAuthBundle {
   factory OfflineAuthBundle.fromJson(Map<String, Object?> json) =>
       OfflineAuthBundle(
         branchId: decStringN(json['branch_id'], 'OfflineAuthBundle.branch_id'),
+        deviceList: decJsonMapN(
+          json['device_list'],
+          'OfflineAuthBundle.device_list',
+        ),
         generatedAt: decDateTime(
           json['generated_at'],
           'OfflineAuthBundle.generated_at',
+        ),
+        hubPullPast: decIntN(
+          json['hub_pull_past'],
+          'OfflineAuthBundle.hub_pull_past',
         ),
         lanBranchKey: decStringN(
           json['lan_branch_key'],
@@ -44,7 +54,15 @@ class OfflineAuthBundle {
   /// The device's branch.
   final String? branchId;
 
+  /// The branch's signed list of devices (`madar_link::SignedList`), where
+  /// the branch hub is on, being prepared, or was. Absent everywhere else.
+  final Map<String, Object?>? deviceList;
+
   final DateTime generatedAt;
+
+  /// While the branch's hub is on: how far this device's pull must have got
+  /// before it works with it (`HubList.pull_past`).
+  final int? hubPullPast;
 
   /// The branch's LAN key, hex: `HMAC-SHA256(org secret, branch_id)`, exactly
   /// the key a till used to derive from the org secret, so old and new tills
@@ -69,7 +87,11 @@ class OfflineAuthBundle {
   Map<String, Object?> toJson() => <String, Object?>{
     if (branchId != null || explicitNulls.contains('branch_id'))
       'branch_id': branchId,
+    if (deviceList != null || explicitNulls.contains('device_list'))
+      'device_list': deviceList,
     'generated_at': encDateTime(generatedAt),
+    if (hubPullPast != null || explicitNulls.contains('hub_pull_past'))
+      'hub_pull_past': hubPullPast,
     if (lanBranchKey != null || explicitNulls.contains('lan_branch_key'))
       'lan_branch_key': lanBranchKey,
     'lan_secret': lanSecret,

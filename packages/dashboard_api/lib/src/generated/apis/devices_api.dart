@@ -8,6 +8,40 @@ class DevicesApi {
 
   final ApiTransport _transport;
 
+  /// `GET /branch-hub/{branch_id}` (get_hub)
+  Future<BranchHub> getHub({required String branchId}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/branch-hub/${pathSegment(branchId)}'),
+    );
+    return decodeResponse(
+      response,
+      'get_hub',
+      (json) => decObject(json, 'get_hub', BranchHub.fromJson),
+    );
+  }
+
+  /// Madar's switch. On is refused until every device of the branch is ready;
+  /// off is never refused.
+  ///
+  /// `PUT /branch-hub/{branch_id}` (put_hub)
+  Future<BranchHub> putHub({
+    required String branchId,
+    required PutBranchHubRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/branch-hub/${pathSegment(branchId)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_hub',
+      (json) => decObject(json, 'put_hub', BranchHub.fromJson),
+    );
+  }
+
   /// `GET /devices` (list_devices)
   Future<List<Device>> listDevices({
     required String branchId,
@@ -170,6 +204,233 @@ class DevicesApi {
       response,
       'mint_credential',
       (json) => decObject(json, 'mint_credential', DeviceCredential.fromJson),
+    );
+  }
+
+  /// Ask the branch's hub whether a bill may be charged. Held until it answers or
+  /// the question's 12 seconds are over. The same `request` again is the same
+  /// question. Types: `madar_hub::cloud`.
+  ///
+  /// `POST /devices/me/hub-ask` (ask)
+  Future<Map<String, Object?>> ask({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required Map<String, Object?> body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-ask',
+        body: body,
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(response, 'ask', (json) => decJsonMap(json, 'ask'));
+  }
+
+  /// The sheet was closed: the question is over, whatever the hub says now.
+  ///
+  /// `POST /devices/me/hub-ask/withdraw` (withdraw)
+  Future<void> withdraw({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required Map<String, Object?> body,
+  }) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-ask/withdraw',
+        body: body,
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+  }
+
+  /// A device hands in its public key, once the branch is being prepared. The
+  /// same key again changes nothing; a new one replaces it (the app lost its
+  /// own), and the list says so from then on.
+  ///
+  /// `POST /devices/me/hub-key` (put_key)
+  Future<void> putKey({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required PutHubKeyRequest body,
+  }) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-key',
+        body: body.toJson(),
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+  }
+
+  /// The branch's list on its own, for a device that asks while it works and with
+  /// nobody signed in on it: a device taken off the branch is refused by the
+  /// others within a minute, not at their next sign-in.
+  ///
+  /// `GET /devices/me/hub-list` (hub_list)
+  Future<HubList> hubList({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/devices/me/hub-list',
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'hub_list',
+      (json) => decObject(json, 'hub_list', HubList.fromJson),
+    );
+  }
+
+  /// Where the caller's messages are.
+  ///
+  /// `GET /devices/me/hub-mail` (get_mail)
+  Future<Map<String, Object?>> getMail({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/devices/me/hub-mail',
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'get_mail',
+      (json) => decJsonMap(json, 'get_mail'),
+    );
+  }
+
+  /// Leave rounds for the branch's hub. The same one twice is one message.
+  /// Types: `madar_hub::cloud`.
+  ///
+  /// `POST /devices/me/hub-mail` (post_mail)
+  Future<Map<String, Object?>> postMail({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required Map<String, Object?> body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-mail',
+        body: body,
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'post_mail',
+      (json) => decJsonMap(json, 'post_mail'),
+    );
+  }
+
+  /// The hub says what it dealt with, and is given what waits, oldest first. A
+  /// message comes again until it is named in `taken` or `refused`.
+  ///
+  /// `POST /devices/me/hub-mail/collect` (collect)
+  Future<Map<String, Object?>> collect({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required Map<String, Object?> body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-mail/collect',
+        body: body,
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'collect',
+      (json) => decJsonMap(json, 'collect'),
+    );
+  }
+
+  /// The hub's answers, and the questions that wait for one. With neither, held
+  /// for `hold_ms` (15 s at most). An answer in time is named in `taken` and the
+  /// phone hears it; a late one in `late`, and nobody ever does; one to a
+  /// question the server does not know in neither.
+  ///
+  /// `POST /devices/me/hub-questions` (questions)
+  Future<Map<String, Object?>> questions({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required Map<String, Object?> body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-questions',
+        body: body,
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'questions',
+      (json) => decJsonMap(json, 'questions'),
+    );
+  }
+
+  /// The session a device sends with while it is the hub and nobody is signed in
+  /// on it. Not a person: each op keeps the name of whoever did it. Given to any
+  /// device that can be the hub, since the line decides which one is.
+  ///
+  /// `POST /devices/me/hub-session` (hub_session)
+  Future<HubSession> hubSession({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/hub-session',
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'hub_session',
+      (json) => decObject(json, 'hub_session', HubSession.fromJson),
     );
   }
 

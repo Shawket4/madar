@@ -21,8 +21,24 @@ pub struct OfflineAuthBundle {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
+    /// The branch's signed list of devices (`madar_link::SignedList`), where the branch hub is on, being prepared, or was. Absent everywhere else.
+    #[serde(
+        rename = "device_list",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub device_list: Option<Option<serde_json::Value>>,
     #[serde(rename = "generated_at")]
     pub generated_at: String,
+    /// While the branch's hub is on: how far this device's pull must have got before it works with it (`HubList.pull_past`).
+    #[serde(
+        rename = "hub_pull_past",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub hub_pull_past: Option<Option<i64>>,
     /// The branch's LAN key, hex: `HMAC-SHA256(org secret, branch_id)`, exactly the key a till used to derive from the org secret, so old and new tills of one branch still talk.
     #[serde(
         rename = "lan_branch_key",
@@ -50,7 +66,9 @@ impl OfflineAuthBundle {
     ) -> OfflineAuthBundle {
         OfflineAuthBundle {
             branch_id: None,
+            device_list: None,
             generated_at,
+            hub_pull_past: None,
             lan_branch_key: None,
             lan_secret,
             org_id,

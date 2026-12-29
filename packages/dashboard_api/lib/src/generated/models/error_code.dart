@@ -556,6 +556,7 @@ final class ErrorCode {
     'TILL_BOUND_TO_OTHER_DEVICE',
   );
   static const tILLENTITYREMOVED = ErrorCode._('TILL_ENTITY_REMOVED');
+  static const tILLFIGURESHIDDEN = ErrorCode._('TILL_FIGURES_HIDDEN');
   static const tILLHASCASHMOVES = ErrorCode._('TILL_HAS_CASH_MOVES');
   static const tILLHASSALES = ErrorCode._('TILL_HAS_SALES');
   static const tILLNOTOPEN = ErrorCode._('TILL_NOT_OPEN');
@@ -1077,6 +1078,7 @@ final class ErrorCode {
     tICKETVOIDED,
     tILLBOUNDTOOTHERDEVICE,
     tILLENTITYREMOVED,
+    tILLFIGURESHIDDEN,
     tILLHASCASHMOVES,
     tILLHASSALES,
     tILLNOTOPEN,

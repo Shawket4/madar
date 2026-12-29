@@ -957,6 +957,8 @@ pub enum ErrorCode {
     TillBoundToOtherDevice,
     #[serde(rename = "TILL_ENTITY_REMOVED")]
     TillEntityRemoved,
+    #[serde(rename = "TILL_FIGURES_HIDDEN")]
+    TillFiguresHidden,
     #[serde(rename = "TILL_HAS_CASH_MOVES")]
     TillHasCashMoves,
     #[serde(rename = "TILL_HAS_SALES")]
@@ -1511,6 +1513,7 @@ impl std::fmt::Display for ErrorCode {
             Self::TicketVoided => write!(f, "TICKET_VOIDED"),
             Self::TillBoundToOtherDevice => write!(f, "TILL_BOUND_TO_OTHER_DEVICE"),
             Self::TillEntityRemoved => write!(f, "TILL_ENTITY_REMOVED"),
+            Self::TillFiguresHidden => write!(f, "TILL_FIGURES_HIDDEN"),
             Self::TillHasCashMoves => write!(f, "TILL_HAS_CASH_MOVES"),
             Self::TillHasSales => write!(f, "TILL_HAS_SALES"),
             Self::TillNotOpen => write!(f, "TILL_NOT_OPEN"),

@@ -8,6 +8,30 @@ class SyncApi {
 
   final ApiTransport _transport;
 
+  /// The hub's own copy of the shop's log, up to 200 operations, oldest first.
+  /// Each is answered in order; the hub sends again what was neither kept nor
+  /// refused. Types: `madar_hub::cloud`.
+  ///
+  /// `POST /sync/hub` (push)
+  Future<Map<String, Object?>> push({
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+    required Map<String, Object?> body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/sync/hub',
+        body: body,
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
+      ),
+    );
+    return decodeResponse(response, 'push', (json) => decJsonMap(json, 'push'));
+  }
+
   /// `POST /sync/pull` (pull)
   Future<PullResponse> pull({int? since, required PullRequest body}) async {
     final response = await _transport.send(

@@ -29,6 +29,14 @@ pub struct OpenTicketItemView {
     /// The frozen priced SnapshotLine (name, size, addons, totals).
     #[serde(rename = "line", deserialize_with = "Option::deserialize")]
     pub line: Option<serde_json::Value>,
+    /// The line's place in its round, from 0. Only in a branch whose hub is on: its devices name a line by its round and this.
+    #[serde(
+        rename = "line_no",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub line_no: Option<Option<i32>>,
     #[serde(rename = "line_total")]
     pub line_total: i64,
     #[serde(
@@ -50,8 +58,30 @@ pub struct OpenTicketItemView {
     pub round_fired_at: String,
     #[serde(rename = "round_number")]
     pub round_number: i32,
+    #[serde(
+        rename = "void_reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub void_reason: Option<Option<String>>,
     #[serde(rename = "voided")]
     pub voided: bool,
+    /// When, by whom and why the line was taken off. Only in a branch whose hub is on: what is done on the dashboard goes into the shop's own log.
+    #[serde(
+        rename = "voided_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voided_at: Option<Option<String>>,
+    #[serde(
+        rename = "voided_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voided_by: Option<Option<uuid::Uuid>>,
 }
 
 impl OpenTicketItemView {
@@ -68,12 +98,16 @@ impl OpenTicketItemView {
             id,
             item_name: None,
             line,
+            line_no: None,
             line_total,
             menu_item_id: None,
             quantity: None,
             round_fired_at,
             round_number,
+            void_reason: None,
             voided,
+            voided_at: None,
+            voided_by: None,
         }
     }
 }

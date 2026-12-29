@@ -10,11 +10,11 @@ Name | Type | Description | Notes
 **closed_at** | Option<**String**> |  | [optional]
 **closed_by** | Option<**uuid::Uuid**> |  | [optional]
 **closing_cash_declared** | Option<**i64**> |  | [optional]
-**closing_cash_system** | Option<**i64**> |  | [optional]
+**closing_cash_system** | Option<**i64**> | What the system expected at close. `null` while the till is open, and on a closed one where the close report is hidden from the caller (`till_close_report`), as are the difference and `reconciliation_status`. | [optional]
 **device_code** | Option<**String**> |  | [optional]
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **device_label** | Option<**String**> |  | [optional]
-**disagreement_count** | **i64** |  | 
+**disagreement_count** | **i64** | Methods whose count was disputed; the cash line is not among them where the close report is hidden from the caller. | 
 **flagged_at** | Option<**String**> |  | [optional]
 **force_close_reason** | Option<**String**> |  | [optional]
 **force_closed_at** | Option<**String**> |  | [optional]

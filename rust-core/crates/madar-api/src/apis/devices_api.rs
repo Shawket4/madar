@@ -13,6 +13,28 @@ use crate::{apis::ResponseContent, models};
 use reqwest;
 use serde::{de::Error as _, Deserialize, Serialize};
 
+/// struct for passing parameters to the method [`ask`]
+#[derive(Clone, Debug)]
+pub struct AskParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+    /// `HubQuestion` { v, request, until_ms, session, person, act, ops }
+    pub body: serde_json::Value,
+}
+
+/// struct for passing parameters to the method [`collect`]
+#[derive(Clone, Debug)]
+pub struct CollectParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+    /// `CollectRequest` { v, taken, refused }
+    pub body: serde_json::Value,
+}
+
 /// struct for passing parameters to the method [`create_code`]
 #[derive(Clone, Debug)]
 pub struct CreateCodeParams {
@@ -22,6 +44,40 @@ pub struct CreateCodeParams {
 /// struct for passing parameters to the method [`device_snapshot`]
 #[derive(Clone, Debug)]
 pub struct DeviceSnapshotParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+}
+
+/// struct for passing parameters to the method [`get_hub`]
+#[derive(Clone, Debug)]
+pub struct GetHubParams {
+    /// Branch id
+    pub branch_id: String,
+}
+
+/// struct for passing parameters to the method [`get_mail`]
+#[derive(Clone, Debug)]
+pub struct GetMailParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+}
+
+/// struct for passing parameters to the method [`hub_list`]
+#[derive(Clone, Debug)]
+pub struct HubListParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+}
+
+/// struct for passing parameters to the method [`hub_session`]
+#[derive(Clone, Debug)]
+pub struct HubSessionParams {
     /// The device id
     pub x_madar_device: String,
     /// The credential issued at activation
@@ -62,6 +118,46 @@ pub struct MintCredentialParams {
     pub x_madar_device: String,
 }
 
+/// struct for passing parameters to the method [`post_mail`]
+#[derive(Clone, Debug)]
+pub struct PostMailParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+    /// `HubMailRequest` { v, ops }
+    pub body: serde_json::Value,
+}
+
+/// struct for passing parameters to the method [`put_hub`]
+#[derive(Clone, Debug)]
+pub struct PutHubParams {
+    /// Branch id
+    pub branch_id: String,
+    pub put_branch_hub_request: models::PutBranchHubRequest,
+}
+
+/// struct for passing parameters to the method [`put_key`]
+#[derive(Clone, Debug)]
+pub struct PutKeyParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+    pub put_hub_key_request: models::PutHubKeyRequest,
+}
+
+/// struct for passing parameters to the method [`questions`]
+#[derive(Clone, Debug)]
+pub struct QuestionsParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+    /// `QuestionsRequest` { v, answers: [{ request, answer }], hold_ms }
+    pub body: serde_json::Value,
+}
+
 /// struct for passing parameters to the method [`register_device`]
 #[derive(Clone, Debug)]
 pub struct RegisterDeviceParams {
@@ -90,6 +186,46 @@ pub struct UpdateDeviceParams {
     pub update_device_request: models::UpdateDeviceRequest,
 }
 
+/// struct for passing parameters to the method [`withdraw`]
+#[derive(Clone, Debug)]
+pub struct WithdrawParams {
+    /// The device id
+    pub x_madar_device: String,
+    /// The credential issued at activation
+    pub x_madar_device_token: String,
+    /// `WithdrawQuestion` { v, request }
+    pub body: serde_json::Value,
+}
+
+/// struct for typed errors of method [`ask`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AskError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status413(),
+    Status422(),
+    Status500(models::ErrorBody),
+    Status503(),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`collect`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CollectError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`create_code`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -114,6 +250,58 @@ pub enum DeviceSnapshotError {
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
     Status503(),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_hub`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetHubError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_mail`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetMailError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`hub_list`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HubListError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`hub_session`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HubSessionError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
 
@@ -169,6 +357,61 @@ pub enum MintCredentialError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`post_mail`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PostMailError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status413(),
+    Status422(),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_hub`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutHubError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_key`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutKeyError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`questions`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum QuestionsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    Status503(),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`register_device`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -219,6 +462,118 @@ pub enum UpdateDeviceError {
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`withdraw`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum WithdrawError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+pub async fn ask(
+    configuration: &configuration::Configuration,
+    params: AskParams,
+) -> Result<serde_json::Value, Error<AskError>> {
+    let uri_str = format!("{}/devices/me/hub-ask", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+    req_builder = req_builder.json(&params.body);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `serde_json::Value`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `serde_json::Value`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<AskError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn collect(
+    configuration: &configuration::Configuration,
+    params: CollectParams,
+) -> Result<serde_json::Value, Error<CollectError>> {
+    let uri_str = format!("{}/devices/me/hub-mail/collect", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.body);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `serde_json::Value`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `serde_json::Value`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CollectError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
 }
 
 pub async fn create_code(
@@ -304,6 +659,190 @@ pub async fn device_snapshot(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeviceSnapshotError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_hub(
+    configuration: &configuration::Configuration,
+    params: GetHubParams,
+) -> Result<models::BranchHub, Error<GetHubError>> {
+    let uri_str = format!(
+        "{}/branch-hub/{branch_id}",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BranchHub`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BranchHub`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetHubError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_mail(
+    configuration: &configuration::Configuration,
+    params: GetMailParams,
+) -> Result<serde_json::Value, Error<GetMailError>> {
+    let uri_str = format!("{}/devices/me/hub-mail", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `serde_json::Value`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `serde_json::Value`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetMailError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn hub_list(
+    configuration: &configuration::Configuration,
+    params: HubListParams,
+) -> Result<models::HubList, Error<HubListError>> {
+    let uri_str = format!("{}/devices/me/hub-list", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::HubList`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::HubList`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<HubListError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn hub_session(
+    configuration: &configuration::Configuration,
+    params: HubSessionParams,
+) -> Result<models::HubSession, Error<HubSessionError>> {
+    let uri_str = format!("{}/devices/me/hub-session", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::HubSession`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::HubSession`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<HubSessionError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -505,6 +1044,190 @@ pub async fn mint_credential(
     }
 }
 
+pub async fn post_mail(
+    configuration: &configuration::Configuration,
+    params: PostMailParams,
+) -> Result<serde_json::Value, Error<PostMailError>> {
+    let uri_str = format!("{}/devices/me/hub-mail", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+    req_builder = req_builder.json(&params.body);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `serde_json::Value`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `serde_json::Value`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PostMailError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_hub(
+    configuration: &configuration::Configuration,
+    params: PutHubParams,
+) -> Result<models::BranchHub, Error<PutHubError>> {
+    let uri_str = format!(
+        "{}/branch-hub/{branch_id}",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.put_branch_hub_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BranchHub`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BranchHub`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutHubError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_key(
+    configuration: &configuration::Configuration,
+    params: PutKeyParams,
+) -> Result<(), Error<PutKeyError>> {
+    let uri_str = format!("{}/devices/me/hub-key", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+    req_builder = req_builder.json(&params.put_hub_key_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutKeyError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn questions(
+    configuration: &configuration::Configuration,
+    params: QuestionsParams,
+) -> Result<serde_json::Value, Error<QuestionsError>> {
+    let uri_str = format!("{}/devices/me/hub-questions", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.body);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `serde_json::Value`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `serde_json::Value`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<QuestionsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn register_device(
     configuration: &configuration::Configuration,
     params: RegisterDeviceParams,
@@ -691,6 +1414,43 @@ pub async fn update_device(
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateDeviceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn withdraw(
+    configuration: &configuration::Configuration,
+    params: WithdrawParams,
+) -> Result<(), Error<WithdrawError>> {
+    let uri_str = format!("{}/devices/me/hub-ask/withdraw", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
+    req_builder = req_builder.json(&params.body);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<WithdrawError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

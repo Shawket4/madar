@@ -76,6 +76,7 @@ Name | Type | Description | Notes
 **voided_by** | Option<**uuid::Uuid**> |  | [optional]
 **waiter_id** | Option<**uuid::Uuid**> | The WAITER who opened this order's ticket (`open_tickets.opened_by`), stamped server-side at settle time. `null` for direct teller sales and delivery orders (they never pass through a waiter's ticket). | [optional]
 **waiter_name** | Option<**String**> |  | [optional]
+**bill_payments** | Option<[**Vec<models::BillPayment>**](BillPayment.md)> | Each payment of the bill, where the till names them (a branch with a hub). On the single-order detail only; absent when there is none. | [optional]
 **deals** | Option<[**Vec<models::OrderDeal>**](OrderDeal.md)> | The deals applied to this sale (combos module). Additive. | [optional]
 **delivery** | Option<[**models::OrderDeliveryInfo**](OrderDeliveryInfo.md)> | Delivery context (customer phone, address, channel, zone), populated only on the single-order detail endpoint and only when the order originated from a delivery order. `null`/absent for dine-in orders. | [optional]
 **items** | [**Vec<models::OrderItemFull>**](OrderItemFull.md) |  | 

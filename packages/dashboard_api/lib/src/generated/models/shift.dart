@@ -148,6 +148,9 @@ class Shift {
 
   final int? closingCashDeclared;
 
+  /// What the system expected at close. `null` while the till is open, and on
+  /// a closed one where the close report is hidden from the caller
+  /// (`till_close_report`), as are the difference and `reconciliation_status`.
   final int? closingCashSystem;
 
   final String? deviceCode;
@@ -156,6 +159,8 @@ class Shift {
 
   final String? deviceLabel;
 
+  /// Methods whose count was disputed; the cash line is not among them where
+  /// the close report is hidden from the caller.
   final int disagreementCount;
 
   final DateTime? flaggedAt;

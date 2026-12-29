@@ -475,6 +475,7 @@
 | TicketVoided | TICKET_VOIDED |
 | TillBoundToOtherDevice | TILL_BOUND_TO_OTHER_DEVICE |
 | TillEntityRemoved | TILL_ENTITY_REMOVED |
+| TillFiguresHidden | TILL_FIGURES_HIDDEN |
 | TillHasCashMoves | TILL_HAS_CASH_MOVES |
 | TillHasSales | TILL_HAS_SALES |
 | TillNotOpen | TILL_NOT_OPEN |

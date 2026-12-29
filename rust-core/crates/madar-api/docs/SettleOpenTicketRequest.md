@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **amount_tendered** | Option<**i64**> |  | [optional]
+**card_reference** | Option<**String**> | The card machine's own number, for a card payment a manager marked by hand because the till that took it is gone. Kept with the payment and shown in the sale's details; the owner is told. Additive. | [optional]
 **change_given** | Option<**i64**> | What the till handed back. Recorded as the drawer saw it, like a counter sale's; absent, it is derived from `amount_tendered` and the server's total. | [optional]
 **customer_id** | Option<**uuid::Uuid**> | The customer this sale belongs to, when the cashier attached one at settle. Same rules as `customer_id` on an order (needs `customers.attach`; merged ids resolve; unknown ids are ignored). Absent, the sale takes the bill's own customer, if it has one. | [optional]
 **discount_amount** | Option<**i64**> | What the till actually took off this bill, in minor units — the figure the drawer charged. Additive; absent, the server computes it as before. This is also what a replayed bill keeps when its preset has since been switched off: the money as rung, never recomputed from a dead rule. | [optional]

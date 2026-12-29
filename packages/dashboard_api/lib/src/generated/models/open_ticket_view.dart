@@ -5,10 +5,13 @@ part of '../models.dart';
 @immutable
 class OpenTicketView {
   const OpenTicketView({
+    this.addedAfter,
     this.addedAfterPayment,
+    this.addedAfterVoid,
     this.bill,
     this.bookingId,
     required this.branchId,
+    this.clientKey,
     this.customerId,
     this.customerName,
     this.discountId,
@@ -24,6 +27,7 @@ class OpenTicketView {
     this.orderId,
     this.ready,
     this.readyAt,
+    this.rounds,
     this.settledAt,
     required this.status,
     required this.subtotal,
@@ -37,13 +41,19 @@ class OpenTicketView {
   });
 
   factory OpenTicketView.fromJson(Map<String, Object?> json) => OpenTicketView(
+    addedAfter: decStringN(json['added_after'], 'OpenTicketView.added_after'),
     addedAfterPayment: decStringN(
       json['added_after_payment'],
       'OpenTicketView.added_after_payment',
     ),
+    addedAfterVoid: decBoolN(
+      json['added_after_void'],
+      'OpenTicketView.added_after_void',
+    ),
     bill: decObjectN(json['bill'], 'OpenTicketView.bill', TicketBill.fromJson),
     bookingId: decStringN(json['booking_id'], 'OpenTicketView.booking_id'),
     branchId: decString(json['branch_id'], 'OpenTicketView.branch_id'),
+    clientKey: decStringN(json['client_key'], 'OpenTicketView.client_key'),
     customerId: decStringN(json['customer_id'], 'OpenTicketView.customer_id'),
     customerName: decStringN(
       json['customer_name'],
@@ -76,6 +86,12 @@ class OpenTicketView {
     orderId: decStringN(json['order_id'], 'OpenTicketView.order_id'),
     ready: decBoolN(json['ready'], 'OpenTicketView.ready'),
     readyAt: decDateTimeN(json['ready_at'], 'OpenTicketView.ready_at'),
+    rounds: decListN<OpenTicketRoundView>(
+      json['rounds'],
+      'OpenTicketView.rounds',
+      (e) =>
+          decObject(e, 'OpenTicketView.rounds[]', OpenTicketRoundView.fromJson),
+    ),
     settledAt: decDateTimeN(json['settled_at'], 'OpenTicketView.settled_at'),
     status: decString(json['status'], 'OpenTicketView.status'),
     subtotal: decInt(json['subtotal'], 'OpenTicketView.subtotal'),
@@ -87,9 +103,17 @@ class OpenTicketView {
     voidedAt: decDateTimeN(json['voided_at'], 'OpenTicketView.voided_at'),
   );
 
+  /// The id of the closed bill this one was opened after (`added_after_payment`
+  /// says it in words).
+  final String? addedAfter;
+
   /// "Added after payment": the bill was opened by a round that came after its
-  /// party had paid. The table they paid at, else that bill's number. Additive.
+  /// party had paid. The table they paid at, else that bill's number. Left out
+  /// of every other bill, as before there were any.
   final String? addedAfterPayment;
+
+  /// That bill was voided, not paid. Left out when false.
+  final bool? addedAfterVoid;
 
   /// The bill as the SERVER prices it — see [`TicketBill`]. This is the
   /// figure the till shows and the drawer collects, because it is the figure
@@ -100,6 +124,10 @@ class OpenTicketView {
   final String? bookingId;
 
   final String branchId;
+
+  /// The bill's own key, made by the device that opened it. Only in a branch
+  /// whose hub is on, as are `rounds` and `added_after`.
+  final String? clientKey;
 
   /// The customer this bill belongs to, when one is known (design §2.5): a
   /// table-QR guest who gave a phone, the party's booking, or one the waiter
@@ -144,6 +172,8 @@ class OpenTicketView {
   /// the timing reports; `ready` is the live fact.
   final DateTime? readyAt;
 
+  final List<OpenTicketRoundView>? rounds;
+
   final DateTime? settledAt;
 
   /// The bill: `open`, `settled` or `voided`. Never `ready` — see [`Self::ready`].
@@ -172,13 +202,19 @@ class OpenTicketView {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (addedAfter != null || explicitNulls.contains('added_after'))
+      'added_after': addedAfter,
     if (addedAfterPayment != null ||
         explicitNulls.contains('added_after_payment'))
       'added_after_payment': addedAfterPayment,
+    if (addedAfterVoid != null || explicitNulls.contains('added_after_void'))
+      'added_after_void': addedAfterVoid,
     if (bill != null || explicitNulls.contains('bill')) 'bill': bill?.toJson(),
     if (bookingId != null || explicitNulls.contains('booking_id'))
       'booking_id': bookingId,
     'branch_id': branchId,
+    if (clientKey != null || explicitNulls.contains('client_key'))
+      'client_key': clientKey,
     if (customerId != null || explicitNulls.contains('customer_id'))
       'customer_id': customerId,
     if (customerName != null || explicitNulls.contains('customer_name'))
@@ -203,6 +239,8 @@ class OpenTicketView {
     if (ready != null || explicitNulls.contains('ready')) 'ready': ready,
     if (readyAt != null || explicitNulls.contains('ready_at'))
       'ready_at': encDateTimeN(readyAt),
+    if (rounds != null || explicitNulls.contains('rounds'))
+      'rounds': rounds?.map((e) => e.toJson()).toList(),
     if (settledAt != null || explicitNulls.contains('settled_at'))
       'settled_at': encDateTimeN(settledAt),
     'status': status,
