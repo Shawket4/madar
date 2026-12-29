@@ -1153,6 +1153,10 @@ pub(crate) const PUNCH_CODES: &[&str] = &[
     // A colleague is covering this shift (owner decision #1): every way of
     // punching its owner in is refused, with the coverer's name.
     "SHIFT_COVERED",
+    // The till's PIN punch: the owner has not saved the attendance rules, or
+    // that shift was already worked today.
+    "RULES_NOT_SET",
+    "SHIFT_ALREADY_WORKED",
 ];
 
 /// The server's money refusals (E2E money BB2): the body is kept, and the

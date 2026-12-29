@@ -277,7 +277,11 @@ class _BridgeBackend implements DawamBackend {
         human: bridge.humanMessage,
       );
       if (e is MadarError_Unauthenticated) throw DawamSignedOut(text, text);
-      throw DawamError(text, text);
+      throw DawamError(
+        text,
+        text,
+        code: e is MadarError_Server ? e.code : null,
+      );
     }
   }
 

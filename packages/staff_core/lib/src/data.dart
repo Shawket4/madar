@@ -605,11 +605,14 @@ class Holiday implements Bilingual {
 }
 
 class DawamError implements Exception, Bilingual {
-  DawamError(this.en, this.ar);
+  DawamError(this.en, this.ar, {this.code});
   @override
   final String en;
   @override
   final String ar;
+
+  /// The server's code for the refusal, when it sent one.
+  final String? code;
 
   @override
   String toString() => 'DawamError: $en';
