@@ -260,8 +260,12 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
     final state = tableGlyphState(t, w.ticket, now: w.now);
     final seated = model.seatedFor(w.now);
     final covers = model.covers ?? w.pendingCovers;
-    final guest = (w.ticket?.customerName ?? t.heldOrderName ?? t.bookingGuest)
-        ?.trim();
+    // Somebody sits where a party is still to come: the next booking's name is
+    // not theirs.
+    final booked = model.occupied && t.bookingStatus != 'seated'
+        ? null
+        : t.bookingGuest;
+    final guest = (w.ticket?.customerName ?? t.heldOrderName ?? booked)?.trim();
     final bookedAt = t.bookingStartsAt == null
         ? null
         : w.timeOf?.call(t.bookingStartsAt!);

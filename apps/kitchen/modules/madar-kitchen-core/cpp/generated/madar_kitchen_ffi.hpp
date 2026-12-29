@@ -38,6 +38,7 @@ class NativeMadarKitchenFfi : public jsi::HostObject {
     jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_locale(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_push_token(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_sections(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
+    jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_start_realtime(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_state(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_stations(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
@@ -112,6 +113,7 @@ class NativeMadarKitchenFfi : public jsi::HostObject {
     jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_locale(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_push_token(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
+    jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_state(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_stations(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
