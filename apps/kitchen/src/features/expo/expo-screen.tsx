@@ -103,8 +103,8 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon size={16} color={c.mutedForeground} />
-        <Txt size={15} weight="semibold">{sourceLabel(t, order)}</Txt>
-        {order.waiter ? <Txt size={14} muted>· {order.waiter}</Txt> : null}
+        <Txt size={15} weight="semibold" numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{sourceLabel(t, order)}</Txt>
+        {order.waiter ? <Txt size={14} muted numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>· {order.waiter}</Txt> : null}
       </View>
 
       <View style={{ gap: 6 }}>
