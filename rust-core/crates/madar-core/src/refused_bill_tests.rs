@@ -112,7 +112,7 @@ async fn cash(core: &MadarCore) -> i64 {
 /// Paid once, wherever one looks.
 async fn paid_once(world: &World, core: &Arc<MadarCore>, total: i64) {
     flush(core).await;
-    read(&core).await;
+    read(core).await;
     let at_server = sales(world);
     assert_eq!(at_server.len(), 1, "{at_server:?}");
     assert_eq!(at_server[0]["total_amount"], total);
@@ -386,6 +386,121 @@ async fn a_payment_waits_for_a_refused_bill() {
     accept(&world);
     core.send_bill_again(bill).await.unwrap();
     paid_once(&world, &core, 17_100).await;
+}
+
+/// A bill paid here is not paid a second time, refused or not, while the
+/// payment waits and once it is sent; the same press again changes nothing.
+#[tokio::test]
+async fn a_paid_bill_is_not_charged_a_second_time() {
+    for refused in [true, false] {
+        let (world, _stub, core, till) = shop().await;
+        offline(&world, &core);
+        let bill = order(&core, None).await;
+        assert_eq!(core.bill_paid_key(bill.clone()), "");
+        let pay = |method, given| charge(&core, &bill, &till, method, given, Some(17_100));
+        pay(CASH, Some(20_000)).await.unwrap();
+        assert_eq!(core.bill_paid_key(bill.clone()), "bill.already_paid_waits");
+        if refused {
+            refuse(&world, "fire_open_ticket", 422);
+            back_online(&world, &core);
+            flush(&core).await;
+            assert!(the_refused(&core).await.1.paid);
+            offline(&world, &core);
+            assert!(
+                core.send_bill_again(bill.clone())
+                    .await
+                    .unwrap()
+                    .queued_offline
+            );
+            assert_eq!(core.bill_paid_key(bill.clone()), "bill.already_paid_waits");
+        }
+        let first = row(&core, &format!("{bill}:settle")).unwrap().payload;
+        assert_eq!(field(pay(CARD, None).await), "bill_paid");
+        assert_eq!(field(pay(CASH, Some(17_100)).await), "bill_paid");
+        // The same press.
+        pay(CASH, Some(20_000)).await.unwrap();
+        assert_eq!(
+            row(&core, &format!("{bill}:settle")).unwrap().payload,
+            first
+        );
+        accept(&world);
+        back_online(&world, &core);
+        paid_once(&world, &core, 17_100).await;
+        assert_eq!(core.bill_paid_key(bill.clone()), "bill.already_paid");
+        assert_eq!(field(pay(CARD, None).await), "bill_paid");
+        paid_once(&world, &core, 17_100).await;
+    }
+}
+
+/// A payment the server refused is no payment: the bill is charged again, with
+/// anything. One it never answered was taken.
+#[tokio::test]
+async fn a_refused_payment_is_taken_again() {
+    let (world, _stub, core, till) = shop().await;
+    let bill = order(&core, None).await;
+    flush(&core).await;
+    refuse(&world, "settle_open_ticket", 422);
+    let _ = charge(&core, &bill, &till, CASH, None, Some(17_100)).await;
+    assert_eq!(
+        row(&core, &format!("{bill}:settle")).unwrap().status,
+        "dead"
+    );
+    assert_eq!(core.bill_paid_key(bill.clone()), "");
+    accept(&world);
+    charge(&core, &bill, &till, CARD, None, Some(17_100))
+        .await
+        .unwrap();
+    flush(&core).await;
+    assert_eq!(sales(&world).len(), 1);
+}
+
+/// Part in cash, part by card: one payment with two legs, taken whole, for a
+/// refused bill too.
+#[tokio::test]
+async fn a_bill_paid_in_parts_is_taken() {
+    let (world, _stub, core, till) = shop().await;
+    refuse(&world, "fire_open_ticket", 422);
+    let bill = order(&core, None).await;
+    flush(&core).await;
+    accept(&world);
+    let part = |method: &str, amount_minor| crate::checkout::CheckoutSplit {
+        payment_method_id: method.into(),
+        amount_minor,
+    };
+    let parts = |a, b| {
+        core.settle_ticket_split(
+            bill.clone(),
+            till.clone(),
+            CASH.into(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            vec![],
+            vec![part(CASH, a), part(CARD, b)],
+            false,
+            None,
+            None,
+            None,
+            None,
+            Some(17_100),
+        )
+    };
+    offline(&world, &core);
+    assert_eq!(core.bill_paid_key(bill.clone()), "");
+    parts(10_000, 7_100).await.unwrap();
+    parts(10_000, 7_100).await.unwrap();
+    assert_eq!(field(parts(7_100, 10_000).await), "bill_paid");
+    back_online(&world, &core);
+    flush(&core).await;
+    assert_eq!(sales(&world).len(), 1);
+    let applied = world.applied.lock().unwrap();
+    let paid = applied.iter().find(|e| e["op"] == "settle_open_ticket");
+    let legs = paid.unwrap()["request"]["payment_splits"].as_array();
+    assert_eq!(legs.unwrap().len(), 2);
 }
 
 /// Eight tries and a quarter of an hour of a server that fails.

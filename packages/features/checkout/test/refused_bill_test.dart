@@ -39,6 +39,12 @@ class _Server extends ChargeFake {
 
   /// It still says no.
   bool no = true;
+
+  /// No answer: the send waits.
+  bool offline = false;
+
+  /// The till has the bill's payment.
+  bool paid = false;
   final List<String> asked = [];
 
   TicketFiredView _answer(String what) {
@@ -46,7 +52,7 @@ class _Server extends ChargeFake {
     if (!no) bill = chargeTicket;
     return TicketFiredView(
       ticketId: bill.id,
-      queuedOffline: false,
+      queuedOffline: offline,
       refused: no,
     );
   }
@@ -55,6 +61,8 @@ class _Server extends ChargeFake {
   dynamic noSuchMethod(Invocation invocation) {
     final a = invocation.namedArguments;
     switch (invocation.memberName) {
+      case #billPaidKey:
+        return paid ? 'bill.already_paid_waits' : '';
       case #getTicket:
         return Future<TicketView>.value(bill);
       case #sendBillAgain:
@@ -120,9 +128,11 @@ void main() {
 
     expect(find.text(coreWord('bill.refused_way')), findsOneWidget);
 
+    // Sent by a press in here: the cashier taps Charge again.
     bridge.no = false;
     await _tap(tester, 'refused.send');
-    expect(find.byType(ChargeSheet), findsOneWidget);
+    expect(_key('refused.bill'), findsNothing);
+    expect(find.byType(ChargeSheet), findsNothing);
   });
 
   testWidgets('another table, or none', (tester) async {
@@ -131,7 +141,8 @@ void main() {
       await _charge(tester, bridge, pickTable: (_) async => 't2');
       await _tap(tester, to == null ? 'refused.noTable' : 'refused.table');
       expect(bridge.asked, ['again', 'table $to']);
-      expect(find.byType(ChargeSheet), findsOneWidget);
+      expect(_key('refused.bill'), findsNothing);
+      expect(find.byType(ChargeSheet), findsNothing);
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -139,11 +150,52 @@ void main() {
   testWidgets('paid already: it waits for the bill and is not taken again', (
     tester,
   ) async {
-    final bridge = _Server(_bill(paid: true));
+    final bridge = _Server(_bill(paid: true))..paid = true;
     await _charge(tester, bridge);
+    expect(find.text(coreWord('bill.already_paid_waits')), findsOneWidget);
     expect(find.text(coreWord('bill.paid_waiting_way')), findsOneWidget);
     expect(bridge.asked, isEmpty);
     expect(find.byType(ChargeSheet), findsNothing);
+  });
+
+  for (final (name, press, asked, offline) in [
+    ('sent again and accepted', 'refused.send', 'again', false),
+    ('sent again offline', 'refused.send', 'again', true),
+    ('another table', 'refused.table', 'table t2', false),
+    ('without a table', 'refused.noTable', 'table null', false),
+  ]) {
+    testWidgets('paid already, $name: not asked for again', (tester) async {
+      final bridge = _Server(_bill(paid: true))..paid = true;
+      await _charge(tester, bridge, pickTable: (_) async => 't2');
+      bridge
+        ..no = false
+        ..offline = offline;
+      await _tap(tester, press);
+      expect(bridge.asked, [asked]);
+      expect(_key('refused.bill'), findsNothing);
+      expect(find.byType(ChargeSheet), findsNothing);
+      expect(bridge.settleCalls, 0);
+    });
+  }
+
+  testWidgets('paid while it was being sent: not asked for', (tester) async {
+    final bridge = _Server(_bill());
+    await _charge(tester, bridge, bill: _bill());
+    bridge
+      ..no = false
+      ..paid = true;
+    await _tap(tester, 'refused.send');
+    expect(_key('refused.bill'), findsNothing);
+    expect(find.byType(ChargeSheet), findsNothing);
+  });
+
+  testWidgets('not paid, sent again offline: on to Charge', (tester) async {
+    final bridge = _Server(_bill())
+      ..no = false
+      ..offline = true;
+    await _charge(tester, bridge);
+    expect(bridge.asked, ['again']);
+    expect(find.byType(ChargeSheet), findsOneWidget);
   });
 
   testWidgets('a round of it: no table is asked for', (tester) async {

@@ -276,6 +276,13 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// Asked before Charge opens for a bill: has this till taken its payment
+    /// already? The key of the words that say so, empty when it has not.
+    #[frb(sync)]
+    pub fn bill_paid_key(&self, ticket_id: String) -> String {
+        self.inner.bill_paid_key(ticket_id)
+    }
+
     /// Send a bill the server refused again, or its refused rounds, under the
     /// same keys. `refused` in the answer: still not taken, and the bill's own
     /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.

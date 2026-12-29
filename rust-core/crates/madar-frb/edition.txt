@@ -20,6 +20,7 @@ auto_kitchen_chits
 available_payment_methods
 base_url
 bill_discount
+bill_paid_key
 bill_with_rewards
 booking_arrived
 booking_times

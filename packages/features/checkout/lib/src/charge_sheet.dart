@@ -141,11 +141,22 @@ Future<ChargeOutcome?> showCharge(
       refusalRead: true,
     );
   }
+  final container = ProviderScope.containerOf(context, listen: false);
+  // Every way to a bill's payment comes through here, a bill just sent again
+  // too: one that is paid is not asked for a second time.
+  if (target case BillChargeTarget(:final ticket)) {
+    if (billPaidWord(container.read(bridgeProvider), ticket.id)
+        case final paid?) {
+      container
+          .read(appToastProvider.notifier)
+          .show(paid, tone: ChipTone.success, icon: 'checkmark.circle');
+      return null;
+    }
+  }
   // Hold the session for the whole presentation, not just while the sheet is
   // mounted: a sheet put away while the charge is landing (a scrim tap that
   // slipped past the lock, a drag) must still hand its outcome to the Done
   // flow — the money is taken either way.
-  final container = ProviderScope.containerOf(context, listen: false);
   final open = container.read(chargeOpenProvider.notifier);
   // The second tap of a double tap lands before the first one's Charge covers
   // the button: one sale has one Charge.
@@ -622,7 +633,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
         RefusedBillNotice(
           ticket: ticket,
           onChanged: (t) => unawaited(
-            notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
+            billPaidWord(bridge, t.id) != null
+                ? Navigator.of(context).maybePop()
+                : notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
           ),
         ),
       _ => null,

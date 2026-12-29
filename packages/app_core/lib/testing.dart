@@ -385,10 +385,15 @@ const TellerPick kTellerPickOff = TellerPick(
 
 /// `noSuchMethod` helper: [pick] (off unless given) for a `tellerPick`
 /// invocation, or null when the invocation is something else.
-TellerPick? fakeTellerPickInvocation(
+Object? fakeTellerPickInvocation(
   Invocation invocation, [
   TellerPick pick = kTellerPickOff,
-]) => invocation.memberName == #tellerPick ? pick : null;
+]) => switch (invocation.memberName) {
+  #tellerPick => pick,
+  // Asked of every bill beside it before Charge opens: not paid yet.
+  #billPaidKey => '',
+  _ => null,
+};
 
 // ── the Sell screen's category row in fakes ────────────────────────────────
 

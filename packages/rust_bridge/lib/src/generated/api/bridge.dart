@@ -200,6 +200,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     double? discountValue,
   });
 
+  /// Asked before Charge opens for a bill: has this till taken its payment
+  /// already? The key of the words that say so, empty when it has not.
+  String billPaidKey({required String ticketId});
+
   /// A bill re-priced with rewards, under the settle's discount.
   TicketBillView? billWithRewards({
     required String ticketId,

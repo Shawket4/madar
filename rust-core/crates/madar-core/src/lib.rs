@@ -14887,6 +14887,9 @@ impl MadarCore {
         // Money taken under this device's own claim is booked at what was
         // taken, whatever became of the bill meanwhile; the server flags it.
         let taken = self.hub_taken(&ticket_id, expected_total_minor);
+        if !self.hub_on() {
+            self.refuse_second_payment(&ticket_id, &request)?;
+        }
         if taken.is_none() && self.store.live_seq_of(&paying)?.is_none() {
             // Closed on another device while it was on this sheet: nothing is
             // taken before the cashier says whether they had this money.

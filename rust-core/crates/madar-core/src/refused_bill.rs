@@ -9,6 +9,7 @@
 //! per send, so it holds after a restart. Nothing here runs where the branch has
 //! a hub: refusals there are the shop's own business (`hub_send.rs`).
 
+use rusqlite::OptionalExtension;
 use serde_json::Value;
 
 use crate::error::CoreError;
@@ -151,10 +152,71 @@ impl MadarCore {
             .collect())
     }
 
-    /// A payment waits for this bill.
+    /// The payment this till took for a bill: waiting, on its way, given up on
+    /// without an answer, or sent. One the server refused is none: the bill is
+    /// charged again. A bill has one payment, its parts are legs of it.
+    fn payment_of(&self, bill: &str) -> Result<Option<(String, Value)>, CoreError> {
+        let mut ids = vec![bill.to_string(), self.server_ticket_id(bill)];
+        ids.extend(self.store.id_map_client("open_ticket", bill)?);
+        for id in ids {
+            let row = self.store.with_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT status, payload FROM outbox WHERE id=?1
+                     AND (status<>'dead' OR failing_since IS NOT NULL)",
+                    [format!("{id}:settle")],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()?)
+            })?;
+            if let Some((status, said)) = row {
+                return Ok(Some((status, serde_json::from_str(&said)?)));
+            }
+        }
+        Ok(None)
+    }
+
     fn is_paid(&self, bill: &str) -> Result<bool, CoreError> {
-        let settles = self.store.list_active_of_types(&["settle_open_ticket"])?;
-        Ok(settles.iter().any(|i| i.id == format!("{bill}:settle")))
+        Ok(self.payment_of(bill)?.is_some())
+    }
+
+    /// The words for a bill this till has the money of, as a key.
+    fn paid_key(&self, bill: &str) -> Result<Option<&'static str>, CoreError> {
+        Ok(self.payment_of(bill)?.map(|(status, _)| match &*status {
+            "acked" => "bill.already_paid",
+            _ => "bill.already_paid_waits",
+        }))
+    }
+
+    /// Before a payment is written: a bill paid here is not paid a second time.
+    /// The same payment pressed again is no second one (the row takes it).
+    pub(crate) fn refuse_second_payment(
+        &self,
+        bill: &str,
+        asked: &madar_api::models::SettleOpenTicketRequest,
+    ) -> Result<(), CoreError> {
+        let Some((_, first)) = self.payment_of(bill)? else {
+            return Ok(());
+        };
+        let asked = serde_json::to_value(asked)?;
+        // What the guest handed over. The bill's own figures are not compared:
+        // a paid bill is off the board, and has no price here any more.
+        let same = [
+            "payment_method",
+            "amount_tendered",
+            "tip_amount",
+            "tip_payment_method",
+            "payment_splits",
+        ]
+        .iter()
+        .all(|k| asked[k] == first["request"][k]);
+        if same {
+            return Ok(());
+        }
+        let key = self.paid_key(bill)?.unwrap_or("bill.already_paid");
+        Err(CoreError::Validation {
+            field: "bill_paid".into(),
+            detail: i18n::tr(&self.current_locale(), key),
+        })
     }
 
     fn reason_of(&self, row: &OutboxItem) -> String {
@@ -243,6 +305,17 @@ impl MadarCore {
 
 #[cfg_attr(feature = "uniffi-ffi", uniffi::export(async_runtime = "tokio"))]
 impl MadarCore {
+    /// Asked before Charge opens for a bill: has this till taken its payment
+    /// already? The key of the words that say so, empty when it has not. Where
+    /// the shop has a main device, that one answers for the bill instead.
+    pub fn bill_paid_key(&self, ticket_id: String) -> String {
+        if self.hub_on() {
+            return String::new();
+        }
+        let key = self.paid_key(&ticket_id).ok().flatten();
+        key.unwrap_or_default().to_string()
+    }
+
     /// Send a bill the server refused again, or its refused rounds, under the
     /// same keys. `refused` in the answer: still not taken, and the bill's own
     /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.

@@ -27,9 +27,18 @@ String? refusedBillWord(MadarBridge bridge, TicketView t) =>
       _ => null,
     };
 
+/// The words for a bill this till has the payment of already; null while it is
+/// still to be charged. The core knows: once the server has a refused bill,
+/// nothing on the bill itself says so any more.
+String? billPaidWord(MadarBridge bridge, String ticketId) {
+  final key = bridge.billPaidKey(ticketId: ticketId);
+  return key.isEmpty ? null : chargeTr(bridge, key);
+}
+
 /// Send a refused bill again before Charge opens, and while the server still
-/// says no, say why and ask what to do. Answers the bill to charge now; null
-/// when nothing is to be charged now.
+/// says no, say why and ask what to do. Answers the bill to charge now: only
+/// when this first send went through. Null when nothing is to be charged now;
+/// after a press in here the cashier taps Charge again.
 Future<TicketView?> resendBeforeCharge(
   BuildContext context,
   TicketView ticket, {
@@ -43,8 +52,8 @@ Future<TicketView?> resendBeforeCharge(
     child: RefusedBillNotice(
       ticket: ticket,
       pickTable: pickTable,
-      sendAtOnce: !(ticket.refused?.paid ?? false),
-      onChanged: (t) => Navigator.of(sheet).maybePop(t),
+      onChanged: (_) => Navigator.of(sheet).maybePop(),
+      sendAtOnce: (t) => Navigator.of(sheet).maybePop(t),
     ),
   ),
 );
@@ -57,7 +66,7 @@ class RefusedBillNotice extends ConsumerStatefulWidget {
     required this.ticket,
     required this.onChanged,
     this.pickTable,
-    this.sendAtOnce = false,
+    this.sendAtOnce,
     super.key,
   });
 
@@ -69,8 +78,9 @@ class RefusedBillNotice extends ConsumerStatefulWidget {
   /// Null: this device has no floor to pick from.
   final PickBillTable? pickTable;
 
-  /// Send it as soon as this shows.
-  final bool sendAtOnce;
+  /// Send it as soon as this shows, unless it is paid, and answer here when
+  /// that goes through.
+  final ValueChanged<TicketView>? sendAtOnce;
 
   @override
   ConsumerState<RefusedBillNotice> createState() => _RefusedBillNoticeState();
@@ -83,10 +93,11 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
   @override
   void initState() {
     super.initState();
-    if (!widget.sendAtOnce) return;
+    if (widget.sendAtOnce == null) return;
+    if (billPaidWord(ref.read(bridgeProvider), _ticket.id) != null) return;
     _doing = _Doing.send;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_send(quietly: true));
+      if (mounted) unawaited(_send(atOnce: true));
     });
   }
 
@@ -127,16 +138,16 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
     }
   }
 
-  Future<void> _landed(TicketFiredView sent, {bool quietly = false}) async {
+  Future<void> _landed(TicketFiredView sent, {bool atOnce = false}) async {
     final bridge = ref.read(bridgeProvider);
     final now = await _read(sent.ticketId);
     if (!mounted) return;
     if (sent.refused) {
       if (now != null) setState(() => _ticket = now);
-      if (!quietly) _say(chargeTr(bridge, 'bill.refused_title'), bad: true);
+      if (!atOnce) _say(chargeTr(bridge, 'bill.refused_title'), bad: true);
       return;
     }
-    if (!quietly) {
+    if (!atOnce) {
       _say(
         chargeTr(
           bridge,
@@ -145,13 +156,13 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
       );
     }
     if (now != null) setState(() => _ticket = now);
-    widget.onChanged(now ?? _ticket);
+    (atOnce ? widget.sendAtOnce! : widget.onChanged)(now ?? _ticket);
   }
 
-  Future<void> _send({bool quietly = false}) => _run(_Doing.send, () async {
+  Future<void> _send({bool atOnce = false}) => _run(_Doing.send, () async {
     final bridge = ref.read(bridgeProvider);
     final sent = await bridge.sendBillAgain(ticketId: _ticket.id);
-    await _landed(sent, quietly: quietly);
+    await _landed(sent, atOnce: atOnce);
   });
 
   Future<void> _table({required bool none}) async {
@@ -218,9 +229,13 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
             () => unawaited(_table(none: true)),
           ),
         ],
-        if (refused.paid)
-          hint('bill.paid_waiting_way')
-        else
+        if (billPaidWord(bridge, _ticket.id) case final paid?) ...[
+          Text(
+            paid,
+            style: MadarType.bodySm.copyWith(fontWeight: FontWeight.w600),
+          ),
+          hint('bill.paid_waiting_way'),
+        ] else
           hint(refused.whole ? 'bill.refused_way' : 'bill.refused_round_way'),
       ],
     );
