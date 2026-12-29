@@ -110,6 +110,7 @@ class _PersonDetailsTabState extends ConsumerState<PersonDetailsTab> {
     final accountChanged = mayAccount && _accountFields.any(_d.touched);
     final staffChanged = mayStaff && _staffFields.any(_d.touched);
     String? blank(String k) => _s(k).trim().isEmpty ? null : _s(k).trim();
+    final sent = _d.sent;
     setState(() {
       _busy = true;
       _failed = null;
@@ -164,11 +165,12 @@ class _PersonDetailsTabState extends ConsumerState<PersonDetailsTab> {
       }
       if (!mounted) return;
       final name = _s('name').trim();
-      _d
-        ..set('pin', '')
-        ..set('password', '')
-        ..set('end_till', false)
-        ..saved();
+      // Never shown again; one typed while the save ran stays.
+      const once = {'pin': '', 'password': '', 'end_till': false};
+      for (final MapEntry(:key, :value) in once.entries) {
+        if (_d.get<Object>(key) == sent.remove(key)) _d.set(key, value);
+      }
+      _d.saved(sent);
       DashToast.success(
         context,
         password.isEmpty

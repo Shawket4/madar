@@ -155,8 +155,8 @@ void main() {
     expect(big.valueRate, 10000000);
   });
 
-  test('OFFR-DSC-034 PATCH: a name keeps the stored Arabic (as the '
-      'backend); translations without a name replace them; 404', () async {
+  test('OFFR-DSC-034 PATCH: the sent Arabic is kept with the name, and '
+      'cleared when sent empty (as the backend); 404', () async {
     final a = _api(Persona.owner);
     final renamed = await a.api.discounts.updateDiscount(
       id: discountId('student'),
@@ -169,7 +169,7 @@ void main() {
     );
     expect(renamed.name, 'Student Card');
     expect(renamed.nameTranslations['en'], 'Student Card');
-    expect(renamed.nameTranslations['ar'], 'خصم الطلاب');
+    expect(renamed.nameTranslations['ar'], 'بطاقة الطالب');
     expect(renamed.valueRate, 0.2);
     expect(renamed.value, 20);
 
@@ -178,6 +178,12 @@ void main() {
       body: const UpdateDiscountRequest(nameTranslations: {'ar': 'بطاقة'}),
     );
     expect(ar.nameTranslations, {'ar': 'بطاقة', 'en': 'Student Card'});
+
+    final none = await a.api.discounts.updateDiscount(
+      id: discountId('student'),
+      body: const UpdateDiscountRequest(nameTranslations: {'ar': ''}),
+    );
+    expect(none.nameTranslations, {'en': 'Student Card'});
 
     final missing = await _refusal(
       a.api.discounts.updateDiscount(

@@ -156,6 +156,33 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('a stop changed while the save runs stays, still to be saved', (
+    tester,
+  ) async {
+    final h = await pumpPricing(
+      tester,
+      seeded: sugarPricing(),
+      path: stopsPath,
+    );
+    await h.tap(k('own'));
+    await h.enterText(k('label-0'), 'Ziada');
+    final gate = h.server.hold('PUT', branchStopT);
+    await h.tap(onSaveBar(h.t('common.save')));
+    await h.enterText(k('label-0'), 'Mazboot 2');
+    gate.release();
+    await h.settle();
+    await h.flushTimers();
+    await h.tap(onSaveBar(h.t('common.save')));
+    await h.settle();
+    final labels = [
+      for (final c in h.server.callsTo(branchStopT, method: 'PUT'))
+        ((body(c)['stops']! as List).first as Map)['label'],
+    ];
+    expect(labels, ['Ziada', 'Mazboot 2']);
+    await h.flushTimers();
+    expect(saveBar, findsNothing);
+  });
+
   testWidgets('DOSE-BR-006 phone, Arabic', (tester) async {
     final h = await pumpPricing(
       tester,

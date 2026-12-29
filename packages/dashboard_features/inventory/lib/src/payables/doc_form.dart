@@ -12,6 +12,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../purchasing/purchasing_data.dart' show poUnitWord;
 import '../shared/archive.dart';
 
 /// What a line is: an item, or a cost that is not one (words
@@ -290,7 +291,8 @@ class DocLinesEditor extends StatelessWidget {
                     key: ValueKey('doc-line-$i-qty'),
                     label: [
                       t('payables.field.quantity'),
-                      if (l.unit != null && l.unit!.isNotEmpty) '(${l.unit})',
+                      if (l.unit != null && l.unit!.isNotEmpty)
+                        '(${poUnitWord(t, l.unit!)})',
                     ].join(' '),
                     value: l.qty,
                     mono: true,

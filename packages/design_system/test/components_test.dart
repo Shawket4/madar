@@ -650,6 +650,60 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('large letters on a narrow phone never cut an amount', (
+      tester,
+    ) async {
+      _size(tester, const Size(320, 640));
+      Widget lines(double scale) => _app(
+        MediaQuery.withClampedTextScaling(
+          minScaleFactor: scale,
+          child: const Material(
+            child: Column(
+              children: [
+                MadarSummaryLine(
+                  label: 'Net',
+                  minor: 895000,
+                  currency: 'EGP',
+                  emphasis: true,
+                ),
+                MadarListRow.bill(
+                  title: 'Salary',
+                  meta: '26 Aug – 25 Sep',
+                  minor: 895000,
+                  currency: 'EGP',
+                  status: MadarStatus('Paid'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final figure = find.text('EGP 8,950.00');
+
+      await tester.pumpWidget(lines(2));
+      expect(tester.takeException(), isNull);
+      expect(figure, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        expect(tester.getRect(figure.at(i)).left, greaterThanOrEqualTo(0));
+        expect(tester.getRect(figure.at(i)).right, lessThanOrEqualTo(320));
+      }
+      expect(
+        tester.getRect(figure.first).top,
+        greaterThanOrEqualTo(tester.getRect(find.text('Net')).bottom),
+        reason: 'under its label',
+      );
+
+      await tester.pumpWidget(lines(1));
+      expect(
+        tester.getRect(figure.first).center.dy,
+        moreOrLessEquals(
+          tester.getRect(find.text('Net')).center.dy,
+          epsilon: 2,
+        ),
+        reason: 'beside its label at the usual size',
+      );
+    });
+
     testWidgets('an empty page that has more still offers Load more', (
       tester,
     ) async {

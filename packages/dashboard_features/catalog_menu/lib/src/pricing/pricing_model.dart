@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:design_system/design_system.dart' show searchFinds;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../choices/choice_draft.dart' show ChoiceDraft;
@@ -505,15 +506,13 @@ List<ByChoiceGroup> groupByChoice(
 
 /// The groups whose name, or whose options' names, hold [q] (the search box).
 List<ByChoiceGroup> filterByChoice(List<ByChoiceGroup> groups, String q) {
-  final needle = q.trim().toLowerCase();
-  if (needle.isEmpty) return groups;
   return [
     for (final g in groups)
-      if (g.name.toLowerCase().contains(needle))
+      if (searchFinds(q, [g.name]))
         g
       else if ([
             for (final o in g.options)
-              if (o.name.toLowerCase().contains(needle)) o,
+              if (searchFinds(q, [o.name])) o,
           ]
           case final hit when hit.isNotEmpty)
         (key: g.key, name: g.name, options: hit),

@@ -9,6 +9,7 @@ class KitchenTicketItemView {
     required this.bumped,
     required this.id,
     required this.line,
+    this.openTicketItemId,
     required this.qty,
     this.stationId,
     this.stationName,
@@ -20,6 +21,10 @@ class KitchenTicketItemView {
         bumped: decBool(json['bumped'], 'KitchenTicketItemView.bumped'),
         id: decString(json['id'], 'KitchenTicketItemView.id'),
         line: json['line'],
+        openTicketItemId: decStringN(
+          json['open_ticket_item_id'],
+          'KitchenTicketItemView.open_ticket_item_id',
+        ),
         qty: decInt(json['qty'], 'KitchenTicketItemView.qty'),
         stationId: decStringN(
           json['station_id'],
@@ -37,6 +42,10 @@ class KitchenTicketItemView {
 
   final Object? line;
 
+  /// The bill line it was fired from: with the internet down, a line taken
+  /// off the bill comes off the kitchen screens by it.
+  final String? openTicketItemId;
+
   final int qty;
 
   final String? stationId;
@@ -51,6 +60,9 @@ class KitchenTicketItemView {
     'bumped': bumped,
     'id': id,
     'line': line,
+    if (openTicketItemId != null ||
+        explicitNulls.contains('open_ticket_item_id'))
+      'open_ticket_item_id': openTicketItemId,
     'qty': qty,
     if (stationId != null || explicitNulls.contains('station_id'))
       'station_id': stationId,

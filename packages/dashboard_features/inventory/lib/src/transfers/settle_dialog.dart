@@ -90,16 +90,19 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
     final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final d = widget.difference;
+    // A Latin name keeps to itself, so an Arabic line still reads from the
+    // sender to the receiver.
+    final from = MadarFormat.isolate(d.sourceBranchName);
     final muted = DashType.small.copyWith(color: c.textMuted);
     final cost = d.unitCost == null ? '—' : f.fmtMoney(d.unitCost);
     String title(String r) => t(
       'inventory.transfers.resolution.${resolutionKey(r)}',
-      args: {'from': d.sourceBranchName},
+      args: {'from': from},
     );
     String hint(String r) => t(
       'inventory.transfers.resolution.${resolutionKey(r)}Hint',
       args: {
-        'from': d.sourceBranchName,
+        'from': from,
         'qty': qtyWithUnit(f, d.difference.abs(), d.unit),
         'cost': cost,
       },
@@ -110,11 +113,11 @@ class _SettleDialogState extends ConsumerState<SettleDialog> {
       description: t(
         'inventory.transfers.settleContext',
         args: {
-          'ref': d.reference,
-          'from': d.sourceBranchName,
-          'to': d.destinationBranchName,
+          'ref': MadarFormat.isolate(d.reference),
+          'from': from,
+          'to': MadarFormat.isolate(d.destinationBranchName),
           // Who closed it (the early close, else the final receive).
-          'name': d.closedByName ?? '—',
+          'name': MadarFormat.isolate(d.closedByName ?? '—'),
           'time': f.fmtDateTime(d.closedAt),
         },
       ),

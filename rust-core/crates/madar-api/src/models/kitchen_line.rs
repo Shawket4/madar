@@ -49,6 +49,14 @@ pub struct KitchenLine {
         skip_serializing_if = "Option::is_none"
     )]
     pub size_label: Option<Option<String>>,
+    /// Not made yet, and the order asked for this amount before it changed. Older screens show the new amount and leave this out.
+    #[serde(
+        rename = "was_qty",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub was_qty: Option<Option<i32>>,
 }
 
 impl KitchenLine {
@@ -62,6 +70,7 @@ impl KitchenLine {
             notes: None,
             qty,
             size_label: None,
+            was_qty: None,
         }
     }
 }

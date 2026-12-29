@@ -1050,7 +1050,11 @@ class _FakeBridge implements MadarBridge {
       final e = fireError;
       if (e != null) return Future<TicketFiredView>.error(e);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-new', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-new',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     if (name == #takePayOutNotices) {

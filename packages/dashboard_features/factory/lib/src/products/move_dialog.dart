@@ -11,11 +11,12 @@ import 'package:dashboard_api/dashboard_api.dart'
         BomLineInput,
         CreateBomRequest,
         MenuItem,
-        MenuItemFull,
-        MenuItemRecipe,
         OrgIngredient,
         PutRecipeRequest,
-        RecipeLineInput;
+        RecipeLineInput,
+        RecipeLineOut,
+        SizeOut,
+        StudioAggregate;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -35,29 +36,36 @@ final factoryMenuItemsProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
     });
 
-/// `GET /menu-items/{id}` (getMenuItem): sizes and recipes.
+/// `GET /menu-items/{id}/studio` (getStudio): every size (a one-price item's
+/// too) and where each recipe line came from.
 final factoryMenuItemProvider = FutureProvider.autoDispose
-    .family<MenuItemFull, String>((ref, id) {
+    .family<StudioAggregate, String>((ref, id) {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/menu-items/$id'));
-      return ref.watch(apiProvider).menu.getMenuItem(id: id);
+      return ref.watch(apiProvider).menu.getStudio(id: id);
     });
 
-/// The recipe lines of one size, as the menu keeps them.
-List<MenuItemRecipe> sizeRecipe(MenuItemFull item, String sizeLabel) => [
-  for (final r in item.recipes)
-    if (r.sizeLabel == sizeLabel && r.orgIngredientId != null) r,
+/// The size's own lines (an old line without a source counts as own). What a
+/// base or a packaging rule adds stays on the menu item, so copied too it
+/// would leave the stock twice.
+List<RecipeLineOut> sizeRecipe(SizeOut size) => [
+  for (final r in size.recipe)
+    if (r.source == null || r.source == 'own') r,
 ];
+
+/// A line's amount for a batch.
+double _perBatch(RecipeLineOut r, double batch) =>
+    scaleQty(double.parse(r.usableQuantity), batch, 1);
 
 /// A menu recipe as a factory recipe: each line's amount before yield loss
 /// (the server adds the loss) times the batch, leaf-rounded like every scaled
 /// quantity.
-List<BomLineInput> bomFromRecipe(List<MenuItemRecipe> lines, double batch) => [
+List<BomLineInput> bomFromRecipe(List<RecipeLineOut> lines, double batch) => [
   for (final r in lines)
     BomLineInput(
-      orgIngredientId: r.orgIngredientId!,
-      quantity: scaleQty(r.usableQuantity, batch, 1),
-      unit: r.ingredientUnit,
+      orgIngredientId: r.ingredientId,
+      quantity: _perBatch(r, batch),
+      unit: r.unit,
     ),
 ];
 
@@ -99,7 +107,8 @@ class MoveDialog extends ConsumerWidget {
     WidgetRef ref,
     FormCell<MoveForm> cell,
     MoveForm s,
-    MenuItemFull item,
+    String itemId,
+    SizeOut size,
     double batch,
     OrgIngredient product,
   ) async {
@@ -107,9 +116,8 @@ class MoveDialog extends ConsumerWidget {
     final api = ref.read(apiProvider);
     final keys = cell.keys;
     final bus = ref.read(realtimeBusProvider);
-    final size = item.sizes.firstWhere((z) => z.label == s.sizeLabel);
     final act = {
-      'move': item.id,
+      'move': itemId,
       'size': size.id,
       'product': product.id,
       'batch': batch,
@@ -131,7 +139,7 @@ class MoveDialog extends ConsumerWidget {
         () => CreateBomRequest(
           outputItemId: product.id,
           outputQty: batch,
-          lines: bomFromRecipe(sizeRecipe(item, size.label), batch),
+          lines: bomFromRecipe(sizeRecipe(size), batch),
           clientRef: keys.keyFor(act),
         ),
         (body) async {
@@ -190,11 +198,17 @@ class MoveDialog extends ConsumerWidget {
     ];
     final product = products.firstWhereOrNull((p) => p.id == s.productId);
     final batch = parseQty(s.batch);
-    final lines = item == null || s.sizeLabel == null
-        ? const <MenuItemRecipe>[]
-        : sizeRecipe(item, s.sizeLabel!);
+    final sizes = [
+      for (final z in item?.sizes ?? const <SizeOut>[])
+        if (z.isActive) z,
+    ];
+    final size =
+        sizes.firstWhereOrNull((z) => z.label == s.sizeLabel) ??
+        (sizes.length == 1 ? sizes.single : null);
+    final lines = size == null ? const <RecipeLineOut>[] : sizeRecipe(size);
     final valid =
         item != null &&
+        size != null &&
         product != null &&
         batch != null &&
         batch > 0 &&
@@ -225,7 +239,7 @@ class MoveDialog extends ConsumerWidget {
         label: t.f('factory.move.confirm', 'Move to the factory'),
         busy: s.busy,
         onSave: valid
-            ? () => _move(context, ref, cell, s, item, batch, product)
+            ? () => _move(context, ref, cell, s, item.id, size, batch, product)
             : null,
       ),
       children: [
@@ -244,10 +258,15 @@ class MoveDialog extends ConsumerWidget {
           DashSelectField<String>(
             key: const ValueKey('move-size'),
             label: t.f('factory.move.size', 'Size'),
-            value: s.sizeLabel,
+            value: size?.label,
             options: [
-              for (final z in item.sizes)
-                DashOption(value: z.label, label: z.label),
+              for (final z in sizes)
+                DashOption(
+                  value: z.label,
+                  label: z.label == 'one_size'
+                      ? t.f('recipes.oneSize', 'One size')
+                      : z.label,
+                ),
             ],
             onChanged: (v) => cell.set(copy(size: v)),
           ),
@@ -287,13 +306,7 @@ class MoveDialog extends ConsumerWidget {
               for (final r in lines)
                 [
                   Text(r.ingredientName),
-                  FigureText(
-                    qtyWithUnit(
-                      f,
-                      scaleQty(r.usableQuantity, batch, 1),
-                      r.ingredientUnit,
-                    ),
-                  ),
+                  FigureText(qtyWithUnit(f, _perBatch(r, batch), r.unit)),
                 ],
             ],
           ),

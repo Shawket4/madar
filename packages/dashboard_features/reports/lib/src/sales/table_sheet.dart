@@ -49,9 +49,14 @@ class OpsTableSheet extends ConsumerWidget {
       final floor = ref.watch(opsFloorTablesProvider(branchId));
       if (floor.awaitingFirst) {
         body = const DashSkeleton(height: Space.xxl * 4);
+      } else if (floor.failedFirst) {
+        body = DashErrorState(
+          framed: false,
+          message: opsErrorText(floor.error, t),
+          retrying: floor.isLoading,
+          onRetry: () => ref.invalidate(opsFloorTablesProvider(branchId)),
+        );
       } else {
-        // A failed lookup reads the same as a table that is gone: the web
-        // has no error state here (REP-OPS-026).
         final id = floor.value
             ?.where((ft) => ft.label == row.table)
             .firstOrNull

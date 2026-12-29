@@ -26,6 +26,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show PayoutItemTotal, PayoutRow, PayoutsReport;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:design_system/design_system.dart' show searchFinds;
 
 /// The trend's period sizes (`granularity`).
 const List<String> payoutGranularities = ['day', 'week', 'month'];
@@ -370,8 +371,9 @@ List<PayoutItemTotal> payoutStockItems(PayoutsReport r) => [
 
 // ── The list ──────────────────────────────────────────────────────────
 
-/// The item filter's value for a stock purchase that names no item.
-const String payoutNoItem = '';
+/// The item filter's value for a stock purchase that names no item: the web's
+/// word, as an empty one is no filter at all in the page's address.
+const String payoutNoItem = 'none';
 
 /// [rows] under the list's filters: [type] (a type, [payoutUnspecified], or
 /// null for every type), [teller] (who recorded it), [item] (an item id,
@@ -384,7 +386,6 @@ List<PayoutRow> filterPayoutRows(
   String? item,
   String query = '',
 }) {
-  final q = query.trim().toLowerCase();
   return [
     for (final r in rows)
       if ((type == null || payoutTypeKey(r.payoutType) == type) &&
@@ -394,7 +395,7 @@ List<PayoutRow> filterPayoutRows(
                   ? r.payoutType == payoutStockPurchase &&
                         r.payoutItemId == null
                   : r.payoutItemId == item)) &&
-          (q.isEmpty || r.note.toLowerCase().contains(q)))
+          searchFinds(query, [r.note]))
         r,
   ];
 }

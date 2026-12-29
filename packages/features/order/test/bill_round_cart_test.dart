@@ -164,13 +164,18 @@ class _Till implements MadarBridge {
           TicketFiredView(
             ticketId: a[#ticketId] as String,
             queuedOffline: false,
+            refused: false,
           ),
         );
       case #fireTicket:
         (sent[a[#customerName] as String? ?? ''] ??= []).addAll(_ids);
         _empty();
         return Future<TicketFiredView>.value(
-          const TicketFiredView(ticketId: 'new', queuedOffline: false),
+          const TicketFiredView(
+            ticketId: 'new',
+            queuedOffline: false,
+            refused: false,
+          ),
         );
       case #kitchenRoundChits:
         return const <CartLineChit>[];

@@ -320,6 +320,31 @@ class MadarListRow extends StatelessWidget {
             ? colors.accent
             : null);
 
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        MadarClippedText(
+          title,
+          maxLines: titleLines,
+          overflow: TextOverflow.ellipsis,
+          style: struck
+              ? MadarType.title.struck.copyWith(color: colors.textMuted)
+              : MadarType.title.copyWith(color: colors.textPrimary),
+        ),
+        if (meta != null)
+          MadarClippedText(
+            meta!,
+            maxLines: metaLines,
+            overflow: TextOverflow.ellipsis,
+            style: MadarType.bodySm.copyWith(color: colors.textSecondary),
+          ),
+      ],
+    );
+    // Large letters: the figure and pill go under the words, not off the row.
+    final under = end != null && !isPick && MadarLineEnds.largeLetters(context);
+
     Widget row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: Metrics.rowHeight),
       child: Row(
@@ -331,35 +356,10 @@ class MadarListRow extends StatelessWidget {
               padding: const EdgeInsetsDirectional.symmetric(
                 vertical: Space.md,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  MadarClippedText(
-                    title,
-                    maxLines: titleLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: struck
-                        ? MadarType.title.struck.copyWith(
-                            color: colors.textMuted,
-                          )
-                        : MadarType.title.copyWith(color: colors.textPrimary),
-                  ),
-                  if (meta != null)
-                    MadarClippedText(
-                      meta!,
-                      maxLines: metaLines,
-                      overflow: TextOverflow.ellipsis,
-                      style: MadarType.bodySm.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                ],
-              ),
+              child: under ? MadarLineEnds(start: words, end: end) : words,
             ),
           ),
-          if (end != null) ...[const SizedBox(width: Space.lg), end],
+          if (end != null && !under) ...[const SizedBox(width: Space.lg), end],
           if (ctaLabel != null) ...[
             const SizedBox(width: Space.md),
             MadarButton(
@@ -442,6 +442,53 @@ class MadarListRow extends StatelessWidget {
   }
 }
 
+/// Words at the start of a line and a figure or a pill at its end. With large
+/// letters on a narrow phone both don't fit: the end goes under the words,
+/// and shrinks if it is still wider than the line. It is never cut.
+class MadarLineEnds extends StatelessWidget {
+  const MadarLineEnds({
+    required this.start,
+    required this.end,
+    this.spacing = Space.lg,
+    super.key,
+  });
+
+  final Widget start;
+  final Widget end;
+  final double spacing;
+
+  /// The phone's letters are large enough for the end to need its own line.
+  static bool largeLetters(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(10) > 12;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!largeLetters(context)) {
+      return Row(
+        spacing: spacing,
+        children: [
+          Expanded(child: start),
+          end,
+        ],
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: spacing,
+        runSpacing: Space.xs,
+        children: [
+          start,
+          FittedBox(fit: BoxFit.scaleDown, child: end),
+        ],
+      ),
+    );
+  }
+}
+
 /// One line of a totals block — label at the start, figure at the end — for
 /// the arithmetic under a list: a sale's subtotal / tax / total, a drawer's
 /// expected cash. Not a row: 36 tall, no inset of its own, no hairline, not
@@ -513,23 +560,18 @@ class MadarSummaryLine extends StatelessWidget {
       constraints: BoxConstraints(
         minHeight: emphasis ? emphasisHeight : height,
       ),
-      child: Row(
-        spacing: Space.lg,
-        children: [
-          Expanded(
-            child: MadarClippedText(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: emphasis
-                  ? MadarType.title.copyWith(color: colors.textPrimary)
-                  : MadarType.body.copyWith(
-                      color: muted ? colors.textMuted : colors.textSecondary,
-                    ),
-            ),
-          ),
-          figure,
-        ],
+      child: MadarLineEnds(
+        start: MadarClippedText(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: emphasis
+              ? MadarType.title.copyWith(color: colors.textPrimary)
+              : MadarType.body.copyWith(
+                  color: muted ? colors.textMuted : colors.textSecondary,
+                ),
+        ),
+        end: figure,
       ),
     );
   }

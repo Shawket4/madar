@@ -295,6 +295,30 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('a rule changed while the save runs stays, still to be saved', (
+    tester,
+  ) async {
+    final s = rulesServer();
+    final gate = s.server.hold('PUT', settingsT);
+    final h = await pumpRules(tester, s: s);
+    await typeIn(h, RulesKeys.workingDays, '22');
+    await save(h);
+    await h.tap(find.text('Save the changes'));
+    await typeIn(h, RulesKeys.workingDays, '24');
+    gate.release();
+    await h.settle();
+    await h.flushTimers();
+    await save(h);
+    expect(
+      find.textContaining('Working days per month: 22 → 24'),
+      findsOneWidget,
+    );
+    await h.tap(find.text('Save the changes'));
+    expect([for (final p in puts(h)) p['working_days_per_month']], [22, 24]);
+    await h.flushTimers();
+    expect(saveButton(h), findsNothing);
+  });
+
   testWidgets('TEAM-ALL-021 Escape closes the confirmation, sending nothing', (
     tester,
   ) async {

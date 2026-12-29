@@ -296,7 +296,7 @@ class PayoutList extends ConsumerWidget {
             ],
             onChanged: (v) => onFilters(filters.copyWith(teller: () => v)),
           ),
-        if (items.items.isNotEmpty || filters.item != null)
+        if (items.items.isNotEmpty || items.unnamed || filters.item != null)
           DashFilterSelect<String>(
             key: const ValueKey('payouts-filter-item'),
             label: t('reports.payouts.col.item'),

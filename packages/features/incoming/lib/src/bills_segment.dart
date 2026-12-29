@@ -151,6 +151,14 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           glyph: MadarGlyph.wifiOff,
         );
       }
+      final late = afterPaymentWord(bridge, b, atTable: b.tableId != null);
+      if (late != null) {
+        return MadarStatus(
+          late,
+          tone: MadarTone.warning,
+          glyph: MadarGlyph.receipt,
+        );
+      }
       return MadarStatus(
         t('ticket.status.${ticketStatusOf(b)}'),
         tone: ticketTone(ticketStatusOf(b)),

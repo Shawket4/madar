@@ -81,6 +81,7 @@ List<ReportColumn<TillSessionRow>> sessionColumns(Translator t, DashFormat f) {
       t.nDifference,
       (r) => r.cashDiscrepancy,
       type: ExcelColumnType.money,
+      text: (r) => f.fmtMoneySigned(r.cashDiscrepancy),
       cell: (_, r) => TillVariance(value: r.cashDiscrepancy),
     ),
     ReportColumn(

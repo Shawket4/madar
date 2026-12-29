@@ -299,6 +299,8 @@ pub enum ErrorCode {
     DeliveryTotalChanged,
     #[serde(rename = "DELIVERY_ZONE_NOT_FOUND")]
     DeliveryZoneNotFound,
+    #[serde(rename = "DEPARTMENT_HAS_PEOPLE")]
+    DepartmentHasPeople,
     #[serde(rename = "DEVICE_CODE_TAKEN")]
     DeviceCodeTaken,
     #[serde(rename = "DEVICE_CREDENTIAL_REQUIRED")]
@@ -415,12 +417,20 @@ pub enum ErrorCode {
     IdentityLockedAfterMerge,
     #[serde(rename = "IDENTITY_REPLACE_LIMIT")]
     IdentityReplaceLimit,
+    #[serde(rename = "INGREDIENT_CATEGORY_NAME_TAKEN")]
+    IngredientCategoryNameTaken,
     #[serde(rename = "INGREDIENT_IN_USE")]
     IngredientInUse,
     #[serde(rename = "INGREDIENT_NAME_ARCHIVED")]
     IngredientNameArchived,
+    #[serde(rename = "INGREDIENT_NAME_TAKEN")]
+    IngredientNameTaken,
+    #[serde(rename = "KITCHEN_CLOSED")]
+    KitchenClosed,
     #[serde(rename = "LAST_BRANCH")]
     LastBranch,
+    #[serde(rename = "LAST_OWNER")]
+    LastOwner,
     #[serde(rename = "LATER_PERIOD_APPROVED")]
     LaterPeriodApproved,
     #[serde(rename = "LATE_ARRIVAL_TIME_REQUIRED")]
@@ -563,6 +573,8 @@ pub enum ErrorCode {
     OrderFullyRefunded,
     #[serde(rename = "ORDER_REFUNDED")]
     OrderRefunded,
+    #[serde(rename = "ORDER_SENT_BILL_CLOSED")]
+    OrderSentBillClosed,
     #[serde(rename = "ORG_CURRENCY_LOCKED")]
     OrgCurrencyLocked,
     #[serde(rename = "ORG_FIELD_MADAR_ONLY")]
@@ -627,6 +639,8 @@ pub enum ErrorCode {
     PartialReceiptsOff,
     #[serde(rename = "PASSWORD_TOO_SHORT")]
     PasswordTooShort,
+    #[serde(rename = "PAYMENT_METHOD_NAME_TAKEN")]
+    PaymentMethodNameTaken,
     #[serde(rename = "PAYMENT_METHOD_UNAVAILABLE")]
     PaymentMethodUnavailable,
     #[serde(rename = "PAYMENT_NOT_DRAFT")]
@@ -679,6 +693,8 @@ pub enum ErrorCode {
     PickSomeoneElse,
     #[serde(rename = "PIN_NOT_UNIQUE")]
     PinNotUnique,
+    #[serde(rename = "PIN_TAKEN")]
+    PinTaken,
     #[serde(rename = "PIN_THROTTLED")]
     PinThrottled,
     #[serde(rename = "PIN_WRONG_BRANCH")]
@@ -689,6 +705,8 @@ pub enum ErrorCode {
     PlanNotFree,
     #[serde(rename = "PO_HAS_BILL")]
     PoHasBill,
+    #[serde(rename = "PO_HAS_RECEIPTS")]
+    PoHasReceipts,
     #[serde(rename = "PO_NEEDS_APPROVAL")]
     PoNeedsApproval,
     #[serde(rename = "PO_NOT_EDITABLE")]
@@ -761,6 +779,8 @@ pub enum ErrorCode {
     RateLimited,
     #[serde(rename = "REASON_REQUIRED")]
     ReasonRequired,
+    #[serde(rename = "RECIPE_BASE_NAME_TAKEN")]
+    RecipeBaseNameTaken,
     #[serde(rename = "RECONCILIATION_AMOUNT_REQUIRED")]
     ReconciliationAmountRequired,
     #[serde(rename = "RECONCILIATION_NOTE_REQUIRED")]
@@ -789,6 +809,8 @@ pub enum ErrorCode {
     ResolutionDoesntFit,
     #[serde(rename = "RETURN_ORDER_NOT_HERE")]
     ReturnOrderNotHere,
+    #[serde(rename = "RETURN_OVER_ON_HAND")]
+    ReturnOverOnHand,
     #[serde(rename = "RETURN_OVER_RECEIVED")]
     ReturnOverReceived,
     #[serde(rename = "REWARD_IN_COMBO")]
@@ -813,6 +835,10 @@ pub enum ErrorCode {
     RiderPageOff,
     #[serde(rename = "RIDER_SIGNED_OUT")]
     RiderSignedOut,
+    #[serde(rename = "ROLE_BUILT_IN")]
+    RoleBuiltIn,
+    #[serde(rename = "ROLE_HAS_PEOPLE")]
+    RoleHasPeople,
     #[serde(rename = "RULES_NOT_SET")]
     RulesNotSet,
     #[serde(rename = "RULE_LINE_NOT_DELETED")]
@@ -901,6 +927,8 @@ pub enum ErrorCode {
     StatusUnknown,
     #[serde(rename = "SUGGESTION_STALE")]
     SuggestionStale,
+    #[serde(rename = "SUPPLIER_CODE_TAKEN")]
+    SupplierCodeTaken,
     #[serde(rename = "SWAP_EXISTS")]
     SwapExists,
     #[serde(rename = "SWAP_OTHER_BRANCH")]
@@ -929,6 +957,10 @@ pub enum ErrorCode {
     TillBoundToOtherDevice,
     #[serde(rename = "TILL_ENTITY_REMOVED")]
     TillEntityRemoved,
+    #[serde(rename = "TILL_HAS_CASH_MOVES")]
+    TillHasCashMoves,
+    #[serde(rename = "TILL_HAS_SALES")]
+    TillHasSales,
     #[serde(rename = "TILL_NOT_OPEN")]
     TillNotOpen,
     #[serde(rename = "TILL_ONLY")]
@@ -939,6 +971,8 @@ pub enum ErrorCode {
     TillOpenElsewhere,
     #[serde(rename = "TILL_REQUIRED")]
     TillRequired,
+    #[serde(rename = "TILL_STILL_OPEN")]
+    TillStillOpen,
     #[serde(rename = "TIMES_BOTH_OR_NEITHER")]
     TimesBothOrNeither,
     #[serde(rename = "TOKEN_EXPIRED")]
@@ -1148,6 +1182,7 @@ impl std::fmt::Display for ErrorCode {
             Self::DeliveryPastPreparing => write!(f, "DELIVERY_PAST_PREPARING"),
             Self::DeliveryTotalChanged => write!(f, "DELIVERY_TOTAL_CHANGED"),
             Self::DeliveryZoneNotFound => write!(f, "DELIVERY_ZONE_NOT_FOUND"),
+            Self::DepartmentHasPeople => write!(f, "DEPARTMENT_HAS_PEOPLE"),
             Self::DeviceCodeTaken => write!(f, "DEVICE_CODE_TAKEN"),
             Self::DeviceCredentialRequired => write!(f, "DEVICE_CREDENTIAL_REQUIRED"),
             Self::DeviceHasCredential => write!(f, "DEVICE_HAS_CREDENTIAL"),
@@ -1206,9 +1241,13 @@ impl std::fmt::Display for ErrorCode {
             Self::IdentityChoiceRequired => write!(f, "IDENTITY_CHOICE_REQUIRED"),
             Self::IdentityLockedAfterMerge => write!(f, "IDENTITY_LOCKED_AFTER_MERGE"),
             Self::IdentityReplaceLimit => write!(f, "IDENTITY_REPLACE_LIMIT"),
+            Self::IngredientCategoryNameTaken => write!(f, "INGREDIENT_CATEGORY_NAME_TAKEN"),
             Self::IngredientInUse => write!(f, "INGREDIENT_IN_USE"),
             Self::IngredientNameArchived => write!(f, "INGREDIENT_NAME_ARCHIVED"),
+            Self::IngredientNameTaken => write!(f, "INGREDIENT_NAME_TAKEN"),
+            Self::KitchenClosed => write!(f, "KITCHEN_CLOSED"),
             Self::LastBranch => write!(f, "LAST_BRANCH"),
+            Self::LastOwner => write!(f, "LAST_OWNER"),
             Self::LaterPeriodApproved => write!(f, "LATER_PERIOD_APPROVED"),
             Self::LateArrivalTimeRequired => write!(f, "LATE_ARRIVAL_TIME_REQUIRED"),
             Self::LeavePayRequired => write!(f, "LEAVE_PAY_REQUIRED"),
@@ -1280,6 +1319,7 @@ impl std::fmt::Display for ErrorCode {
             Self::OpenShiftNotFound => write!(f, "OPEN_SHIFT_NOT_FOUND"),
             Self::OrderFullyRefunded => write!(f, "ORDER_FULLY_REFUNDED"),
             Self::OrderRefunded => write!(f, "ORDER_REFUNDED"),
+            Self::OrderSentBillClosed => write!(f, "ORDER_SENT_BILL_CLOSED"),
             Self::OrgCurrencyLocked => write!(f, "ORG_CURRENCY_LOCKED"),
             Self::OrgFieldMadarOnly => write!(f, "ORG_FIELD_MADAR_ONLY"),
             Self::OrgSuspended => write!(f, "ORG_SUSPENDED"),
@@ -1312,6 +1352,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PaidByPayslips => write!(f, "PAID_BY_PAYSLIPS"),
             Self::PartialReceiptsOff => write!(f, "PARTIAL_RECEIPTS_OFF"),
             Self::PasswordTooShort => write!(f, "PASSWORD_TOO_SHORT"),
+            Self::PaymentMethodNameTaken => write!(f, "PAYMENT_METHOD_NAME_TAKEN"),
             Self::PaymentMethodUnavailable => write!(f, "PAYMENT_METHOD_UNAVAILABLE"),
             Self::PaymentNotDraft => write!(f, "PAYMENT_NOT_DRAFT"),
             Self::PaymentNotPosted => write!(f, "PAYMENT_NOT_POSTED"),
@@ -1338,11 +1379,13 @@ impl std::fmt::Display for ErrorCode {
             Self::PickAColleague => write!(f, "PICK_A_COLLEAGUE"),
             Self::PickSomeoneElse => write!(f, "PICK_SOMEONE_ELSE"),
             Self::PinNotUnique => write!(f, "PIN_NOT_UNIQUE"),
+            Self::PinTaken => write!(f, "PIN_TAKEN"),
             Self::PinThrottled => write!(f, "PIN_THROTTLED"),
             Self::PinWrongBranch => write!(f, "PIN_WRONG_BRANCH"),
             Self::PlanChanged => write!(f, "PLAN_CHANGED"),
             Self::PlanNotFree => write!(f, "PLAN_NOT_FREE"),
             Self::PoHasBill => write!(f, "PO_HAS_BILL"),
+            Self::PoHasReceipts => write!(f, "PO_HAS_RECEIPTS"),
             Self::PoNeedsApproval => write!(f, "PO_NEEDS_APPROVAL"),
             Self::PoNotEditable => write!(f, "PO_NOT_EDITABLE"),
             Self::PoNotPartial => write!(f, "PO_NOT_PARTIAL"),
@@ -1379,6 +1422,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RangeTooWide => write!(f, "RANGE_TOO_WIDE"),
             Self::RateLimited => write!(f, "RATE_LIMITED"),
             Self::ReasonRequired => write!(f, "REASON_REQUIRED"),
+            Self::RecipeBaseNameTaken => write!(f, "RECIPE_BASE_NAME_TAKEN"),
             Self::ReconciliationAmountRequired => write!(f, "RECONCILIATION_AMOUNT_REQUIRED"),
             Self::ReconciliationNoteRequired => write!(f, "RECONCILIATION_NOTE_REQUIRED"),
             Self::RecordExists => write!(f, "RECORD_EXISTS"),
@@ -1393,6 +1437,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RequestNotFound => write!(f, "REQUEST_NOT_FOUND"),
             Self::ResolutionDoesntFit => write!(f, "RESOLUTION_DOESNT_FIT"),
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
+            Self::ReturnOverOnHand => write!(f, "RETURN_OVER_ON_HAND"),
             Self::ReturnOverReceived => write!(f, "RETURN_OVER_RECEIVED"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
             Self::RiderAppOff => write!(f, "RIDER_APP_OFF"),
@@ -1405,6 +1450,8 @@ impl std::fmt::Display for ErrorCode {
             Self::RiderOrderMoved => write!(f, "RIDER_ORDER_MOVED"),
             Self::RiderPageOff => write!(f, "RIDER_PAGE_OFF"),
             Self::RiderSignedOut => write!(f, "RIDER_SIGNED_OUT"),
+            Self::RoleBuiltIn => write!(f, "ROLE_BUILT_IN"),
+            Self::RoleHasPeople => write!(f, "ROLE_HAS_PEOPLE"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
             Self::RuleLineOrphaned => write!(f, "RULE_LINE_ORPHANED"),
@@ -1449,6 +1496,7 @@ impl std::fmt::Display for ErrorCode {
             Self::StaffDrinkInCombo => write!(f, "STAFF_DRINK_IN_COMBO"),
             Self::StatusUnknown => write!(f, "STATUS_UNKNOWN"),
             Self::SuggestionStale => write!(f, "SUGGESTION_STALE"),
+            Self::SupplierCodeTaken => write!(f, "SUPPLIER_CODE_TAKEN"),
             Self::SwapExists => write!(f, "SWAP_EXISTS"),
             Self::SwapOtherBranch => write!(f, "SWAP_OTHER_BRANCH"),
             Self::SwapStale => write!(f, "SWAP_STALE"),
@@ -1463,11 +1511,14 @@ impl std::fmt::Display for ErrorCode {
             Self::TicketVoided => write!(f, "TICKET_VOIDED"),
             Self::TillBoundToOtherDevice => write!(f, "TILL_BOUND_TO_OTHER_DEVICE"),
             Self::TillEntityRemoved => write!(f, "TILL_ENTITY_REMOVED"),
+            Self::TillHasCashMoves => write!(f, "TILL_HAS_CASH_MOVES"),
+            Self::TillHasSales => write!(f, "TILL_HAS_SALES"),
             Self::TillNotOpen => write!(f, "TILL_NOT_OPEN"),
             Self::TillOnly => write!(f, "TILL_ONLY"),
             Self::TillOpenAtOtherBranch => write!(f, "TILL_OPEN_AT_OTHER_BRANCH"),
             Self::TillOpenElsewhere => write!(f, "TILL_OPEN_ELSEWHERE"),
             Self::TillRequired => write!(f, "TILL_REQUIRED"),
+            Self::TillStillOpen => write!(f, "TILL_STILL_OPEN"),
             Self::TimesBothOrNeither => write!(f, "TIMES_BOTH_OR_NEITHER"),
             Self::TokenExpired => write!(f, "TOKEN_EXPIRED"),
             Self::TooManyHashes => write!(f, "TOO_MANY_HASHES"),

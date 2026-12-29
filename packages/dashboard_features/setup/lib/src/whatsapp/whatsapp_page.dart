@@ -305,32 +305,38 @@ class _WhatsappPageState extends ConsumerState<WhatsappPage> {
         body: t('whatsapp.unreachableHint'),
       );
     }
-    if (s.loggedIn) {
+    if (_isLinked(s)) {
       final fg = DashTone.success.foreground(c);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: Space.lg,
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(Space.md),
-            decoration: BoxDecoration(
-              color: DashTone.success.wash(c),
-              borderRadius: BorderRadius.circular(Radii.control),
-            ),
-            child: Row(
-              spacing: Space.md,
-              children: [
-                DashIcon('check-circle-2', size: IconSize.lg, color: fg),
-                Expanded(
-                  child: Text(
-                    t('whatsapp.linked'),
-                    style: DashType.bodyMedium.copyWith(color: fg),
+          if (_isReady(s))
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(Space.md),
+              decoration: BoxDecoration(
+                color: DashTone.success.wash(c),
+                borderRadius: BorderRadius.circular(Radii.control),
+              ),
+              child: Row(
+                spacing: Space.md,
+                children: [
+                  DashIcon('check-circle-2', size: IconSize.lg, color: fg),
+                  Expanded(
+                    child: Text(
+                      t('whatsapp.linked'),
+                      style: DashType.bodyMedium.copyWith(color: fg),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            )
+          else
+            _Notice(
+              title: t('whatsapp.disconnected'),
+              body: t('whatsapp.disconnectedHint'),
             ),
-          ),
           _OutlineDangerButton(
             key: const ValueKey('whatsapp-unlink'),
             label: t('whatsapp.unlink'),
@@ -431,6 +437,13 @@ class _WhatsappPageState extends ConsumerState<WhatsappPage> {
   }
 }
 
+/// Whether a number is linked, connected right now or not (`linked`; an older
+/// server says only `logged_in`).
+bool _isLinked(WhatsappStatus s) => s.linked ?? s.loggedIn;
+
+/// Linked and connected: messages go out.
+bool _isReady(WhatsappStatus s) => s.connected && s.loggedIn;
+
 /// The QR's PNG bytes from its `data:` URL (null when it is not one).
 Uint8List? _qrBytes(String? url) {
   if (url == null) return null;
@@ -504,8 +517,10 @@ class _StatusBadge extends ConsumerWidget {
         ? ('whatsapp.checking', DashTone.neutral, null)
         : !s.configured || !s.reachable
         ? ('whatsapp.offline', DashTone.warning, null)
-        : s.loggedIn
+        : _isReady(s)
         ? ('whatsapp.connected', DashTone.success, null)
+        : _isLinked(s)
+        ? ('whatsapp.offline', DashTone.warning, null)
         : ('whatsapp.awaitingScan', DashTone.accent, 'qr-code');
     return DashStatusPill(
       key: const ValueKey('whatsapp-status'),

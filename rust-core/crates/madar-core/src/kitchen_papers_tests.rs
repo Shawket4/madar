@@ -366,6 +366,9 @@ async fn a_kitchen_whose_screen_was_never_set_up_gets_paper() {
         let mut rows = vec![("till-1", "pos")];
         if screen {
             rows.push(("screen-1", "kds"));
+            // Set up, and on.
+            let later = core.corrected_now_ms() + OFFER_FOR_MS;
+            put(&core.store, K_SCREEN_ON_LAN, "", &later);
         }
         for (id, kind) in rows {
             let row = serde_json::json!({ "id": uid(id), "code": "X1", "kind": kind });
@@ -392,6 +395,96 @@ async fn a_kitchen_whose_screen_was_never_set_up_gets_paper() {
             .unwrap();
         assert_eq!(now(&core, true).len(), called_off, "screen: {screen}");
     }
+}
+
+/// The kitchen reads a screen, and it is off or out of reach. Whoever sent a
+/// round it cannot have seen is told, a phone with no printer too, and "Print
+/// here" is there where there is one. A screen that is on, or has asked for its
+/// work since, is no news.
+#[tokio::test]
+async fn a_round_no_kitchen_screen_can_see_is_said_and_can_be_printed() {
+    let with_a_screen = |core: &MadarCore| {
+        let row = serde_json::json!({ "id": uid("screen-1"), "code": "K1", "kind": "kds" });
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('device',?1,?2,1,?3)",
+                    rusqlite::params![uid("screen-1"), testkit::BRANCH, row.to_string()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    };
+    // Nothing is sent to a kitchen here: a screen left over is no news.
+    let off = device("off").await;
+    with_a_screen(&off);
+    send(&off, &["cola"]).await;
+    age(&off, WAIT_MS);
+    assert_eq!(due(&off, true), []);
+
+    let core = device("kds").await;
+    with_a_screen(&core);
+    // No internet and no screen on the shop's network.
+    send(&core, &["cola"]).await;
+    assert_eq!(due(&core, false), [], "a moment to get there first");
+    age(&core, WAIT_MS);
+    let said = due(&core, false);
+    assert_eq!(said.len(), 1);
+    assert!(
+        said[0].words.contains("The kitchen can't see"),
+        "{}",
+        said[0].words
+    );
+    assert!(!said[0].can_print, "a phone with no printer says it");
+    assert!(due(&core, true)[0].can_print);
+
+    // Sent: the server's word on the screens decides, once it is new enough.
+    let p = read(&core.store).remove(0);
+    let sight = |on_lan: i64, seen: i64, asked: i64, now: i64| {
+        let server = Some(ScreenSeen {
+            seen: p.made + seen,
+            asked: p.made + asked,
+        });
+        let screens = Screens {
+            on_lan: p.made + on_lan,
+            server,
+            unsent: vec![],
+        };
+        screens.sight(&p, p.made + now)
+    };
+    let (minute, day) = (60_000, 86_400_000);
+    assert_eq!(sight(-day, 900, minute, minute), Sight::Fine, "it asked");
+    assert_eq!(
+        sight(-day, -900, SCREEN_ASKS_MS, SCREEN_ASKS_MS),
+        Sight::Fine,
+        "the clocks agree to the second only"
+    );
+    assert_eq!(
+        sight(100, -day, minute, minute),
+        Sight::Fine,
+        "by the network"
+    );
+    assert_eq!(sight(-day, -day, minute, minute), Sight::Unseen, "long off");
+    assert_eq!(
+        sight(-day, -minute, minute, minute),
+        Sight::Early(SCREEN_ASKS_MS - minute),
+        "quiet for a minute is not off"
+    );
+    assert_eq!(
+        sight(-day, -minute, SCREEN_ASKS_MS, SCREEN_ASKS_MS),
+        Sight::Unseen
+    );
+    assert_eq!(
+        sight(-day, -day, 1_000, minute),
+        Sight::Early(ASK_AGAIN_MS),
+        "an old answer says nothing of this round"
+    );
+
+    core.remember_kitchen_seen(
+        r#"{"server_time":"2026-12-28T18:00:10Z","kitchen_seen_at":"2026-12-28T18:00:00Z","full":false}"#,
+    );
+    let kept: ScreenSeen = get(&core.store, K_SCREEN_SEEN, "").unwrap();
+    assert_eq!(kept.asked - kept.seen, 10_000);
 }
 
 #[tokio::test]
@@ -620,6 +713,336 @@ async fn a_voided_sale_calls_off_what_the_kitchen_was_given() {
     age(&core, SALE_VOID_MS);
     core.cancel_sale_papers("sale-2");
     assert_eq!(now(&core, true), []);
+}
+
+/// Two of three colas were sent ahead: the paper after the receipt asks for one,
+/// and a void calls off three. A note changed since says so, and is no food.
+#[tokio::test]
+async fn a_sales_paper_asks_only_for_what_the_kitchen_has_not_had() {
+    let core = device("till").await;
+    let brand = PrinterBrand::Epson;
+    let lines = sale(&core, &["cola"]);
+    let key = lines[0].key.clone();
+    core.cart_set_qty(None, key.clone(), 2).unwrap();
+    core.cart_kitchen_chit(None, None, None, false, 42, brand, None)
+        .unwrap();
+    core.cart_mark_kitchen_sent(None).unwrap();
+    let keep = |id: &str| {
+        let (lines, left) = (
+            core.cart_lines(None).unwrap(),
+            core.cart_lines_unsent_to_kitchen(None).unwrap(),
+        );
+        core.keep_sale_papers(id.into(), None, lines, left, None, false, None, None, None)
+            .unwrap();
+        core.kitchen_papers_to_print(42, brand, true)
+    };
+    core.cart_set_qty(None, key.clone(), 3).unwrap();
+    let papers = keep("sale-1");
+    assert_eq!(papers.len(), 1);
+    assert_eq!(papers[0].chit.chit.items[0].qty, 1);
+    assert_eq!(papers[0].chit.chit.mark, None);
+    core.kitchen_paper_printed(papers[0].id.clone());
+    core.cancel_sale_papers("sale-1");
+    let off = core.kitchen_papers_to_print(42, brand, true);
+    let off = off.iter().flat_map(|p| &p.chit.chit.items).map(|i| i.qty);
+    assert_eq!(off.sum::<i64>(), 3);
+
+    core.cart_set_qty(None, key.clone(), 2).unwrap();
+    core.cart_set_line_kitchen_note(None, key, some("nuts"))
+        .unwrap();
+    let papers = keep("sale-2");
+    assert_eq!(papers.len(), 1);
+    let slip = &papers[0].chit.chit;
+    assert!(slip.mark.as_deref().unwrap().starts_with("NOTE CHANGED"));
+    assert!(slip.items[0].note.as_deref().unwrap().contains("nuts"));
+}
+
+// ── A cart the kitchen had some of, put on a bill or sold ──────────────────
+
+/// The whole-cart chit, its printer still at work.
+fn chit(core: &MadarCore) {
+    core.cart_kitchen_chit(None, None, None, false, 42, EPSON, None)
+        .unwrap();
+}
+
+fn seat_table_5(core: &MadarCore) -> String {
+    let table = uid("table-5");
+    let tables = serde_json::json!([{ "id": table, "branch_id": testkit::BRANCH, "label": "5" }]);
+    core.store
+        .kv_put(crate::held::K_FLOOR_TABLES, &tables.to_string())
+        .unwrap();
+    table
+}
+
+fn add_dish(core: &MadarCore, name: &str) {
+    core.cart_add(None, uid(name), name.into(), 5_000).unwrap();
+}
+
+/// The counter's cart goes to `table` and onto a new bill there.
+async fn onto_a_bill(core: &MadarCore, table: &str) -> String {
+    let onto = Some(table.to_string());
+    core.hold_cart_on_table(None, "Sara".into(), None, None, onto)
+        .unwrap();
+    let id = core.list_drafts().unwrap().remove(0).id;
+    core.restore_draft(None, id).unwrap();
+    core.fire_ticket(Some(table.into()), None, None, None, None, None)
+        .await
+        .unwrap()
+        .ticket_id
+}
+
+/// On paper already, then put on table 5's bill: only the new dish is asked for,
+/// and one slip says where the rest goes now. Voided, each dish is called off
+/// once.
+#[tokio::test]
+async fn food_on_paper_is_not_asked_for_again_by_its_bill() {
+    let core = device("till").await;
+    let table = seat_table_5(&core);
+    let lines = sale(&core, &["cola", "tea"]);
+    core.cart_set_qty(None, lines[0].key.clone(), 2).unwrap();
+    chit(&core);
+    core.cart_mark_kitchen_sent(None).unwrap();
+    core.cart_set_qty(None, lines[0].key.clone(), 3).unwrap();
+    add_dish(&core, "cake");
+    let bill = onto_a_bill(&core, &table).await;
+    let papers = core.kitchen_papers_to_print(42, EPSON, true);
+    let asked: Vec<(String, i64)> = papers
+        .iter()
+        .filter(|p| p.chit.chit.mark.is_none())
+        .flat_map(|p| &p.chit.chit.items)
+        .map(|i| (i.item.clone(), i.qty))
+        .collect();
+    assert_eq!(asked, [("cola".into(), 1), ("cake".into(), 1)]);
+    let moved: Vec<_> = papers
+        .iter()
+        .filter(|p| p.chit.chit.mark.is_some())
+        .collect();
+    assert_eq!(moved.len(), 1);
+    let slip = &moved[0].chit.chit;
+    assert_eq!(slip.mark.as_deref(), Some("NOT NEW · NOW TABLE 5"));
+    let there: Vec<(&str, i64)> = slip.items.iter().map(|i| (&*i.item, i.qty)).collect();
+    assert_eq!(there, [("cola", 2), ("tea", 1)]);
+    for p in papers {
+        core.kitchen_paper_printed(p.id);
+    }
+
+    core.void_ticket(bill, Some("customer_request".into()), None)
+        .await
+        .unwrap();
+    let off = core.kitchen_papers_to_print(42, EPSON, true);
+    let mut off: Vec<(String, i64)> = off
+        .iter()
+        .inspect(|p| assert_eq!(p.chit.chit.mark.as_deref(), Some("CANCELLED")))
+        .flat_map(|p| &p.chit.chit.items)
+        .map(|i| (i.item.clone(), i.qty))
+        .collect();
+    off.sort();
+    assert_eq!(
+        off,
+        [
+            ("cake".into(), 1),
+            ("cola".into(), 1),
+            ("cola".into(), 2),
+            ("tea".into(), 1)
+        ]
+    );
+}
+
+/// One line of such a bill called off: what it had before and what was added.
+#[tokio::test]
+async fn a_line_sent_in_two_goes_is_called_off_whole() {
+    let core = device("till").await;
+    let lines = sale(&core, &["cola", "tea"]);
+    chit(&core);
+    core.cart_mark_kitchen_sent(None).unwrap();
+    core.cart_set_qty(None, lines[0].key.clone(), 3).unwrap();
+    let id = core
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap()
+        .ticket_id;
+    print_all(&core);
+    let mut cola = bill_line("l1", "cola", 1, false);
+    cola.qty = 3;
+    let b = bill(&core, &id, vec![cola, bill_line("l2", "tea", 1, false)]);
+    core.cancel_bill_papers(Some(&b), &id, Some("l1"));
+    let off = core.kitchen_papers_to_print(42, EPSON, true);
+    let off: Vec<_> = off.iter().flat_map(|p| &p.chit.chit.items).collect();
+    assert!(off.iter().all(|i| i.item == "cola"));
+    assert_eq!(off.iter().map(|i| i.qty).sum::<i64>(), 3);
+}
+
+/// A section that only prints has had no paper of a cart sent to the screens:
+/// the bill's round prints there, and says that a screen may have shown it.
+/// Nothing on paper, so nothing "moved".
+#[tokio::test]
+async fn a_section_that_only_prints_gets_the_dish_the_screens_had() {
+    let core = device("both").await;
+    let table = seat_table_5(&core);
+    sale(&core, &["burger", "cola"]);
+    cart::mark_kitchen_sent(&core.store, None).unwrap();
+    onto_a_bill(&core, &table).await;
+    let papers = now(&core, true);
+    assert_eq!(papers.len(), 1);
+    assert_eq!((&*papers[0].0, &papers[0].1), ("burger", &some(GRILL)));
+    let mark = papers[0].2.as_deref().unwrap();
+    assert!(mark.starts_with("MAY BE A COPY "), "{mark}");
+}
+
+/// The same cart sold: the section that only prints hears of it, once.
+#[tokio::test]
+async fn a_section_that_only_prints_gets_a_sold_dish_the_screens_had() {
+    for on_paper in [false, true] {
+        let core = device("both").await;
+        let lines = sale(&core, &["burger", "cola"]);
+        cart::mark_kitchen_sent(&core.store, None).unwrap();
+        if on_paper {
+            chit(&core);
+            core.cart_mark_kitchen_sent(None).unwrap();
+        }
+        core.note_owed_by_sale(None, "sale-1");
+        cart::clear(&core.store, None).unwrap();
+        core.keep_sale_papers(
+            "sale-1".into(),
+            None,
+            lines,
+            vec![],
+            None,
+            false,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let papers = now(&core, true);
+        if on_paper {
+            assert_eq!(papers, []);
+            continue;
+        }
+        assert_eq!(papers.len(), 1);
+        assert_eq!((&*papers[0].0, &papers[0].1), ("burger", &some(GRILL)));
+        let mark = papers[0].2.as_deref().unwrap();
+        assert!(mark.starts_with("MAY BE A COPY "), "{mark}");
+    }
+}
+
+/// Put on table 5's bill while its paper, which names no table, is at the
+/// printer. It comes out: one slip says where the food goes. It fails: the
+/// dishes print and name the table themselves, and nothing says "not new".
+#[tokio::test]
+async fn a_cart_put_on_a_bill_while_its_paper_prints_names_its_table() {
+    for came_out in [true, false] {
+        let core = device("till").await;
+        let table = seat_table_5(&core);
+        sale(&core, &["cola", "tea"]);
+        chit(&core);
+        onto_a_bill(&core, &table).await;
+        assert_eq!(now(&core, true), [], "they wait for the chit");
+        if came_out {
+            core.cart_mark_kitchen_sent(None).unwrap();
+            let slips = now(&core, true);
+            let moved = some("NOT NEW · NOW TABLE 5");
+            assert_eq!(slips, [("cola+tea".into(), None, moved)]);
+        } else {
+            let here = core.kitchen_papers_print_here(FAILED_CHIT.into(), 42, EPSON, true);
+            assert_eq!(here.len(), 2);
+            for p in &here {
+                let slip = &p.chit.chit;
+                assert_eq!(slip.table_label.as_deref(), Some("5"));
+                assert!(slip.mark.as_deref().unwrap().starts_with("REPRINT "));
+            }
+        }
+        assert_eq!(now(&core, true), []);
+    }
+}
+
+/// No printer was asked for the chit (this device has none): the dishes print at
+/// their sections as food nobody has had.
+#[tokio::test]
+async fn a_chit_no_printer_was_asked_for_leaves_no_reprint() {
+    let core = device("till").await;
+    sale(&core, &["burger"]);
+    chit(&core);
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let here = core.kitchen_papers_print_here(UNSENT_CHIT.into(), 42, EPSON, false);
+    assert_eq!(said(&here), [("burger".into(), some(GRILL), None)]);
+}
+
+/// Sold, or put on a bill, while its paper is at the printer. It comes out:
+/// nothing prints twice. It fails: every dish of it prints, at its own printer,
+/// and says REPRINT; the dish added since prints plain, once.
+#[tokio::test]
+async fn an_order_taken_while_its_paper_prints_is_asked_for_once() {
+    for on_a_bill in [false, true] {
+        for came_out in ["before the papers", "after them", "never"] {
+            let case = format!("on a bill: {on_a_bill}, came out: {came_out}");
+            let core = device("till").await;
+            sale(&core, &["burger", "cola"]);
+            chit(&core);
+            add_dish(&core, "tea");
+            let lines = core.cart_lines(None).unwrap();
+            if on_a_bill {
+                core.fire_ticket(None, None, None, None, None, None)
+                    .await
+                    .unwrap();
+            } else {
+                core.note_owed_by_sale(None, "sale-1");
+                cart::clear(&core.store, None).unwrap();
+            }
+            if came_out == "before the papers" {
+                core.cart_mark_kitchen_sent(None).unwrap();
+            }
+            if !on_a_bill {
+                let id = "sale-1".to_string();
+                core.keep_sale_papers(
+                    id,
+                    None,
+                    lines.clone(),
+                    lines,
+                    None,
+                    false,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+            }
+            match came_out {
+                "after them" => core.cart_mark_kitchen_sent(None).unwrap(),
+                "never" => {
+                    let here = core.kitchen_papers_print_here(FAILED_CHIT.into(), 42, EPSON, true);
+                    let got = said(&here);
+                    assert_eq!(got.len(), 2, "{case}");
+                    assert_eq!((&*got[0].0, &got[0].1), ("burger", &some(GRILL)), "{case}");
+                    assert_eq!((&*got[1].0, &got[1].1), ("cola", &None), "{case}");
+                    for (_, _, mark) in got {
+                        assert!(mark.unwrap().starts_with("REPRINT "), "{case}");
+                    }
+                }
+                _ => {}
+            }
+            assert_eq!(now(&core, true), [("tea".into(), None, None)], "{case}");
+        }
+    }
+}
+
+/// The app died with the chit at the printer: the dishes are offered, and say
+/// that the kitchen may have them.
+#[tokio::test]
+async fn a_chit_nobody_heard_of_again_leaves_its_dishes_to_be_offered() {
+    let core = device("till").await;
+    sale(&core, &["cola"]);
+    chit(&core);
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    age(&core, WAIT_MS);
+    assert_eq!(now(&core, true), []);
+    let act = due(&core, true)[0].act.clone();
+    let here = said(&core.kitchen_papers_print_here(act, 42, EPSON, true));
+    assert!(here[0].2.as_deref().unwrap().starts_with("REPRINT "));
 }
 
 /// A void slip is read across a pass: its word is the largest thing on it.

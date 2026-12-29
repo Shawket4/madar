@@ -39,6 +39,10 @@ const double kChargeTwoColumnMinWidth = _readoutWidth + 1 + _tenderMinWidth;
 /// (a portrait tablet's panel), Exact takes the row and the notes go under.
 const double _exactBesideNotesMinWidth = 360;
 
+/// Change sits beside the cash received only in a column this wide, times the
+/// text's scale; else under it.
+const double _changeBesideMinWidth = 240;
+
 /// One column shorter than this scrolls as ONE (its header and its bar with
 /// what is between them), and the figures column of two scrolls with its bar
 /// under [_readoutScrollsBelow]: the keyboard the amount field raises leaves
@@ -2439,6 +2443,44 @@ class _CashSection extends StatelessWidget {
         ),
     ];
 
+    final amount = MadarAmountField(
+      amountMinor: s.tenderedMinor,
+      onAmountMinor: onTendered,
+      currencyCode: s.currency,
+      focusNode: amountFocus,
+      // A digit typed outside starts the figure here: selecting it
+      // on focus would let the next digit replace it.
+      selectAllOnFocus: false,
+      onSubmitted: (_) => onSubmitted?.call(),
+    );
+    final change = s.showsChange && showChange
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 110),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 2,
+              children: [
+                _Eyebrow(
+                  bridge.tr(
+                    key: short && typed ? 'order.short_by' : 'order.change',
+                  ),
+                ),
+                if (!typed)
+                  Text(
+                    '—',
+                    style: MadarType.moneyLg.copyWith(color: colors.textMuted),
+                  )
+                else
+                  AnimatedMoneyText(
+                    short ? s.shortMinor : s.changeMinor,
+                    style: MadarType.moneyLg,
+                    color: short ? colors.danger : colors.textPrimary,
+                  ),
+              ],
+            ),
+          )
+        : null;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm + 2,
@@ -2477,50 +2519,26 @@ class _CashSection extends StatelessWidget {
             );
           },
         ),
-        Row(
-          spacing: Space.lg,
-          children: [
-            Expanded(
-              child: MadarAmountField(
-                amountMinor: s.tenderedMinor,
-                onAmountMinor: onTendered,
-                currencyCode: s.currency,
-                focusNode: amountFocus,
-                // A digit typed outside starts the figure here: selecting it
-                // on focus would let the next digit replace it.
-                selectAllOnFocus: false,
-                onSubmitted: (_) => onSubmitted?.call(),
-              ),
-            ),
-            if (s.showsChange && showChange)
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 110),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  spacing: 2,
-                  children: [
-                    _Eyebrow(
-                      bridge.tr(
-                        key: short && typed ? 'order.short_by' : 'order.change',
-                      ),
-                    ),
-                    if (!typed)
-                      Text(
-                        '—',
-                        style: MadarType.moneyLg.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      )
-                    else
-                      AnimatedMoneyText(
-                        short ? s.shortMinor : s.changeMinor,
-                        style: MadarType.moneyLg,
-                        color: short ? colors.danger : colors.textPrimary,
-                      ),
-                  ],
-                ),
-              ),
-          ],
+        LayoutBuilder(
+          builder: (context, box) {
+            // Change goes under the field where the text is too large for
+            // both: the first digits of the cash in hand were out of its box.
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final under =
+                scale > 1 && box.maxWidth < _changeBesideMinWidth * scale;
+            return Flex(
+              direction: under ? Axis.vertical : Axis.horizontal,
+              mainAxisSize: under ? MainAxisSize.min : MainAxisSize.max,
+              crossAxisAlignment: under
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.center,
+              spacing: under ? Space.sm + 2 : Space.lg,
+              children: [
+                if (under) amount else Expanded(child: amount),
+                ?change,
+              ],
+            );
+          },
         ),
       ],
     );

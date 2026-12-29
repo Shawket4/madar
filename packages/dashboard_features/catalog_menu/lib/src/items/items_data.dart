@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart'
     show Category, DashboardApi, UpdateMenuItemRequest;
 import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
+import 'package:design_system/design_system.dart' show foldForSearch;
 
 import '../shared/menu_text.dart';
 
@@ -25,37 +26,13 @@ bool? hasRecipeParam(RecipeFilter f) => switch (f) {
   RecipeFilter.has => true,
 };
 
-// ponytail: a hand table for the Latin letters a café menu uses, not full
-// NFKD (Dart has no Unicode normaliser without a package); widen it if a
-// name with another precomposed letter fails to match.
-const Map<String, String> _latinFold = {
-  'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', //
-  'ç': 'c', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', //
-  'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ñ': 'n', //
-  'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', //
-  'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ý': 'y', 'ÿ': 'y',
-};
-
-final RegExp _marks = RegExp('[̀-ًͯ-ْ]');
-
-/// `normalize`: lower case, Latin accents and Arabic tashkeel dropped,
-/// trimmed (accent-insensitive search).
-String normalizeSearch(String s) {
-  final lower = s.toLowerCase().replaceAll(_marks, '');
-  final b = StringBuffer();
-  for (final ch in lower.split('')) {
-    b.write(_latinFold[ch] ?? ch);
-  }
-  return b.toString().trim();
-}
-
 /// The rows whose [text] contains [query] (folded); all when it is blank.
 List<T> searchRows<T>(List<T> rows, String query, String Function(T) text) {
-  final q = normalizeSearch(query);
+  final q = foldForSearch(query);
   if (q.isEmpty) return rows;
   return [
     for (final r in rows)
-      if (normalizeSearch(text(r)).contains(q)) r,
+      if (foldForSearch(text(r)).contains(q)) r,
   ];
 }
 

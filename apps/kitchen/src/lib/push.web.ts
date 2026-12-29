@@ -8,4 +8,6 @@ import type { Backend } from "@/data/backend";
  */
 export async function startPush(_backend: Backend, _locale: string, _onPush: () => void): Promise<void> {}
 
+export function forgetPush(): void {}
+
 export function registerBackgroundPush(): void {}

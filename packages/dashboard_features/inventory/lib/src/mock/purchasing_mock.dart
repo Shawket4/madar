@@ -156,6 +156,12 @@ void registerPurchasingMocks(MockServer server, MockDb db) {
     ]) {
       r['supplier_name'] = s['name'];
     }
+    // Its ingredients are left without one.
+    for (final i in db[InvTables.ingredients].where(
+      (i) => i['supplier_id'] == s['id'],
+    )) {
+      i['supplier_id'] = null;
+    }
     suppliers.delete(s['id']! as String);
     return MockResponse.empty();
   });

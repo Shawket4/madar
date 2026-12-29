@@ -391,24 +391,18 @@ String payMethod(PayMethod m) => switch (m) {
 };
 
 /// A number as typed on either keyboard (APP-4): Arabic-Indic (٠-٩) and
-/// Persian (۰-۹) digits, the Arabic decimal mark (٫) and thousands
-/// separators (٬ or ,) are all read. Null when it isn't a number.
+/// Persian (۰-۹) digits, the Arabic decimal mark (٫) and thousands separator
+/// (٬) are all read. A comma (, or ،) is thousands where it groups by three
+/// ("1,250"), and the decimal point otherwise ("12,50"). Null when it isn't a
+/// number.
 double? readNumber(String text) {
-  final b = StringBuffer();
-  for (final r in text.trim().runes) {
-    if (r >= 0x0660 && r <= 0x0669) {
-      b.writeCharCode(0x30 + r - 0x0660);
-    } else if (r >= 0x06F0 && r <= 0x06F9) {
-      b.writeCharCode(0x30 + r - 0x06F0);
-    } else if (r == 0x066B) {
-      b.write('.');
-    } else if (r == 0x066C || r == 0x2C) {
-      // a thousands separator: dropped
-    } else {
-      b.writeCharCode(r);
-    }
-  }
-  return double.tryParse(b.toString());
+  final s = MadarDigitsFormatter.foldDigits(
+    text.trim(),
+  ).replaceAll('\u060C', ',');
+  final grouped = RegExp(r'^[1-9]\d{0,2}(,\d{3})+(\.|$)').hasMatch(s);
+  return double.tryParse(
+    grouped ? s.replaceAll(',', '') : MadarDigitsFormatter.commaAsDecimal(s),
+  );
 }
 
 /// A money field's pounds as piastres; null when empty or not positive.

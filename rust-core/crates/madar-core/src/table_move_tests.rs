@@ -25,6 +25,8 @@ struct Server {
     rows: Mutex<HashMap<(String, String), (i64, Value)>>,
     /// The move is refused: nobody lands on plates (`TABLE_DIRTY`).
     refuse_move: AtomicBool,
+    /// The party has left, or was moved already: nobody is moved.
+    move_nobody: AtomicBool,
     /// How long it takes over the move.
     slow_ms: AtomicI64,
 }
@@ -116,6 +118,8 @@ impl Server {
                 409,
                 json!({ "error": "Table has not been cleared since the last party", "code": "TABLE_DIRTY" }),
             )
+        } else if self.move_nobody.load(SeqCst) {
+            StubResponse::json(200, json!({ "ok": true, "moved": false }))
         } else {
             self.table(T3, "3", "free");
             self.table(T5, "5", "seated");
@@ -302,4 +306,38 @@ async fn a_move_made_offline_and_refused_leaves_the_bill_on_its_table() {
         Some(T3),
         "the bill is where its party sits, as the server has it"
     );
+}
+
+/// A move made offline says who it was for and when, and a "They left" when it
+/// was said: the server moves or frees nobody else. When it moved nobody, the
+/// bill is not drawn at the new table.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_move_made_offline_names_its_party() {
+    let (server, stub, core) = shop().await;
+    server.move_nobody.store(true, SeqCst);
+    server.up.store(false, SeqCst);
+    core.set_online(false);
+    core.swap_tables(T3.into(), T5.into()).await.unwrap();
+    core.seat_table(T7.into(), None).await.unwrap();
+    core.unseat_table(T7.into()).await.unwrap();
+    server.up.store(true, SeqCst);
+    core.set_online(true);
+    core.store.clear_network_backoff().unwrap();
+    let _ = core.drain_outbox().await;
+    let sent = |op: &str| {
+        stub.requests("/sync/replay")
+            .iter()
+            .map(|r| r.json())
+            .rfind(|e| e["op"] == op)
+            .unwrap()["request"]
+            .clone()
+    };
+    let moved = sent("swap_tables");
+    assert_eq!(moved["on_a"]["bill"], BILL);
+    assert!(moved["on_b"].is_null(), "nobody was at 5");
+    assert!(moved["moved_at"].is_string());
+    let (sat, left) = (sent("hold_table"), sent("release_table"));
+    assert!(sat["seated_at"].as_str().unwrap() <= left["released_at"].as_str().unwrap());
+    core.pull(false).await.unwrap();
+    assert_eq!(bill_table(&core).await.as_deref(), Some(T3));
 }

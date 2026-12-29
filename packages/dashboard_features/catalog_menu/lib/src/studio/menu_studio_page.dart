@@ -104,6 +104,10 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
   /// The item's own read: what the aggregate leaves out (the Arabic
   /// description, the kind and the meal).
   MenuItemFull? _detail;
+
+  /// Whether it had answered when the item's fields were filled: an Arabic
+  /// description that was not read is not an emptied one.
+  bool _descriptionArRead = false;
   ProviderSubscription<AsyncValue<MenuItemFull>>? _detailSub;
 
   /// The step library, to tell a preset step's own note from the library's.
@@ -240,7 +244,10 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final attached = toAttachDrafts(s);
     final rows = toOptionRows(s);
 
-    if (!keepItem) _item = item;
+    if (!keepItem) {
+      _item = item;
+      _descriptionArRead = detail != null;
+    }
     if (!keepImage) {
       if (_imageDirty) _imageEpoch++;
       _pendingImage = null;
@@ -368,6 +375,10 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final attached = _attached;
     final rows = _rows;
 
+    if (attached.any(attachUnreadable)) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     if (studioMinOverMax(attached, _doseGroupIds())) {
       DashToast.error(context, t('choices.problem.pick_min_above_max'));
       return;
@@ -428,12 +439,14 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final canEditOptions = ref
         .read(authzProvider)
         .canEverywhere(Cap.menuItemsEdit);
-    final canEditMeal = ref.read(authzProvider).can(Cap.menuCombosEdit);
+    final canEditMeal = ref
+        .read(authzProvider)
+        .canEverywhere(Cap.menuCombosEdit);
     final hasRecipes = planHasFeature(
       ref.read(planFeaturesProvider),
       'inventory',
     );
-    final detailRead = _detail != null;
+    final descriptionArRead = _descriptionArRead;
     final sourceItemId = unlinking ? null : s.recipeSourceItemId;
     final api = ref.read(apiProvider);
     // Captured before the first await: the web's refresh runs even when the
@@ -482,7 +495,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
               body: itemPayload(
                 item,
                 imageRemoved: imageRemoved,
-                descriptionArRead: detailRead,
+                descriptionArRead: descriptionArRead,
               ),
             );
           }

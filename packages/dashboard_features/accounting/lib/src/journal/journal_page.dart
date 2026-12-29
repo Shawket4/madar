@@ -152,6 +152,10 @@ class JournalPage extends ConsumerWidget {
                     from: days.from,
                     to: days.to,
                     branchId: branchId,
+                    sourceType: source,
+                    kind: kind,
+                    status: status,
+                    q: query.trim().isEmpty ? null : query.trim(),
                   );
               return journalExcel(
                 t,

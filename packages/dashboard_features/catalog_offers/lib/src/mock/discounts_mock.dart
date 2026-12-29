@@ -12,9 +12,8 @@
 ///   only when it also sends the type;
 /// - the stored value is the fraction (or piastres); the answer carries it
 ///   as `value_rate` and as the legacy integer `value`;
-/// - names: `name_translations.en` always mirrors `name`; a PATCH that sends
-///   a `name` keeps the stored translations (only `en` follows the name), a
-///   PATCH with translations and no name replaces them.
+/// - names: `name_translations.en` always mirrors `name`; a PATCH lays the
+///   sent translations over the stored ones, and one sent empty is cleared.
 library;
 
 import 'package:collection/collection.dart';
@@ -127,12 +126,13 @@ void registerDiscountsMocks(MockServer server, MockDb db) {
     final value = b['value'] == null ? null : readValue(req, b['value']);
     if (value != null && dtype != null) checkValue(req, value, dtype);
     final name = b['name'];
-    var names = translations(row['name_translations']);
-    if (name is String) {
-      names = {...names, 'en': name};
-    } else if (b['name_translations'] != null) {
-      names = {...translations(b['name_translations']), 'en': row['name']};
-    }
+    final names =
+        {
+            ...translations(row['name_translations']),
+            ...translations(b['name_translations']),
+          }
+          ..removeWhere((_, v) => v.toString().trim().isEmpty)
+          ..['en'] = name is String ? name : row['name'];
     row
       ..['name'] = name is String ? name : row['name']
       ..['name_translations'] = names

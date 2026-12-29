@@ -124,6 +124,58 @@ void main() {
     expect(find.text(asc.first.name), findsOneWidget);
   });
 
+  for (final amount in ['EGP 700.00', 'EGP 1,234,567.89']) {
+    testWidgets('an amount is never cut on a tablet: $amount', (tester) async {
+      Widget cell(BuildContext context, String s) =>
+          Text(dashFigure(s), maxLines: 1, softWrap: false);
+      await pumpDashApp(
+        tester,
+        Scaffold(
+          body: DashDataTable<String>(
+            rows: [amount],
+            rowKey: (r) => r,
+            columns: [
+              DashColumn(id: 'name', label: 'Name', text: (_) => 'Omar'),
+              for (var i = 0; i < 6; i++)
+                DashColumn(
+                  id: 'type$i',
+                  label: 'Type $i',
+                  numeric: true,
+                  text: (r) => r,
+                ),
+              DashColumn(
+                id: 'total',
+                label: 'Total',
+                numeric: true,
+                figure: (r) => r,
+                cell: cell,
+              ),
+              DashColumn(
+                id: 'fixed',
+                label: 'Fixed',
+                numeric: true,
+                width: 112,
+                figure: (r) => r,
+                cell: cell,
+              ),
+            ],
+          ),
+        ),
+        size: DashSize.tablet,
+      );
+      final written = find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().contains(amount),
+      );
+      expect(written, findsNWidgets(8));
+      for (final p in tester.renderObjectList<RenderParagraph>(written)) {
+        expect(
+          p.getMaxIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(p.size.width + 0.5),
+        );
+      }
+    });
+  }
+
   testWidgets('server sort is reported, not applied', (tester) async {
     DashSort? got;
     await pumpDashApp(

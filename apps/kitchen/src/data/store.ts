@@ -22,7 +22,8 @@ interface KitchenState {
   parts: KitchenPart[];
   /** When this device finished a part, so it lingers green for a moment. */
   finishedAt: Record<string, number>;
-  /** Expo hand-offs (EX-4). Device-local: the server has no hand-off yet. */
+  /** Expo hand-offs (EX-4). Device-local: the server has no hand-off yet. An
+   * order with something to make again is back (`reparts`). */
   handedOff: Record<string, true>;
   connected: boolean;
   /** The LAN relay (LN-1..5): running, and how many peers it can reach. */
@@ -115,6 +116,15 @@ export const useKitchen = create<KitchenState>((set, get) => {
       if (step.ring) ring();
     }
     set({ tickets, parts });
+    if (!fromRead) return;
+    // Recalled, or a dish added, after it was handed off: the pass has it
+    // again. One that left the board is forgotten.
+    const orders = new Map<string, boolean>();
+    for (const p of parts) orders.set(p.orderId, (orders.get(p.orderId) ?? true) && p.done);
+    const kept = Object.keys(get().handedOff).filter((id) => orders.get(id));
+    if (kept.length < Object.keys(get().handedOff).length) {
+      set({ handedOff: Object.fromEntries(kept.map((id) => [id, true as const])) });
+    }
   };
 
   const loadSections = async () => {
@@ -135,6 +145,11 @@ export const useKitchen = create<KitchenState>((set, get) => {
     reparts(get().tickets);
   };
 
+  /** The last of the three ways new work arrives (LAN, stream, push), in the screen's language. */
+  const startPush = () => {
+    if (!backend().mock) require("@/lib/push").startPush(backend(), get().lang, () => void get().refresh());
+  };
+
   const startLive = async () => {
     await loadSections();
     try {
@@ -152,10 +167,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
     lateTimer ??= setInterval(() => {
       if (get().chime && get().device.route === "board" && anyLate(mine(get().parts).filter((p) => !p.done), Date.now())) ring();
     }, LATE_REPEAT_MS);
-    if (!backend().mock) {
-      // The last of the three ways new work arrives (LAN, stream, push).
-      require("@/lib/push").startPush(backend(), get().lang, () => void get().refresh());
-    }
+    startPush();
     await get().refresh();
   };
 
@@ -240,6 +252,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
 
     async activate(code, staysInShop) {
       await backend().activate(code, staysInShop);
+      if (!backend().mock) require("@/lib/push").forgetPush();
       set({ error: null });
       await get().boot();
     },
@@ -287,6 +300,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
       }
       if (k === "lang") {
         backend().setLocale(v as string);
+        if (get().device.route === "board") startPush();
         if (get().device.route === "board" || get().device.route === "sections") {
           void loadSections();
           void get().refresh();

@@ -650,7 +650,11 @@ class _FakeBridge implements MadarBridge {
       _cartOf(invocation).clear();
       metas.remove(invocation.namedArguments[#tableId]);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     // No printer configured: a fired round prints nothing.
@@ -688,7 +692,11 @@ class _FakeBridge implements MadarBridge {
       _cartOf(invocation).clear();
       metas.remove(invocation.namedArguments[#tableId]);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-new', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-new',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     if (name == #cartLines) {

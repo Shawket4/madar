@@ -503,6 +503,43 @@ fn member_row<'a>(rows: &'a [serde_json::Value], member_id: &str) -> Option<&'a 
         })
 }
 
+/// A name as every search compares it, never as it is shown: lower case, no
+/// accents, and Arabic as people type it: no vowel marks or tatweel, one alef
+/// for every alef, haa for taa marbuta, yaa for alef maqsura, a hamza left off
+/// its seat, digits as 0-9. The same rule as Flutter's `foldForSearch`.
+pub(crate) fn search_text(s: &str) -> String {
+    let folded: String = s
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| {
+            Some(match c {
+                '\u{0300}'..='\u{036F}'
+                | '\u{0610}'..='\u{061A}'
+                | '\u{0640}'
+                | '\u{064B}'..='\u{065F}'
+                | '\u{0670}'
+                | '\u{06D6}'..='\u{06ED}' => return None,
+                'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
+                'ة' => 'ه',
+                'ى' | 'ئ' => 'ي',
+                'ؤ' => 'و',
+                '٠'..='٩' => char::from(b'0' + (c as u32 - 0x0660) as u8),
+                '۰'..='۹' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
+                'à'..='å' => 'a',
+                'ç' => 'c',
+                'è'..='ë' => 'e',
+                'ì'..='ï' => 'i',
+                'ñ' => 'n',
+                'ò'..='ö' => 'o',
+                'ù'..='ü' => 'u',
+                'ý' | 'ÿ' => 'y',
+                _ => c,
+            })
+        })
+        .collect();
+    folded.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Rank rows for a query: phone digits match by key; text by name prefix, then
 /// word prefix, then contains. An empty query lists by name.
 pub(crate) fn search_rows(rows: &[serde_json::Value], query: &str) -> Vec<serde_json::Value> {
@@ -538,10 +575,11 @@ pub(crate) fn rank_rows(rows: &[serde_json::Value], query: &str) -> Vec<(u8, ser
     let phone_query =
         digits.len() >= 3 && digits.len() * 2 >= q.chars().filter(|c| !c.is_whitespace()).count();
     let key_q = phone_key(&q);
+    let words = search_text(query);
     rows.iter()
         .filter_map(|r| {
             let name = r.get("name").and_then(|v| v.as_str())?.to_string();
-            let lname = name.to_lowercase();
+            let lname = search_text(&name);
             let rank = if q.is_empty() {
                 3
             } else if phone_query {
@@ -554,11 +592,11 @@ pub(crate) fn rank_rows(rows: &[serde_json::Value], query: &str) -> Vec<(u8, ser
                     _ if key.contains(&part) => 1,
                     _ => return None,
                 }
-            } else if lname.starts_with(&q) {
+            } else if lname.starts_with(&words) {
                 0
-            } else if lname.split_whitespace().any(|w| w.starts_with(&q)) {
+            } else if lname.split_whitespace().any(|w| w.starts_with(&words)) {
                 1
-            } else if lname.contains(&q) {
+            } else if lname.contains(&words) {
                 2
             } else {
                 return None;
@@ -1642,6 +1680,23 @@ mod tests {
         );
         assert_eq!(ids(search_rows(&rows(), "")).len(), 3);
         assert!(search_rows(&rows(), "zzz").is_empty());
+    }
+
+    #[test]
+    fn a_name_is_found_however_it_is_typed() {
+        let rows = |name: &str| vec![json!({"id": "1", "name": name})];
+        for (typed, name) in [
+            ("احمد", "أحمد فؤاد"),
+            ("فواد", "أحمد فؤاد"),
+            ("فاطمه", "فاطمة"),
+            ("مصطفي", "مُصطفى"),
+            ("ابراهيم", "إبراهيم"),
+            ("renee", "Renée"),
+        ] {
+            assert_eq!(search_rows(&rows(name), typed).len(), 1, "{typed}: {name}");
+        }
+        assert!(search_rows(&rows("أحمد"), "حمدي").is_empty());
+        assert_eq!(search_text("  شـــاي ٧ "), "شاي 7");
     }
 
     #[test]

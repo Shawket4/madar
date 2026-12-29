@@ -238,9 +238,11 @@ pub struct LoyaltyTrackAward {
 pub fn award_outcome(locale: &str, r: &madar_api::models::AwardResult) -> LoyaltyAwardOutcome {
     let member = member_view(&r.member, locale);
     let points = r.points_awarded as i64;
+    // `points_awarded` is track 1's; the sale may have earned on another.
+    let tracks = track_awards(r, locale);
     let headline = if r.already_awarded {
         crate::i18n::tr(locale, "loyalty.already_collected")
-    } else if points == 0 {
+    } else if points == 0 && tracks.iter().all(|t| t.awarded == 0) {
         // The sale is linked to the card either way — the server records who it
         // earned for even at zero — so this is "no points", not "no".
         crate::i18n::tr(locale, "loyalty.no_points")
@@ -258,7 +260,7 @@ pub fn award_outcome(locale: &str, r: &madar_api::models::AwardResult) -> Loyalt
         points_awarded: points,
         headline,
         detail,
-        tracks: track_awards(r, locale),
+        tracks,
     }
 }
 
@@ -2355,6 +2357,11 @@ mod tests {
             "the detail stays track 1's"
         );
         assert!(award_outcome("en", &result(1, false)).tracks.is_empty());
+        // Nothing on track 1 and stamps on track 2 is not "no points".
+        r.points_awarded = 0;
+        assert_eq!(award_outcome("en", &r).headline, "Points added");
+        r.tracks = None;
+        assert_eq!(award_outcome("en", &r).headline, "No points for this sale");
     }
 
     /// madar-loyalty's track vectors (the planner the server judges a sale

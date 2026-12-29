@@ -155,8 +155,8 @@ class _BookingsSectionState extends ConsumerState<BookingsSection> {
                                   children: [
                                     TextSpan(
                                       text: t(
-                                        'customers.bookings.party',
-                                        args: {'n': fmt.fmtNumber(b.partySize)},
+                                        'reservations.partyOf',
+                                        count: b.partySize,
                                       ),
                                     ),
                                     const TextSpan(text: ' · '),

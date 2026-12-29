@@ -86,6 +86,9 @@ pub struct TicketFiredView {
     /// The server-minted human ref (`T-…`), once known (None while queued offline).
     pub ticket_ref: Option<String>,
     pub queued_offline: bool,
+    /// It does not go by itself: the server refused it, or the order it belongs
+    /// to. It stays in Sync until somebody tries it again or discards it.
+    pub refused: bool,
 }
 
 /// An open ticket for the waiter list / detail screens.
@@ -133,6 +136,9 @@ pub struct TicketView {
     pub opened_at: String,
     pub queued_offline: bool,
     pub lines: Vec<TicketLineView>,
+    /// "Added after payment": the table (or the bill's reference) of the paid
+    /// bill whose late round opened this one. `None` on every other bill.
+    pub added_after_payment: Option<String>,
 }
 
 /// The bill as the server prices it: what is owed, and how it was arrived at.
@@ -328,6 +334,7 @@ pub(crate) fn to_view_with(
         opened_at: v.opened_at.rfc3339_own(),
         queued_offline,
         lines,
+        added_after_payment: flat(&v.added_after_payment),
     }
 }
 
@@ -781,6 +788,7 @@ mod tests {
         let tax = (subtotal as f64 * rate).round() as i64;
         models::OpenTicketView {
             id: uuid::Uuid::new_v4(),
+            added_after_payment: None,
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
             table_id: None,
@@ -958,6 +966,7 @@ mod tests {
     fn to_view_flattens_double_options() {
         let v = models::OpenTicketView {
             id: uuid::Uuid::new_v4(),
+            added_after_payment: None,
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
             table_id: None,

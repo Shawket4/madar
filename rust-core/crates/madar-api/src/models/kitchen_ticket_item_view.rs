@@ -20,6 +20,14 @@ pub struct KitchenTicketItemView {
     pub id: uuid::Uuid,
     #[serde(rename = "line", deserialize_with = "Option::deserialize")]
     pub line: Option<serde_json::Value>,
+    /// The bill line it was fired from: with the internet down, a line taken off the bill comes off the kitchen screens by it.
+    #[serde(
+        rename = "open_ticket_item_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub open_ticket_item_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "qty")]
     pub qty: i32,
     #[serde(
@@ -50,6 +58,7 @@ impl KitchenTicketItemView {
             bumped,
             id,
             line,
+            open_ticket_item_id: None,
             qty,
             station_id: None,
             station_name: None,

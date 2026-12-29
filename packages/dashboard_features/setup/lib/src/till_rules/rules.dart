@@ -118,6 +118,11 @@ class TillRuleEdits {
         },
       );
 
+  /// No box here holds a number it could not read (NaN).
+  bool get readable => !branches.values.any(
+    (rules) => rules.values.any((v) => v is num && !v.isFinite),
+  );
+
   /// What is still to save once [sent] went through: an edit made or
   /// changed while it was out stays.
   TillRuleEdits without(TillRuleEdits sent) {
@@ -176,16 +181,19 @@ TillRulesSave saveOf(Org? org, List<Branch> branches, TillRuleEdits edits) {
   );
 }
 
-/// An explicit null takes the branch back to the business.
+int? _whole(Object? v) => v is int ? v : null;
+
+/// An explicit null takes the branch back to the business. A number that could
+/// not be read is left out: Save is refused while there is one.
 UpdateBranchRequest _branchPatch(TillRules p) => UpdateBranchRequest(
   servePick: p[TillRule.servePick] as ServePick?,
   kitchenChitPrint: p[TillRule.kitchenChits] as KitchenChitPrint?,
   tillCloseReport: p[TillRule.closeReport] as TillCloseReport?,
   orderFlowEnabled: p[TillRule.orderFlow] as bool?,
   orderFlowReceiptQr: p[TillRule.receiptQr] as bool?,
-  orderFlowLateMinutes: p[TillRule.lateMinutes] as int?,
+  orderFlowLateMinutes: _whole(p[TillRule.lateMinutes]),
   standardFloat: p[TillRule.openingFloat] as int?,
-  oldBillHours: p[TillRule.oldBillHours] as int?,
+  oldBillHours: _whole(p[TillRule.oldBillHours]),
   explicitNulls: {
     for (final MapEntry(:key, :value) in p.entries)
       if (value == null) key.wire,

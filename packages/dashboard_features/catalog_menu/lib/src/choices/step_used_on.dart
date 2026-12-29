@@ -41,10 +41,7 @@ class StepUsedOn extends ConsumerWidget {
         if (i.isActive || d.usedOn.any((u) => u.itemId == i.id)) i,
     ];
     final categories = ref.menuCategories(org);
-    final query = ref
-        .watch(choiceSearchProvider(editorKey))
-        .trim()
-        .toLowerCase();
+    final query = ref.watch(choiceSearchProvider(editorKey));
     final attached = {for (final u in d.usedOn) u.itemId: u};
     final private = d.ownerItemId != null;
     String nameOf(MenuItem i) =>
@@ -104,9 +101,7 @@ class StepUsedOn extends ConsumerWidget {
 
     final byCategory = <String?, List<MenuItem>>{};
     for (final i in items) {
-      if (query.isNotEmpty && !nameOf(i).toLowerCase().contains(query)) {
-        continue;
-      }
+      if (!searchFinds(query, [nameOf(i)])) continue;
       (byCategory[i.categoryId] ??= []).add(i);
     }
     final ordered = <(String?, String, List<MenuItem>)>[
@@ -437,7 +432,7 @@ class _DrinkSettings extends ConsumerWidget {
               child: DashSelect<String>(
                 key: ValueKey('choice-drink-pick-$itemId'),
                 semanticLabel: t('choices.usedOn.howMany'),
-                value: pick == null ? 'same' : pick.preset.name,
+                value: pick == null ? 'same' : pick.shown.name,
                 options: [
                   DashOption(
                     value: 'same',
@@ -471,7 +466,7 @@ class _DrinkSettings extends ConsumerWidget {
                 ),
               ),
             ),
-            if (pick != null && pick.preset == PickPreset.between)
+            if (pick != null && pick.shown == PickPreset.between)
               Row(
                 spacing: Space.sm,
                 children: [
@@ -485,7 +480,11 @@ class _DrinkSettings extends ConsumerWidget {
                       semanticLabel: t('choices.options.between'),
                       onChanged: (v) => set(
                         (x) => x.copyWith(
-                          pick: DraftPick(min: (v ?? 0).round(), max: pick.max),
+                          pick: DraftPick(
+                            min: dashWhole(v) ?? 0,
+                            max: pick.max,
+                            typed: true,
+                          ),
                         ),
                       ),
                     ),
@@ -503,7 +502,11 @@ class _DrinkSettings extends ConsumerWidget {
                       semanticLabel: t('choices.options.and'),
                       onChanged: (v) => set(
                         (x) => x.copyWith(
-                          pick: DraftPick(min: pick.min, max: v?.round()),
+                          pick: DraftPick(
+                            min: pick.min,
+                            max: dashWhole(v),
+                            typed: true,
+                          ),
                         ),
                       ),
                     ),
@@ -521,7 +524,7 @@ class _DrinkSettings extends ConsumerWidget {
             ),
             for (final label in sizes)
               _SizeRow(
-                label: label,
+                label: sizeLabelText(label, t('recipes.oneSize')),
                 size:
                     u.sizes.where((z) => z.label == label).firstOrNull ??
                     DraftSize(label: label),

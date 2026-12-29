@@ -231,6 +231,27 @@ void main() {
       expect(_key('loyalty-tap-save-$id'), findsNothing);
     });
 
+    testWidgets('a name typed on while its save runs stays, still to be '
+        'saved', (tester) async {
+      final m = _on();
+      final h = await _pump(tester, backend: m);
+      final id = _stands(m.db).single['id']! as String;
+      final name = _key('loyalty-tap-name-$id');
+      await h.enterText(name, 'Front');
+      final gate = h.server.hold('PATCH', TapRoutes.stand);
+      await tester.tap(_key('loyalty-tap-save-$id'));
+      await tester.pump();
+      await tester.enterText(name, 'Front door');
+      await tester.pump();
+      gate.release();
+      await h.settle();
+      expect(
+        find.descendant(of: name, matching: find.text('Front door')),
+        findsOneWidget,
+      );
+      expect(_key('loyalty-tap-save-$id'), findsOneWidget);
+    });
+
     testWidgets('an empty name is refused here: "Give the stand a name." '
         'and nothing is sent', (tester) async {
       final m = _on();

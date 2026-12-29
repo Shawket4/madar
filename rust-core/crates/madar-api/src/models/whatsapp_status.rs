@@ -23,7 +23,10 @@ pub struct WhatsappStatus {
     /// A pairing QR is currently available to scan.
     #[serde(rename = "has_qr")]
     pub has_qr: bool,
-    /// A number is linked and ready to send.
+    /// A number is linked, whether or not it is connected right now.
+    #[serde(rename = "linked", skip_serializing_if = "Option::is_none")]
+    pub linked: Option<bool>,
+    /// The linked number is signed in to WhatsApp (false while it is offline).
     #[serde(rename = "logged_in")]
     pub logged_in: bool,
     /// Sending is paused by an admin — the number stays linked but every outbound message (OTP + status) is suppressed until resumed.
@@ -68,6 +71,7 @@ impl WhatsappStatus {
             configured,
             connected,
             has_qr,
+            linked: None,
             logged_in,
             paused,
             paused_at: None,

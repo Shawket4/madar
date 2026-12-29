@@ -38,14 +38,12 @@ pub(crate) const K_DISCOUNT_APPROVAL: &str = "cart:discount_approval";
 pub(crate) const K_NOTE: &str = "cart:note";
 /// kv key — parked/held carts (drafts) as a JSON array.
 pub(crate) const K_DRAFTS: &str = "cart:drafts";
-/// kv key — per-line KITCHEN-ONLY notes (JSON map, line key → text). Local
-/// only: never leaves the device, never rides the order/checkout payload,
-/// never prints on the customer receipt — a scribble for the cook, cleared
-/// the moment that line's chit prints.
+/// kv key — per-line KITCHEN-ONLY notes (JSON map, line key → text): on every
+/// kitchen paper and screen of the order until it is over (allergies are written
+/// here, so printing never clears one), never on the customer receipt.
 pub(crate) const K_KITCHEN_NOTES: &str = "cart:kitchen_notes";
 /// kv key — the CART-level kitchen note (the whole-cart kitchen print's own
-/// note, distinct from [`K_NOTE`]'s order note). Same rule: local only,
-/// kitchen-chit only, cleared when the whole-cart chit prints.
+/// note, distinct from [`K_NOTE`]'s order note). Same rule.
 pub(crate) const K_KITCHEN_NOTE: &str = "cart:kitchen_note";
 /// kv key — the order key a counter cart was sent to the kitchen under before
 /// it was charged ("Send to kitchen", from madar #21). The sale takes it as
@@ -56,6 +54,26 @@ const K_KITCHEN_KEY: &str = "cart:kitchen_key";
 /// quantity). The automatic chits after the receipt (Release B) leave out a
 /// line sent unchanged, so the kitchen never gets the same chit twice.
 const K_KITCHEN_SENT: &str = "cart:kitchen_sent";
+/// kv key — of that, what the whole-cart chit printed (same shape): a line may be
+/// on the kitchen's screen and not on its paper yet.
+const K_KITCHEN_PAPER: &str = "cart:kitchen_paper";
+/// kv key — the kitchen notes that went with each of those two (JSON map, its key
+/// → [`Notes`]): one that reads otherwise now goes again, and says so.
+const K_KITCHEN_NOTED: &str = "cart:kitchen_noted";
+/// Under [`K_KITCHEN_NOTED`]: each dish's note as it first went to the screens
+/// (blank for none), [`CHANGED`] once another one did.
+const SCREEN: &str = "screen";
+/// No note reads so: they are trimmed.
+const CHANGED: &str = " ";
+/// Under [`K_KITCHEN_NOTED`], filed under "": the table its last paper named.
+const TABLE: &str = "table";
+/// kv key — the cart the last whole-cart chit was made from ([`Built`]).
+const K_KITCHEN_BUILT: &str = "cart:kitchen_built";
+/// kv key — which chit that was, by its id. The till's, not the order's: the
+/// order may be parked, sold or at another table before the printer is done.
+const K_KITCHEN_PRINTING: &str = "cart:kitchen_printing";
+/// kv key — the ids of the last chits that printed (JSON list, all carts).
+const K_KITCHEN_PRINTED: &str = "cart:kitchen_printed";
 
 /// The key this cart was sent to the kitchen under, if it was.
 pub(crate) fn kitchen_key(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<uuid::Uuid>> {
@@ -78,42 +96,366 @@ pub(crate) fn kitchen_key_or_new(store: &Store, ctx: Ctx<'_>) -> CoreResult<uuid
 /// cart goes on as a new one, of which the kitchen has had nothing.
 pub(crate) fn forget_kitchen_key(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     store.kv_put(&key_for(ctx, K_KITCHEN_KEY), "")?;
+    store.kv_put(&key_for(ctx, K_KITCHEN_PAPER), "{}")?;
+    store.kv_put(&key_for(ctx, K_KITCHEN_NOTED), "{}")?;
+    store.kv_put(&key_for(ctx, K_KITCHEN_BUILT), "")?;
     store.kv_put(&key_for(ctx, K_KITCHEN_SENT), "{}")
 }
 
-fn kitchen_sent_map(store: &Store, ctx: Ctx<'_>) -> CoreResult<HashMap<String, i64>> {
+fn kitchen_map(store: &Store, ctx: Ctx<'_>, of: &str) -> CoreResult<HashMap<String, i64>> {
     Ok(store
-        .kv_get(&key_for(ctx, K_KITCHEN_SENT))?
+        .kv_get(&key_for(ctx, of))?
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default())
 }
 
-/// Record the cart as it stands as sent to the kitchen (every line and its
-/// quantity), after the whole-cart chit printed or the cart reached the
-/// kitchen screen.
-pub(crate) fn mark_kitchen_sent(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
-    let sent: HashMap<String, i64> = lines(store, ctx)?
-        .into_iter()
-        .map(|l| (l.key, l.qty))
-        .collect();
+/// The kitchen's notes as they stand: line key → text, the whole cart's under "".
+type Notes = HashMap<String, String>;
+
+fn notes_now(store: &Store, ctx: Ctx<'_>) -> CoreResult<Notes> {
+    let mut notes = kitchen_notes_map(store, ctx)?;
+    if let Some(n) = kitchen_note(store, ctx)? {
+        notes.insert(String::new(), n);
+    }
+    Ok(notes)
+}
+
+/// The notes the kitchen has, by what brought them ([`K_KITCHEN_SENT`],
+/// [`K_KITCHEN_PAPER`]).
+fn notes_had(store: &Store, ctx: Ctx<'_>) -> CoreResult<HashMap<String, Notes>> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_KITCHEN_NOTED))?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
+}
+
+/// The cart a whole-cart chit is made from: what is on paper once it prints,
+/// whatever is typed while the printer works.
+#[derive(Serialize, Deserialize)]
+struct Built {
+    id: String,
+    qty: HashMap<String, i64>,
+    notes: Notes,
+    /// The table the chit names.
+    #[serde(default)]
+    table: Option<String>,
+}
+
+fn as_it_stands(store: &Store, ctx: Ctx<'_>) -> CoreResult<Built> {
+    let lines = lines(store, ctx)?;
+    Ok(Built {
+        id: String::new(),
+        qty: lines.into_iter().map(|l| (l.key, l.qty)).collect(),
+        notes: notes_now(store, ctx)?,
+        table: None,
+    })
+}
+
+/// A whole-cart chit is about to be made; `table`: the one it names.
+pub(crate) fn chit_built(store: &Store, ctx: Ctx<'_>, table: Option<&str>) -> CoreResult<()> {
+    let mut built = as_it_stands(store, ctx)?;
+    built.id = uuid::Uuid::new_v4().to_string();
+    built.table = table.map(str::to_string);
+    store.kv_put(&key_for(ctx, K_KITCHEN_PRINTING), &built.id)?;
     store.kv_put(
-        &key_for(ctx, K_KITCHEN_SENT),
-        &serde_json::to_string(&sent)?,
+        &key_for(ctx, K_KITCHEN_BUILT),
+        &serde_json::to_string(&built)?,
     )
 }
 
-/// The cart's lines the kitchen has not had yet: every line the last "Send to
-/// kitchen" did not send, or sent with another quantity. All of them when the
-/// cart was never sent.
-pub(crate) fn lines_unsent_to_kitchen(
+/// The cart reached the kitchen screen: every line, its quantity and its notes.
+pub(crate) fn mark_kitchen_sent(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    let now = as_it_stands(store, ctx)?;
+    kitchen_has(store, ctx, &now, &[K_KITCHEN_SENT])?;
+    let mut noted = notes_had(store, ctx)?;
+    let first = noted.entry(SCREEN.to_string()).or_default();
+    for key in std::iter::once("").chain(now.qty.keys().map(String::as_str)) {
+        let note = now.notes.get(key).cloned().unwrap_or_default();
+        let was = first.entry(key.to_string()).or_insert_with(|| note.clone());
+        if *was != note {
+            *was = CHANGED.to_string();
+        }
+    }
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_NOTED),
+        &serde_json::to_string(&noted)?,
+    )
+}
+
+/// The cart's lines and its kitchen note as the kitchen's SCREENS read them: a
+/// note that is another one than the dish came with says so, until the order is
+/// over (the sale's words replace the ones sent ahead).
+pub(crate) fn noted_for_screen(
     store: &Store,
     ctx: Ctx<'_>,
-) -> CoreResult<Vec<CartLineView>> {
-    let sent = kitchen_sent_map(store, ctx)?;
-    Ok(lines(store, ctx)?
-        .into_iter()
-        .filter(|l| sent.get(&l.key) != Some(&l.qty))
-        .collect())
+    loc: &str,
+) -> CoreResult<(Vec<CartLineView>, Option<String>)> {
+    let first = notes_had(store, ctx)?.remove(SCREEN).unwrap_or_default();
+    let said = |key: &str, now: Option<String>| match first.get(key) {
+        Some(was) if was.as_str() != now.as_deref().unwrap_or("") => Some(note_changed(loc, now)),
+        _ => now,
+    };
+    let mut lines = lines(store, ctx)?;
+    for l in &mut lines {
+        l.kitchen_note = said(&l.key, l.kitchen_note.take());
+    }
+    Ok((lines, said("", kitchen_note(store, ctx)?)))
+}
+
+/// A note that is no longer the one the kitchen had, in words.
+fn note_changed(loc: &str, now: Option<String>) -> String {
+    match now {
+        Some(n) => crate::i18n::tr(loc, "kitchen.note_changed").replace("{note}", &n),
+        None => crate::i18n::tr(loc, "kitchen.note_removed"),
+    }
+}
+
+/// The last whole-cart chit made here printed: its order has it on paper, at
+/// this table or another; a parked one finds out when it is brought back. Its
+/// id: an order sold or put on a bill meanwhile has papers that wait for it.
+pub(crate) fn mark_kitchen_paper(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<String>> {
+    let id = store.kv_get(&key_for(ctx, K_KITCHEN_PRINTING))?;
+    let Some(id) = id.filter(|id| !id.is_empty()) else {
+        return Ok(None);
+    };
+    let mut printed = chits_printed(store)?;
+    if !printed.contains(&id) {
+        printed.push(id.clone());
+        printed.drain(..printed.len().saturating_sub(100));
+        store.kv_put(K_KITCHEN_PRINTED, &serde_json::to_string(&printed)?)?;
+    }
+    for ctx in contexts(store)? {
+        settle_chit(store, ctx.as_deref())?;
+    }
+    Ok(Some(id))
+}
+
+/// Did the whole-cart chit `id` print?
+pub(crate) fn chit_printed(store: &Store, id: &str) -> bool {
+    chits_printed(store).is_ok_and(|all| all.iter().any(|p| p == id))
+}
+
+/// The table the kitchen's paper of this cart names.
+pub(crate) fn table_on_paper(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<String>> {
+    Ok(notes_had(store, ctx)?
+        .remove(TABLE)
+        .and_then(|mut t| t.remove("")))
+}
+
+/// The table the chit made of this cart names, the one nobody has heard of yet.
+pub(crate) fn table_on_chit(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<String>> {
+    let built = store.kv_get(&key_for(ctx, K_KITCHEN_BUILT))?;
+    let built = built.and_then(|v| serde_json::from_str::<Built>(&v).ok());
+    Ok(built.and_then(|b| b.table))
+}
+
+fn chits_printed(store: &Store) -> CoreResult<Vec<String>> {
+    Ok(store
+        .kv_get(K_KITCHEN_PRINTED)?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
+}
+
+/// If the chit made of this order printed, the kitchen has what was on it.
+fn settle_chit(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    let key = key_for(ctx, K_KITCHEN_BUILT);
+    let built = store.kv_get(&key)?;
+    let Some(built) = built.and_then(|v| serde_json::from_str::<Built>(&v).ok()) else {
+        return Ok(());
+    };
+    if !chits_printed(store)?.contains(&built.id) {
+        return Ok(());
+    }
+    store.kv_put(&key, "")?;
+    kitchen_has(store, ctx, &built, &[K_KITCHEN_SENT, K_KITCHEN_PAPER])?;
+    let mut noted = notes_had(store, ctx)?;
+    let named = built.table.map(|t| (String::new(), t));
+    noted.insert(TABLE.to_string(), named.into_iter().collect());
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_NOTED),
+        &serde_json::to_string(&noted)?,
+    )
+}
+
+/// A line sent with more before was made with more: its amount only grows.
+fn kitchen_has(store: &Store, ctx: Ctx<'_>, what: &Built, by: &[&str]) -> CoreResult<()> {
+    let in_cart: Vec<String> = lines(store, ctx)?.into_iter().map(|l| l.key).collect();
+    let mut noted = notes_had(store, ctx)?;
+    for by in by {
+        let mut had = kitchen_map(store, ctx, by)?;
+        had.retain(|key, _| what.qty.contains_key(key) || in_cart.contains(key));
+        for (key, qty) in &what.qty {
+            let had = had.entry(key.clone()).or_default();
+            *had = (*had).max(*qty);
+        }
+        store.kv_put(&key_for(ctx, by), &serde_json::to_string(&had)?)?;
+        noted.insert((*by).to_string(), what.notes.clone());
+    }
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_NOTED),
+        &serde_json::to_string(&noted)?,
+    )
+}
+
+/// What the kitchen has not had yet.
+pub(crate) struct Left {
+    /// Food to make: the lines it never had, and what was added to the others.
+    pub new: Vec<CartLineView>,
+    /// Lines it had with other notes. Their note says that they are not asked
+    /// for again, and what changed.
+    pub noted: Vec<CartLineView>,
+}
+
+impl Left {
+    pub fn all(self) -> Vec<CartLineView> {
+        self.new.into_iter().chain(self.noted).collect()
+    }
+}
+
+/// What the last "Send to kitchen" did not send; the whole cart when it was
+/// never sent. `again`: how paper says that it is a copy ("REPRINT 14:05").
+pub(crate) fn unsent_to_kitchen(
+    store: &Store,
+    ctx: Ctx<'_>,
+    loc: &str,
+    again: &str,
+) -> CoreResult<Left> {
+    left(store, ctx, K_KITCHEN_SENT, loc, again, None)
+}
+
+/// The same once the chit that was made of this cart, and that nobody has heard
+/// of yet, prints; with its id. `None`: there is no such chit.
+pub(crate) fn unsent_after_chit(
+    store: &Store,
+    ctx: Ctx<'_>,
+    loc: &str,
+    again: &str,
+) -> CoreResult<Option<(String, Left)>> {
+    after_chit(store, ctx, K_KITCHEN_SENT, loc, again)
+}
+
+fn after_chit(
+    store: &Store,
+    ctx: Ctx<'_>,
+    by: &str,
+    loc: &str,
+    again: &str,
+) -> CoreResult<Option<(String, Left)>> {
+    let built = store.kv_get(&key_for(ctx, K_KITCHEN_BUILT))?;
+    let Some(chit) = built.and_then(|v| serde_json::from_str::<Built>(&v).ok()) else {
+        return Ok(None);
+    };
+    let left = left(store, ctx, by, loc, again, Some(&chit))?;
+    Ok(Some((chit.id, left)))
+}
+
+/// What the kitchen is owed of a cart about to be sold or put on a bill, by line
+/// key: it outlives the cart.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Owed {
+    /// Food to make: how many.
+    pub new: HashMap<String, i64>,
+    /// Had with another note: how many, and what its note says now.
+    pub noted: HashMap<String, (i64, String)>,
+}
+
+impl From<Left> for Owed {
+    fn from(left: Left) -> Self {
+        let noted = left.noted.into_iter();
+        Self {
+            new: left.new.into_iter().map(|l| (l.key, l.qty)).collect(),
+            noted: noted
+                .map(|l| (l.key, (l.qty, l.kitchen_note.unwrap_or_default())))
+                .collect(),
+        }
+    }
+}
+
+/// [`Owed`] now, and once the chit still on its way (by its id) prints.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct KitchenOwed {
+    pub now: Owed,
+    pub after_chit: Option<(String, Owed)>,
+}
+
+/// `paper`: what no paper had; else what neither paper nor screen had.
+pub(crate) fn kitchen_owed(
+    store: &Store,
+    ctx: Ctx<'_>,
+    paper: bool,
+    loc: &str,
+    again: &str,
+) -> CoreResult<KitchenOwed> {
+    let by = if paper {
+        K_KITCHEN_PAPER
+    } else {
+        K_KITCHEN_SENT
+    };
+    Ok(KitchenOwed {
+        now: left(store, ctx, by, loc, again, None)?.into(),
+        after_chit: after_chit(store, ctx, by, loc, again)?.map(|(id, left)| (id, left.into())),
+    })
+}
+
+/// The same for the whole-cart chit: what no paper of this cart had yet.
+pub(crate) fn not_on_paper(
+    store: &Store,
+    ctx: Ctx<'_>,
+    loc: &str,
+    again: &str,
+) -> CoreResult<Left> {
+    left(store, ctx, K_KITCHEN_PAPER, loc, again, None)
+}
+
+/// `chit`: taken as printed.
+fn left(
+    store: &Store,
+    ctx: Ctx<'_>,
+    by: &str,
+    loc: &str,
+    again: &str,
+    chit: Option<&Built>,
+) -> CoreResult<Left> {
+    let mut had = kitchen_map(store, ctx, by)?;
+    let mut before = notes_had(store, ctx)?.remove(by).unwrap_or_default();
+    if let Some(chit) = chit {
+        for (key, qty) in &chit.qty {
+            let had = had.entry(key.clone()).or_default();
+            *had = (*had).max(*qty);
+        }
+        before.clone_from(&chit.notes);
+    }
+    let now = notes_now(store, ctx)?;
+    // How the note under `key` changed, in words.
+    let changed = |key: &str| {
+        (before.get(key) != now.get(key)).then(|| note_changed(loc, now.get(key).cloned()))
+    };
+    let whole = changed("");
+    let mut left = Left {
+        new: Vec::new(),
+        noted: Vec::new(),
+    };
+    for l in lines(store, ctx)? {
+        let there = had.get(&l.key).copied().unwrap_or(0).clamp(0, l.qty.max(0));
+        if l.qty > there {
+            let mut new = l.clone();
+            new.qty -= there;
+            left.new.push(new);
+        }
+        let own = changed(&l.key);
+        if there == 0 || (own.is_none() && whole.is_none()) {
+            continue;
+        }
+        let mut said = vec![again.to_string()];
+        said.extend(whole.clone());
+        // The dish's own, changed or as it was: both still count.
+        said.extend(own.or_else(|| l.kitchen_note.clone()));
+        let mut noted = l;
+        noted.qty = there;
+        noted.kitchen_note = Some(said.join(" · "));
+        left.noted.push(noted);
+    }
+    Ok(left)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -441,7 +783,7 @@ pub struct CartLineView {
     /// A KITCHEN-ONLY note for this line — never sent with the order, never
     /// on the customer receipt. Joined in from [`K_KITCHEN_NOTES`] at read
     /// time, so `view()` itself stays a pure function of the stored lines.
-    /// Cleared once this line's chit prints ([`clear_line_kitchen_note`]).
+    /// The order's until it is over: printing it clears nothing.
     pub kitchen_note: Option<String>,
     /// Set when the line is a STAFF DRINK: the mark and what the comp rule
     /// leaves to pay. `line_total_minor` stays the NORMAL price — the host
@@ -790,7 +1132,7 @@ pub(crate) fn forget_last_removed(store: &Store, ctx: Ctx<'_>) -> CoreResult<()>
 
 /// Every key an order in the making lives under, and what an empty cart has
 /// there. The order count (`cart:epoch`) is the context's own and not listed.
-const ORDER_KEYS: [(&str, &str); 14] = [
+const ORDER_KEYS: [(&str, &str); 17] = [
     (K_CART, "[]"),
     (K_DISCOUNT, ""),
     (K_DISCOUNT_MANUAL, ""),
@@ -801,6 +1143,9 @@ const ORDER_KEYS: [(&str, &str); 14] = [
     (K_KITCHEN_NOTES, "{}"),
     (K_KITCHEN_KEY, ""),
     (K_KITCHEN_SENT, "{}"),
+    (K_KITCHEN_PAPER, "{}"),
+    (K_KITCHEN_NOTED, "{}"),
+    (K_KITCHEN_BUILT, ""),
     (K_KITCHEN_NOTE, ""),
     (K_OWNER, ""),
     (K_PHONE, ""),
@@ -2086,8 +2431,7 @@ pub(crate) fn set_line_kitchen_note(
     save_kitchen_notes_map(store, ctx, &map)
 }
 
-/// Clear one line's kitchen note — called the moment that line's chit
-/// actually printed, never on preview alone.
+/// Clear one line's kitchen note: the line is gone, or somebody deleted it.
 pub(crate) fn clear_line_kitchen_note(
     store: &Store,
     ctx: Ctx<'_>,
@@ -2111,16 +2455,13 @@ pub(crate) fn kitchen_note(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<Str
         .filter(|s| !s.trim().is_empty()))
 }
 
-/// Clear the cart-level kitchen note — called once the whole-cart chit
-/// actually printed.
+/// Clear the cart-level kitchen note.
 pub(crate) fn clear_kitchen_note(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     set_kitchen_note(store, ctx, None)
 }
 
 /// Clear EVERY kitchen note in this context — the cart-level one and every
-/// line's own — in one go. Called once the whole-cart kitchen print has
-/// actually printed: "the cart-level note and the printed rows' notes" is
-/// exactly every note that context is holding at that moment.
+/// line's own — in one go: the order they were written for is over.
 pub(crate) fn clear_all_kitchen_notes(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     clear_kitchen_note(store, ctx)?;
     save_kitchen_notes_map(store, ctx, &HashMap::new())
@@ -2554,7 +2895,7 @@ struct Removed {
 
 /// The rows [`forget_order`] resets, except the lines' kitchen notes (an
 /// emptied cart has only its last line's, kept beside the line).
-const ORDER_ROWS: [&str; 7] = [
+const ORDER_ROWS: [&str; 10] = [
     K_DISCOUNT,
     K_DISCOUNT_MANUAL,
     K_DISCOUNT_APPROVAL,
@@ -2562,6 +2903,9 @@ const ORDER_ROWS: [&str; 7] = [
     K_KITCHEN_NOTE,
     K_KITCHEN_KEY,
     K_KITCHEN_SENT,
+    K_KITCHEN_PAPER,
+    K_KITCHEN_NOTED,
+    K_KITCHEN_BUILT,
 ];
 
 /// Remove a line entirely (by its key), stashing it so the host can offer an
@@ -2614,7 +2958,7 @@ pub(crate) fn restore_last_removed(store: &Store, ctx: Ctx<'_>) -> CoreResult<Ve
     }
     if let (Some(l), Some(note)) = (stash.lines.first(), stash.kitchen_note) {
         let mut notes = kitchen_notes_map(store, ctx)?;
-        notes.entry(signature(l)).or_insert(note);
+        add_note(&mut notes, signature(l), note);
         save_kitchen_notes_map(store, ctx, &notes)?;
     }
     for r in stash.lines {
@@ -2625,6 +2969,7 @@ pub(crate) fn restore_last_removed(store: &Store, ctx: Ctx<'_>) -> CoreResult<Ve
     }
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // consume the stash (no double-undo)
     save(store, ctx, &lines)?;
+    settle_chit(store, ctx)?;
     Ok(view(&lines))
 }
 
@@ -2783,10 +3128,46 @@ fn rekey_line(store: &Store, ctx: Ctx<'_>, old: &str, new: &str) -> CoreResult<(
     }
     let mut map = kitchen_notes_map(store, ctx)?;
     if let Some(note) = map.remove(old) {
-        map.entry(new.to_string()).or_insert(note);
+        add_note(&mut map, new.to_string(), note);
         save_kitchen_notes_map(store, ctx, &map)?;
     }
+    if food_key(old) == food_key(new) {
+        // The kitchen had it under the old key: not asked for again.
+        for of in [K_KITCHEN_SENT, K_KITCHEN_PAPER] {
+            let mut had = kitchen_map(store, ctx, of)?;
+            if let Some(qty) = had.remove(old) {
+                *had.entry(new.to_string()).or_default() += qty;
+                store.kv_put(&key_for(ctx, of), &serde_json::to_string(&had)?)?;
+            }
+        }
+        let mut noted = notes_had(store, ctx)?;
+        for notes in noted.values_mut() {
+            if let Some(note) = notes.remove(old) {
+                notes.entry(new.to_string()).or_insert(note);
+            }
+        }
+        store.kv_put(
+            &key_for(ctx, K_KITCHEN_NOTED),
+            &serde_json::to_string(&noted)?,
+        )?;
+    }
     crate::deals::rekey(store, ctx, old, new)
+}
+
+/// A line's key without its staff-drink mark, which is about who pays: the
+/// kitchen makes the same dish ([`config_signature`]).
+fn food_key(key: &str) -> String {
+    match key.rsplit_once("|staff:") {
+        Some((food, id)) => format!("{food}{}", id.find('#').map_or("", |at| &id[at..])),
+        None => key.to_string(),
+    }
+}
+
+/// Two lines became one: what was written on either still counts.
+fn add_note(notes: &mut HashMap<String, String>, key: String, note: String) {
+    let there = notes.get(&key).filter(|n| **n != note).cloned();
+    let both = crate::receipt::joined_notes(there.as_deref(), Some(&note));
+    notes.insert(key, both.unwrap_or(note));
 }
 
 /// Change the note of a marked line. `false` when the line is not marked.
@@ -3139,7 +3520,11 @@ pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json
         // its kitchen ticket is under and what it sent, so the resumed
         // order's sale takes that ticket over and never re-prints those chits.
         "kitchen_key": kitchen_key(store, ctx)?.map(|k| k.to_string()),
-        "kitchen_sent": kitchen_sent_map(store, ctx)?,
+        "kitchen_sent": kitchen_map(store, ctx, K_KITCHEN_SENT)?,
+        "kitchen_paper": kitchen_map(store, ctx, K_KITCHEN_PAPER)?,
+        "kitchen_noted": notes_had(store, ctx)?,
+        // Additive: its chit may still be printing.
+        "kitchen_built": store.kv_get(&key_for(ctx, K_KITCHEN_BUILT))?,
         // Additive: the caller parks with their order.
         "phone_order": phone(store, ctx)?,
     }))
@@ -3245,14 +3630,26 @@ pub(crate) fn set_cart_payload(
         .map(|k| k.to_string())
         .unwrap_or_default();
     store.kv_put(&key_for(ctx, K_KITCHEN_KEY), &key)?;
-    let sent: HashMap<String, i64> = payload
-        .get("kitchen_sent")
+    for (name, of) in [
+        ("kitchen_sent", K_KITCHEN_SENT),
+        ("kitchen_paper", K_KITCHEN_PAPER),
+    ] {
+        let had: HashMap<String, i64> = payload
+            .get(name)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
+        store.kv_put(&key_for(ctx, of), &serde_json::to_string(&had)?)?;
+    }
+    let noted: HashMap<String, Notes> = payload
+        .get("kitchen_noted")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
     store.kv_put(
-        &key_for(ctx, K_KITCHEN_SENT),
-        &serde_json::to_string(&sent)?,
+        &key_for(ctx, K_KITCHEN_NOTED),
+        &serde_json::to_string(&noted)?,
     )?;
+    let built = payload.get("kitchen_built").and_then(|v| v.as_str());
+    store.kv_put(&key_for(ctx, K_KITCHEN_BUILT), built.unwrap_or_default())?;
     // Its caller, or nobody: never the one this cart was last for.
     let caller = payload
         .get("phone_order")
@@ -3262,6 +3659,7 @@ pub(crate) fn set_cart_payload(
     bump_epoch(store, ctx)?;
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders
     save(store, ctx, &lines)?;
+    settle_chit(store, ctx)?;
     Ok(view(&lines))
 }
 
@@ -6633,6 +7031,30 @@ mod tests {
             note(&s, None).unwrap().as_deref(),
             Some("extra hot"),
             "clearing the kitchen note must not touch the order note"
+        );
+    }
+
+    /// Two lines that become one keep both notes, and a dish the kitchen had is
+    /// not asked for again because somebody else pays for it.
+    #[test]
+    fn a_line_that_becomes_another_keeps_its_note_and_what_the_kitchen_had() {
+        let s = store();
+        let (paid, staff) = ("latte", "latte|staff:m1");
+        set_line_kitchen_note(&s, None, paid, Some("nuts")).unwrap();
+        set_line_kitchen_note(&s, None, staff, Some("no ice")).unwrap();
+        s.kv_put(K_KITCHEN_SENT, r#"{"latte":1,"latte|staff:m1":2}"#)
+            .unwrap();
+        rekey_line(&s, None, staff, paid).unwrap();
+        assert_eq!(kitchen_notes_map(&s, None).unwrap()[paid], "nuts — no ice");
+        let had = kitchen_map(&s, None, K_KITCHEN_SENT).unwrap();
+        assert_eq!((had.len(), had[paid]), (1, 3));
+        // Another dish: the kitchen has not had it.
+        rekey_line(&s, None, paid, "latte|Large|||").unwrap();
+        assert_eq!(
+            kitchen_map(&s, None, K_KITCHEN_SENT)
+                .unwrap()
+                .get("latte|Large|||"),
+            None
         );
     }
 

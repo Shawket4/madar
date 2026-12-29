@@ -19,6 +19,9 @@ pub struct _TicketFiredView {
     /// The server-minted human ref (`T-…`), once known (None while queued offline).
     pub ticket_ref: Option<String>,
     pub queued_offline: bool,
+    /// It does not go by itself: the server refused it, or the order it belongs
+    /// to. It stays in Sync until somebody tries it again or discards it.
+    pub refused: bool,
 }
 
 /// An open ticket for the waiter list / detail screens.
@@ -50,6 +53,9 @@ pub struct _TicketView {
     pub opened_at: String,
     pub queued_offline: bool,
     pub lines: Vec<TicketLineView>,
+    /// "Added after payment": the table (or the bill's reference) of the paid
+    /// bill whose late round opened this one. `None` on every other bill.
+    pub added_after_payment: Option<String>,
 }
 
 /// The bill as the server prices it — the figure the drawer collects, because

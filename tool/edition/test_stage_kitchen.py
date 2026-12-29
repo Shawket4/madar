@@ -70,6 +70,9 @@ class Stage(unittest.TestCase):
         for lock in (self.stage / 'rust-core/Cargo.lock', self.app / 'src-tauri/Cargo.lock'):
             self.assertNotIn('tapp-shared', lock.read_text())
 
+    def test_it_reads_a_station_as_its_server_sends_it(self):
+        self.assertIn('rename = "org_id", default)', (self.stage / 'rust-core/crates/tapp-api/src/models/kitchen_station.rs').read_text())
+
     def test_no_address_but_the_one_given(self):
         for f in ('src/data/native-backend.ts', 'src-tauri/src/lib.rs'):
             self.assertNotIn('https://', (self.app / f).read_text(), f)

@@ -45,6 +45,7 @@ class _TermDialogState extends ConsumerState<TermDialog> {
   bool get _valid =>
       _name.trim().isNotEmpty &&
       _lines.isNotEmpty &&
+      _lines.every((l) => l.hasDue) &&
       _lines.take(_lines.length - 1).every((l) => l.hasShare);
 
   void _set(int i, TermLineDraft line) => setState(
@@ -193,8 +194,8 @@ class _TermDialogState extends ConsumerState<TermDialog> {
       onChanged: (v) => _set(
         i,
         monthly
-            ? l.copyWith(dayOfMonth: v?.round())
-            : l.copyWith(days: v?.round()),
+            ? l.copyWith(dayOfMonth: dashWhole(v))
+            : l.copyWith(days: dashWhole(v)),
       ),
       min: monthly ? 1 : 0,
       max: monthly ? 28 : 365,

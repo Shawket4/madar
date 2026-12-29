@@ -11,6 +11,8 @@
 //! - A paper no printer took is offered ([`MadarCore::kitchen_papers_due`]) on
 //!   the sender and on every till of the shop's network that can print it:
 //!   "Table 5's round has not printed", **Print here**, or let it go.
+//! - Where screens take the work, a round no screen can have seen is offered the
+//!   same way ([`Screens`]): the kitchen cannot see it, so somebody must know.
 //! - Printed here, it says REPRINT, or MAY BE A COPY, and the time: two people
 //!   pressing at once on two tills cannot put two plain papers on the rail.
 //! - A void prints CANCELLED for the dishes already on paper, where the paper
@@ -44,10 +46,93 @@ const SALE_VOID_MS: i64 = 2 * 3_600_000;
 const K_PAPER: &str = "kitchen:paper:";
 /// A change heard before its paper.
 const K_EARLY: &str = "kitchen:paper-early:";
+/// The last sale rung here, and what the kitchen was owed of its cart.
+const K_SOLD: &str = "kitchen:sold";
+/// What the app asks [`MadarCore::kitchen_papers_print_here`] for when a
+/// whole-cart chit failed (`kFailedChit` in its `kitchen_papers.dart`).
+const FAILED_CHIT: &str = "failed-chit";
+/// The same when no printer was asked for the chit (`kUnsentChit` there).
+const UNSENT_CHIT: &str = "unsent-chit";
+/// In the id of a slip that says where the food of a chit still at the printer
+/// goes now. It is for when that chit prints; the dishes' own papers, for when it
+/// does not, name the table themselves.
+const MOVED_CHIT: &str = ":moved-chit@";
 /// Characters across a kitchen chit's preview.
 const WIDTH: u32 = 48;
 const EV_WAITING: &str = "paper.waiting";
 const EV_STATE: &str = "paper.state";
+
+/// When this device last knew of a kitchen screen on the shop's network.
+const K_SCREEN_ON_LAN: &str = "kitchen:screen-on-lan";
+/// The server's last word on the branch's kitchen screens ([`ScreenSeen`]).
+const K_SCREEN_SEEN: &str = "kitchen:screen-seen";
+/// A screen that hears of a round asks for it at once; one whose live
+/// connection is down asks at least once a minute.
+const SCREEN_ASKS_MS: i64 = 75_000;
+/// And one with nothing to do asks within three minutes all the same.
+const SCREEN_IS_QUIET_MS: i64 = 240_000;
+/// This device's idea of the server's clock is known to the second only, and a
+/// screen asks half a second after the round: one that asked just "before" it
+/// has it.
+const CLOCK_SLACK_MS: i64 = 2_000;
+/// How soon the server's word is looked for again.
+const ASK_AGAIN_MS: i64 = 10_000;
+
+/// When a kitchen screen last asked the server for its work, and when the
+/// server said so. Milliseconds on its clock.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+struct ScreenSeen {
+    seen: i64,
+    asked: i64,
+}
+
+/// What this device knows of the branch's kitchen screens.
+struct Screens {
+    on_lan: i64,
+    server: Option<ScreenSeen>,
+    /// Ops that still wait here: their rounds are on no server.
+    unsent: Vec<String>,
+}
+
+/// Whether a screen can have seen a round.
+#[derive(Debug, PartialEq, Eq)]
+enum Sight {
+    /// It has, or nobody can say.
+    Fine,
+    /// Too early to say, or the server has not been asked since: look again in
+    /// this many milliseconds.
+    Early(i64),
+    /// None has.
+    Unseen,
+}
+
+impl Screens {
+    fn sight(&self, p: &Paper, now: i64) -> Sight {
+        // A screen on the network since it was sent has it from there.
+        if self.on_lan >= p.made {
+            return Sight::Fine;
+        }
+        let waits = self
+            .unsent
+            .iter()
+            .any(|id| *id == p.act || Some(id) == p.bill.as_ref());
+        let wait = match self.server {
+            _ if waits => WAIT_MS,
+            None => return Sight::Fine,
+            Some(s) if s.seen >= p.made - CLOCK_SLACK_MS => return Sight::Fine,
+            Some(s) if p.made - s.seen > SCREEN_IS_QUIET_MS => WAIT_MS,
+            Some(_) => SCREEN_ASKS_MS,
+        };
+        let left = p.made + wait - now;
+        if left > 0 {
+            return Sight::Early(left);
+        }
+        match self.server {
+            Some(s) if !waits && s.asked < p.made + wait => Sight::Early(ASK_AGAIN_MS),
+            _ => Sight::Unseen,
+        }
+    }
+}
 
 /// In the order they win: two devices that heard different things agree on the
 /// later one, in whatever order they hear them.
@@ -84,7 +169,8 @@ pub(crate) struct Paper {
     bill: Option<String>,
     #[serde(default)]
     round: i32,
-    /// The bill line it came from: its place in the round, item, size, count.
+    /// The bill line it came from: its place in the round, item, size, count
+    /// (the whole line's, also where the kitchen had some of it before).
     #[serde(default)]
     line: usize,
     #[serde(default)]
@@ -113,6 +199,10 @@ pub(crate) struct Paper {
     tries: u32,
     #[serde(default)]
     tried: i64,
+    /// The whole-cart chit that has this dish and was still at the printer when
+    /// its order was sold or put on a bill: this one is for when that one fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after: Option<String>,
 }
 
 /// A change heard before its paper.
@@ -152,10 +242,34 @@ impl Paper {
         // is asked about now and not hours from now.
         .map(|ms| if ms >= 2 * WAIT_MS { 0 } else { ms })
     }
-    /// The kitchen may be cooking from it: it printed, somebody said it needed
-    /// no paper, or a printer was asked and never answered.
+    /// A screen is to take it, and this device would say so if none can: the one
+    /// that sent it, or one that can print it.
+    fn for_a_screen(&self, now: i64, has_printer: bool, me: &str) -> bool {
+        !self.needed
+            && self.kind == Kind::Make
+            && self.state == State::Waiting
+            && now - self.made < OFFER_FOR_MS
+            && (self.by == me || self.prints_on(has_printer))
+    }
+    /// The kitchen may be cooking its dish: it printed, somebody said it needed
+    /// no paper, or a printer was asked, for it or for an earlier paper of the
+    /// dish (a changed note's, a chit's), and never answered.
     fn may_be_there(&self) -> bool {
-        self.state != State::Waiting || self.tries > 0
+        self.state != State::Waiting
+            || self.tries > 0
+            || self.slip.mark.is_some()
+            || self.after.is_some()
+    }
+    /// See [`MOVED_CHIT`]; not one any more once the chit printed.
+    fn waits_to_move(&self) -> bool {
+        self.after.is_some() && self.id.contains(MOVED_CHIT)
+    }
+    /// Its own device is still to print it by itself.
+    fn prints_itself(&self, now: i64, me: &str) -> bool {
+        self.by == me
+            && self.state == State::Waiting
+            && self.tries == 0
+            && (now - self.made).abs() < WAIT_MS
     }
     fn hear(&mut self, state: State, tries: u32, at: i64) {
         self.state = self.state.max(state);
@@ -278,7 +392,160 @@ pub(crate) fn hear(store: &store::Store, event: &str, data: &str, now: i64) -> b
     true
 }
 
+/// A line of an order as its papers have it: food still to be asked for, and
+/// what the kitchen had before.
+struct Part {
+    /// Its line, and which part of that line it is.
+    line: usize,
+    part: usize,
+    dish: cart::CartLineView,
+    /// On paper, or on the screens: only a void speaks of it.
+    had: bool,
+    mark: Option<String>,
+    after: Option<String>,
+}
+
+impl Part {
+    /// A line in two parts has two papers for one printer.
+    fn suffix(&self) -> String {
+        match self.part {
+            0 => String::new(),
+            n => format!("+{n}"),
+        }
+    }
+}
+
+/// `changed`: how a paper says that only its note is new.
+fn parts(lines: &[cart::CartLineView], owed: &cart::KitchenOwed, changed: &str) -> Vec<Part> {
+    let mut out = Vec::new();
+    for (line, l) in lines.iter().enumerate() {
+        let new = |o: &cart::Owed| {
+            o.new
+                .get(&l.key)
+                .copied()
+                .unwrap_or(0)
+                .clamp(0, l.qty.max(0))
+        };
+        let noted = |o: &cart::Owed| o.noted.get(&l.key).cloned();
+        let now = new(&owed.now);
+        let (chit, rest, note) = match &owed.after_chit {
+            None => (None, now, noted(&owed.now)),
+            // A note typed while the chit prints goes on a paper of its own, and
+            // that one says the dish too, should the chit fail.
+            Some((id, left)) => match noted(left) {
+                Some(n) => (None, new(left).min(now), Some(n)),
+                None => (Some(id), new(left).min(now), noted(&owed.now)),
+            },
+        };
+        let mut had = l.qty;
+        let mut part = 0;
+        let mut add = |qty: i64, had: bool, note: Option<String>, after: Option<&String>| {
+            if qty <= 0 {
+                return;
+            }
+            let mut dish = l.clone();
+            dish.qty = qty;
+            let mark = note.is_some().then(|| changed.to_string());
+            if note.is_some() {
+                dish.kitchen_note = note;
+            }
+            let after = after.cloned();
+            out.push(Part {
+                line,
+                part,
+                dish,
+                had,
+                mark,
+                after,
+            });
+            part += 1;
+        };
+        add(rest, false, None, None);
+        had -= rest;
+        if chit.is_some() {
+            add(now - rest, false, None, chit);
+            had -= now - rest;
+        }
+        if let Some((qty, note)) = note {
+            let qty = qty.min(had);
+            add(qty, false, Some(note), chit);
+            had -= qty;
+        }
+        add(had, true, None, None);
+    }
+    out
+}
+
 impl MadarCore {
+    /// Where a paper of this part starts out.
+    fn part_state(&self, p: &Part) -> State {
+        let printed = |chit: &String| cart::chit_printed(&self.store, chit);
+        if p.had || p.after.as_ref().is_some_and(printed) {
+            State::Printed
+        } else {
+            State::Waiting
+        }
+    }
+
+    /// What the kitchen has not had of a cart about to be spent.
+    fn owed_to_kitchen(&self, table_id: Option<&str>, paper: bool) -> cart::KitchenOwed {
+        let (loc, again) = (self.current_locale(), self.chit_again());
+        // Unreadable: all of it, twice rather than never.
+        cart::kitchen_owed(&self.store, table_id, paper, &loc, &again).unwrap_or_else(|_| {
+            let lines = cart::lines(&self.store, table_id).unwrap_or_default();
+            cart::KitchenOwed {
+                now: cart::Owed {
+                    new: lines.into_iter().map(|l| (l.key, l.qty)).collect(),
+                    ..Default::default()
+                },
+                after_chit: None,
+            }
+        })
+    }
+
+    fn note_changed_mark(&self) -> String {
+        i18n::tr(&self.current_locale(), "kitchen.slip_note_changed")
+            .replace("{time}", &self.chit_time())
+    }
+
+    /// The mark of a section's own paper for a dish the screens had and no paper:
+    /// nobody here knows whether that section has a screen, and it may have made it.
+    fn screens_had_mark(&self, p: &Part, line: &str, owed: &cart::KitchenOwed) -> Option<String> {
+        let unseen = owed.now.new.get(line).copied().unwrap_or(0);
+        (!p.had && p.mark.is_none() && p.dish.qty > unseen).then(|| {
+            i18n::tr(&self.current_locale(), "kitchen.slip_maybe_copy")
+                .replace("{time}", &self.chit_time())
+        })
+    }
+
+    /// Remember what the kitchen is owed of a counter cart, as its sale spends it
+    /// ([`Self::keep_sale_papers`]): at this till's printer, then at a section's own.
+    pub(crate) fn note_owed_by_sale(&self, table_id: Option<&str>, order_id: &str) {
+        let owed = [false, true].map(|own_printer| self.owed_to_kitchen(table_id, own_printer));
+        put(&self.store, K_SOLD, "", &(order_id, owed));
+    }
+
+    /// The whole-cart chit `id` printed: the papers that waited for it are not
+    /// needed any more, and a slip may say where its food goes now.
+    pub(crate) fn chit_came_out(&self, id: &str) {
+        {
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            for mut p in read(&self.store) {
+                if p.waits_to_move() && p.after.as_deref() == Some(id) && p.state == State::Waiting
+                {
+                    p.after = None;
+                    p.made = self.corrected_now_ms();
+                    put(&self.store, K_PAPER, &p.id, &p);
+                }
+            }
+        }
+        self.set_papers(
+            |p| p.after.as_deref() == Some(id) && p.state == State::Waiting,
+            State::Printed,
+            false,
+        );
+    }
+
     fn kitchen_paper_mode(&self) -> Option<String> {
         self.branch_field::<String>(branch_reads::F_ROUTING)
             .ok()
@@ -301,6 +568,11 @@ impl MadarCore {
     /// The papers of a round about to be saved. Built before the write that
     /// saves it, which stores them with it ([`Self::keep_papers`]). `notes`: the
     /// round's own, as it is saved, on every paper of it ([`receipt::top_notes`]).
+    ///
+    /// Of a cart sent ahead, only what the kitchen has not had: a section's own
+    /// printer is owed what no paper had, this till's what no screen had either.
+    /// Food on paper already is not asked for again; one slip a printer says that
+    /// it goes to this table now.
     #[allow(clippy::too_many_arguments, reason = "one caller shape, twice")]
     pub(crate) fn round_papers(
         &self,
@@ -317,34 +589,80 @@ impl MadarCore {
             kds::till_shows_kitchen(mode.as_deref()) || self.screens_are_missing(mode.as_deref());
         let (now, by) = (self.corrected_now_ms(), self.lan_device_id());
         let table_label = crate::held::table_label(&self.store, table_id);
+        let changed = self.note_changed_mark();
+        let told = cart::table_on_paper(&self.store, table_id).ok().flatten();
+        let chit_told = cart::table_on_chit(&self.store, table_id).ok().flatten();
         let mut out = Vec::new();
-        for (line, l) in lines.iter().enumerate() {
-            let dishes = self.round_slips(l.clone(), table_label.clone(), ticket_ref.clone());
-            for (dish, (mut slip, target)) in dishes.into_iter().enumerate() {
-                slip.top_notes = notes.clone();
-                let printer = target.host.as_deref().unwrap_or("till");
-                out.push(Paper {
-                    id: format!("{round_id}:{line}.{dish}@{printer}"),
-                    act: round_id.to_string(),
-                    kind: Kind::Make,
-                    bill: Some(bill.to_string()),
-                    round,
-                    line,
-                    item_id: l.item_id.clone(),
-                    name: l.name.clone(),
-                    size: l.size_label.clone(),
-                    qty: l.qty,
-                    needed: needed || target.host.is_some(),
-                    slip,
-                    target,
-                    by: by.clone(),
-                    made: now,
-                    state: State::Waiting,
-                    tries: 0,
-                    tried: 0,
-                });
+        let mut moved: Vec<Paper> = Vec::new();
+        // Of food the screens had and no paper, no slip can say that it moved.
+        let no_paper = self.owed_to_kitchen(table_id, true).now.new;
+        let on_paper = |l: &cart::CartLineView| no_paper.get(&l.key).is_none_or(|n| *n < l.qty);
+        let owed = [false, true].map(|own_printer| self.owed_to_kitchen(table_id, own_printer));
+        for own_printer in [false, true] {
+            for mut p in parts(lines, &owed[usize::from(own_printer)], &changed) {
+                let l = &lines[p.line];
+                if own_printer {
+                    p.mark = self.screens_had_mark(&p, &l.key, &owed[0]).or(p.mark);
+                }
+                let dishes =
+                    self.round_slips(p.dish.clone(), table_label.clone(), ticket_ref.clone());
+                for (dish, (mut slip, target)) in dishes.into_iter().enumerate() {
+                    if target.host.is_some() != own_printer {
+                        continue;
+                    }
+                    slip.top_notes = notes.clone();
+                    slip.mark.clone_from(&p.mark);
+                    let printer = target.host.clone().unwrap_or_else(|| "till".into());
+                    let paper = Paper {
+                        id: format!("{round_id}:{}.{dish}{}@{printer}", p.line, p.suffix()),
+                        act: round_id.to_string(),
+                        kind: Kind::Make,
+                        bill: Some(bill.to_string()),
+                        round,
+                        line: p.line,
+                        item_id: l.item_id.clone(),
+                        name: l.name.clone(),
+                        size: l.size_label.clone(),
+                        qty: l.qty,
+                        needed: needed || target.host.is_some(),
+                        slip,
+                        target,
+                        by: by.clone(),
+                        made: now,
+                        state: self.part_state(&p),
+                        tries: 0,
+                        tried: 0,
+                        after: p.after.clone(),
+                    };
+                    let elsewhere = if p.had {
+                        on_paper(l) && told != table_label
+                    } else {
+                        p.after.is_some() && chit_told != table_label
+                    };
+                    if elsewhere && paper.needed && table_label.is_some() {
+                        let which = if p.had { ":moved@" } else { MOVED_CHIT };
+                        let id = format!("{round_id}{which}{printer}");
+                        match moved.iter_mut().find(|m| m.id == id) {
+                            Some(m) => m.slip.items.extend(paper.slip.items.clone()),
+                            None => {
+                                let mut m = paper.clone();
+                                m.id = id;
+                                // Not a dish: no void looks for it.
+                                m.bill = None;
+                                m.state = State::Waiting;
+                                m.slip.mark = Some(
+                                    i18n::tr(&self.current_locale(), "kitchen.slip_moved")
+                                        .replace("{table}", table_label.as_deref().unwrap_or("")),
+                                );
+                                moved.push(m);
+                            }
+                        }
+                    }
+                    out.push(paper);
+                }
             }
         }
+        out.extend(moved);
         out
     }
 
@@ -359,6 +677,16 @@ impl MadarCore {
         let Some(act) = new.first().map(|p| p.act.clone()) else {
             return;
         };
+        // Whether a kitchen screen has it is known only by asking the server
+        // later ([`Screens::sight`]). Asked for here: the notice is read from a
+        // thread that can start nothing.
+        if self.screen_on_lan() + crate::lan::PEER_TTL_MS < new[0].made
+            && new.iter().any(|p| p.kind == Kind::Make && !p.needed)
+        {
+            for ms in [WAIT_MS, SCREEN_ASKS_MS] {
+                self.nudge_sync_after(std::time::Duration::from_millis(ms.unsigned_abs() + 1_000));
+            }
+        }
         self.store.emit_changes([changes::KITCHEN]);
         if let Ok(data) = serde_json::to_string(new) {
             self.say_paper_event(format!("paper:{act}"), EV_WAITING, data);
@@ -432,7 +760,9 @@ impl MadarCore {
 
     /// The papers this device should print now, by itself: its own, never
     /// tried, and just made. Asking takes them, so asking twice prints once,
-    /// and an app opened again later prints nothing: it offers them instead.
+    /// and an app opened again later prints nothing: it offers them instead. Not
+    /// the ones that wait for a whole-cart chit
+    /// ([`Self::kitchen_papers_print_here`]).
     pub fn kitchen_papers_to_print(
         &self,
         width: u32,
@@ -444,13 +774,8 @@ impl MadarCore {
         prune(&self.store, now);
         let mine: Vec<Paper> = read(&self.store)
             .into_iter()
-            .filter(|p| {
-                p.by == me
-                    && p.state == State::Waiting
-                    && p.tries == 0
-                    && (now - p.made).abs() < WAIT_MS
-                    && p.prints_on(has_printer)
-            })
+            .filter(|p| p.prints_itself(now, &me) && p.prints_on(has_printer))
+            .filter(|p| p.after.is_none())
             .collect();
         self.take(mine, width, till_brand, false)
     }
@@ -459,6 +784,12 @@ impl MadarCore {
     /// or the section's own when this device has none. Every one of them says so:
     /// REPRINT and the time when a printer was asked for it before, MAY BE A COPY
     /// and the time when nobody knows of one that was.
+    ///
+    /// `act` [`FAILED_CHIT`]: the whole-cart chit this device was printing failed,
+    /// and its order was taken meanwhile. The dishes of it, as a REPRINT, each at
+    /// its own printer; the rest of the order prints by itself
+    /// ([`Self::kitchen_papers_to_print`]). [`UNSENT_CHIT`]: the same where no
+    /// printer was asked for the chit, so they are no reprint.
     pub fn kitchen_papers_print_here(
         &self,
         act: String,
@@ -466,18 +797,33 @@ impl MadarCore {
         till_brand: PrinterBrand,
         has_printer: bool,
     ) -> Vec<KitchenPaperView> {
+        let (now, me) = (self.corrected_now_ms(), self.lan_device_id());
         let _taking = TAKING.lock().unwrap_or_else(|e| e.into_inner());
-        let rows: Vec<Paper> = read(&self.store)
+        let chit = act == FAILED_CHIT || act == UNSENT_CHIT;
+        let asked = |p: &Paper| {
+            if chit {
+                p.after.is_some() && p.prints_itself(now, &me)
+            } else {
+                p.act == act && p.state == State::Waiting
+            }
+        };
+        let mut rows: Vec<Paper> = read(&self.store)
             .into_iter()
-            .filter(|p| p.act == act && p.state == State::Waiting && p.prints_on(has_printer))
-            .map(|mut p| {
-                if has_printer {
-                    p.target = ChitPrinterTarget::till();
-                }
-                p
-            })
+            .filter(|p| asked(p) && p.prints_on(has_printer))
             .collect();
-        self.take(rows, width, till_brand, true)
+        let moves: Vec<String> = rows
+            .iter()
+            .filter(|p| p.waits_to_move())
+            .map(|p| p.id.clone())
+            .collect();
+        rows.retain(|p| !p.waits_to_move());
+        self.set_papers(|p| moves.contains(&p.id), State::LetGo, false);
+        if has_printer && !chit {
+            for p in &mut rows {
+                p.target = ChitPrinterTarget::till();
+            }
+        }
+        self.take(rows, width, till_brand, act != UNSENT_CHIT)
     }
 
     fn take(
@@ -502,7 +848,7 @@ impl MadarCore {
             .into_iter()
             .map(|p| {
                 let mut slip = p.slip;
-                let mut marks = Vec::new();
+                let mut marks: Vec<String> = slip.mark.take().into_iter().collect();
                 if p.kind == Kind::Cancelled {
                     marks.push(i18n::tr(&loc, "kitchen.slip_cancelled"));
                 }
@@ -510,7 +856,7 @@ impl MadarCore {
                 // have died with the paper out, and two tills are offered it at
                 // once: the cook is told to look for the other one.
                 if again {
-                    let key = if p.tries > 0 {
+                    let key = if p.tries > 0 || p.after.is_some() {
                         "kitchen.slip_reprint"
                     } else {
                         "kitchen.slip_maybe_copy"
@@ -543,7 +889,61 @@ impl MadarCore {
         ) > 0
     }
 
-    /// What has not printed [`WAIT_MS`] after it was sent, oldest first.
+    /// Keep the server's word on when a kitchen screen last asked for its work.
+    /// Read apart from the generated model, as `server_features` is.
+    pub(crate) fn remember_kitchen_seen(&self, body: &str) {
+        #[derive(Deserialize)]
+        struct Said {
+            server_time: String,
+            #[serde(default)]
+            kitchen_seen_at: Option<String>,
+        }
+        let ms = |at: &str| Some(crate::time_compat::api_instant(at)?.unix_millis());
+        let said = serde_json::from_str::<Said>(body).ok().and_then(|s| {
+            Some(ScreenSeen {
+                seen: ms(s.kitchen_seen_at.as_deref()?)?,
+                asked: ms(&s.server_time)?,
+            })
+        });
+        if let Some(said) = said {
+            put(&self.store, K_SCREEN_SEEN, "", &said);
+        }
+    }
+
+    /// When a kitchen screen was last heard on the shop's network, as of now.
+    fn screen_on_lan(&self) -> i64 {
+        let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // Not "now": one switched off a moment ago is still on the list.
+        if let Some(ago) = relay.and_then(|r| r.kitchen_screen_heard_ago()) {
+            let heard = self.corrected_now_ms() - ago;
+            put(&self.store, K_SCREEN_ON_LAN, "", &heard);
+            return heard;
+        }
+        get(&self.store, K_SCREEN_ON_LAN, "").unwrap_or_default()
+    }
+
+    /// `None` where no kitchen screen takes the work.
+    fn screens(&self) -> Option<Screens> {
+        let branch = self.session_branch_id().ok()?;
+        if self.kitchen_paper_mode().as_deref() != Some("kds")
+            || !self.branch_has_kitchen_screen(&branch)
+        {
+            return None;
+        }
+        let waiting = self.store.list_active().unwrap_or_default();
+        Some(Screens {
+            on_lan: self.screen_on_lan(),
+            // With no live stream (the Free plan) a screen asks every few
+            // minutes at best: its silence says nothing.
+            server: (!self.stream_less_plan())
+                .then(|| get(&self.store, K_SCREEN_SEEN, ""))
+                .flatten(),
+            unsent: waiting.into_iter().map(|i| i.id).collect(),
+        })
+    }
+
+    /// What has not printed [`WAIT_MS`] after it was sent, oldest first, and
+    /// what no kitchen screen can have seen.
     /// `has_printer`: this device prints. One that does not is told only of
     /// papers for a section's own printer, which it can still reach.
     pub fn kitchen_papers_due(&self, has_printer: bool) -> KitchenPapersNotice {
@@ -551,8 +951,33 @@ impl MadarCore {
         let me = self.lan_device_id();
         let mut out: Vec<KitchenPapersDueView> = Vec::new();
         let mut next_ms: Option<i64> = None;
-        for p in read(&self.store) {
-            match p.due_in(now, has_printer, &me) {
+        let papers = read(&self.store);
+        let screens = papers
+            .iter()
+            .any(|p| p.for_a_screen(now, has_printer, &me))
+            .then(|| self.screens())
+            .flatten();
+        for mut p in papers {
+            let mut unseen = false;
+            if let Some(screens) = screens
+                .as_ref()
+                .filter(|_| p.for_a_screen(now, has_printer, &me))
+            {
+                match screens.sight(&p, now) {
+                    Sight::Fine => continue,
+                    Sight::Early(ms) => {
+                        next_ms = Some(next_ms.map_or(ms, |n| n.min(ms)));
+                        continue;
+                    }
+                    Sight::Unseen => {
+                        unseen = true;
+                        p.needed = true;
+                        // It goes away by itself once a screen has the round.
+                        next_ms = Some(next_ms.map_or(ASK_AGAIN_MS, |n| n.min(ASK_AGAIN_MS)));
+                    }
+                }
+            }
+            match p.due_in(now, has_printer || (unseen && p.by == me), &me) {
                 None => continue,
                 Some(ms) if ms > 0 => {
                     next_ms = Some(next_ms.map_or(ms, |n| n.min(ms)));
@@ -567,6 +992,7 @@ impl MadarCore {
             }
             let filled = |s: &Option<String>| s.clone().filter(|s| !s.trim().is_empty());
             let key = |place: &str| match p.kind {
+                Kind::Make if unseen => format!("kitchen.not_seen_{place}"),
                 Kind::Make => format!("kitchen.not_printed_{place}"),
                 Kind::Cancelled => format!("kitchen.cancel_not_printed_{place}"),
             };
@@ -589,9 +1015,12 @@ impl MadarCore {
     }
 
     /// A counter sale's papers, once it has landed. `lines` are the whole sale;
-    /// the ones not in `unsent` the kitchen already had ("Send to kitchen"),
-    /// so they are remembered as printed and only a void speaks of them. Empty
-    /// when this till prints no chits by itself.
+    /// what is not in `unsent` the kitchen already had ("Send to kitchen"), so it
+    /// is remembered as printed and only a void speaks of it. Of a line it had
+    /// some of, or had with another note, `unsent` has that part alone. What was
+    /// noted as the sale spent the cart wins over it. A section's own printer is
+    /// owed what no paper had, as a round's is ([`Self::round_papers`]). Empty when
+    /// this till prints no chits by itself.
     #[allow(
         clippy::too_many_arguments,
         reason = "mirrored 1:1 by the generated host bindings"
@@ -611,16 +1040,37 @@ impl MadarCore {
         let act = self.sale_act(&order_id);
         let (now, by) = (self.corrected_now_ms(), self.lan_device_id());
         let mut new = Vec::new();
-        for (line, l) in lines.into_iter().enumerate() {
-            let printed = !unsent.iter().any(|u| u.key == l.key);
-            let (item_id, name, size, qty) = (
-                l.item_id.clone(),
-                l.name.clone(),
-                l.size_label.clone(),
-                l.qty,
-            );
+        // As it was when the sale spent the cart: the chit may have printed since
+        // the caller read it.
+        let sold = get::<(String, [cart::KitchenOwed; 2])>(&self.store, K_SOLD, "");
+        let owed = match sold.filter(|(id, _)| *id == order_id) {
+            Some((_, owed)) => owed,
+            None => {
+                // Not food: it is there already, with another note.
+                let noted = |u: &cart::CartLineView| {
+                    let sold = lines.iter().find(|l| l.key == u.key);
+                    sold.is_some_and(|l| l.kitchen_note != u.kitchen_note)
+                };
+                let (noted, new) = unsent.into_iter().partition(noted);
+                let owed = cart::KitchenOwed {
+                    now: cart::Left { new, noted }.into(),
+                    after_chit: None,
+                };
+                [owed.clone(), owed]
+            }
+        };
+        let changed = self.note_changed_mark();
+        let all = [false, true].into_iter().flat_map(|own_printer| {
+            let of = parts(&lines, &owed[usize::from(own_printer)], &changed);
+            of.into_iter().map(move |p| (own_printer, p))
+        });
+        for (own_printer, mut p) in all {
+            let l = &lines[p.line];
+            if own_printer {
+                p.mark = self.screens_had_mark(&p, &l.key, &owed[0]).or(p.mark);
+            }
             let chits = self.auto_kitchen_chits(
-                vec![l],
+                vec![p.dish.clone()],
                 table_label.clone(),
                 order_ref.clone(),
                 dine_in,
@@ -632,30 +1082,32 @@ impl MadarCore {
                 false,
             )?;
             for (dish, c) in chits.into_iter().enumerate() {
+                if c.target.host.is_some() != own_printer {
+                    continue;
+                }
                 let printer = c.target.host.as_deref().unwrap_or("till");
+                let mut slip = c.chit;
+                slip.mark.clone_from(&p.mark);
                 new.push(Paper {
-                    id: format!("{act}:{line}.{dish}@{printer}"),
+                    id: format!("{act}:{}.{dish}{}@{printer}", p.line, p.suffix()),
                     act: act.clone(),
                     kind: Kind::Make,
                     bill: None,
                     round: 0,
-                    line,
-                    item_id: item_id.clone(),
-                    name: name.clone(),
-                    size: size.clone(),
-                    qty,
-                    slip: c.chit,
+                    line: p.line,
+                    item_id: l.item_id.clone(),
+                    name: l.name.clone(),
+                    size: l.size_label.clone(),
+                    qty: l.qty,
+                    slip,
                     target: c.target,
                     needed: true,
                     by: by.clone(),
                     made: now,
-                    state: if printed {
-                        State::Printed
-                    } else {
-                        State::Waiting
-                    },
+                    state: self.part_state(&p),
                     tries: 0,
                     tried: 0,
+                    after: p.after.clone(),
                 });
             }
         }
@@ -735,6 +1187,7 @@ impl MadarCore {
                 state: State::Waiting,
                 tries: 0,
                 tried: 0,
+                after: None,
             })
             .collect();
         self.keep_papers(&new);
@@ -802,8 +1255,10 @@ impl MadarCore {
                 unknown.push(l.clone());
             }
         }
+        // And the slip that says where food sent ahead goes now.
         let ids: Vec<String> = gone.iter().map(|p| p.id.clone()).collect();
-        self.set_papers(|p| ids.contains(&p.id), State::Voided, false);
+        let whole = |p: &Paper| item_id.is_none() && gone.iter().any(|g| g.act == p.act);
+        self.set_papers(|p| ids.contains(&p.id) || whole(p), State::Voided, false);
         let mut dishes: Vec<_> = gone
             .into_iter()
             .filter(Paper::may_be_there)

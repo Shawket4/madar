@@ -47,6 +47,39 @@ Future<void> typeIn(DashHarness h, String key, String text) => h.enterText(
   text,
 );
 
+/// Focuses the box [key] and types [chars] one key at a time at the cursor;
+/// `<` is Backspace.
+Future<void> typeKeys(DashHarness h, String key, String chars) async {
+  final editable = find.descendant(
+    of: byKey(key),
+    matching: find.byType(EditableText),
+  );
+  await h.tester.ensureVisible(editable);
+  await h.tester.tap(editable);
+  await h.tester.pump();
+  var first = true;
+  for (final ch in chars.split('')) {
+    final v = h.tester
+        .state<EditableTextState>(editable)
+        .currentTextEditingValue;
+    final sel = first || !v.selection.isValid
+        ? TextSelection(baseOffset: 0, extentOffset: v.text.length)
+        : v.selection;
+    first = false;
+    final back = ch == '<';
+    final from = back && sel.isCollapsed
+        ? (sel.start - 1).clamp(0, v.text.length)
+        : sel.start;
+    h.tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: v.text.replaceRange(from, sel.end, back ? '' : ch),
+        selection: TextSelection.collapsed(offset: back ? from : sel.start + 1),
+      ),
+    );
+    await h.tester.pump();
+  }
+}
+
 /// Lets the debounced preview fire and answer.
 Future<void> previewSettles(DashHarness h) async {
   await h.tester.pump(choicePreviewDelay + const Duration(milliseconds: 60));

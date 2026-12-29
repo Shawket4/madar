@@ -11,7 +11,7 @@
 # and ANDROID_KEY_PASSWORD set: an APK for each kind of tablet and the App Bundle, signed with that key.
 # iOS and macOS are not signed for a store here. Windows is built on Windows (Git Bash; RSVG_CONVERT names the program that
 # draws the icons), Linux as an AppImage on the oldest Ubuntu it is to run on (tool/linux; APPIMAGE_TOOLS set).
-# BUILD_NUMBER: the build's number in every app, else the one in pubspec.yaml.
+# BUILD_NUMBER: the build's number in every app (3000 more in the signed Android files), else the one in pubspec.yaml.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -47,13 +47,12 @@ export CARGO_ENCODED_RUSTFLAGS="$flags"
 cd "$stage/apps/tapp"
 defines=(--dart-define=EDITION=true "--dart-define=TAPP_API=$api" 
   "--dart-define=APP_NAME=$APP_NAME" "--dart-define=BRAND_INK=$BRAND_INK" "--dart-define=BRAND_PAPER=$BRAND_PAPER")
-[ -z "${BUILD_NUMBER:-}" ] || defines+=("--build-number=$BUILD_NUMBER")
 # build NAME ...: the compiler's list of what is in the app goes to symbols/NAME, for check.py.
 build() {
   local to="$out/symbols/$1"; shift
   mkdir -p "$to"
   flutter build "$@" --release --no-pub --obfuscate "--split-debug-info=$to" "${defines[@]}" \
-    "--extra-gen-snapshot-options=--print-instructions-sizes-to=$to/sizes.json,--save-obfuscation-map=$to/names.json"
+    ${number:+"--build-number=$number"} "--extra-gen-snapshot-options=--print-instructions-sizes-to=$to/sizes.json,--save-obfuscation-map=$to/names.json"
 }
 # Names of functions and files left in an Apple program: gone, and signed again with no one's key.
 bare() {
@@ -64,6 +63,7 @@ bare() {
 }
 for t in "${targets[@]}"; do
   rm -rf "${out:?}/$t" && mkdir -p "$out/$t"
+  number="${BUILD_NUMBER:-}"
   case "$t" in
     macos)
       build macos macos
@@ -91,10 +91,12 @@ for t in "${targets[@]}"; do
       trap 'rm -f "$stage/apps/tapp/android/key.properties"' EXIT
       (umask 077; printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$ANDROID_KEYSTORE" \
         "${ANDROID_KEYSTORE_PASSWORD//\\/\\\\}" "$ANDROID_KEY_ALIAS" "${ANDROID_KEY_PASSWORD//\\/\\\\}" > android/key.properties)
+      # The APKs and the bundle carry one number, from 3000 up (.github/workflows/deploy.yml says why).
+      number=$((${number:-$(sed -n 's/^version:.*+//p' pubspec.yaml)} + 3000))
       # One after the other: each writes a list of its own.
       for abi in arm64 arm; do
         rm -f build/app/outputs/flutter-apk/app-*-release.apk
-        build "apk-$abi" apk --split-per-abi --target-platform "android-$abi"
+        build "apk-$abi" apk --split-per-abi -P force-version-code-ignoring-abi=true --target-platform "android-$abi"
         cp build/app/outputs/flutter-apk/app-*-release.apk "$out/android/"
       done
       build aab appbundle --target-platform android-arm64,android-arm

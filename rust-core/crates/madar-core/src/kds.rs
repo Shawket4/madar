@@ -19,6 +19,7 @@
 use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 // ── Outbox command (durable bump intent) ──────────────────────────────────────
 
@@ -28,6 +29,47 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct BumpCommand {
     pub item_id: String,
+    /// `None` for a bill's round, whose places never change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dish: Option<TapDish>,
+}
+
+/// The dish a tap was made on. A line's id is its PLACE in a cart sent ahead of
+/// its sale, and another dish may stand there by now: the tap is not that one's.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TapDish {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_label: Option<String>,
+    /// How many the screen showed, which is what the cook made: the order may
+    /// ask for more by now. An older screen does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qty: Option<i32>,
+}
+
+impl TapDish {
+    pub(crate) fn of(l: &KdsLineView) -> Self {
+        TapDish {
+            name: l.name.clone(),
+            size_label: l.size_label.clone(),
+            qty: Some(l.qty),
+        }
+    }
+
+    /// Are they one dish? A size only one of them names says nothing, as at the
+    /// server; and one may have the till's language, the other the server's.
+    pub(crate) fn same(&self, other: &TapDish, store: &crate::store::Store) -> bool {
+        (other.size_label == self.size_label
+            || other.size_label.is_none()
+            || self.size_label.is_none())
+            && (other.name == self.name || crate::menu::one_dish(store, &self.name, &other.name))
+    }
+
+    /// The dish a LAN tap (its data, or its replay op) names. An older screen
+    /// names none.
+    pub(crate) fn said(v: &serde_json::Value) -> Option<Self> {
+        serde_json::from_value(v.get("dish")?.clone()).ok()
+    }
 }
 
 // ── FFI view DTOs ─────────────────────────────────────────────────────────────
@@ -956,14 +998,194 @@ pub(crate) fn overlay_lan_tickets(feed: &mut Vec<KdsTicketView>, lan: Vec<KdsTic
     }
 }
 
+/// When a send of an order was made, by the corrected clock of the till that
+/// made it: its version, the later one being the order as it stands.
+pub(crate) fn sent_ms(t: &KdsTicketView) -> i64 {
+    use madar_time::ext::*;
+    madar_time::wire::parse_rfc3339(&t.created_at).map_or(0, |d| d.unix_millis())
+}
+
+/// Do two copies of one order ask for the very same dishes, made or not?
+pub(crate) fn same_order(a: &KdsTicketView, b: &KdsTicketView) -> bool {
+    let size = |l: &KdsLineView| crate::cart::real_size(l.size_label.clone());
+    a.items.len() == b.items.len()
+        && a.items.iter().all(|x| {
+            b.items.iter().any(|y| {
+                x.id == y.id
+                    && x.name == y.name
+                    && x.qty == y.qty
+                    && size(x) == size(y)
+                    && x.modifiers == y.modifiers
+                    && x.notes == y.notes
+            })
+        })
+}
+
+/// Which dish of `before` each dish of `now` is. A line's id is its place in
+/// the cart, so: the very same plate wherever it is now, else the same dish in
+/// the same place (the server's rule, `refresh_kitchen_lines`).
+pub(crate) fn same_plates(before: &[KdsLineView], now: &[KdsLineView]) -> Vec<Option<usize>> {
+    let mut was: Vec<Option<usize>> = vec![None; now.len()];
+    let mut taken = vec![false; before.len()];
+    for (same_place, same_words) in [(true, true), (false, true), (true, false)] {
+        for (was, l) in was.iter_mut().zip(now) {
+            if was.is_some() {
+                continue;
+            }
+            *was = before.iter().enumerate().position(|(i, o)| {
+                !taken[i]
+                    && o.name == l.name
+                    && o.size_label == l.size_label
+                    && (!same_place || o.id == l.id)
+                    && (!same_words || (o.modifiers == l.modifiers && o.notes == l.notes))
+            });
+            if let Some(i) = *was {
+                taken[i] = true;
+            }
+        }
+    }
+    was
+}
+
+/// The id of the line that asks for more of the dish on `line`.
+pub(crate) fn more_id(line: &str) -> Option<String> {
+    let line = uuid::Uuid::parse_str(line).ok()?;
+    Some(madar_sync::kitchen::derive_kitchen_more_id(line).to_string())
+}
+
+/// Those ids, one after the other: as many as an order is ever changed by.
+pub(crate) fn more_ids(line: &str) -> impl Iterator<Item = String> {
+    std::iter::successors(more_id(line), |id| more_id(id)).take(16)
+}
+
+/// Lay an order sent whole, `t`, over the board's lines of it: what the cook
+/// made stays made, more of it is a line of its own for the difference only, and
+/// a dish not made yet has its new amount (the server's rule too,
+/// `madar_sync::kitchen::change_lines`). `was` and the answer: line id → the
+/// amount it asked for before it changed.
+pub(crate) fn change_order(
+    before: &[KdsLineView],
+    was: &BTreeMap<String, i32>,
+    t: &mut KdsTicketView,
+) -> BTreeMap<String, i32> {
+    use madar_sync::kitchen::{change_lines, Alike, BoardLine};
+    let size = |l: &KdsLineView| crate::cart::real_size(l.size_label.clone());
+    let board: Vec<BoardLine> = before
+        .iter()
+        .map(|l| BoardLine {
+            qty: l.qty,
+            made: l.bumped,
+            was_qty: was.get(&l.id).copied(),
+        })
+        .collect();
+    let asked: Vec<i32> = t.items.iter().map(|l| l.qty).collect();
+    let after = change_lines(&board, &asked, |b, n| {
+        let (b, l) = (&before[b], &t.items[n]);
+        let dish = b.name == l.name && size(b) == size(l);
+        Alike {
+            dish,
+            words: dish && b.modifiers == l.modifiers && b.notes == l.notes,
+            place: b.id == l.id,
+            more: dish && more_ids(&l.id).any(|id| id == b.id),
+        }
+    });
+    let mut marks = BTreeMap::new();
+    let mut items: Vec<KdsLineView> = Vec::new();
+    for l in after {
+        let mut line = t.items[l.line].clone();
+        if l.nth > 0 {
+            let Some(id) = items.last().and_then(|last| more_id(&last.id)) else {
+                continue; // not a line id: never one of a cart's
+            };
+            line.id = id;
+        }
+        line.qty = l.qty;
+        line.bumped = l.made;
+        if let Some(q) = l.was_qty {
+            marks.insert(line.id.clone(), q);
+        }
+        items.push(line);
+    }
+    t.items = items;
+    if !t.items.is_empty() && t.items.iter().all(|l| l.bumped) && t.status != "voided" {
+        t.status = "ready".into();
+    }
+    marks
+}
+
+/// Does the server's `row` have the order as `send` asked for it? Sent again,
+/// it would change nothing there.
+pub(crate) fn row_has(row: &KdsTicketView, send: &KdsTicketView) -> bool {
+    let mut again = send.clone();
+    change_order(&row.items, &BTreeMap::new(), &mut again);
+    same_order(&again, row)
+}
+
+/// Finish the line `id`, or take that back. `showed`: the amount on the cook's
+/// screen, which is what they made; the rest is still to be made, on a line of
+/// its own (the server's rule too, `keep_rest_to_make`).
+pub(crate) fn press_line(
+    items: &mut Vec<KdsLineView>,
+    id: &str,
+    bumped: bool,
+    showed: Option<i32>,
+) {
+    let Some(i) = items.iter().position(|l| l.id == id) else {
+        return;
+    };
+    if bumped && !items[i].bumped {
+        let (made, rest) = madar_sync::kitchen::press_made(items[i].qty, showed);
+        let next = more_ids(id).find(|m| !items.iter().any(|l| l.id == *m && l.bumped));
+        if rest == 0 {
+            items[i].qty = made;
+        } else if let Some(more) = next {
+            items[i].qty = made;
+            match items.iter_mut().find(|l| l.id == more) {
+                Some(l) => l.qty += rest,
+                None => {
+                    let mut l = items[i].clone();
+                    (l.id, l.qty) = (more, rest);
+                    items.insert(i + 1, l);
+                }
+            }
+        }
+    }
+    items[i].bumped = bumped;
+}
+
+/// Say on a card, in the line's note (the form every screen reads), which lines
+/// changed after they were sent: more of a dish that was made, or a new amount.
+pub(crate) fn say_changes(t: &mut KdsTicketView, was: &BTreeMap<String, i32>, locale: &str) {
+    let more: std::collections::HashSet<String> =
+        t.items.iter().filter_map(|l| more_id(&l.id)).collect();
+    for l in t.items.iter_mut().filter(|l| !l.bumped) {
+        let said = if more.contains(&l.id) {
+            crate::i18n::tr(locale, "kitchen.line_more").replace("{n}", &l.qty.to_string())
+        } else if let Some(q) = was.get(&l.id).filter(|q| **q != l.qty) {
+            crate::i18n::tr(locale, "kitchen.line_changed").replace("{n}", &q.to_string())
+        } else {
+            continue;
+        };
+        l.notes = Some(match l.notes.take() {
+            Some(note) => format!("{said} · {note}"),
+            None => said,
+        });
+    }
+}
+
 /// Mark a line bumped/un-bumped across a set of (LAN-overlay) tickets — so a bump
 /// relayed over the LAN greys the line on a peer's board too, not just the bumper's.
-pub(crate) fn apply_lan_bump(tickets: &mut [KdsTicketView], item_id: &str, bumped: bool) {
+/// Only on a line that `still` holds the dish that was tapped.
+pub(crate) fn apply_lan_bump(
+    tickets: &mut [KdsTicketView],
+    item_id: &str,
+    bumped: bool,
+    showed: Option<i32>,
+    still: impl Fn(&KdsLineView) -> bool,
+) {
     for t in tickets.iter_mut() {
-        for l in t.items.iter_mut() {
-            if l.id == item_id {
-                l.bumped = bumped;
-            }
+        if t.items.iter().any(|l| l.id == item_id && still(l)) {
+            press_line(&mut t.items, item_id, bumped, showed);
         }
         if t.status != "voided" {
             t.status = if !t.items.is_empty() && t.items.iter().all(|l| l.bumped) {
@@ -1152,6 +1374,7 @@ mod tests {
                 "name": "Steak", "size_label": null, "qty": 2,
                 "modifiers": ["Medium rare"], "notes": "no salt"
             })),
+            open_ticket_item_id: None,
             qty: 2,
             station_id: None,
             station_name: Some(Some("Grill".into())),

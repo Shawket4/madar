@@ -970,8 +970,8 @@ void main() {
       expect(h.server.callsTo(historyRoute), isEmpty);
     });
 
-    testWidgets('REP-OPS-026 a failed lookup (a 403) reads the same, with '
-        'no Retry', (tester) async {
+    testWidgets('REP-OPS-026 a failed lookup (a 403) is an error with Retry, '
+        'never a table that is gone', (tester) async {
       final s = opsServer();
       s.server.fail(
         'GET',
@@ -992,11 +992,11 @@ void main() {
           of: _sheet,
           matching: find.text(h.t('tablesInsights.tableGone')),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(of: _sheet, matching: find.text('Retry')),
-        findsNothing,
+        findsOneWidget,
       );
     });
 

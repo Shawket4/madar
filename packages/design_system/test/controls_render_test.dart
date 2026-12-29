@@ -1228,6 +1228,7 @@ void main() {
     expect(textToMinor('1,234.5'), 123450);
     // TILL-U3: a lone comma is a decimal key, never dropped.
     expect(textToMinor('12,50'), 1250);
+    expect(textToMinor('12،50'), 1250);
     expect(textToMinor('1,234,567'), 123456700);
     expect(textToMinor('EGP 12.50'), 1250);
     expect(textToMinor(''), 0);

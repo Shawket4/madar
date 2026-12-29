@@ -50,6 +50,91 @@ void main() {
     expect(_inTable(find.text('Version 2 · active')), findsNWidgets(2));
   });
 
+  testWidgets('a saved shelf life stays on show, and can be put back from '
+      'the same panel', (tester) async {
+    final s = factoryServer();
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
+    await h.tap(_inTable(find.text('Carrot cake')));
+    String box() => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: _key('recipe-shelf'),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .controller
+        .text;
+    expect(box(), '3');
+    for (final days in ['7', '3']) {
+      await h.enterText(_key('recipe-shelf'), days);
+      await h.tap(_key('recipe-save'));
+      await h.flushTimers();
+      expect(box(), days);
+    }
+    expect(
+      [
+        for (final c in h.server.callsTo(
+          '/production/items/{org_ingredient_id}',
+          method: 'PATCH',
+        ))
+          (c.body! as Map)['shelf_life_days'],
+      ],
+      [7, 3],
+    );
+  });
+
+  testWidgets('an added ingredient costs what the factory pays, else the '
+      'standard cost', (tester) async {
+    final s = factoryServer();
+    Map<String, Object?> row(String id, String name, num cost) => {
+      'org_ingredient_id': id,
+      'ingredient_name': name,
+      'unit': 'kg',
+      'branch_id': FactoryIds.factory,
+      'category_id': 'c',
+      'category_name': 'General',
+      'category_slug': 'general',
+      'cost_per_unit': cost,
+      'on_hand': 40,
+      'has_activity': true,
+      'below_par': false,
+    };
+    s.server
+      ..on(
+        'GET',
+        '/inventory/orgs/{org_id}/catalog',
+        (_) => MockResponse.ok([
+          for (final (id, name) in [('honey', 'Honey'), ('nuts', 'Nuts')])
+            {
+              'id': id,
+              'org_id': SeedIds.sabahOrg,
+              'name': name,
+              'unit': 'kg',
+              'category_id': 'c',
+              'category_name': 'General',
+              'category_slug': 'general',
+              'cost_per_unit': 11900,
+              'is_active': true,
+              'created_at': '2026-09-01T09:00:00Z',
+              'updated_at': '2026-09-01T09:00:00Z',
+            },
+        ]),
+      )
+      ..on(
+        'GET',
+        '/inventory/branches/{branch_id}/stock',
+        (_) => MockResponse.ok([row('honey', 'Honey', 27300)]),
+      );
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
+    await h.tap(_inTable(find.text('Carrot cake')));
+    for (final id in ['honey', 'nuts']) {
+      tester.widget<DashSelectField<String>>(_key('recipe-add')).onChanged(id);
+      await h.settle();
+    }
+    expect(find.text('EGP 273.00 / kg at the factory'), findsOneWidget);
+    expect(find.text('EGP 119.00 / kg at the factory'), findsOneWidget);
+  });
+
   testWidgets('a recipe shows and sends the amounts before yield loss', (
     tester,
   ) async {

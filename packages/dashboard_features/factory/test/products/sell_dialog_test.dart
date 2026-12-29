@@ -91,7 +91,7 @@ void main() {
           'sizes': [
             {
               'id': 'size-${item['id']}',
-              'label': 'Regular',
+              'label': ((req.json['sizes']! as List).single as Map)['label'],
               'price': item['base_price'],
               'sort': 0,
               'is_active': true,
@@ -144,6 +144,10 @@ void main() {
     await h.tap(find.text('Create menu item'));
     expect(items, hasLength(1));
     expect(onSaleWithoutRecipe(), isEmpty);
+    final sizes =
+        h.server.callsTo('/menu-items/{id}/sizes', method: 'PUT').single.body!
+            as Map;
+    expect(((sizes['sizes']! as List).single as Map)['label'], 'one_size');
     await h.flushTimers();
   });
 

@@ -888,15 +888,11 @@ class CartNotifier extends Notifier<CartState> {
     state = state.copyWith(isBusy: true);
     var ok = false;
     try {
+      final TicketFiredView fired;
       if (ticket != null) {
-        await _bridge.addTicketRound(tableId: arg, ticketId: ticket.id);
-        _order.showToast(
-          _tr('waiter.fired'),
-          tone: ChipTone.success,
-          icon: 'checkmark.circle',
-        );
+        fired = await _bridge.addTicketRound(tableId: arg, ticketId: ticket.id);
       } else {
-        final fired = await _bridge.fireTicket(
+        fired = await _bridge.fireTicket(
           tableId: arg,
           // A table-less bill carries the name it was started under.
           customerName: state.name ?? state.meta.guestName,
@@ -909,14 +905,13 @@ class CartNotifier extends Notifier<CartState> {
           customerId: state.meta.customerId,
         );
         _order._dropPendingCovers(arg);
-        _order.showToast(
-          fired.queuedOffline
-              ? '${_tr('waiter.fired')} · ${_tr('waiter.queued')}'
-              : _tr('waiter.fired'),
-          tone: ChipTone.success,
-          icon: 'checkmark.circle',
-        );
       }
+      final (word, tone, icon) = fired.refused
+          ? ('waiter.refused', ChipTone.danger, 'xmark.circle')
+          : fired.queuedOffline
+          ? ('waiter.not_sent', ChipTone.warning, 'wifi.slash')
+          : ('waiter.fired', ChipTone.success, 'checkmark.circle');
+      _order.showToast(_tr(word), tone: tone, icon: icon);
       ok = true;
     } on MadarError catch (e) {
       _order._fail(e);

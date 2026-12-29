@@ -62,10 +62,7 @@ class _BillSheetState extends ConsumerState<BillSheet> {
     if (due == null) return '—';
     final date = f.fmtDate(due);
     if (d.kind != DocKind.bill) return date;
-    final days = t(
-      'payables.daysCount',
-      args: {'count': daysBetween(d.docDate, due)},
-    );
+    final days = t('payables.daysCount', count: daysBetween(d.docDate, due));
     return '$date $days';
   }
 
@@ -588,7 +585,10 @@ class _MatchLineCard extends StatelessWidget {
                 qty(line.billedQty),
               ]),
               DashSheetRow([
-                t('payables.match.pricePer', args: {'unit': line.purchaseUnit}),
+                t(
+                  'payables.match.pricePer',
+                  args: {'unit': f.fmtUnit(line.purchaseUnit)},
+                ),
                 price(line.poUnitPrice),
                 price(line.receiptUnitPrice),
                 price(line.billUnitPrice),
@@ -738,7 +738,7 @@ class _LinesSection extends StatelessWidget {
                       )),
             sub:
                 '${fmtQty(f, l.quantity)}'
-                '${l.purchaseUnit == null ? '' : ' ${l.purchaseUnit}'}'
+                '${l.purchaseUnit == null ? '' : ' ${f.fmtUnit(l.purchaseUnit)}'}'
                 '${l.vat != 0 ? ' · ${t('payables.field.vat')} ${f.fmtMoney(l.vat)}' : ''}',
             right: f.fmtMoney(l.lineTotal),
           ),

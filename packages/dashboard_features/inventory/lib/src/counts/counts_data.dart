@@ -9,6 +9,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show OrgIngredient, Stocktake, StocktakeFull, StocktakeItem, VarianceReport;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:design_system/design_system.dart' show searchFinds;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
@@ -170,10 +171,9 @@ List<CountRow> visibleCountRows(
   required Map<String, String> counts,
   required num threshold,
 }) {
-  final q = search.trim().toLowerCase();
   return [
     for (final r in rows)
-      if ((q.isEmpty || r.ingredientName.toLowerCase().contains(q)) &&
+      if (searchFinds(search, [r.ingredientName]) &&
           (category == null || r.categoryId == category) &&
           _passes(r, filter, parseCount(counts[r.orgIngredientId]), threshold))
         r,

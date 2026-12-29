@@ -239,6 +239,7 @@ class _Fake implements MadarBridge {
         return v;
       });
     }
+    if (name == #kitchenPapersPrintHere) return <KitchenPaperView>[];
     if (name == #kitchenPapersToPrint) {
       papersAskedAfter.add(fired);
       return <KitchenPaperView>[];
@@ -639,11 +640,39 @@ void main() {
     final first = cart.fireOrAddRound();
     final second = cart.fireOrAddRound();
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await Future.wait([first, second]);
 
     expect(bridge.fires, 1);
+  });
+
+  test('a round says whether it has gone, never both', () async {
+    for (final (waits, refused, word) in [
+      (false, false, 'waiter.fired'),
+      (true, false, 'waiter.not_sent'),
+      (true, true, 'waiter.refused'),
+    ]) {
+      final bridge = _Fake();
+      final c = _container(bridge);
+      final cart = c.read(cartProvider('t1').notifier);
+      await cart.load();
+
+      bridge.fireGate.complete(
+        TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: waits,
+          refused: refused,
+        ),
+      );
+      await cart.fireOrAddRound();
+
+      expect(c.read(appToastProvider)?.text, coreWord(word));
+    }
   });
 
   // The core puts the order's notes on each paper before the cart is emptied
@@ -658,7 +687,11 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(bridge.papersAskedAfter, isEmpty);
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await firing;
     await Future<void>.delayed(Duration.zero);

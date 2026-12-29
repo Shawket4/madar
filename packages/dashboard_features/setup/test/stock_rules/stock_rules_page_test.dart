@@ -100,6 +100,36 @@ void main() {
     );
   });
 
+  testWidgets('a rule whose number box is empty is refused, never saved as '
+      'the number before', (tester) async {
+    final b = stockBackend();
+    final h = await pumpStockRules(tester, b, tab: 'purchasing');
+    await h.enterText(_input('bill-tolerance'), '');
+    await h.tap(saveButton);
+    await h.expectToast(h.t('inputs.unreadable'));
+    expect(b.server.callsTo(purchasingPath, method: 'PUT'), isEmpty);
+
+    final counts = stockBackend();
+    final c = await pumpStockRules(tester, counts);
+    for (final box in ['count-tolerance', 'transfer-overdue']) {
+      await c.enterText(_input(box), '');
+      await c.tap(saveButton);
+      await c.expectToast(c.t('inputs.unreadable'));
+      expect(counts.server.callsTo(stockPath, method: 'PUT'), isEmpty);
+      await c.enterText(_input(box), '7');
+    }
+    // A markup box that is taken away by "at cost" no longer stands in the way.
+    await c.enterText(_input('transfer-markup'), '');
+    await c.tap(find.text(c.t('inventory.settings.transfers.pricingCost')));
+    await c.tap(saveButton);
+    await c.expectToast('Saved');
+    expect(counts.server.callsTo(stockPath, method: 'PUT').single.body, {
+      'stocktake_variance_threshold_pct': 7.0,
+      'transfer_overdue_hours': 7,
+      'transfer_pricing': 'cost',
+    });
+  });
+
   testWidgets('unsaved rules ask before another tab', (tester) async {
     final b = stockBackend();
     final h = await pumpStockRules(tester, b);
@@ -129,6 +159,25 @@ void main() {
       [for (final l in body['lines']! as List) (l as Map)['percent_bp']],
       [3000, 7000],
     );
+  });
+
+  testWidgets('a term with an empty days box waits; with one typed it saves '
+      'that', (tester) async {
+    final b = stockBackend();
+    final h = await pumpStockRules(tester, b, tab: 'terms');
+    await h.tap(find.text('Half now'));
+    final save = inside(find.byType(TermDialog), saveButton);
+    Iterable<MockCall> sent() =>
+        b.server.calls.where((c) => c.method == 'PATCH');
+    for (final typed in ['', '45 days']) {
+      await h.enterText(_input('term-line-0-days'), typed);
+      await h.tap(save);
+      expect(sent(), isEmpty);
+    }
+    await h.enterText(_input('term-line-0-days'), '45');
+    await h.tap(save);
+    await h.expectToast('Saved.');
+    expect(((sent().single.body! as Map)['lines']! as List).first['days'], 45);
   });
 
   testWidgets('deleting a term asks first, by its name', (tester) async {
