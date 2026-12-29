@@ -190,7 +190,7 @@ bool? fakeRecipeInvocation(
 ///
 /// [role] is read only for a `can` call, so a fake whose `currentSession` is
 /// itself answered by `noSuchMethod` does not recurse.
-bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
+Object? fakeCanInvocation(Invocation invocation, String? Function() role) {
   if (invocation.memberName == #can) {
     return fakeCan(role(), invocation.namedArguments[#cap]! as String);
   }
@@ -212,8 +212,18 @@ bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
   if (invocation.memberName == #canRecordWaste) {
     return fakeCan(role(), 'inventory.waste.record');
   }
-  return null;
+  return fakeNoHubInvocation(invocation);
 }
+
+/// `noSuchMethod` helper: a shop with no main device, which is every shop
+/// until its owner switches one on. The two local reads the screens make, or
+/// null when the invocation is something else.
+Object? fakeNoHubInvocation(Invocation invocation) =>
+    switch (invocation.memberName) {
+      #hubStatus => const HubStatusView(on: false, here: false, ready: false),
+      #hubBills => const <HubBillView>[],
+      _ => null,
+    };
 
 // ── the till's connection state in fakes ──────────────────────────────────
 

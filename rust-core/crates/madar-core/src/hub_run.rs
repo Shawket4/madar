@@ -59,7 +59,7 @@ const K_FACTS: &str = "hub:facts:";
 /// A till closed for someone else, as a queued act (only where a hub is on).
 pub(crate) const FORCE_CLOSE_OP: &str = "force_close_till";
 /// How a refusal by the main device begins, for the app (`CoreError::Forbidden`).
-pub const HUB_REFUSED: &str = "hub:";
+pub const HUB_REFUSED: &str = "HUB_";
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -726,7 +726,7 @@ impl MadarCore {
                 action: self.hub_words("approval.why_not_held", ""),
             }),
             Some(PinResult::CannotCheck | PinResult::NotHub) | None => {
-                Err(self.hub_error("no_pins", "hub.cannot_check_pin", ""))
+                Err(self.hub_error("NO_PINS", "hub.cannot_check_pin", ""))
             }
         }
     }
@@ -790,7 +790,7 @@ impl MadarCore {
                 })
             }
             PinResult::Wait { wait_ms } => Err(self.hub_must_wait(wait_ms)),
-            PinResult::NotAllowed => Err(self.hub_error("person", "hub.not_known", "")),
+            PinResult::NotAllowed => Err(self.hub_error("PERSON", "hub.not_known", "")),
             PinResult::CannotCheck | PinResult::NotHub => return None,
         })
     }
@@ -1123,13 +1123,13 @@ impl MadarCore {
             None => self.hub_words("hub.another_device", ""),
         };
         match why {
-            Refusal::NotSaved => self.hub_error("not_saved", "hub.not_saved", ""),
+            Refusal::NotSaved => self.hub_error("NOT_SAVED", "hub.not_saved", ""),
             Refusal::NoHub
             | Refusal::Unreachable
             | Refusal::NotHub
             | Refusal::WrongGeneration
             | Refusal::Gathering
-            | Refusal::Busy => self.hub_error("not_ready", "hub.not_ready", ""),
+            | Refusal::Busy => self.hub_error("NOT_READY", "hub.not_ready", ""),
             // A manager's PIN can approve it: the sheets ask for one.
             Refusal::Person {
                 why: PersonRefusal::NotAllowed | PersonRefusal::OverLimit,
@@ -1138,16 +1138,16 @@ impl MadarCore {
                 resource: "approval".into(),
                 action: self.hub_words("approval.why_not_held", ""),
             },
-            Refusal::Person { .. } => self.hub_error("person", "hub.not_known", ""),
+            Refusal::Person { .. } => self.hub_error("PERSON", "hub.not_known", ""),
             Refusal::UnknownSession | Refusal::SignedOut | Refusal::SessionMismatch => {
-                self.hub_error("person", "hub.sign_in_again", "")
+                self.hub_error("PERSON", "hub.sign_in_again", "")
             }
-            Refusal::Claimed { by } => self.hub_error("being_paid", "hub.being_paid", &named(by)),
+            Refusal::Claimed { by } => self.hub_error("BEING_PAID", "hub.being_paid", &named(by)),
             Refusal::PaymentUnknown => {
-                self.hub_error("payment_unknown", "hub.payment_unknown_short", "")
+                self.hub_error("PAYMENT_UNKNOWN", "hub.payment_unknown_short", "")
             }
             Refusal::CheckFirst { device } => self.hub_error(
-                "check_first",
+                "CHECK_FIRST",
                 "hub.check_first",
                 &self.hub_device_name(device),
             ),
@@ -1159,26 +1159,26 @@ impl MadarCore {
             | Refusal::BadAmount
             | Refusal::NoSuchLine => self.hub_bill_changed(),
             Refusal::BillNotOpen | Refusal::NoSuchBill | Refusal::ClaimFinished => {
-                self.hub_error("bill_closed", "hub.bill_closed", "")
+                self.hub_error("BILL_CLOSED", "hub.bill_closed", "")
             }
             Refusal::NeedsTill | Refusal::NoSuchTill => {
-                self.hub_error("needs_till", "hub.needs_till", "")
+                self.hub_error("NEEDS_TILL", "hub.needs_till", "")
             }
-            Refusal::TillOpen { .. } => self.hub_error("till_open", "hub.till_open", ""),
+            Refusal::TillOpen { .. } => self.hub_error("TILL_OPEN", "hub.till_open", ""),
             Refusal::TillIsCharging { .. } => {
-                self.hub_error("till_charging", "hub.till_charging", "")
+                self.hub_error("TILL_CHARGING", "hub.till_charging", "")
             }
-            Refusal::NotYourTill => self.hub_error("not_your_till", "hub.not_your_till", ""),
-            Refusal::CardStarted => self.hub_error("card_started", "hub.card_started", ""),
-            Refusal::ReferenceNeeded => self.hub_error("reference", "hub.reference_needed", ""),
-            Refusal::DeviceStillHere => self.hub_error("device_here", "hub.device_here", ""),
+            Refusal::NotYourTill => self.hub_error("NOT_YOUR_TILL", "hub.not_your_till", ""),
+            Refusal::CardStarted => self.hub_error("CARD_STARTED", "hub.card_started", ""),
+            Refusal::ReferenceNeeded => self.hub_error("REFERENCE", "hub.reference_needed", ""),
+            Refusal::DeviceStillHere => self.hub_error("DEVICE_HERE", "hub.device_here", ""),
             Refusal::BillPaid | Refusal::VoidBelowPaid => {
-                self.hub_error("paid", "hub.refund_first", "")
+                self.hub_error("PAID", "hub.refund_first", "")
             }
             Refusal::RefundTooBig { .. } => {
-                self.hub_error("refund_too_big", "hub.refund_too_big", "")
+                self.hub_error("REFUND_TOO_BIG", "hub.refund_too_big", "")
             }
-            _ => self.hub_error("refused", "hub.refused", ""),
+            _ => self.hub_error("REFUSED", "hub.refused", ""),
         }
     }
 

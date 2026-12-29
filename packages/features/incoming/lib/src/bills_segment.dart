@@ -143,7 +143,16 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
               : (b.ticketRef ?? bridge.trOr(QueueKeys.noTable)));
     }
 
+    // Being paid somewhere in the shop (hubBillsProvider).
+    final paying = ref.watch(hubBillsProvider);
     MadarStatus statusOf(TicketView b) {
+      if (paying[b.id] case final p?) {
+        return MadarStatus(
+          p.words,
+          tone: MadarTone.warning,
+          glyph: MadarGlyph.lock,
+        );
+      }
       if (b.queuedOffline) {
         return MadarStatus(
           t('waiter.queued'),

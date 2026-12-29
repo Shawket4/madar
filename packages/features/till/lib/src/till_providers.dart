@@ -177,7 +177,7 @@ class TillNotifier extends Notifier<TillState> {
     unawaited(Future<void>.microtask(refresh));
     return TillState(
       isManager: _bridge.can(cap: Cap.tillReadBranch),
-      canForceClose: _bridge.can(cap: Cap.tillForceClose),
+      canForceClose: mayForceClose(_bridge),
     );
   }
 
@@ -224,7 +224,7 @@ class TillNotifier extends Notifier<TillState> {
       queuedOrders: orders?.where((o) => o.queued).length ?? 0,
       movements: movements ?? const [],
       isManager: isManager,
-      canForceClose: _bridge.can(cap: Cap.tillForceClose),
+      canForceClose: mayForceClose(_bridge),
       // Open drawers first — the manager is here to see who is on a till
       // right now; the closed ones are history.
       drawers: [
@@ -286,13 +286,21 @@ class TillNotifier extends Notifier<TillState> {
   /// behind one it refused), the core names it instead of closing on figures
   /// that miss it: those words come back for the screen to show with a way to
   /// Sync, where it is retried or discarded (P1 review S5). Otherwise null.
-  Future<String?> forceClose(String tillId, String reason) async {
+  ///
+  /// [askManager]: this person may not do it alone, and the shop has a main
+  /// device to check a manager's PIN: asked for once, on the same screen.
+  Future<String?> forceClose(
+    String tillId,
+    String reason, {
+    Future<ApprovalView?> Function(String why)? askManager,
+  }) async {
     if (state.forceClosingId != null) return null;
     state = state.copyWith(forceClosingId: tillId);
     try {
-      await _bridge.forceCloseTill(tillId: tillId, reason: reason);
+      final done = await forceCloseAsking(_bridge, tillId, reason, askManager);
       if (_disposed) return null;
       state = state.copyWith(forceClosingId: null);
+      if (!done) return null;
       await refresh();
       return null;
     } on MadarError_Forbidden catch (e) {
@@ -595,13 +603,25 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
 
   /// A manager closes the till left open on the other device, from here, so
   /// this person can open one on this device. [reason] goes on the record.
-  Future<void> forceCloseElsewhere(String reason) async {
+  Future<void> forceCloseElsewhere(
+    String reason, {
+    Future<ApprovalView?> Function(String why)? askManager,
+  }) async {
     final other = state.elsewhere;
     if (other == null || state.forceClosing) return;
     state = state.copyWith(forceClosing: true, error: null);
     try {
-      await _bridge.forceCloseTill(tillId: other.tillId, reason: reason);
+      final done = await forceCloseAsking(
+        _bridge,
+        other.tillId,
+        reason,
+        askManager,
+      );
       if (_disposed) return;
+      if (!done) {
+        state = state.copyWith(forceClosing: false);
+        return;
+      }
       state = state.copyWith(forceClosing: false, elsewhere: null);
       await _checkElsewhere();
     } on MadarError catch (e) {
@@ -2000,3 +2020,34 @@ tillReportProvider = NotifierProvider.autoDispose
     .family<TillReportNotifier, TillReportSheetState, TillReportRequest>(
       TillReportNotifier.new,
     );
+
+/// Closing somebody else's till: the person's own right, or — where the shop
+/// has a main device, which checks a manager's PIN itself — a manager beside
+/// them.
+bool mayForceClose(MadarBridge bridge) =>
+    bridge.can(cap: Cap.tillForceClose) ||
+    (bridge.hubStatus().on && bridge.canAskManager(cap: Cap.tillForceClose));
+
+/// Close it; refused for want of a right, ask a manager's PIN and close it
+/// again with that. `false`: nobody gave one.
+Future<bool> forceCloseAsking(
+  MadarBridge bridge,
+  String tillId,
+  String reason,
+  Future<ApprovalView?> Function(String why)? askManager,
+) async {
+  try {
+    await bridge.forceCloseTill(tillId: tillId, reason: reason);
+    return true;
+  } on MadarError_Forbidden catch (e) {
+    if (e.resource != 'approval' || askManager == null) rethrow;
+    final approval = await askManager(e.action);
+    if (approval == null) return false;
+    await bridge.forceCloseTillApproved(
+      tillId: tillId,
+      reason: reason,
+      approval: approval,
+    );
+    return true;
+  }
+}

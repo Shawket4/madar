@@ -250,6 +250,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       showGuest: _mayReadGuests,
       canMoveBooking: _mayMoveBookings,
       canCall: _mayCall(t.bookingPhone),
+      paying: ref.read(hubBillsProvider)[ticket?.id]?.words,
       onClose: onClose,
       onAction: onAction,
     );
@@ -956,7 +957,10 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
   Widget build(BuildContext context) {
     // The screen's words come through [_w]/[_tr], plain bridge reads. This is
     // what re-pulls them when the language changes under a pushed route.
-    ref.watch(localeGenerationProvider);
+    ref
+      ..watch(localeGenerationProvider)
+      // A bill being paid somewhere in the shop is said on its table.
+      ..watch(hubBillsProvider);
     final locale = ref.watch(localeProvider).locale;
     listenForTableClear(context, ref);
     ref

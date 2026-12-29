@@ -27,6 +27,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show askManagerWith;
 import 'package:feature_till/src/brand_panel.dart';
 import 'package:feature_till/src/till_notices.dart';
 import 'package:feature_till/src/till_providers.dart';
@@ -504,6 +505,7 @@ class _OpenNotices extends ConsumerWidget {
       openTillProvider.select((s) => s.forceClosing),
     );
     final notifier = ref.read(openTillProvider.notifier);
+    final bridge = ref.bridge;
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: Space.lg),
       child: Column(
@@ -513,10 +515,21 @@ class _OpenNotices extends ConsumerWidget {
           if (elsewhere != null)
             TillElsewherePanel(
               elsewhere: elsewhere,
-              canForceClose: isManager,
+              canForceClose: isManager || mayForceClose(bridge),
               forceClosing: forceClosing,
-              onForceClose: (reason) =>
-                  unawaited(notifier.forceCloseElsewhere(reason)),
+              onForceClose: (reason) => unawaited(
+                notifier.forceCloseElsewhere(
+                  reason,
+                  askManager: (why) => askManagerWith(
+                    context,
+                    reason: why,
+                    approve: (pin) => bridge.approveAct(
+                      approverPin: pin,
+                      capKey: Cap.tillForceClose,
+                    ),
+                  ),
+                ),
+              ),
             ),
           if (notice != null && notice.openBillsCount > 0)
             OpenBillsNoticeBanner(notice: notice),

@@ -218,7 +218,7 @@ async fn a_lone_till_waits_then_charges_and_the_bill_is_paid_once() {
         .hub_starting_seconds()
         .is_some_and(|s| (1..=15).contains(&s)));
     let (code, words) = refusal(a.open_till(0, None).await.map(|_| ()));
-    assert_eq!(code, "hub:not_ready");
+    assert_eq!(code, "HUB_NOT_READY");
     assert!(!words.is_empty());
     // Orders never wait.
     let bill = fire(a, 5_000).await;
@@ -237,7 +237,7 @@ async fn a_lone_till_waits_then_charges_and_the_bill_is_paid_once() {
     charge(a, &bill, &t).await.unwrap();
     // The till cannot close with a bill being charged in it.
     let closing = a.close_till(0, None, vec![]).await.map(|_| ());
-    assert_eq!(refusal(closing).0, "hub:till_charging");
+    assert_eq!(refusal(closing).0, "HUB_TILL_CHARGING");
     settle(a, &bill, &t, CASH).await.unwrap();
     let hub = a.hub_running().unwrap();
     hub.with(|r| {
@@ -266,7 +266,7 @@ async fn two_tills_never_charge_one_bill() {
     pass(&both, 1).await;
     assert_eq!(
         refusal(b.open_till(0, None).await.map(|_| ())).0,
-        "hub:till_open"
+        "HUB_TILL_OPEN"
     );
     let bill = fire(a, 5_000).await;
     charge(a, &bill, &t).await.unwrap();
@@ -328,7 +328,7 @@ async fn a_dead_tills_card_payment_needs_the_machines_number() {
     a.hub_card_started(bill.clone()).unwrap();
     assert_eq!(
         refusal(a.hub_let_go(bill.clone(), false)).0,
-        "hub:card_started"
+        "HUB_CARD_STARTED"
     );
     pass(&[a, b], 2).await;
     a.hub_links_stop();
@@ -353,7 +353,7 @@ async fn a_dead_tills_card_payment_needs_the_machines_number() {
     who.may.insert(madar_hub::Act::ResolvePayment);
     people.version += 1;
     hub.with(|r| r.set_people(people));
-    assert_eq!(refusal(mark(Some("  ")).await).0, "hub:reference");
+    assert_eq!(refusal(mark(Some("  ")).await).0, "HUB_REFERENCE");
     mark(Some(" 0042 ")).await.unwrap();
     assert_eq!(state(b, &bill), "free");
     let sent = queued(b, "settle_open_ticket");
