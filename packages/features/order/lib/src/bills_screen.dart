@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show afterPaymentWord;
 import 'package:feature_order/src/bill_screen.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
@@ -278,6 +279,7 @@ class _BillRow extends StatelessWidget {
     return MadarListRow.bill(
       title: tableLabel ?? t.customerName ?? t.ticketRef ?? '',
       meta: [
+        ?afterPaymentWord(bridge, t, atTable: tableLabel != null),
         ?age,
         if (rounds > 0) '${bridge.tr(key: 'tables.round')} $rounds',
         if (t.waiterName?.trim().isNotEmpty ?? false) t.waiterName!,

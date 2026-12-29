@@ -324,6 +324,14 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
                       text: MadarFormat.elapsed(seated, locale: w.locale),
                       tone: waitTone(seated),
                     ),
+                  if (w.ticket?.addedAfterPayment != null)
+                    MadarStatusPill(
+                      MadarStatus(
+                        w.word('bill.after_payment'),
+                        tone: MadarTone.warning,
+                        glyph: MadarGlyph.receipt,
+                      ),
+                    ),
                   if (w.ticket?.queuedOffline ?? false)
                     MadarStatusPill(
                       MadarStatus(

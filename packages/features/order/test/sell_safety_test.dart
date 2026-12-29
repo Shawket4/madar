@@ -646,6 +646,25 @@ void main() {
     expect(bridge.fires, 1);
   });
 
+  test('a round says whether it has gone, never both', () async {
+    for (final waits in [false, true]) {
+      final bridge = _Fake();
+      final c = _container(bridge);
+      final cart = c.read(cartProvider('t1').notifier);
+      await cart.load();
+
+      bridge.fireGate.complete(
+        TicketFiredView(ticketId: 'tk-1', queuedOffline: waits),
+      );
+      await cart.fireOrAddRound();
+
+      expect(
+        c.read(appToastProvider)?.text,
+        coreWord(waits ? 'waiter.not_sent' : 'waiter.fired'),
+      );
+    }
+  });
+
   // The core puts the order's notes on each paper before the cart is emptied
   // (madar-core, every_paper_of_a_round_carries_the_orders_notes).
   test("a round's papers are asked for once it is fired, not before", () async {
