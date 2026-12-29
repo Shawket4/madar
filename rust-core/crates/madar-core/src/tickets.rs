@@ -696,6 +696,10 @@ mod tests {
     #[test]
     fn line_view_reads_frozen_json() {
         let it = models::OpenTicketItemView {
+            line_no: None,
+            void_reason: None,
+            voided_at: None,
+            voided_by: None,
             item_name: None,
             quantity: None,
             deals_amount: None,
@@ -795,7 +799,10 @@ mod tests {
         let tax = (subtotal as f64 * rate).round() as i64;
         models::OpenTicketView {
             added_after_payment: None,
+            added_after: None,
             added_after_void: None,
+            client_key: None,
+            rounds: None,
             id: uuid::Uuid::new_v4(),
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
@@ -835,6 +842,10 @@ mod tests {
             timezone: None,
             items: vec![
                 models::OpenTicketItemView {
+                    line_no: None,
+                    void_reason: None,
+                    voided_at: None,
+                    voided_by: None,
                     item_name: None,
                     quantity: None,
                     deals_amount: None,
@@ -849,6 +860,10 @@ mod tests {
                     voided: false,
                 },
                 models::OpenTicketItemView {
+                    line_no: None,
+                    void_reason: None,
+                    voided_at: None,
+                    voided_by: None,
                     item_name: None,
                     quantity: None,
                     deals_amount: None,
@@ -974,7 +989,10 @@ mod tests {
     fn to_view_flattens_double_options() {
         let v = models::OpenTicketView {
             added_after_payment: None,
+            added_after: None,
             added_after_void: None,
+            client_key: None,
+            rounds: None,
             id: uuid::Uuid::new_v4(),
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
