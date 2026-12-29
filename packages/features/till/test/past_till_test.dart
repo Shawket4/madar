@@ -32,8 +32,8 @@ const _past = TillSummaryView(
   closedAt: '2026-12-14T16:00:00Z',
   openingCashMinor: 20000,
   closingDeclaredMinor: 30000,
-  closingSystemMinor: 30000,
-  discrepancyMinor: 0,
+  closingSystemMinor: 32500,
+  discrepancyMinor: -2500,
   status: 'closed',
   isOpen: false,
   verification: 'server',
@@ -41,6 +41,9 @@ const _past = TillSummaryView(
 );
 
 class _Bridge implements MadarBridge {
+  /// The branch's close report rule.
+  String closeReport = 'show';
+
   final List<Symbol> asked = [];
 
   /// What the device holds of the past till.
@@ -57,7 +60,7 @@ class _Bridge implements MadarBridge {
     if (can != null) return can;
     if (name == #tr) return i.namedArguments[#key];
     if (name == #locale) return 'en';
-    if (name == #tillCloseReport) return 'show';
+    if (name == #tillCloseReport) return closeReport;
     if (name == #paymentMethodLabel) return 'Cash';
     if (name == #isRtl) return false;
     if (name == #clockSkewMinutes) return 0;
@@ -134,6 +137,22 @@ Future<ProviderContainer> _pastTill(WidgetTester tester, _Bridge b) async {
 }
 
 void main() {
+  for (final (rule, shown) in [('show', true), ('hide', false)]) {
+    testWidgets('a branch whose close report says $rule '
+        '${shown ? 'lists' : 'never lists'} the difference', (tester) async {
+      await _pump(
+        tester,
+        _Bridge()..closeReport = rule,
+        const TillHistoryScreen(),
+      );
+      expect(find.text('Hany'), findsOneWidget);
+      expect(find.textContaining('30000'), findsOneWidget);
+      final n = shown ? findsOneWidget : findsNothing;
+      expect(find.text('till.difference'), n);
+      expect(find.textContaining('2500'), n);
+    });
+  }
+
   testWidgets('sales that arrive after the till was opened are shown', (
     tester,
   ) async {

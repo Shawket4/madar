@@ -257,6 +257,8 @@ class _DrawerState extends State<_Drawer> {
       meta:
           '${t('till.opened_at')} '
           '${MadarFormat.isolate(bridge.formatStamp(rfc3339: s.openedAt))}',
+      // Beside the opening count the card is narrow: the hour wraps, whole.
+      metaLines: 2,
       minor: s.closingDeclaredMinor,
       currency: widget.currency,
       status: status,

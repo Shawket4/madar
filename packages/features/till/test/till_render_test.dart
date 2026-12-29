@@ -303,8 +303,8 @@ const _drawers = <TillSummaryView>[
     openedAt: '2026-09-11T15:00:00Z',
     closedAt: '2026-09-11T23:10:00Z',
     openingCashMinor: 85000,
-    closingDeclaredMinor: 91000,
-    closingSystemMinor: 91000,
+    closingDeclaredMinor: 181140,
+    closingSystemMinor: 181140,
     discrepancyMinor: 0,
     status: 'closed',
     isOpen: false,
@@ -316,6 +316,9 @@ const _drawers = <TillSummaryView>[
 /// A bridge that answers what the Till asks, from fixtures. [till] null is
 /// a till with no drawer open; [online] false drives the honest tags.
 class _FakeBridge implements MadarBridge {
+  /// The day stamps are read on; null: the stamp's own day.
+  DateTime? today;
+
   _FakeBridge({
     this.till = _till,
     this.role = 'teller',
@@ -508,7 +511,7 @@ class _FakeBridge implements MadarBridge {
       final at = DateTime.parse(invocation.namedArguments[#rfc3339] as String);
       return MadarFormat.stamp(
         at,
-        DateTime(at.year, at.month, at.day),
+        today ?? DateTime(at.year, at.month, at.day),
         locale: lang,
       );
     }
@@ -1113,6 +1116,34 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(DrawersCard), findsOneWidget);
+  });
+
+  testWidgets('beside the opening count, each drawer still says when it '
+      'opened in full', (tester) async {
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: _FakeBridge(till: null, role: 'branch_manager')
+        ..today = DateTime(2026, 12, 29),
+      // The room the till has beside its rail on a landscape tablet.
+      size: const Size(1106, 834),
+      theme: MadarTheme.light(),
+      name: 'ipad-no-shift-manager',
+    );
+    final lines = find.descendant(
+      of: find.byType(DrawersCard),
+      matching: find.textContaining(_en['till.opened_at']!),
+    );
+    expect(lines, findsWidgets);
+    for (final e in lines.evaluate()) {
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byElementPredicate((x) => x == e),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(text.didExceedMaxLines, isFalse, reason: text.text.toPlainText());
+    }
   });
 
   testWidgets('the Till on a phone, in Arabic', (tester) async {
