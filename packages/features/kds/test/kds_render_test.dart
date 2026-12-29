@@ -234,9 +234,13 @@ class _FakeBridge implements MadarBridge {
     this.outbox = const [],
     this.online = true,
     this.bumpError,
+    this.hub = false,
   }) : tickets = tickets ?? _tickets(arabic: rtl);
 
   final bool rtl;
+
+  /// The branch has a main device.
+  final bool hub;
   List<KdsTicketView> tickets;
   final List<OutboxItemView> outbox;
   final bool online;
@@ -256,6 +260,10 @@ class _FakeBridge implements MadarBridge {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
+    if (name == #hubStatus) {
+      return HubStatusView(isOn: hub, here: false, ready: hub, problem: '');
+    }
+    if (name == #formatTime) return '2:05 PM';
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
       // Else the core's own words; a key it lacks comes back as the key —
@@ -682,6 +690,40 @@ void main() {
       const KdsState().outboxStateFor(const TillConnection()),
       OutboxState.checking,
     );
+  });
+
+  testWidgets('an old card says when it was ordered, only with a main device', (
+    tester,
+  ) async {
+    KdsTicketView aged(String id, int minutes) => KdsTicketView(
+      id: id,
+      kitchenRef: null,
+      tableLabel: id,
+      roundNumber: 1,
+      sourceType: 'open_ticket',
+      status: 'firing',
+      createdAt: _ago(minutes),
+      items: [_line('l-$id', 'Water')],
+    );
+    final both = [aged('T-old', 16), aged('T-new', 13)];
+    await _mount(
+      tester,
+      size: _ipad,
+      bridge: _FakeBridge(tickets: both, hub: true),
+    );
+    expect(find.text('Ordered at 2:05 PM'), findsOneWidget);
+    await _mount(
+      tester,
+      size: _ipad,
+      bridge: _FakeBridge(tickets: both, hub: true, rtl: true),
+    );
+    expect(find.text('اتطلب الساعة 2:05 PM'), findsOneWidget);
+    await _mount(
+      tester,
+      size: _ipad,
+      bridge: _FakeBridge(tickets: both),
+    );
+    expect(find.textContaining('Ordered at'), findsNothing);
   });
 
   group('the banners follow the connection state', () {

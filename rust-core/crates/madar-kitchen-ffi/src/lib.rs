@@ -148,6 +148,9 @@ pub struct Ticket {
     /// When it was fired, on the branch's wall clock (`2026-12-28T19:05:00`,
     /// no zone): the time a card shows. `created_at` is for ages only.
     pub fired_at_wall: Option<String>,
+    /// "Ordered at 2:05 PM", for a card older than 15 minutes; only where the
+    /// branch has a main device.
+    pub ordered_at: Option<String>,
     pub items: Vec<Line>,
     /// When the kitchen finished it (its last line bumped), for a ticket the
     /// board keeps a while after that: the Expo's Ready lane and Recall (sweep
@@ -484,6 +487,7 @@ impl KitchenCore {
                             &t.source_type,
                         ),
                         fired_at_wall: core.branch_wall_time(t.created_at.clone()),
+                        ordered_at: core.kitchen_ordered_at(&t.created_at),
                         id: t.id,
                         kitchen_ref: t.kitchen_ref,
                         table_label: t.table_label,
@@ -607,7 +611,9 @@ impl KitchenCore {
     /// A new secret for the system's key storage: store it, read it back, give
     /// what was read to [`Self::hub_unlock`]. Never log it.
     pub fn hub_new_secret(&self) -> Result<String, KitchenError> {
-        self.core.hub_new_secret().map_err(|e| human(&self.core, &e))
+        self.core
+            .hub_new_secret()
+            .map_err(|e| human(&self.core, &e))
     }
 
     /// Open this screen's key with the secret the system's storage gave.
@@ -619,7 +625,12 @@ impl KitchenCore {
     /// The same on Windows and Linux, where the core keeps the secret.
     pub async fn hub_unlock_desktop(&self) -> Result<(), KitchenError> {
         let core = self.core.clone();
-        on_rt(async move { core.hub_unlock_desktop().await.map_err(|e| human(&core, &e)) }).await?
+        on_rt(async move {
+            core.hub_unlock_desktop()
+                .await
+                .map_err(|e| human(&core, &e))
+        })
+        .await?
     }
 
     /// The app went behind another one (`false`) or came back.

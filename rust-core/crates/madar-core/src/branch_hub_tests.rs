@@ -36,6 +36,16 @@ pub(crate) fn list_of(
     devices: &[(&MadarCore, Option<PublicKey>)],
     standing: madar_hub::line::Standing,
 ) -> SignedList {
+    let each: Vec<_> = devices.iter().map(|(c, k)| (*c, *k, standing)).collect();
+    list_each(version, on, &each)
+}
+
+/// [`list`], of devices that each stand in the shop in their own way.
+pub(crate) fn list_each(
+    version: i64,
+    on: bool,
+    devices: &[(&MadarCore, Option<PublicKey>, madar_hub::line::Standing)],
+) -> SignedList {
     let body = serde_json::to_string(&ListBody {
         v: ListBody::VERSION,
         org_id: ORG.into(),
@@ -45,11 +55,11 @@ pub(crate) fn list_of(
         hub_on: on,
         devices: devices
             .iter()
-            .map(|(core, key)| ListedDevice {
+            .map(|(core, key, standing)| ListedDevice {
                 device: madar_hub::DeviceId::new(core.lan_device_id()),
                 key: *key,
                 name: "Till".into(),
-                standing,
+                standing: *standing,
                 registered_at_ms: 1,
                 checks_pins: true,
             })

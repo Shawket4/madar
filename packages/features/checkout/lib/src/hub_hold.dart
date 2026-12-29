@@ -91,6 +91,9 @@ abstract final class HubRefusal {
 ///
 /// The lock is the core's settle, which asks by itself; this asks EARLIER, so
 /// that nobody takes money for a bill another till is being paid for.
+/// What is said of a bill that anybody may charge.
+const _free = {'not_sent', 'mail_waiting', 'mail_refused', 'from_server'};
+
 class HubHoldNotifier extends Notifier<HubHold?> {
   bool _live = false;
   bool _asking = false;
@@ -227,8 +230,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   HubBillView? _of(String id) => _bridge
       .hubBills()
       .where((b) => b.ticketId == id || b.billKey == id)
-      // A round of it still on its way keeps nobody from charging it.
-      .where((b) => b.state != 'not_sent')
+      // A round of it still on its way, or how old this device's copy is,
+      // keeps nobody from charging it.
+      .where((b) => !_free.contains(b.state))
       .firstOrNull;
 
   void _set(HubHold? hold) {

@@ -14,16 +14,24 @@
 //! **Where the branch never had a hub, none of this runs**: the first
 //! [`MadarCore::hub_pass`] looks for one key, once, and writes nothing.
 //!
+//! A phone that cannot reach the main device leaves its rounds with the server
+//! for it, and the main device fetches them (phase A5b): in the same pass, by
+//! the rules of `madar_hub_run::mail`. The phone's own rows stay in its queue
+//! until the shop's log ends them, whatever became of the letter.
+//!
 //! After a switch-off, for a week, the log's own rest is sent from every device
 //! that could have been the hub (`madar_hub_run::after`).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use madar_hub::cloud::{ActAnswer, HubPush, HubPushAnswer};
-use madar_hub::{Generation, Op};
+use madar_hub::cloud::{
+    ActAnswer, CollectAnswer, HubMailAnswer, HubMailRequest, HubPush, HubPushAnswer, MailState,
+};
+use madar_hub::{BillId, Generation, Node, Op};
 use madar_hub_run::after::After;
 use madar_hub_run::desk::act_of;
+use madar_hub_run::mail::{Collecting, Letters};
 use madar_hub_run::post::{heard, Failed, Fate, Post, Then};
 use madar_hub_run::{sqlite, Change, Shared};
 use madar_outbox::pump::PassReport;
@@ -57,6 +65,10 @@ pub(crate) struct Sending {
     after: Mutex<Option<Leftover>>,
     /// How much of the log the server had, the last time a pass was asked for.
     confirmed: AtomicU64,
+    /// What this device left with the server for the main device.
+    letters: Mutex<Letters>,
+    /// What the others left, on the main device.
+    collecting: Mutex<Collecting>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -101,6 +113,17 @@ impl Sending {
         *lock(&self.token) = None;
         self.wants.store(false, SeqCst);
         self.confirmed.store(0, SeqCst);
+        *lock(&self.letters) = Letters::default();
+        *lock(&self.collecting) = Collecting::default();
+    }
+
+    /// The bills with a round no main device is known to have, and how far it
+    /// got through the server.
+    pub(crate) fn unsent(
+        &self,
+        node: &Node,
+    ) -> std::collections::BTreeMap<BillId, Option<MailState>> {
+        lock(&self.letters).bills(node)
     }
 }
 
@@ -110,6 +133,25 @@ impl MadarCore {
     pub(crate) fn hub_look_at_rows(&self, hub: &Shared) {
         let now = hub.with(|r| r.node().confirmed_news());
         if self.hub_sending().confirmed.swap(now, SeqCst) != now {
+            self.hub_sending().wants.store(true, SeqCst);
+            self.wake_pump();
+        }
+    }
+
+    /// It is time to look for rounds left with the server, or to leave some
+    /// there. Called as time passes.
+    pub(crate) fn hub_look_at_mail(&self, hub: &Shared) {
+        let now = self.corrected_now_ms();
+        let due = hub.with(|r| {
+            let node = r.node();
+            if node.collects_mail() {
+                lock(&self.hub_sending().collecting).is_time(now)
+            } else {
+                let ops = node.for_the_mail();
+                lock(&self.hub_sending().letters).next(now, &ops).is_some()
+            }
+        });
+        if due {
             self.hub_sending().wants.store(true, SeqCst);
             self.wake_pump();
         }
@@ -125,6 +167,7 @@ impl MadarCore {
         }
         self.hub_sending().wants.store(false, SeqCst);
         self.hub_post().await;
+        self.hub_mail().await;
         let Some(hub) = self.hub_running() else {
             return Ok(false);
         };
@@ -343,6 +386,105 @@ impl MadarCore {
         self.wake_pump();
     }
 
+    // ── Rounds that go through the server ───────────────────────────────────
+
+    /// The main device fetches what was left for it; a device that cannot reach
+    /// one leaves its rounds. What does not fit in one pass goes in the next.
+    async fn hub_mail(&self) {
+        for _ in 0..POSTS_A_PASS {
+            let Some(hub) = self.hub_running() else {
+                return;
+            };
+            let now = self.corrected_now_ms();
+            let (collects, ops) = hub.with(|r| (r.node().collects_mail(), r.node().for_the_mail()));
+            let heard = if collects {
+                self.hub_collect(&hub, now).await
+            } else {
+                let next = lock(&self.hub_sending().letters).next(now, &ops);
+                match next {
+                    Some(letters) => Some(self.hub_leave(&letters).await),
+                    None => return,
+                }
+            };
+            let then = match heard {
+                None => return,
+                Some(Ok(())) => {
+                    self.note_connectivity(true);
+                    continue;
+                }
+                Some(Err((why, then))) => {
+                    match why {
+                        Failed::Network => self.note_connectivity(false),
+                        Failed::NoCredential => {}
+                        Failed::Status { .. } => self.note_connectivity(true),
+                    }
+                    then
+                }
+            };
+            match then {
+                Then::Wait => {}
+                Then::NewSession => *lock(&self.hub_sending().token) = None,
+                Then::NewList => {
+                    self.hub_refresh_list().await;
+                }
+            }
+        }
+    }
+
+    /// `None`: not yet.
+    async fn hub_collect(&self, hub: &Shared, now: i64) -> Option<Result<(), (Failed, Then)>> {
+        let ask = {
+            let collecting = lock(&self.hub_sending().collecting);
+            collecting.is_time(now).then(|| collecting.request())?
+        };
+        let said = self
+            .hub_says("/devices/me/hub-mail/collect", &ask)
+            .await
+            .and_then(|text| read::<CollectAnswer>(&text));
+        let now = self.corrected_now_ms();
+        Some(match said {
+            Ok(answer) => {
+                // Written down here before the server is told that it was.
+                let dealt = hub.with(|r| r.mail_came(&answer.items));
+                lock(&self.hub_sending().collecting).answered(now, dealt);
+                self.hub_hear();
+                Ok(())
+            }
+            Err(why) => {
+                let then = lock(&self.hub_sending().collecting).failed(now, &why);
+                Err((why, then))
+            }
+        })
+    }
+
+    async fn hub_leave(&self, letters: &HubMailRequest) -> Result<(), (Failed, Then)> {
+        let said = match self.device_credential() {
+            None => Err(Failed::NoCredential),
+            Some(credential) => {
+                let device = self.lan_device_id();
+                let me = [
+                    (net::header::DEVICE, device.as_str()),
+                    (net::header::DEVICE_TOKEN, credential.as_str()),
+                ];
+                self.hub_said_by_server("/devices/me/hub-mail", letters, None, &me)
+                    .await
+                    .and_then(|text| read::<HubMailAnswer>(&text))
+            }
+        };
+        let now = self.corrected_now_ms();
+        let mut mine = lock(&self.hub_sending().letters);
+        match said {
+            Ok(answer) => {
+                mine.answered(now, &answer);
+                Ok(())
+            }
+            Err(why) => {
+                let then = mine.failed(now, letters, &why);
+                Err((why, then))
+            }
+        }
+    }
+
     // ── After the switch-off ────────────────────────────────────────────────
 
     /// The hub was switched off here: for a week, what the log has and the
@@ -454,6 +596,13 @@ impl MadarCore {
     }
 
     async fn hub_push(&self, push: &HubPush) -> Result<HubPushAnswer, Failed> {
+        let text = self.hub_says("/sync/hub", push).await?;
+        read(&text)
+    }
+
+    /// Say something to the server as the shop's main device, with this
+    /// device's own session for that.
+    async fn hub_says<B: serde::Serialize>(&self, path: &str, body: &B) -> Result<String, Failed> {
         let credential = self.device_credential().ok_or(Failed::NoCredential)?;
         let device = self.lan_device_id();
         let me = [
@@ -473,10 +622,7 @@ impl MadarCore {
                 new.token
             }
         };
-        let text = self
-            .hub_said_by_server("/sync/hub", push, Some(&token), &me)
-            .await?;
-        read(&text)
+        self.hub_said_by_server(path, body, Some(&token), &me).await
     }
 
     async fn hub_said_by_server<B: serde::Serialize>(

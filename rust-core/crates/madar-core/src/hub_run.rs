@@ -21,6 +21,7 @@ use madar_authz::{
     decide, guard, needs_a_manager, Cap, Decision, EffectiveSet, LimitKey, Request, RoleKind,
 };
 use madar_hub::charging::{Charging, WayOut};
+use madar_hub::cloud::MailState;
 use madar_hub::people::PersonRefusal;
 use madar_hub::{
     Act, ApprovalId, AskAct, BillId, ClaimId, DeviceId, EventId, Generation, HubTimings, Limit,
@@ -43,7 +44,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::hub_ask::{Asked, Asking, Before, Gate, What};
 use crate::hub_send::Sending;
 use crate::store::{NewOutboxOp, OutboxItem, Store};
-use crate::{changes, checkout, i18n, session, tickets, MadarCore};
+use crate::{changes, checkout, i18n, session, tickets, timefmt, MadarCore};
 
 /// How often the running hub is told that time passes.
 const TICK: Duration = Duration::from_millis(250);
@@ -186,8 +187,11 @@ pub struct HubBillView {
     pub bill_key: String,
     /// The bill, by the server's id when this device knows it.
     pub ticket_id: String,
-    /// `free`, `being_paid`, `payment_unknown` or `check_first`; `not_sent`: free,
-    /// and a round of it made here has not reached the main device.
+    /// `free`, `being_paid`, `payment_unknown` or `check_first`. All the others
+    /// are free. A round of it made here: `not_sent`, on this device only;
+    /// `mail_waiting`, with the server until the main device fetches it;
+    /// `mail_refused`, the main device will not have it. `from_server`: this
+    /// device is out of the shop's reach and shows what the server last had.
     pub state: String,
     /// On this very device.
     pub here: bool,
@@ -569,6 +573,7 @@ impl MadarCore {
         }
         self.hub_hear();
         self.hub_look_at_rows(&hub);
+        self.hub_look_at_mail(&hub);
         let shown = Some((self.hub_status(), self.hub_bills()));
         let mut last = lock(&self.hub.running.shown);
         if *last != shown {
@@ -1963,31 +1968,75 @@ impl MadarCore {
             .collect()
     }
 
+    /// The open bills as the server last had them, for a device that is out of
+    /// the shop's reach: each says when it last changed there, since the shop
+    /// may know more. Nothing for a row that does not say.
+    fn hub_bills_from_server(&self) -> Vec<HubBillView> {
+        let Some(branch) = self.bound_branch() else {
+            return Vec::new();
+        };
+        let locale = self.current_locale();
+        crate::sync_pull::rows_of_type(&self.store, &branch, "open_ticket")
+            .iter()
+            .filter(|row| row["status"] == "open")
+            .filter_map(|row| {
+                let id = row.get("id")?.as_str()?;
+                let at = row.get("updated_at")?.as_str()?;
+                let time = timefmt::format(&self.store, at, timefmt::TimeStyle::Time, &locale);
+                Some(HubBillView {
+                    bill_key: row["client_key"].as_str().unwrap_or(id).to_string(),
+                    ticket_id: id.to_string(),
+                    state: "from_server".into(),
+                    words: self
+                        .hub_words("hub.last_updated", "")
+                        .replace("{time}", &time),
+                    ..Default::default()
+                })
+            })
+            .collect()
+    }
+
     /// Every bill someone is charging or whose payment must be looked at, and
     /// every one with a round nobody else has yet.
     pub fn hub_bills(&self) -> Vec<HubBillView> {
         let Some(hub) = self.hub_running() else {
             return Vec::new();
         };
-        let (busy, unsent) = hub.with(|r| {
+        let (busy, unsent, far) = hub.with(|r| {
             let n = r.node();
             let open = n.state().bills.iter().filter(|(_, b)| b.is_open());
             let busy: Vec<(BillId, Charging)> = open
                 .map(|(id, _)| (id.clone(), n.charging(id)))
                 .filter(|(_, c)| *c != Charging::Free)
                 .collect();
-            (busy, n.bills_not_sent())
+            (busy, self.hub_sending().unsent(n), n.out_of_reach())
         });
         let mut views: Vec<HubBillView> = Vec::new();
-        for id in unsent {
+        for (id, letter) in unsent {
+            let (state, words) = match letter {
+                None => ("not_sent", "hub.not_sent"),
+                Some(MailState::Waiting) => ("mail_waiting", "hub.mail_waiting"),
+                Some(MailState::Refused) => ("mail_refused", "hub.mail_refused"),
+                // The main device has it.
+                Some(MailState::Taken) => continue,
+            };
             // Who is charging it comes first.
             if busy.iter().all(|(b, _)| *b != id) {
                 let mut view = self.hub_bill_view(&id, Charging::Free);
-                view.state = "not_sent".into();
+                view.state = state.into();
                 view.here = true;
-                view.words = self.hub_words("hub.not_sent", "");
+                view.words = self.hub_words(words, "");
                 views.push(view);
             }
+        }
+        if far {
+            let said: BTreeSet<String> = views
+                .iter()
+                .map(|v| v.bill_key.clone())
+                .chain(busy.iter().map(|(b, _)| b.to_string()))
+                .collect();
+            let old = self.hub_bills_from_server();
+            views.extend(old.into_iter().filter(|v| !said.contains(&v.bill_key)));
         }
         views.extend(busy.into_iter().map(|(id, c)| self.hub_bill_view(&id, c)));
         views

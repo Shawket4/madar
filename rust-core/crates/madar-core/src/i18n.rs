@@ -1291,6 +1291,7 @@ fn en(key: &str) -> Option<&'static str> {
         "kitchen.slip_cancelled" => "CANCELLED",
         "kitchen.slip_reprint" => "REPRINT {time}",
         "kitchen.slip_maybe_copy" => "MAY BE A COPY {time}",
+        "kitchen.ordered_at" => "Ordered at {time}",
         "kitchen.not_seen_table" => "The kitchen screen isn't answering. The kitchen can't see table {table}'s round",
         "kitchen.not_seen_order" => "The kitchen screen isn't answering. The kitchen can't see order {ref}",
         "kitchen.not_seen_any" => "The kitchen screen isn't answering. The kitchen can't see an order",
@@ -2719,6 +2720,11 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.card_declined" => "The card was declined",
         "hub.may_have_more" => "Offline, and may have more for this bill: {device}",
         "hub.not_sent" => "Not sent yet. The kitchen and the till can't see this.",
+        "hub.mail_waiting" => {
+            "Sent, waiting for the shop. The kitchen and the till can't see this yet."
+        }
+        "hub.mail_refused" => "The shop did not take this. Tell the till.",
+        "hub.last_updated" => "Last updated {time}",
         "hub.not_running" => {
             "This device can't work with the shop's main device yet. Bring it online for a moment."
         }
@@ -4529,6 +4535,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "kitchen.slip_cancelled" => "ملغي",
         "kitchen.slip_reprint" => "إعادة طباعة {time}",
         "kitchen.slip_maybe_copy" => "قد تكون نسخة {time}",
+        "kitchen.ordered_at" => "اتطلب الساعة {time}",
         "kitchen.not_seen_table" => "شاشة المطبخ لا تستجيب. المطبخ لا يرى جولة طاولة {table}",
         "kitchen.not_seen_order" => "شاشة المطبخ لا تستجيب. المطبخ لا يرى الطلب {ref}",
         "kitchen.not_seen_any" => "شاشة المطبخ لا تستجيب. هناك طلب لا يراه المطبخ",
@@ -5896,6 +5903,11 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.card_going" => "الكارت في الماكينة",
         "hub.card_declined" => "الكارت اترفض",
         "hub.not_sent" => "لسه ما اتبعتش. المطبخ والكاشير مش شايفينه.",
+        "hub.mail_waiting" => {
+            "اتبعت، ومستني الفرع يستلمه. المطبخ والكاشير لسه مش شايفينه."
+        }
+        "hub.mail_refused" => "الفرع ماستلمش الطلب ده. بلّغ الكاشير.",
+        "hub.last_updated" => "آخر تحديث {time}",
         "hub.may_have_more" => "مش متصل، وممكن يكون عليه طلبات تانية للفاتورة دي: {device}",
         "hub.not_running" => {
             "الجهاز ده لسه مش شغال مع الجهاز الرئيسي للفرع. وصّله بالإنترنت شوية."

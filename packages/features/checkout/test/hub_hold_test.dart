@@ -205,6 +205,14 @@ void main() {
     expect(hub.asked, ['charge', 'charge']);
     expect(find.byType(HubHoldPanel), findsNothing);
     expect(_barOn(tester), isTrue);
+    // Nor one left with the server, nor how old this copy of the bill is.
+    for (final state in ['mail_waiting', 'mail_refused', 'from_server']) {
+      hub.bills = [_bill(state)];
+      container.read(ticketTickProvider.notifier).bump();
+      await settleCharge(tester);
+      expect(find.byType(HubHoldPanel), findsNothing, reason: state);
+      expect(_barOn(tester), isTrue, reason: state);
+    }
   });
 
   testWidgets('a till that is gone: a manager frees the bill with a PIN', (

@@ -133,6 +133,8 @@ struct Ticket {
     status: String,
     created_at: String,
     fired_at_wall: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ordered_at: Option<String>,
     items: Vec<Line>,
     finished_at: Option<String>,
 }
@@ -234,6 +236,7 @@ async fn kitchen_tickets(k: State<'_, Kitchen>) -> Answer<Vec<Ticket>> {
             status: t.status,
             created_at: t.created_at,
             fired_at_wall: t.fired_at_wall,
+            ordered_at: t.ordered_at,
             items: t
                 .items
                 .into_iter()

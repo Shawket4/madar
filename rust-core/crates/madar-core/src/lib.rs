@@ -108,6 +108,8 @@ mod hub_ask_tests;
 mod hub_hear;
 #[cfg(test)]
 mod hub_hear_tests;
+#[cfg(test)]
+mod hub_mail_tests;
 pub mod hub_run;
 #[cfg(test)]
 mod hub_run_tests;

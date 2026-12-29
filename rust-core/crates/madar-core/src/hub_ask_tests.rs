@@ -48,7 +48,7 @@ pub(crate) fn may(core: &MadarCore, person: &str, acts: &[Act]) {
 }
 
 /// The server's own row of a thing, as a pull leaves it.
-fn row(core: &MadarCore, ty: &str, id: &str, data: &Value) {
+pub(crate) fn row(core: &MadarCore, ty: &str, id: &str, data: &Value) {
     core.store
         .with_conn(|c| {
             c.execute(
