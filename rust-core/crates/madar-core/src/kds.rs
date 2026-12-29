@@ -50,13 +50,13 @@ impl TapDish {
         }
     }
 
-    /// Is `l` that dish? A size only one of them names says nothing, as at the
-    /// server.
-    pub(crate) fn is(&self, l: &KdsLineView) -> bool {
-        l.name == self.name
-            && (l.size_label == self.size_label
-                || l.size_label.is_none()
-                || self.size_label.is_none())
+    /// Are they one dish? A size only one of them names says nothing, as at the
+    /// server; and one may have the till's language, the other the server's.
+    pub(crate) fn same(&self, other: &TapDish, store: &crate::store::Store) -> bool {
+        (other.size_label == self.size_label
+            || other.size_label.is_none()
+            || self.size_label.is_none())
+            && (other.name == self.name || crate::menu::one_dish(store, &self.name, &other.name))
     }
 
     /// The dish a LAN tap (its data, or its replay op) names. An older screen
@@ -994,16 +994,16 @@ pub(crate) fn overlay_lan_tickets(feed: &mut Vec<KdsTicketView>, lan: Vec<KdsTic
 
 /// Mark a line bumped/un-bumped across a set of (LAN-overlay) tickets — so a bump
 /// relayed over the LAN greys the line on a peer's board too, not just the bumper's.
-/// Only while the line still holds the `dish` that was tapped, when it is known.
+/// Only on a line that `still` holds the dish that was tapped.
 pub(crate) fn apply_lan_bump(
     tickets: &mut [KdsTicketView],
     item_id: &str,
     bumped: bool,
-    dish: Option<&TapDish>,
+    still: impl Fn(&KdsLineView) -> bool,
 ) {
     for t in tickets.iter_mut() {
         for l in t.items.iter_mut() {
-            if l.id == item_id && dish.is_none_or(|d| d.is(l)) {
+            if l.id == item_id && still(l) {
                 l.bumped = bumped;
             }
         }

@@ -660,12 +660,18 @@ impl MadarCore {
         // the ticket is newer than when it was heard.
         let heard = self.heard_taps();
         let mut bumps = self.pending_bumps();
-        bumps.retain(|(line, ..)| !heard.contains_key(line));
+        bumps.retain(|(line, _, dish)| {
+            heard
+                .get(line)
+                .is_none_or(|(_, _, other)| !self.one_tapped_dish(dish, other))
+        });
         let lay_taps = |t: &mut kds::KdsTicketView| {
             let row = row_seqs.get(&t.id);
             let mut taps: Vec<(String, bool)> = Vec::new();
             for l in &t.items {
-                let same = |dish: &Option<kds::TapDish>| dish.as_ref().is_none_or(|d| d.is(l));
+                let same = |dish: &Option<kds::TapDish>| {
+                    self.one_tapped_dish(dish, &Some(kds::TapDish::of(l)))
+                };
                 let own = bumps.iter().filter(|(id, _, d)| *id == l.id && same(d));
                 taps.extend(own.map(|(id, bumped, _)| (id.clone(), *bumped)));
                 // A LAN copy took another screen's tap when it was heard.

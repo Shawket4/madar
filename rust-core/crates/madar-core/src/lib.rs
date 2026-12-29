@@ -2131,6 +2131,15 @@ impl MadarCore {
             .collect()
     }
 
+    /// May two taps on one line be on one dish? One that names none (an older
+    /// screen's) may be on any.
+    fn one_tapped_dish(&self, a: &Option<kds::TapDish>, b: &Option<kds::TapDish>) -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => a.same(b, &self.store),
+            _ => true,
+        }
+    }
+
     /// The latest tap on a dish when another screen made it: finished or taken
     /// back, and the dish. `None`: nobody's, or this device's own.
     fn tap_elsewhere(&self, line: &str) -> Option<(bool, Option<kds::TapDish>)> {
@@ -3064,7 +3073,7 @@ impl MadarCore {
                 .as_str()
                 .and_then(|line| self.tap_elsewhere(line));
             let dish = kds::TapDish::said(&envelope);
-            let newer = newer.filter(|(_, d)| d.is_none() || dish.is_none() || *d == dish);
+            let newer = newer.filter(|(_, d)| self.one_tapped_dish(d, &dish));
             if let Some((bumped, _)) = newer {
                 envelope["op"] = if bumped {
                     "bump_kitchen_item"
@@ -5192,7 +5201,9 @@ fn lan_kds_apply_bump(
     now_ms: i64,
 ) {
     let mut v = lan_kds_read(store);
-    kds::apply_lan_bump(&mut v, item_id, bumped, dish);
+    kds::apply_lan_bump(&mut v, item_id, bumped, |l| {
+        dish.is_none_or(|d| d.same(&kds::TapDish::of(l), store))
+    });
     lan_kds_write(store, &v, now_ms);
 }
 
