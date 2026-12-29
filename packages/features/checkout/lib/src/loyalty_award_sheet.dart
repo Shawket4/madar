@@ -151,7 +151,7 @@ class _LoyaltyAwardSheetState extends ConsumerState<LoyaltyAwardSheet> {
           'checkmark.seal',
           colors.accent,
         ),
-        LoyaltyAwardOutcome(pointsAwarded: 0) => (
+        _ when loyaltyNothingEarned(outcome) => (
           'exclamationmark.circle',
           colors.textSecondary,
         ),
