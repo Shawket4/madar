@@ -470,8 +470,8 @@ void main() {
     // Back at once: nobody notices.
     hub
       ..mine = false
-      ..ranOut = words;
-    hub.answer = Completer();
+      ..ranOut = words
+      ..answer = Completer();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(hub.asked, ['charge', 'charge']);
