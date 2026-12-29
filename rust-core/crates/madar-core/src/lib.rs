@@ -106,6 +106,9 @@ mod hub_secret;
 pub mod hub_run;
 #[cfg(test)]
 mod hub_run_tests;
+mod hub_send;
+#[cfg(test)]
+mod hub_send_tests;
 #[cfg(not(feature = "edition"))]
 pub mod i18n;
 /// Tayar's words: the edition has no riders' app.
@@ -1374,6 +1377,15 @@ impl MadarCore {
         // offline, and dropping history it cannot re-fetch is the one moment
         // this must not happen.
         let _ = self.prune_stale_caches();
+        // Where the branch has a hub, the shop's work goes through it, with
+        // nobody signed in too. What is left for this queue is the rest.
+        let hub_on = self.hub_pass(&mut report).await?;
+        if hub_on {
+            let due = self.store.due_for_sync(due_at, None)?;
+            if due.iter().all(|item| self.hub_sends(item)) {
+                return Ok(report);
+            }
+        }
         // A 401-parked queue burns nothing until the next successful login.
         if self.auth_paused.load(Relaxed) {
             report.stopped = true;
@@ -1402,6 +1414,9 @@ impl MadarCore {
         // teller-scoped drain stranded a prior teller's ops on a shared till — the
         // "must be the same teller to sync" bug.
         for item in self.store.due_for_sync(due_at, None)? {
+            if hub_on && self.hub_sends(&item) {
+                continue;
+            }
             // Per-till gating (TILLS_CONTRACT §4.4): FIFO within a till, a dead op
             // isolated to itself (a dead open holds only its own till), and a
             // close waits for its till's pending/inflight writes — never for a
@@ -3956,7 +3971,7 @@ const K_DEAD_AFTER_MS: i64 = 15 * 60 * 1000;
 /// auth answer (those park or wait for a manager). Nor a 404 (review round 2,
 /// B1): it says the server lacks what the op needs YET (a peer's bill not
 /// landed), never that the ticket will not exist.
-fn refused_for_good(status: u16) -> bool {
+pub(crate) fn refused_for_good(status: u16) -> bool {
     (400..500).contains(&status) && !matches!(status, 401 | 403 | 404 | 407 | 408 | 425 | 429)
 }
 const K_BASE_BACKOFF_MS: i64 = 2_000; // 2s

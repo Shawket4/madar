@@ -2841,6 +2841,7 @@ fn en(key: &str) -> Option<&'static str> {
         "sync.see_all" => "See all",
         "sync.refused" => "The server refused it",
         // Why the server refused a queued op, in the till's language (B-POS-6).
+        "sync.err_kept_for_review" => "The server kept this for the owner to look at. Review it on the dashboard.",
         "sync.err_missing" => "The server doesn't have something this needs yet. Try again once everything has synced.",
         "sync.err_amount_out_of_range" => "A figure in this sale is too large to record (over 21,474,836.47 EGP). Ask a manager to discard it.",
         "sync.err_round_missing" => "This kitchen tap is for an order that never reached the server. Try again once everything has synced.",
@@ -5977,6 +5978,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "sync.more" => "أخرى",
         "sync.see_all" => "عرض الكل",
         "sync.refused" => "رفضه الخادم",
+        "sync.err_kept_for_review" => "الخادم حفظ العملية دي عشان صاحب المكان يراجعها من لوحة التحكم.",
         "sync.err_missing" => "الخادم لسه ماعندوش حاجة العملية دي محتاجاها. جرّب تاني بعد ما كل حاجة تتزامن.",
         "sync.err_amount_out_of_range" => "رقم في هذا البيع أكبر من أن يُسجَّل (أكثر من 21,474,836.47 جنيه). اطلب من المدير حذفه.",
         "sync.err_round_missing" => "اللمسة دي في المطبخ لطلب عمره ما وصل للخادم. جرّب تاني بعد ما كل حاجة تتزامن.",

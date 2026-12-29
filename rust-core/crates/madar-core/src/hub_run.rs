@@ -38,6 +38,7 @@ use serde_json::Value;
 
 use crate::approvals::ApprovalView;
 use crate::error::{CoreError, CoreResult};
+use crate::hub_send::Sending;
 use crate::store::{NewOutboxOp, OutboxItem, Store};
 use crate::{changes, checkout, i18n, session, tickets, MadarCore};
 
@@ -79,6 +80,8 @@ pub(crate) struct Running {
     people_at_ms: AtomicI64,
     /// What the screens were last told.
     shown: Mutex<Option<(HubStatusView, Vec<HubBillView>)>>,
+    /// The shop's work to the server (`hub_send.rs`).
+    sending: Sending,
 }
 
 #[cfg(test)]
@@ -176,8 +179,12 @@ impl Ways for Here {
             let _ = links.say(&peer, msg.clone());
         }
     }
-    /// The till's own queue sends the shop's work until the hub does (A4).
-    fn cloud(&self, _: &Generation, _: Vec<Op>) {}
+    fn cloud(&self, generation: &Generation, ops: Vec<Op>) {
+        if let Some(core) = self.0.upgrade() {
+            core.hub_sending().give(generation, ops);
+            core.wake_pump();
+        }
+    }
 }
 
 impl App for Here {
@@ -214,6 +221,10 @@ impl App for Here {
 // ── Starting and stopping ───────────────────────────────────────────────────
 
 impl MadarCore {
+    pub(crate) fn hub_sending(&self) -> &Sending {
+        &self.hub.running.sending
+    }
+
     /// The running hub; `None` where the branch has none.
     pub(crate) fn hub_running(&self) -> Option<Shared> {
         lock(&self.hub.running.run).clone()
@@ -247,6 +258,7 @@ impl MadarCore {
                 sqlite::forget(tx).map_err(store_error)?;
                 tx.execute(
                     "DELETE FROM kv WHERE k LIKE 'hub:taking:%' OR k LIKE 'hub:facts:%' \
+                     OR k LIKE 'hub:answered:%' \
                      OR k IN (?1, ?2)",
                     [K_FOLLOWED, K_SESSION],
                 )?;
@@ -289,6 +301,9 @@ impl MadarCore {
         }
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
+        self.hub_sending().stop();
+        // What the log had not brought to the server goes from here again.
+        self.wake_pump();
         self.store
             .emit_changes([changes::OPEN_TICKETS, changes::SYNC]);
     }
@@ -299,6 +314,7 @@ impl MadarCore {
         lock(&self.hub.running.run).take();
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
+        self.hub_sending().stop();
     }
 
     fn hub_keep_ticking(&self) {
@@ -348,6 +364,7 @@ impl MadarCore {
         hub.with(Run::tick);
         let _ = self.hub_asker(&hub, false);
         self.hub_follow();
+        self.hub_look_at_rows(&hub);
         let shown = Some((self.hub_status(), self.hub_bills()));
         let mut last = lock(&self.hub.running.shown);
         if *last != shown {
@@ -512,10 +529,18 @@ impl MadarCore {
         }
     }
 
+    /// Whether a queued row is the shop's work: not a punch, nor a copy of
+    /// another device's act.
+    pub(crate) fn hub_takes(&self, row: &OutboxItem) -> bool {
+        row.op_type != "lan_mirror"
+            && !row.op_type.starts_with(crate::dawam::OP_PREFIX)
+            && row.user_id.is_some()
+    }
+
     /// A queued row as the log takes it; `None` for one that is not the shop's
     /// (a punch, a copy of another device's act).
-    fn hub_queued(&self, row: &OutboxItem) -> Option<Queued> {
-        if row.op_type == "lan_mirror" || row.op_type.starts_with(crate::dawam::OP_PREFIX) {
+    pub(crate) fn hub_queued(&self, row: &OutboxItem) -> Option<Queued> {
+        if !self.hub_takes(row) {
             return None;
         }
         let person = PersonId::new(row.user_id.as_ref()?.to_lowercase());
@@ -1340,7 +1365,9 @@ impl MadarCore {
             return Ok(None);
         }
         let names: Vec<String> = away.iter().map(|d| self.hub_device_name(d)).collect();
-        Ok(Some(self.hub_words("hub.may_have_more", &names.join(" · "))))
+        Ok(Some(
+            self.hub_words("hub.may_have_more", &names.join(" · ")),
+        ))
     }
 
     /// The guest's card is going into the machine.

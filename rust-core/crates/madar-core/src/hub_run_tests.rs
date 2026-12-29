@@ -14,11 +14,11 @@ use crate::offline_b_tests::seed_methods;
 use crate::testkit::{Stub, TELLER};
 use crate::{session, MadarCore};
 
-const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
+pub(crate) const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
 /// Time passes on every device, a second at a time.
-async fn pass(cores: &[&MadarCore], seconds: i64) {
+pub(crate) async fn pass(cores: &[&MadarCore], seconds: i64) {
     for _ in 0..seconds {
         for core in cores {
             core.clock_skew_secs.fetch_add(1, Ordering::Relaxed);
@@ -30,7 +30,7 @@ async fn pass(cores: &[&MadarCore], seconds: i64) {
 }
 
 /// A shop with its hub on: the devices named, linked with each other.
-async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
+pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
     let mut cores = Vec::new();
     let mut keys = Vec::new();
     for _ in 0..n {
@@ -75,7 +75,7 @@ async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
 }
 
 /// The offline list of [`crate::testkit::offline_core`]: Sara, PIN 1234.
-fn people_of(core: &MadarCore) -> Value {
+pub(crate) fn people_of(core: &MadarCore) -> Value {
     use argon2::password_hash::SaltString;
     use argon2::{Argon2, PasswordHasher};
     let _ = core;
@@ -88,7 +88,7 @@ fn people_of(core: &MadarCore) -> Value {
              "is_active": true, "offline_pin_hash": phc }])
 }
 
-fn put_people(core: &MadarCore, people: Value) {
+pub(crate) fn put_people(core: &MadarCore, people: Value) {
     let raw = core.store.kv_get(session::BUNDLE_KEY).unwrap().unwrap();
     let mut v: Value = serde_json::from_str(&raw).unwrap();
     v["tellers"] = people;
@@ -97,7 +97,7 @@ fn put_people(core: &MadarCore, people: Value) {
         .unwrap();
 }
 
-async fn fire(core: &MadarCore, price: i64) -> String {
+pub(crate) async fn fire(core: &MadarCore, price: i64) -> String {
     core.cart_add(
         None,
         uuid::Uuid::new_v4().to_string(),
@@ -111,17 +111,22 @@ async fn fire(core: &MadarCore, price: i64) -> String {
         .ticket_id
 }
 
-async fn open_till(core: &MadarCore) -> String {
+pub(crate) async fn open_till(core: &MadarCore) -> String {
     core.open_till(0, None).await.unwrap().till.unwrap().id
 }
 
-async fn charge(core: &MadarCore, bill: &str, till: &str) -> Result<(), CoreError> {
+pub(crate) async fn charge(core: &MadarCore, bill: &str, till: &str) -> Result<(), CoreError> {
     core.hub_charge(bill.into(), till.into(), vec![], None, None, false, false)
         .await
         .map(|_| ())
 }
 
-async fn settle(core: &MadarCore, bill: &str, till: &str, method: &str) -> Result<(), CoreError> {
+pub(crate) async fn settle(
+    core: &MadarCore,
+    bill: &str,
+    till: &str,
+    method: &str,
+) -> Result<(), CoreError> {
     core.settle_ticket_split(
         bill.into(),
         till.into(),

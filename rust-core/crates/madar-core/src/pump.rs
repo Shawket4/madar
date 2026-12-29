@@ -94,13 +94,16 @@ impl MadarCore {
         use std::sync::atomic::Ordering::Relaxed;
         !self.scheduler.manual.load(SeqCst)
             && !self.pump.held()
-            && !self.auth_paused.load(Relaxed)
-            && self
-                .session
-                .read()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_ref()
-                .is_some_and(|s| s.snapshot.online)
+            // The shop's work goes out whoever is signed in (`hub_send.rs`);
+            // never so where the branch has no hub.
+            && (self.hub_sending().wants()
+                || !self.auth_paused.load(Relaxed)
+                    && self
+                        .session
+                        .read()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .as_ref()
+                        .is_some_and(|s| s.snapshot.online))
     }
 
     /// Run `f`, which queues the punch a person is waiting on, with every op it

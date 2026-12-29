@@ -9,7 +9,7 @@ use madar_link::list::signing_bytes;
 use madar_link::{ListBody, ListedDevice, PublicKey, SignedList};
 use serde_json::json;
 
-use crate::testkit::{self, Stub, StubResponse, BRANCH, ORG};
+use crate::testkit::{self, SeenRequest, Stub, StubResponse, BRANCH, ORG};
 use crate::MadarCore;
 
 fn hex(b: &[u8]) -> String {
@@ -21,7 +21,11 @@ fn signer() -> SigningKey {
 }
 
 /// A list as the server signs it.
-pub(crate) fn list(version: i64, on: bool, devices: &[(&MadarCore, Option<PublicKey>)]) -> SignedList {
+pub(crate) fn list(
+    version: i64,
+    on: bool,
+    devices: &[(&MadarCore, Option<PublicKey>)],
+) -> SignedList {
     let body = serde_json::to_string(&ListBody {
         v: ListBody::VERSION,
         org_id: ORG.into(),
@@ -51,7 +55,18 @@ pub(crate) fn list(version: i64, on: bool, devices: &[(&MadarCore, Option<Public
 
 /// The server: its bundle carries `list` when there is one.
 pub(crate) async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
+    server_with(list, |_| None).await
+}
+
+/// [`server`], which first asks `more`.
+pub(crate) async fn server_with(
+    list: Arc<Mutex<Option<SignedList>>>,
+    more: impl Fn(&SeenRequest) -> Option<StubResponse> + Send + Sync + 'static,
+) -> Stub {
     Stub::start(move |req| {
+        if let Some(said) = more(req) {
+            return Some(said);
+        }
         if req.path.starts_with("/auth/authz-keys") {
             let key = hex(signer().verifying_key().as_bytes());
             return Some(

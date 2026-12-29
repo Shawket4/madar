@@ -1,0 +1,310 @@
+//! What this device's queue becomes where the branch has a hub (phase A4):
+//! the main device sends the shop's work to the server, and every device reads
+//! how far its own rows have come in the shop's log.
+//!
+//! - **One sender still.** The posts are made inside the pump's pass
+//!   ([`MadarCore::hub_pass`], called by `drain_pass`) and nowhere else. The
+//!   rules (what goes in a post, how long to wait) are `madar_hub_run::post`'s.
+//! - A row whose act is in the log is not sent from here: it waits until the
+//!   server has it, by whichever device sent it, or refused it.
+//! - A row the log could not take (a full disk, an envelope no hub reads), a
+//!   punch, and everything once the hub is switched off goes as it always did.
+//!   The server books an act once whatever road it comes by.
+//!
+//! **Where the branch has no hub, none of this runs**: [`MadarCore::hub_pass`]
+//! returns before it reads or writes anything.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use madar_hub::cloud::{ActAnswer, HubPush, HubPushAnswer};
+use madar_hub::{Generation, Op};
+use madar_hub_run::desk::act_of;
+use madar_hub_run::post::{heard, Failed, Fate, Post, Then};
+use madar_hub_run::Shared;
+use madar_outbox::pump::PassReport;
+
+use crate::error::CoreError;
+use crate::store::OutboxItem;
+use crate::{changes, net, outbox_words, till_review, MadarCore};
+
+/// The answer a refused act already had here (its key, its number in it): the
+/// same row queued again after that is a person's next try.
+pub(crate) const K_ANSWERED: &str = "hub:answered:";
+/// Kept by the server for the owner to look at: never sent again.
+const KEPT_FOR_REVIEW: &str = "KEPT_FOR_REVIEW";
+/// Posts in one pass, so that a day's work does not hold a punch behind it.
+const POSTS_A_PASS: usize = 10;
+
+/// The main device's work to send, and what is known of the server.
+#[derive(Default)]
+pub(crate) struct Sending {
+    /// What the server has not confirmed: the rules say it again every 2 s.
+    out: Mutex<Option<(Generation, Vec<Op>)>>,
+    post: Mutex<Post>,
+    /// This device's own session, for posts only.
+    token: Mutex<Option<String>>,
+    /// A pass has something to do, signed in or not.
+    wants: AtomicBool,
+    /// How much of the log the server had, the last time a pass was asked for.
+    confirmed: AtomicUsize,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[derive(serde::Deserialize)]
+struct Session {
+    token: String,
+}
+
+impl Sending {
+    /// The rules gave this to send. Never calls back into them.
+    pub(crate) fn give(&self, generation: &Generation, ops: Vec<Op>) {
+        *lock(&self.out) = Some((generation.clone(), ops));
+        self.wants.store(true, SeqCst);
+    }
+
+    /// Whether a pass has something to do for the hub.
+    pub(crate) fn wants(&self) -> bool {
+        self.wants.load(SeqCst)
+    }
+
+    /// The hub stopped here.
+    pub(crate) fn stop(&self) {
+        *lock(&self.out) = None;
+        *lock(&self.post) = Post::default();
+        *lock(&self.token) = None;
+        self.wants.store(false, SeqCst);
+        self.confirmed.store(0, SeqCst);
+    }
+}
+
+impl MadarCore {
+    /// The server has more of the log than the last time: rows here may be
+    /// done. Called as time passes.
+    pub(crate) fn hub_look_at_rows(&self, hub: &Shared) {
+        let now = hub.with(|r| r.kept().cloud_confirmed.len());
+        if self.hub_sending().confirmed.swap(now, SeqCst) != now {
+            self.hub_sending().wants.store(true, SeqCst);
+            self.wake_pump();
+        }
+    }
+
+    /// The hub's part of a pass, before anything that needs a person signed in:
+    /// post what the main device has to send, then let go of the rows that are
+    /// done. `false`: the branch has no hub, and nothing happened.
+    pub(crate) async fn hub_pass(&self, report: &mut PassReport) -> Result<bool, CoreError> {
+        if self.hub_running().is_none() {
+            return Ok(false);
+        }
+        self.hub_sending().wants.store(false, SeqCst);
+        self.hub_post().await;
+        let Some(hub) = self.hub_running() else {
+            return Ok(false);
+        };
+        for row in self.store.pending()? {
+            self.hub_end_row(&hub, &row, report)?;
+        }
+        Ok(true)
+    }
+
+    /// The act this row is in the shop's log, when it is there: then the main
+    /// device sends it, not this queue.
+    pub(crate) fn hub_sends(&self, row: &OutboxItem) -> bool {
+        let Some(hub) = self.hub_running() else {
+            return false;
+        };
+        self.hub_act_of(row)
+            .is_some_and(|act| hub.with(|r| r.fate(&act)) != Fate::Unknown)
+    }
+
+    fn hub_act_of(&self, row: &OutboxItem) -> Option<String> {
+        if !self.hub_takes(row) {
+            return None;
+        }
+        let (envelope, _) = self.replay_envelope(row).ok()?;
+        act_of(&row.idempotency_key, &envelope).map(|act| act.to_string())
+    }
+
+    /// Let go of a row the server has, or say why it will not have it.
+    fn hub_end_row(
+        &self,
+        hub: &Shared,
+        row: &OutboxItem,
+        report: &mut PassReport,
+    ) -> Result<(), CoreError> {
+        let Some(act) = self.hub_act_of(row) else {
+            return Ok(());
+        };
+        let answered = format!("{K_ANSWERED}{act}");
+        match hub.with(|r| r.fate(&act)) {
+            Fate::Unknown | Fate::Here | Fate::WithHub => {}
+            // The pull brings the server's row, which the ledger keys onto the
+            // one here.
+            Fate::Booked => {
+                self.store.mark_acked(row.seq, None)?;
+                let _ = self.store.kv_delete(&answered);
+                report.acked += 1;
+                self.store
+                    .emit_changes(changes::tables_for_op(&row.op_type));
+            }
+            Fate::Refused(no) => {
+                let had = self.store.kv_get(&answered)?;
+                let again = had.as_deref() == Some(no.act.as_str());
+                if again && no.code.as_deref() != Some(KEPT_FOR_REVIEW) {
+                    // Someone sent it again, perhaps with a manager's word.
+                    self.hub_try_again(hub, row, &act);
+                    return Ok(());
+                }
+                self.hub_refused(row, &no)?;
+                self.store.kv_put(&answered, &no.act)?;
+                report.dead += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn hub_try_again(&self, hub: &Shared, row: &OutboxItem, act: &str) {
+        let Some(mut queued) = self.hub_queued(row) else {
+            return;
+        };
+        queued.again = hub.with(|r| r.next_try(act));
+        if let Err(why) = hub.with(|r| r.follow(queued)) {
+            self.push_diag("warn", format!("hub: {} again: {why:?}", row.op_type));
+        }
+    }
+
+    /// As a row the server refused when it was sent from here (`drain_pass`).
+    fn hub_refused(&self, row: &OutboxItem, no: &ActAnswer) -> Result<(), CoreError> {
+        let body = no.body.clone().unwrap_or_else(|| {
+            serde_json::json!({ "error": "", "code": no.code.as_deref().unwrap_or("") }).to_string()
+        });
+        let words = outbox_words::refusal(&self.current_locale(), &row.op_type, no.status, &body);
+        let cap = (no.status == 403)
+            .then(|| till_review::capability_for_op(&row.op_type, &row.payload))
+            .flatten();
+        match cap {
+            Some(cap) => self.store.mark_dead_refused(row.seq, &words, cap)?,
+            None => self.store.mark_dead(row.seq, &words)?,
+        }
+        // The settle carries the customer anyway.
+        if row.op_type == "set_ticket_customer" {
+            self.store.discard_dead(&row.id)?;
+        }
+        self.store
+            .emit_changes(changes::tables_for_op(&row.op_type));
+        self.push_diag(
+            "error",
+            format!("{} refused: {} {body}", row.op_type, no.status),
+        );
+        if crate::refused_for_good(no.status) {
+            self.retract_kitchen_projection(row);
+        }
+        Ok(())
+    }
+
+    // ── The main device's posts ─────────────────────────────────────────────
+
+    async fn hub_post(&self) {
+        for _ in 0..POSTS_A_PASS {
+            let Some(hub) = self.hub_running() else {
+                return;
+            };
+            let Some((generation, mut ops)) = lock(&self.hub_sending().out).take() else {
+                return;
+            };
+            let now = self.pump.clock.now_ms();
+            let next = lock(&self.hub_sending().post).next(now, &generation, &ops);
+            // Not yet: the rules say it all again.
+            let Some(push) = next else {
+                return;
+            };
+            match self.hub_push(&push).await {
+                Ok(answer) => {
+                    self.note_connectivity(true);
+                    let said = heard(&push, &answer);
+                    hub.with(|r| r.posted(&generation, &said));
+                    let now = self.pump.clock.now_ms();
+                    lock(&self.hub_sending().post).answered(now, &said);
+                    ops.retain(|op| !said.confirmed.contains(&op.id()));
+                }
+                Err(why) => {
+                    self.note_connectivity(why != Failed::Network);
+                    let now = self.pump.clock.now_ms();
+                    let then = lock(&self.hub_sending().post).failed(now, &push, &why);
+                    match then {
+                        Then::Wait => {}
+                        Then::NewSession => *lock(&self.hub_sending().token) = None,
+                        Then::NewList => {
+                            self.hub_refresh_list().await;
+                        }
+                    }
+                }
+            }
+            if ops.is_empty() {
+                return;
+            }
+            // Unless the rules said something newer meanwhile.
+            lock(&self.hub_sending().out).get_or_insert((generation, ops));
+        }
+        // More than one pass's worth: the pump comes round again.
+        self.hub_sending().wants.store(true, SeqCst);
+        self.wake_pump();
+    }
+
+    async fn hub_push(&self, push: &HubPush) -> Result<HubPushAnswer, Failed> {
+        let credential = self.device_credential().ok_or(Failed::Network)?;
+        let device = self.lan_device_id();
+        let me = [
+            (net::header::DEVICE, device.as_str()),
+            (net::header::DEVICE_TOKEN, credential.as_str()),
+        ];
+        let held = lock(&self.hub_sending().token).clone();
+        let token = match held {
+            Some(t) => t,
+            None => {
+                let none = serde_json::json!({});
+                let text = self
+                    .hub_said_by_server("/devices/me/hub-session", &none, None, &me)
+                    .await?;
+                let new: Session = read(&text)?;
+                *lock(&self.hub_sending().token) = Some(new.token.clone());
+                new.token
+            }
+        };
+        let text = self
+            .hub_said_by_server("/sync/hub", push, Some(&token), &me)
+            .await?;
+        read(&text)
+    }
+
+    async fn hub_said_by_server<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        token: Option<&str>,
+        headers: &[(&str, &str)],
+    ) -> Result<String, Failed> {
+        match self.api.post_as(path, body, token, headers).await {
+            Err(_) => Err(Failed::Network),
+            Ok((status, text)) if (200..300).contains(&status) => Ok(text),
+            Ok((status, text)) => {
+                let code = net::extract_error_code(&text);
+                // A Wi-Fi's own sign-in page is not the server's no.
+                if status == 401 && net::extract_error_message(&text).is_none() {
+                    return Err(Failed::Network);
+                }
+                Err(Failed::Status { status, code })
+            }
+        }
+    }
+}
+
+fn read<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, Failed> {
+    serde_json::from_str(text).map_err(|_| Failed::Status {
+        status: 200,
+        code: None,
+    })
+}

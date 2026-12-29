@@ -632,6 +632,30 @@ impl ApiClient {
             .await
     }
 
+    /// A POST under `token` and `headers` only, never the signed-in person's:
+    /// the status and the text, whatever they are. `Err`: no answer.
+    pub(crate) async fn post_as<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        token: Option<&str>,
+        headers: &[(&str, &str)],
+    ) -> CoreResult<(u16, String)> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut rb = self.http().post(&url).json(body);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
+        if let Some(token) = token {
+            rb = rb.bearer_auth(token);
+        }
+        let resp = rb.send().await.map_err(|e| classify_reqwest(&e))?;
+        self.observe_clock(&resp);
+        let status = resp.status().as_u16();
+        let text = resp.text().await.map_err(|e| classify_reqwest(&e))?;
+        Ok((status, text))
+    }
+
     /// [`Self::post_with_header`] for any method (the push registration's PUT
     /// and DELETE carry the device credential this way).
     pub async fn send_with_header<B: serde::Serialize>(
