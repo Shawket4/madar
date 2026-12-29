@@ -247,6 +247,29 @@ void main() {
     expect(_section('till-payments'), findsOneWidget);
   });
 
+  testWidgets('a report hidden from this person says so, with no Retry', (
+    tester,
+  ) async {
+    final s = tillsServer();
+    s.server.fail(
+      'GET',
+      tillReport,
+      MockResponse.error(403, 'hidden', code: 'TILL_FIGURES_HIDDEN'),
+      times: null,
+    );
+    final h = await _report(
+      tester,
+      TillIds.helioMorning,
+      server: s.server,
+      db: s.db,
+    );
+    final state = find.byType(DashErrorState);
+    expect(state, findsOneWidget);
+    final shown = tester.widget<DashErrorState>(state);
+    expect(shown.title, h.t('errors.codes.TILL_FIGURES_HIDDEN'));
+    expect(shown.onRetry, isNull);
+  });
+
   testWidgets('SELL-TIL-049 no payments: "No results found"', (tester) async {
     await _report(tester, TillIds.emptyTill, branchId: SeedIds.newCairo);
     expect(

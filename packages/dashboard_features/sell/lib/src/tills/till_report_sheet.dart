@@ -14,6 +14,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        ApiException,
         CashMovementSummaryRow,
         DeductionLogRow,
         ShiftSummary,
@@ -132,6 +133,12 @@ class _TillReportPanelState extends State<TillReportPanel> {
   }
 }
 
+/// The shop hides a closed till's expected cash from this person
+/// (`till_close_report`): said, with no Retry, since asking again is answered
+/// the same.
+bool _figuresHidden(Object? error) =>
+    error is ApiException && error.code == 'TILL_FIGURES_HIDDEN';
+
 /// The report of one till inside a [DashSurface].
 class TillReportView extends ConsumerWidget {
   const TillReportView({
@@ -150,7 +157,9 @@ class TillReportView extends ConsumerWidget {
     final summary = ref.watch(tillSummaryProvider(tillId));
     final data = report.value;
     Widget body;
-    if (report.failedFirst) {
+    if (report.failedFirst && _figuresHidden(report.error)) {
+      body = DashErrorState(title: sellErrorText(report.error, t));
+    } else if (report.failedFirst) {
       body = DashErrorState(
         title: t('tills.report.loadError'),
         onRetry: () => ref.invalidate(tillReportProvider(tillId)),
