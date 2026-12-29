@@ -99,7 +99,9 @@ pub fn table_for_sync_type(ty: &str) -> &'static str {
 pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
     let mut t = vec![OUTBOX];
     t.extend_from_slice(match op_type {
-        "open_till" | "open_shift" | "close_till" | "close_shift" => &[TILLS][..],
+        "open_till" | "open_shift" | "close_till" | "close_shift" | "force_close_till" => {
+            &[TILLS][..]
+        }
         // A sale rung here is in the order flow at once (a local unit), and
         // a visit of the customer it names (the Customers tab).
         "create_order" => &[ORDERS, TILLS, ORDER_FLOW, CUSTOMERS][..],

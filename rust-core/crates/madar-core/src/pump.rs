@@ -76,6 +76,7 @@ impl MadarCore {
     /// 2026-12-19). Like before, this pass runs offline too: it is the one try
     /// a person's action makes.
     pub(crate) fn send_in_background(&self, lan_ops: Vec<String>) {
+        self.hub_follow();
         pump::nudge(self, lan_ops);
     }
 

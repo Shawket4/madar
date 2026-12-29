@@ -103,6 +103,9 @@ mod filestore;
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
 mod hub_secret;
+pub mod hub_run;
+#[cfg(test)]
+mod hub_run_tests;
 #[cfg(not(feature = "edition"))]
 pub mod i18n;
 /// Tayar's words: the edition has no riders' app.
@@ -998,12 +1001,11 @@ impl MadarCore {
         pin: String,
         branch_id: String,
     ) -> Result<session::SessionSnapshot, CoreError> {
-        use std::sync::atomic::Ordering::Relaxed;
         // Going offline no longer skips the wrong-PIN wait (CORE-W2-4): misses
         // here count on this device with the server's curve, and a wait the
         // server or this device set is honoured.
         offline_pin::gate(&self.store)?;
-        let mut state = match session::unlock_from_bundle(&self.store, &name, &pin, &branch_id) {
+        let state = match session::unlock_from_bundle(&self.store, &name, &pin, &branch_id) {
             Ok(s) => {
                 offline_pin::cleared(&self.store);
                 let _ = self.store.kv_delete(K_SIGNED_OUT_NOTICE);
@@ -1014,54 +1016,7 @@ impl MadarCore {
                 return Err(e);
             }
         };
-        let teller_id = state.snapshot.user_id.clone();
-        let now = self.corrected_now().unix_timestamp();
-        // What to do with the prior session's cached JWT depends on WHO owns it.
-        // `/sync/replay` attributes each op to its EMBEDDED teller (the bearer only
-        // has to be an active in-org token), so a foreign-but-valid token CAN flush
-        // the backlog — but a teller must never operate indefinitely under someone
-        // else's identity, so a foreign token is used once then invalidated.
-        let prior = self
-            .session
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .and_then(|p| p.token.clone());
-        let valid = prior
-            .as_deref()
-            .map(|t| !token_is_expired(t, now))
-            .unwrap_or(false);
-        let owned = prior.as_deref().and_then(jwt_sub).as_deref() == Some(teller_id.as_str());
-
-        // `bearer` is the live (in-memory) token; `persist_token` is what's written
-        // to the host vault. They DIFFER for a foreign token: it flushes the backlog
-        // in memory but is NEVER persisted — a restart must not resurrect it and let
-        // this teller keep operating under someone else's identity.
-        let (bearer, persist_token, borrowed, paused) = match (prior, valid, owned) {
-            // Valid token OWNED by THIS teller → keep AND persist: work + sync
-            // normally, no banner. The "brief blip, don't make me sign in again" path.
-            (Some(t), true, true) => (Some(t.clone()), Some(t), false, false),
-            // Valid token owned by a DIFFERENT teller → use it in memory ONLY to flush
-            // the backlog (not persisted); the drain invalidates it once caught up and
-            // then requires THIS teller to relogin. No banner yet (let the flush run).
-            (Some(t), true, false) => (Some(t), None, true, false),
-            // A prior token existed but EXPIRED → drop it and surface the re-login
-            // banner (the cached JWT genuinely lapsed).
-            (Some(_), false, _) => (None, None, false, true),
-            // No prior token at all (a genuine first offline unlock) → no bearer, no
-            // banner; the queue holds until an online login installs one.
-            (None, _, _) => (None, None, false, false),
-        };
-        state.token = persist_token;
-        self.api.set_bearer(bearer);
-        self.borrowed_token.store(borrowed, Relaxed);
-        self.auth_paused.store(paused, Relaxed);
-        let snapshot = state.snapshot.clone();
-        self.persist_and_set(state);
-        // The person's last-known grants from the branch's synced teller row, so
-        // an offline unlock is governed by real grants instead of a guess (S7).
-        self.adopt_feed_permissions(&branch_id);
-        Ok(self.current_session().unwrap_or(snapshot))
+        Ok(self.install_unlocked(state, &branch_id))
     }
 
     /// Sign out: clear the live session + token and the host vault. The server
@@ -1400,6 +1355,8 @@ impl MadarCore {
         // in-place fallback (a caller whose pump's runtime went away), so a
         // row this pass owns is never sent twice.
         let _drain_guard = self.drain_lock.lock().await;
+        // The shop's devices hear of it no later than the server does.
+        self.hub_follow();
         let due_at = now();
         let mut report = pump::PassReport {
             due_at,
@@ -1468,7 +1425,10 @@ impl MadarCore {
                 }
                 continue;
             }
-            if matches!(item.op_type.as_str(), "close_till" | "close_shift") {
+            if matches!(
+                item.op_type.as_str(),
+                "close_till" | "close_shift" | hub_run::FORCE_CLOSE_OP
+            ) {
                 if let Some(tid) = item.till_id.as_deref() {
                     if self.store.has_live_till_writes(tid, item.seq)? {
                         continue;
@@ -2237,6 +2197,24 @@ impl MadarCore {
                     Idem::Yes(&[]),
                 )
             }
+            // Queued only where the shop has a hub, already in the envelope's words.
+            hub_run::FORCE_CLOSE_OP => {
+                let mut cmd: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                let mut at = cmd["request"]["closed_at"]
+                    .as_str()
+                    .map(|t| Some(t.to_string()));
+                rebase_dopt(&mut at, delta);
+                if let Some(Some(at)) = at {
+                    cmd["request"]["closed_at"] = at.into();
+                }
+                cmd["op"] = hub_run::FORCE_CLOSE_OP.into();
+                cmd["teller_id"] = teller_id.into();
+                cmd["device_id"] = self.lan_device_id().into();
+                (cmd, Idem::Yes(&[]))
+            }
             "create_order" => {
                 let mut cmd: checkout::CheckoutCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
@@ -2600,6 +2578,9 @@ impl MadarCore {
                 let mut envelope = serde_json::json!({ "op": "settle_open_ticket", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request });
                 if let (Some(a), Some(obj)) = (&cmd.approval, envelope.as_object_mut()) {
                     obj.insert("approval".into(), a.clone());
+                }
+                if let Some(number) = &cmd.card_reference {
+                    envelope["request"]["card_reference"] = number.clone().into();
                 }
                 (
                     envelope,
@@ -10415,7 +10396,8 @@ impl MadarCore {
                 req.branch_id.clone().unwrap_or_default(),
             )
         };
-
+        // Nobody online: the shop's main device checks the PIN, where there is
+        // one; without its word this device's own list decides, as always.
         // Hard-bound the online attempt: a black-holed/slow network must never
         // leave the teller on an endless spinner. On timeout → treat as offline.
         let limit = std::time::Duration::from_secs(7);
@@ -10444,10 +10426,18 @@ impl MadarCore {
             // 511/407/408). PIN sign-in falls through to the cached offline
             // verifier. A genuine rejection (401/403/400) propagates so a wrong
             // PIN online is never silently retried offline.
-            Ok(Err(e)) if offline_ok && net::is_connectivity_failure(&e) => offline(self),
+            Ok(Err(e)) if offline_ok && net::is_connectivity_failure(&e) => {
+                match self.hub_sign_in(&req).await {
+                    Some(said) => said,
+                    None => offline(self),
+                }
+            }
             Ok(Err(e)) => Err(e),
             // Timed out → treat as offline.
-            Err(_elapsed) if offline_ok => offline(self),
+            Err(_elapsed) if offline_ok => match self.hub_sign_in(&req).await {
+                Some(said) => said,
+                None => offline(self),
+            },
             Err(_elapsed) => Err(CoreError::Offline {
                 detail: "sign-in timed out — check your connection".into(),
             }),
@@ -11443,6 +11433,15 @@ impl MadarCore {
         let in_hand = cart::draft_in_hand(&self.store, table_id.as_deref());
         // What the kitchen is told was sold (T6), read before the cart is spent.
         let sold_lines = cart::lines(&self.store, table_id.as_deref()).unwrap_or_default();
+        self.hub_note(&okey, || madar_hub_run::said::Facts {
+            lines: hub_run::lines_of(&sold_lines),
+            // The kitchen has the cart already: the sale takes it over.
+            cart: cart::kitchen_key(&self.store, table_id.as_deref())
+                .ok()
+                .flatten()
+                .map(|k| k.to_string().into()),
+            ..Default::default()
+        });
         let ((), spent_cart) = self
             .store
             .kv_capture(|| cart::clear(&self.store, table_id.as_deref()))?;
@@ -12397,6 +12396,15 @@ impl MadarCore {
                 detail: i18n::tr(&self.current_locale(), "sync.err_order_refunded"),
             });
         }
+        if self.hub_running().is_some() {
+            let okey = self
+                .store
+                .with_conn(|c| ledger::order_key_for(c, &order_id))?
+                .unwrap_or_else(|| order_id.clone());
+            let op_id = format!("{order_id}:void");
+            self.hub_may_void_sale(&okey, &op_id, &reason, approval.as_ref())
+                .await?;
+        }
         let voided_at = self.corrected_now();
         // Translate the host reason key to the backend's accepted vocabulary — an
         // unmapped value (e.g. the old "mistake"/"customer"/"quality") would 400 and
@@ -12665,6 +12673,15 @@ impl MadarCore {
             },
         )?));
 
+        if self.hub_running().is_some() {
+            let okey = self
+                .store
+                .with_conn(|c| ledger::order_key_for(c, &order_id))?
+                .unwrap_or_else(|| order_id.clone());
+            let refund = client_ref.to_string();
+            self.hub_may_refund(&okey, &refund, amount_minor, approval.as_ref())
+                .await?;
+        }
         let methods = ledger::views::payment_method_rows(&self.store);
         let row = serde_json::json!({
             "id": client_ref.to_string(),
@@ -12883,6 +12900,105 @@ impl MadarCore {
     }
 }
 
+impl MadarCore {
+    /// What a bill the server has not priced comes to, by this till's own policy.
+    pub(crate) fn estimated_bill(
+        &self,
+        ticket_id: &str,
+        discount_type: Option<&str>,
+        discount_value: Option<f64>,
+        waive_service: bool,
+    ) -> tickets::TicketBillView {
+        let subtotal = self
+            .cached_ticket(ticket_id)
+            .map(|(_, v)| v.subtotal_minor)
+            .unwrap_or(0);
+        let policy = self
+            .current_session()
+            .map(|s| s.tax_policy())
+            .unwrap_or_default();
+        use rust_decimal::prelude::ToPrimitive;
+        let unpriced = tickets::TicketBillView {
+            subtotal_minor: subtotal,
+            discount_minor: 0,
+            service_charge_minor: 0,
+            tax_minor: 0,
+            total_minor: subtotal,
+            tax_rate: policy.tax_rate.to_f64().unwrap_or(0.0),
+            service_charge_rate: policy.service_charge_rate.to_f64().unwrap_or(0.0),
+            tax_inclusive: policy.tax_inclusive,
+            service_charge_taxable: policy.service_charge_taxable,
+            service_charge_waived_minor: 0,
+        };
+        let (dtype, dvalue) = match discount_type {
+            Some("none") => (None, None),
+            Some(_) => (discount_type.map(str::to_string), discount_value),
+            None => self
+                .cached_ticket(ticket_id)
+                .and_then(|(raw, _)| raw.as_ref().map(|v| self.waiter_discount_of(v)))
+                .unwrap_or((None, None)),
+        };
+        tickets::reprice_with(&unpriced, subtotal, dtype.as_deref(), dvalue, waive_service)
+    }
+
+    /// Someone whose PIN was checked away from the server is signed in here.
+    pub(crate) fn install_unlocked(
+        &self,
+        mut state: session::SessionState,
+        branch_id: &str,
+    ) -> session::SessionSnapshot {
+        use std::sync::atomic::Ordering::Relaxed;
+        let teller_id = state.snapshot.user_id.clone();
+        let now = self.corrected_now().unix_timestamp();
+        // What to do with the prior session's cached JWT depends on WHO owns it.
+        // `/sync/replay` attributes each op to its EMBEDDED teller (the bearer only
+        // has to be an active in-org token), so a foreign-but-valid token CAN flush
+        // the backlog — but a teller must never operate indefinitely under someone
+        // else's identity, so a foreign token is used once then invalidated.
+        let prior = self
+            .session
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|p| p.token.clone());
+        let valid = prior
+            .as_deref()
+            .map(|t| !token_is_expired(t, now))
+            .unwrap_or(false);
+        let owned = prior.as_deref().and_then(jwt_sub).as_deref() == Some(teller_id.as_str());
+
+        // `bearer` is the live (in-memory) token; `persist_token` is what's written
+        // to the host vault. They DIFFER for a foreign token: it flushes the backlog
+        // in memory but is NEVER persisted — a restart must not resurrect it and let
+        // this teller keep operating under someone else's identity.
+        let (bearer, persist_token, borrowed, paused) = match (prior, valid, owned) {
+            // Valid token OWNED by THIS teller → keep AND persist: work + sync
+            // normally, no banner. The "brief blip, don't make me sign in again" path.
+            (Some(t), true, true) => (Some(t.clone()), Some(t), false, false),
+            // Valid token owned by a DIFFERENT teller → use it in memory ONLY to flush
+            // the backlog (not persisted); the drain invalidates it once caught up and
+            // then requires THIS teller to relogin. No banner yet (let the flush run).
+            (Some(t), true, false) => (Some(t), None, true, false),
+            // A prior token existed but EXPIRED → drop it and surface the re-login
+            // banner (the cached JWT genuinely lapsed).
+            (Some(_), false, _) => (None, None, false, true),
+            // No prior token at all (a genuine first offline unlock) → no bearer, no
+            // banner; the queue holds until an online login installs one.
+            (None, _, _) => (None, None, false, false),
+        };
+        state.token = persist_token;
+        self.api.set_bearer(bearer);
+        self.borrowed_token.store(borrowed, Relaxed);
+        self.auth_paused.store(paused, Relaxed);
+        let snapshot = state.snapshot.clone();
+        self.persist_and_set(state);
+        // The person's last-known grants from the branch's synced teller row, so
+        // an offline unlock is governed by real grants instead of a guess (S7).
+        self.adopt_feed_permissions(branch_id);
+        self.current_session().unwrap_or(snapshot)
+    }
+}
+
 // ── waiter open tickets (fire-now-pay-later via the outbox) ───────────────────
 #[cfg_attr(feature = "uniffi-ffi", uniffi::export(async_runtime = "tokio"))]
 impl MadarCore {
@@ -13077,6 +13193,10 @@ impl MadarCore {
             None,
             receipt::top_notes(order_note, kitchen_note),
         );
+        self.hub_note(&ticket_id.to_string(), || madar_hub_run::said::Facts {
+            lines: hub_run::lines_of(&lines),
+            ..Default::default()
+        });
         // One write, as a charge is: cut short between the two, the items were
         // still in the cart and the next press sent them a second time.
         self.store.kv_atomic(|| {
@@ -13193,6 +13313,10 @@ impl MadarCore {
                 .and_then(|(_, bill)| bill.ticket_ref),
             receipt::top_notes(note, kitchen_note),
         );
+        self.hub_note(&round_id.to_string(), || madar_hub_run::said::Facts {
+            lines: hub_run::lines_of(&lines),
+            ..Default::default()
+        });
         // One write, as in `fire_ticket`.
         self.store.kv_atomic(|| {
             self.keep_papers(&papers);
@@ -13289,6 +13413,13 @@ impl MadarCore {
     ) -> Result<bool, CoreError> {
         self.ticket_void_allowed(&ticket_id, None, approval.as_ref())?;
         let ticket_id = self.queued_bill_id(&ticket_id, "void")?;
+        self.hub_may_void_bill(
+            &ticket_id,
+            &format!("{ticket_id}:void"),
+            reason.as_deref().unwrap_or_default(),
+            approval.as_ref(),
+        )
+        .await?;
         let mut request = madar_api::models::VoidOpenTicketRequest::new();
         // The wire takes the backend's enum now; the host's friendlier keys go
         // through the same map as an order void. A key that maps to `other`
@@ -13368,6 +13499,8 @@ impl MadarCore {
                 detail: i18n::tr(&self.current_locale(), "tables.line_not_sent_yet"),
             });
         }
+        self.hub_may_void_line(&ticket_id, &item_id, approval.as_ref())
+            .await?;
         let mut request = madar_api::models::VoidOpenTicketRequest::new();
         // Same mapping as a ticket void: a host key that lands on `other`
         // keeps its wording as the note, because `other` on its own tells a
@@ -13758,7 +13891,11 @@ impl MadarCore {
         // nothing: the sheet reads it again before any money is taken.
         let queued_as = self.queued_bill_id(&ticket_id, "settle")?;
         let paying = format!("{queued_as}:settle");
-        if self.cached_ticket(&ticket_id).is_none()
+        // Money taken under this device's own claim is booked at what was
+        // taken, whatever became of the bill meanwhile; the server flags it.
+        let taken = self.hub_taken(&ticket_id, expected_total_minor);
+        if taken.is_none()
+            && self.cached_ticket(&ticket_id).is_none()
             && !self.store.pending()?.iter().any(|i| i.id == paying)
         {
             return Err(CoreError::Validation {
@@ -13768,7 +13905,7 @@ impl MadarCore {
         }
         // The bill the drawer collects: rewards, then the discount, then the
         // service charge (or none, waived), then tax — the Charge sheet's figure.
-        let priced_bill = self
+        let mut priced_bill = self
             .bill_with_rewards(
                 ticket_id.clone(),
                 loyalty_redemptions.clone(),
@@ -13778,6 +13915,9 @@ impl MadarCore {
             )
             .ok()
             .flatten();
+        if let (Some((_, amount)), Some(b)) = (&taken, priced_bill.as_mut()) {
+            b.total_minor = *amount;
+        }
         if let (Some(expected), Some(b)) = (expected_total_minor, priced_bill.as_ref()) {
             if b.total_minor != expected {
                 return Err(CoreError::Validation {
@@ -13824,38 +13964,27 @@ impl MadarCore {
         // priced under the session's policy as a dine-in bill — tax and service
         // charge included — rather than at the bare subtotal, so the drawer and
         // the local Z are right until the server's row replaces it.
-        let settle_bill = priced_bill.unwrap_or_else(|| {
-            let subtotal = self
-                .cached_ticket(&ticket_id)
-                .map(|(_, v)| v.subtotal_minor)
-                .unwrap_or(0);
-            let policy = self
-                .current_session()
-                .map(|s| s.tax_policy())
-                .unwrap_or_default();
-            use rust_decimal::prelude::ToPrimitive;
-            let unpriced = tickets::TicketBillView {
-                subtotal_minor: subtotal,
-                discount_minor: 0,
-                service_charge_minor: 0,
-                tax_minor: 0,
-                total_minor: subtotal,
-                tax_rate: policy.tax_rate.to_f64().unwrap_or(0.0),
-                service_charge_rate: policy.service_charge_rate.to_f64().unwrap_or(0.0),
-                tax_inclusive: policy.tax_inclusive,
-                service_charge_taxable: policy.service_charge_taxable,
-                service_charge_waived_minor: 0,
-            };
-            let (dtype, dvalue) = match discount_type_for_row.as_deref() {
-                Some("none") => (None, None),
-                Some(_) => (discount_type_for_row.clone(), discount_value),
-                None => self
-                    .cached_ticket(&ticket_id)
-                    .and_then(|(raw, _)| raw.as_ref().map(|v| self.waiter_discount_of(v)))
-                    .unwrap_or((None, None)),
-            };
-            tickets::reprice_with(&unpriced, subtotal, dtype.as_deref(), dvalue, waive_service)
+        let mut settle_bill = priced_bill.unwrap_or_else(|| {
+            self.estimated_bill(
+                &ticket_id,
+                discount_type_for_row.as_deref(),
+                discount_value,
+                waive_service,
+            )
         });
+        if let Some((_, amount)) = &taken {
+            settle_bill.total_minor = *amount;
+        }
+        // A bill nobody else is charging, before anything is written here. One
+        // already queued is a press repeated.
+        let claim = match taken {
+            Some((claim, _)) => Some(claim),
+            None if self.store.live_seq_of(&paying)?.is_some() => None,
+            None => {
+                self.hub_claim(&ticket_id, &till_id, &settle_bill, false)
+                    .await?
+            }
+        };
         // The tip is the shop's money, not change (TILL-7): with no change
         // figure the server derived `tendered − total`, which handed a cash tip
         // back as "change" on the Done card and the receipt. The change the
@@ -13971,10 +14100,16 @@ impl MadarCore {
             approval: bill_discount_approval
                 .as_ref()
                 .map(crate::approvals::approval_wire),
+            card_reference: None,
         };
 
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{ticket_id}:settle");
+        self.hub_note(&op_id, || madar_hub_run::said::Facts {
+            claim,
+            amount: Some(settle_bill.total_minor),
+            ..Default::default()
+        });
         let settle_op = store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "settle_open_ticket".into(),
@@ -14020,6 +14155,7 @@ impl MadarCore {
             touched.extend(changes::tables_for_op("settle_open_ticket"));
             Ok(())
         })?;
+        self.hub_booked(&ticket_id);
         // Rounds already handed over here are credited at once.
         if at_handover {
             self.reattribute_order(&ticket_id, &self.local_picks());
@@ -14133,6 +14269,10 @@ impl MadarCore {
         // Each send is its own op; the server updates the cart's ticket.
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = uuid::Uuid::new_v4().to_string();
+        self.hub_note(&op_id, || madar_hub_run::said::Facts {
+            lines: hub_run::lines_of(&lines),
+            ..Default::default()
+        });
         self.store.enqueue(&store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "send_cart_to_kitchen".into(),
@@ -20180,6 +20320,7 @@ mod lifecycle_tests {
                     ticket_id: u(13),
                     request: settle,
                     approval: None,
+                    card_reference: None,
                 }),
             ),
             (

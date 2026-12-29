@@ -73,6 +73,7 @@ madar-stay = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0"
 # the branch's devices (their keys, the server's signed list, TLS 1.3 on ring).
 madar-hub = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
 madar-link = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0", features = ["net"] }
+madar-hub-run = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0", features = ["sqlite"] }
 # Proc-macro UniFFI (no .udl). "cli" gates uniffi_bindgen_main for the bin below;
 # "tokio" lets us export `async fn`s with `async_runtime = "tokio"`.
 uniffi = { version = "0.32", features = ["cli", "tokio"], optional = true }

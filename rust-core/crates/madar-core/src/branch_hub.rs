@@ -7,8 +7,7 @@
 //!
 //! The keys, the list's checks and the links are the shared crate
 //! `madar-link`; this file only feeds them from the store, the server and the
-//! network's beacons. What the links carry is the hub's (`madar-hub`), and is
-//! read from phase A3 on: until then a message that arrives is dropped.
+//! network's beacons. What the links carry is the hub's (`hub_run.rs`).
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -76,6 +75,8 @@ pub(crate) struct Hub {
     away: AtomicBool,
     /// The loop that asks for the list runs.
     asking: AtomicBool,
+    /// The hub's rules, while the hub is on (`hub_run.rs`).
+    pub(crate) running: crate::hub_run::Running,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -96,7 +97,11 @@ impl Keep for Kept {
 struct Arrivals(Weak<MadarCore>);
 
 impl Inbox for Arrivals {
-    fn said(&self, _from: &DeviceId, _msg: LinkMsg) {}
+    fn said(&self, from: &DeviceId, msg: LinkMsg) {
+        if let Some(core) = self.0.upgrade() {
+            core.hub_said(from, msg);
+        }
+    }
     fn up(&self, _peer: &DeviceId) {}
     fn down(&self, _peer: &DeviceId) {}
     fn list(&self, _list: SignedList) {
@@ -153,6 +158,7 @@ impl MadarCore {
         *held = Some(own.clone());
         drop(held);
         self.hub_links_stop();
+        self.hub_run_drop();
         Some(own)
     }
 
@@ -316,6 +322,9 @@ impl MadarCore {
         let Some(own) = self.hub_own() else {
             return;
         };
+        // The rules first: a device without a working key goes by them too, as
+        // one cut off from the others.
+        self.hub_run_sync();
         let key = own.key().filter(|k| {
             // The server lists another key for this device: nobody would link.
             own.directory().hub_on()
@@ -353,9 +362,20 @@ impl MadarCore {
         }
     }
 
+    /// The links open now.
+    pub(crate) fn hub_links_now(&self) -> Option<Links> {
+        lock(&self.hub.links).clone()
+    }
+
+    /// The app is behind another one, on a device that counts only in front.
+    pub(crate) fn hub_away(&self) -> bool {
+        self.hub.away.load(Ordering::Relaxed)
+    }
+
     /// Nothing of the branch it was in (a wiped device).
     pub(crate) fn hub_reset(&self) {
         self.hub_links_stop();
+        self.hub_run_drop();
         *lock(&self.hub.own) = None;
     }
 

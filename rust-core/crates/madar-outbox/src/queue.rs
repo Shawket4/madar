@@ -444,7 +444,7 @@ impl Outbox<'_> {
                 "{HELD} SELECT COUNT(*) FROM outbox \
                  WHERE status IN ('pending','inflight') AND till_id=?1 AND seq<>?2 \
                    AND (?2 < 0 OR seq < ?2) AND seq NOT IN (SELECT seq FROM held) \
-                   AND op_type NOT IN ('open_till','open_shift','close_till','close_shift')"
+                   AND op_type NOT IN ('open_till','open_shift','close_till','close_shift','force_close_till')"
             ),
             params![till_id, exclude_seq],
             |r| r.get(0),

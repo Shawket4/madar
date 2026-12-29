@@ -789,6 +789,38 @@ pub(crate) const PIN_NOT_RECOGNIZED: &str = "PIN not recognized.";
 /// How the refusal of a name no one on the device's list has begins.
 pub(crate) const NO_SUCH_NAME: &str = "No active user named";
 
+/// Everyone live on this device's offline list of `branch`.
+pub(crate) fn bundle_people(store: &Store, branch: &str) -> Vec<String> {
+    let Some(bundle) = store
+        .kv_get(BUNDLE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<models::OfflineAuthBundle>(&raw).ok())
+    else {
+        return Vec::new();
+    };
+    let people = bundle.tellers.iter().filter(|t| t.is_active);
+    people
+        .map(|t| t.user_id.to_string())
+        .filter(|id| feed_lists_live(store, branch, id))
+        .collect()
+}
+
+/// The session of someone whose PIN another device of the shop checked.
+/// `None`: this device does not know the person.
+pub(crate) fn session_of(store: &Store, person: &str, branch_id: &str) -> Option<SessionState> {
+    let raw = store.kv_get(BUNDLE_KEY).ok()??;
+    let bundle: models::OfflineAuthBundle = serde_json::from_str(&raw).ok()?;
+    let teller = bundle
+        .tellers
+        .iter()
+        .find(|t| t.is_active && t.user_id.to_string().eq_ignore_ascii_case(person))?;
+    if !feed_lists_live(store, branch_id, &teller.user_id.to_string()) {
+        return None;
+    }
+    session_from_bundle_teller(store, &bundle, teller, branch_id).ok()
+}
+
 /// The offline session for a teller the bundle vouched for.
 fn session_from_bundle_teller(
     store: &Store,

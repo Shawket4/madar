@@ -117,6 +117,7 @@ fire_ticket
 fix_payout
 floor_layout
 force_close_till
+force_close_till_approved
 format_elapsed
 format_elapsed_since
 format_money
@@ -128,9 +129,17 @@ give_booking_table
 has_permission
 hold_cart
 hold_cart_on_table
+hub_bills
+hub_card_started
+hub_charge
 hub_in_front
+hub_let_go
 hub_new_secret
+hub_release_bill
+hub_resolve_payment
 hub_setup
+hub_starting_seconds
+hub_status
 hub_unlock
 hub_unlock_desktop
 is_authenticated

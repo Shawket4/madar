@@ -216,6 +216,9 @@ pub(crate) const DASHBOARD_ONLY_REASONS: &[&str] = &[
     "bill_mismatch",
     "settled_twice",
     "pin_wrong_branch",
+    "card_marked_by_hand",
+    "payment_unknown",
+    "kept_for_review",
 ];
 
 /// The `kind` of a listed flag only the dashboard clears.
@@ -232,6 +235,9 @@ fn why_key(kind: &str, reason: &str) -> &'static str {
         (_, "value_unknown") => "review.why_value_unknown",
         (_, "bill_mismatch") => "review.why_bill_mismatch",
         (_, "settled_twice") => "review.why_settled_twice",
+        (_, "card_marked_by_hand") => "review.why_card_marked_by_hand",
+        (_, "payment_unknown") => "review.why_payment_unknown",
+        (_, "kept_for_review") => "review.why_kept_for_review",
         ("flagged", _) => "review.why_flagged",
         _ => "review.why_refused",
     }

@@ -2657,6 +2657,63 @@ fn en(key: &str) -> Option<&'static str> {
         "review.why_value_unknown" => "A waste the server could not value was approved for the value the till showed.",
         "review.on_dashboard" => "Review this on the dashboard: a manager's PIN on the till does not clear it.",
         "review.why_bill_mismatch" => "The till charged a different total than the bill.",
+        "hub.another_device" => "another device",
+        "hub.not_ready" => {
+            "This device is looking for the shop's main device. Try again in a few seconds."
+        }
+        "hub.not_saved" => "This device could not save it. Free some space, then try again.",
+        "hub.not_known" => {
+            "The shop's main device does not know this person yet. Connect to the internet, then try again."
+        }
+        "hub.sign_in_again" => "Sign in again, then try once more.",
+        "hub.cannot_check_pin" => {
+            "No device here can check this PIN now. Try again in a moment."
+        }
+        "hub.being_paid" => "Being paid on {device}",
+        "hub.being_paid_here" => "Being paid here",
+        "hub.payment_unknown" => {
+            "{device} is gone and may have taken a card payment. Check its card machine."
+        }
+        "hub.payment_unknown_short" => {
+            "A card payment may have gone through. Check the card machine."
+        }
+        "hub.check_first" => {
+            "{device} may have taken payment for this bill. Check before you charge."
+        }
+        "hub.bill_closed" => "This bill is already paid or voided.",
+        "hub.needs_till" => "Open a till on this device first.",
+        "hub.till_open" => "You already have a till open. Close it first.",
+        "hub.till_charging" => {
+            "A bill is being paid in this till. Finish it or cancel it first."
+        }
+        "hub.not_your_till" => "This till is someone else's.",
+        "hub.card_started" => {
+            "The card machine has started. Finish the payment, or say that it was declined."
+        }
+        "hub.reference_needed" => {
+            "Type the transaction number from the card machine's receipt."
+        }
+        "hub.device_here" => "That device is still working. Finish the payment there.",
+        "hub.refund_first" => "This bill has a payment on it. Refund it instead.",
+        "hub.refund_too_big" => "That is more than what is left to refund.",
+        "hub.refused" => "The shop's main device did not allow it. Refresh, then try again.",
+        "hub.starting" => "Ready to charge in {seconds} s",
+        "hub.free_it" => "Make the bill free again",
+        "hub.free_it_hint" => {
+            "The other device is gone and had not started a card payment. If it took cash, count it first."
+        }
+        "hub.check_machine" => "Check the card machine",
+        "hub.machine_took" => "The machine took the payment",
+        "hub.machine_did_not" => "The machine took nothing",
+        "hub.machine_number" => "Transaction number",
+        "hub.i_checked" => "I checked, charge it",
+        "hub.card_going" => "The card is in the machine",
+        "hub.card_declined" => "The card was declined",
+        "review.why_card_marked_by_hand" => "A manager marked this card payment by hand.",
+        "review.why_payment_unknown" => "Nobody could say whether the card was charged.",
+        "review.why_kept_for_review" => {
+            "The server could not book this. It is kept for the owner."
+        }
         "review.why_settled_twice" => "The same bill was paid on two tills.",
         "sync.discard_needs_manager" => "Throwing away a refused sale or cash record needs a manager.",
         "offline.needs_manager_setup" => "Offline sign-in is off on this till until a manager signs in on it once.",
@@ -5756,6 +5813,51 @@ fn ar(key: &str) -> Option<&'static str> {
         "review.why_value_unknown" => "هالك ماقدرش السيرفر يحسب قيمته اتوافق عليه بالقيمة اللي على الجهاز.",
         "review.on_dashboard" => "راجعه من لوحة التحكم: رقم المدير على الجهاز مش بيمسحه.",
         "review.why_bill_mismatch" => "الجهاز حصّل إجمالي غير الفاتورة.",
+        "hub.another_device" => "جهاز تاني",
+        "hub.not_ready" => "الجهاز بيدور على الجهاز الرئيسي للفرع. جرّب تاني بعد ثواني.",
+        "hub.not_saved" => "الجهاز ماقدرش يحفظ العملية. فضّي مساحة وجرّب تاني.",
+        "hub.not_known" => {
+            "الجهاز الرئيسي للفرع لسه مايعرفش الشخص ده. اتصل بالإنترنت وجرّب تاني."
+        }
+        "hub.sign_in_again" => "سجّل دخولك تاني وبعدين جرّب.",
+        "hub.cannot_check_pin" => {
+            "مفيش جهاز هنا يقدر يراجع الرقم السري دلوقتي. جرّب تاني بعد لحظة."
+        }
+        "hub.being_paid" => "بتتدفع على {device}",
+        "hub.being_paid_here" => "بتتدفع هنا",
+        "hub.payment_unknown" => {
+            "{device} فصل، وممكن يكون أخد دفعة بالكارت. راجع ماكينة الكارت بتاعته."
+        }
+        "hub.payment_unknown_short" => "ممكن تكون دفعة الكارت تمت. راجع ماكينة الكارت.",
+        "hub.check_first" => "ممكن يكون {device} أخد فلوس الفاتورة دي. راجع قبل ما تقبض.",
+        "hub.bill_closed" => "الفاتورة دي اتدفعت أو اتلغت خلاص.",
+        "hub.needs_till" => "افتح درج على الجهاز ده الأول.",
+        "hub.till_open" => "عندك درج مفتوح بالفعل. اقفله الأول.",
+        "hub.till_charging" => "فيه فاتورة بتتدفع على الدرج ده. خلّصها أو الغيها الأول.",
+        "hub.not_your_till" => "الدرج ده بتاع حد تاني.",
+        "hub.card_started" => "ماكينة الكارت بدأت. كمّل الدفع، أو قول إن الكارت اترفض.",
+        "hub.reference_needed" => "اكتب رقم العملية من إيصال ماكينة الكارت.",
+        "hub.device_here" => "الجهاز ده لسه شغال. كمّل الدفع عليه.",
+        "hub.refund_first" => "الفاتورة دي عليها دفعة. اعمل استرجاع بدل الإلغاء.",
+        "hub.refund_too_big" => "المبلغ أكبر من اللي باقي للاسترجاع.",
+        "hub.refused" => "الجهاز الرئيسي للفرع ماسمحش بالعملية. حدّث الشاشة وجرّب تاني.",
+        "hub.starting" => "جاهز للقبض بعد {seconds} ث",
+        "hub.free_it" => "رجّع الفاتورة متاحة",
+        "hub.free_it_hint" => {
+            "الجهاز التاني فصل ومابدأش دفع بالكارت. لو أخد كاش، عدّه الأول."
+        }
+        "hub.check_machine" => "راجع ماكينة الكارت",
+        "hub.machine_took" => "الماكينة أخدت الدفعة",
+        "hub.machine_did_not" => "الماكينة ماأخدتش حاجة",
+        "hub.machine_number" => "رقم العملية",
+        "hub.i_checked" => "راجعت، اقبض",
+        "hub.card_going" => "الكارت في الماكينة",
+        "hub.card_declined" => "الكارت اترفض",
+        "review.why_card_marked_by_hand" => "المدير سجّل دفعة الكارت دي بإيده.",
+        "review.why_payment_unknown" => "محدش قدر يأكد إذا كان الكارت اتخصم.",
+        "review.why_kept_for_review" => {
+            "السيرفر ماقدرش يسجّل العملية دي. محفوظة لصاحب المحل."
+        }
         "review.why_settled_twice" => "نفس الفاتورة اتدفعت على جهازين.",
         "sync.discard_needs_manager" => "شيل بيعة أو حركة فلوس مرفوضة محتاج مدير.",
         "offline.needs_manager_setup" => "الدخول من غير نت مقفول على الجهاز ده لحد ما مدير يسجّل دخول عليه مرة.",

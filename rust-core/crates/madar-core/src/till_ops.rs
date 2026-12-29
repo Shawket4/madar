@@ -439,6 +439,7 @@ impl MadarCore {
         };
 
         let till_id = uuid::Uuid::new_v4();
+        self.hub_may_open_till(&till_id.to_string()).await?;
         let opened_at = self.corrected_now();
         let opening_cash = cash_i32(opening_cash_minor, "opening_cash")?;
         let reason = opening_reason.filter(|r| !r.trim().is_empty());
@@ -805,6 +806,7 @@ impl MadarCore {
             });
         }
         let t = self.open_till_or_err()?;
+        self.hub_may_close_till(&t.id).await?;
         let preview = self.close_till_preview().await.ok();
         // A blind count: the person gave what they see; the core decides
         // whether it agrees with the system (a disagreement lands in the
@@ -907,8 +909,21 @@ impl MadarCore {
     /// A manager closes someone's till from this device (online only): one
     /// open elsewhere, or one left open here by someone no longer signed in.
     pub async fn force_close_till(&self, till_id: String, reason: String) -> Result<(), CoreError> {
+        self.force_close_till_as(till_id, reason, None).await
+    }
+}
+
+impl MadarCore {
+    pub(crate) async fn force_close_till_as(
+        &self,
+        till_id: String,
+        reason: String,
+        approval: Option<crate::approvals::ApprovalView>,
+    ) -> Result<(), CoreError> {
         let sp = self.session_parts()?;
-        if !sp.online {
+        // The shop's own devices close it with no internet, where there is a hub.
+        let hub = self.hub_running().is_some();
+        if !sp.online && !hub {
             return Err(CoreError::Offline {
                 detail: "a forced close is the server's call to make".into(),
             });
@@ -925,7 +940,9 @@ impl MadarCore {
         // account, P1) may still hold sales, cash and voids waiting to send:
         // send them first, and refuse while any still waits, so the close
         // figures count every one of them.
-        let _ = self.drain_outbox().await;
+        if sp.online {
+            let _ = self.drain_outbox().await;
+        }
         // Something nothing will move by itself (review S5): a record of this
         // till the server refused, or one held behind a refused record. The
         // manager is told exactly which, and to retry or discard it in Sync
@@ -936,6 +953,14 @@ impl MadarCore {
                 resource: TILL_STUCK.into(),
                 action: words,
             });
+        }
+        if hub {
+            // What still waits here goes before the close, in the same queue.
+            self.hub_force_close_till(&till_id, &reason, approval.as_ref())
+                .await?;
+            self.force_closed_here(&till_id)?;
+            self.send_in_background(Vec::new());
+            return Ok(());
         }
         if self
             .store
@@ -960,11 +985,15 @@ impl MadarCore {
         )
         .await
         .map_err(net::map_api_error)?;
-        if let Some(mut r) = till::record(&self.store, &till_id) {
+        self.force_closed_here(&till_id)
+    }
+
+    fn force_closed_here(&self, till_id: &str) -> Result<(), CoreError> {
+        if let Some(mut r) = till::record(&self.store, till_id) {
             r.status = "force_closed".into();
             till::update_record(&self.store, &r)?;
         }
-        till::clear_till(&self.store, &till_id)?;
+        till::clear_till(&self.store, till_id)?;
         self.lan_sync_open_tills();
         Ok(())
     }

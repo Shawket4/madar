@@ -21,7 +21,7 @@ fn signer() -> SigningKey {
 }
 
 /// A list as the server signs it.
-fn list(version: i64, on: bool, devices: &[(&MadarCore, Option<PublicKey>)]) -> SignedList {
+pub(crate) fn list(version: i64, on: bool, devices: &[(&MadarCore, Option<PublicKey>)]) -> SignedList {
     let body = serde_json::to_string(&ListBody {
         v: ListBody::VERSION,
         org_id: ORG.into(),
@@ -50,7 +50,7 @@ fn list(version: i64, on: bool, devices: &[(&MadarCore, Option<PublicKey>)]) -> 
 }
 
 /// The server: its bundle carries `list` when there is one.
-async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
+pub(crate) async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
     Stub::start(move |req| {
         if req.path.starts_with("/auth/authz-keys") {
             let key = hex(signer().verifying_key().as_bytes());
@@ -82,7 +82,7 @@ async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
     .await
 }
 
-async fn till(stub: &Stub) -> Arc<MadarCore> {
+pub(crate) async fn till(stub: &Stub) -> Arc<MadarCore> {
     let core = testkit::online_core(&stub.base, "").await;
     core.set_device_branch(BRANCH.into(), Some("Garden".into()))
         .unwrap();
@@ -94,7 +94,7 @@ async fn till(stub: &Stub) -> Arc<MadarCore> {
 
 /// What a sign-in does with the bundle. The generated client drops a field it
 /// does not know yet, so the list is put where the bundle keeps it.
-async fn bundle(core: &MadarCore, list: Option<SignedList>) {
+pub(crate) async fn bundle(core: &MadarCore, list: Option<SignedList>) {
     let s = core.current_session().unwrap();
     core.refresh_offline_bundle(ORG, &s).await;
     let raw = core
@@ -112,7 +112,7 @@ async fn bundle(core: &MadarCore, list: Option<SignedList>) {
     core.hub_take_list().await;
 }
 
-fn sign_out(core: &MadarCore) {
+pub(crate) fn sign_out(core: &MadarCore) {
     *core.session.write().unwrap() = None;
 }
 

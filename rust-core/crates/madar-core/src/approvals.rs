@@ -410,6 +410,18 @@ impl MadarCore {
         actor: Option<&str>,
         act: Option<String>,
     ) -> Result<ApprovalView, CoreError> {
+        let given = self.approve_request_here(approver_pin.clone(), req, actor, act)?;
+        self.hub_keep_pin(&given.id, &approver_pin);
+        Ok(given)
+    }
+
+    fn approve_request_here(
+        &self,
+        approver_pin: String,
+        req: &Request,
+        actor: Option<&str>,
+        act: Option<String>,
+    ) -> Result<ApprovalView, CoreError> {
         let cap = Cap::from_id(req.cap).ok_or_else(|| CoreError::Validation {
             field: "capability".into(),
             detail: "unknown capability".into(),

@@ -45,6 +45,10 @@ pub(crate) struct SettleTicketCommand {
     /// existed, which deserialize as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
+    /// The card machine's own number, on a payment a manager marked by hand:
+    /// the envelope's `request.card_reference`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_reference: Option<String>,
 }
 
 /// Void a ticket (and pull its kitchen tickets off the KDS).

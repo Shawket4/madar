@@ -2954,6 +2954,7 @@ mod tests {
                 ticket_id: "tk-1".into(),
                 request,
                 approval: None,
+                card_reference: None,
             };
             serde_json::to_string(&cmd).unwrap()
         };
