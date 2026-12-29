@@ -429,7 +429,20 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     final ready = ticket.ready;
     final queued = ticket.queuedOffline || ticket.status == 'queued';
 
+    final afterPayment = afterPaymentWord(
+      bridge,
+      ticket,
+      atTable: tableLabel != null,
+    );
     final pills = <Widget>[
+      if (afterPayment != null)
+        MadarStatusPill(
+          MadarStatus(
+            afterPayment,
+            tone: MadarTone.warning,
+            glyph: MadarGlyph.receipt,
+          ),
+        ),
       if (ready)
         MadarStatusPill(
           MadarStatus(

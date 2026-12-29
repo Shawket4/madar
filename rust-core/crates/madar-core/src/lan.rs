@@ -830,6 +830,19 @@ impl LanRelay {
         (live + manual) as u32
     }
 
+    /// How long ago a kitchen screen of this branch was last heard on the
+    /// network, in milliseconds. `None`: none is on it.
+    pub fn kitchen_screen_heard_ago(&self) -> Option<i64> {
+        let now = now_ms();
+        let registry = self.shared.registry.lock().unwrap();
+        let peers = registry.live_for_branch(&self.shared.cfg.branch_id, now);
+        peers
+            .iter()
+            .filter(|p| p.role == "kitchen")
+            .map(|p| (now - p.last_seen_ms).max(0))
+            .min()
+    }
+
     /// The LAN shift-open gate for this branch (a fresh-advertising open till).
     pub fn branch_has_open_till(&self) -> bool {
         self.shared

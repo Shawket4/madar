@@ -366,6 +366,9 @@ async fn a_kitchen_whose_screen_was_never_set_up_gets_paper() {
         let mut rows = vec![("till-1", "pos")];
         if screen {
             rows.push(("screen-1", "kds"));
+            // Set up, and on.
+            let later = core.corrected_now_ms() + OFFER_FOR_MS;
+            put(&core.store, K_SCREEN_ON_LAN, "", &later);
         }
         for (id, kind) in rows {
             let row = serde_json::json!({ "id": uid(id), "code": "X1", "kind": kind });
@@ -392,6 +395,96 @@ async fn a_kitchen_whose_screen_was_never_set_up_gets_paper() {
             .unwrap();
         assert_eq!(now(&core, true).len(), called_off, "screen: {screen}");
     }
+}
+
+/// The kitchen reads a screen, and it is off or out of reach. Whoever sent a
+/// round it cannot have seen is told, a phone with no printer too, and "Print
+/// here" is there where there is one. A screen that is on, or has asked for its
+/// work since, is no news.
+#[tokio::test]
+async fn a_round_no_kitchen_screen_can_see_is_said_and_can_be_printed() {
+    let with_a_screen = |core: &MadarCore| {
+        let row = serde_json::json!({ "id": uid("screen-1"), "code": "K1", "kind": "kds" });
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('device',?1,?2,1,?3)",
+                    rusqlite::params![uid("screen-1"), testkit::BRANCH, row.to_string()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    };
+    // Nothing is sent to a kitchen here: a screen left over is no news.
+    let off = device("off").await;
+    with_a_screen(&off);
+    send(&off, &["cola"]).await;
+    age(&off, WAIT_MS);
+    assert_eq!(due(&off, true), []);
+
+    let core = device("kds").await;
+    with_a_screen(&core);
+    // No internet and no screen on the shop's network.
+    send(&core, &["cola"]).await;
+    assert_eq!(due(&core, false), [], "a moment to get there first");
+    age(&core, WAIT_MS);
+    let said = due(&core, false);
+    assert_eq!(said.len(), 1);
+    assert!(
+        said[0].words.contains("The kitchen can't see"),
+        "{}",
+        said[0].words
+    );
+    assert!(!said[0].can_print, "a phone with no printer says it");
+    assert!(due(&core, true)[0].can_print);
+
+    // Sent: the server's word on the screens decides, once it is new enough.
+    let p = read(&core.store).remove(0);
+    let sight = |on_lan: i64, seen: i64, asked: i64, now: i64| {
+        let server = Some(ScreenSeen {
+            seen: p.made + seen,
+            asked: p.made + asked,
+        });
+        let screens = Screens {
+            on_lan: p.made + on_lan,
+            server,
+            unsent: vec![],
+        };
+        screens.sight(&p, p.made + now)
+    };
+    let (minute, day) = (60_000, 86_400_000);
+    assert_eq!(sight(-day, 900, minute, minute), Sight::Fine, "it asked");
+    assert_eq!(
+        sight(-day, -900, SCREEN_ASKS_MS, SCREEN_ASKS_MS),
+        Sight::Fine,
+        "the clocks agree to the second only"
+    );
+    assert_eq!(
+        sight(100, -day, minute, minute),
+        Sight::Fine,
+        "by the network"
+    );
+    assert_eq!(sight(-day, -day, minute, minute), Sight::Unseen, "long off");
+    assert_eq!(
+        sight(-day, -minute, minute, minute),
+        Sight::Early(SCREEN_ASKS_MS - minute),
+        "quiet for a minute is not off"
+    );
+    assert_eq!(
+        sight(-day, -minute, SCREEN_ASKS_MS, SCREEN_ASKS_MS),
+        Sight::Unseen
+    );
+    assert_eq!(
+        sight(-day, -day, 1_000, minute),
+        Sight::Early(ASK_AGAIN_MS),
+        "an old answer says nothing of this round"
+    );
+
+    core.remember_kitchen_seen(
+        r#"{"server_time":"2026-12-28T18:00:10Z","kitchen_seen_at":"2026-12-28T18:00:00Z","full":false}"#,
+    );
+    let kept: ScreenSeen = get(&core.store, K_SCREEN_SEEN, "").unwrap();
+    assert_eq!(kept.asked - kept.seen, 10_000);
 }
 
 #[tokio::test]

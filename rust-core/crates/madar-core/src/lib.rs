@@ -1347,6 +1347,18 @@ impl MadarCore {
         self.send_in_background(lan_ops);
     }
 
+    /// Send now, and say whether op `id` still waits here: the screen tells the
+    /// waiter at once. Online it gives the send a moment, or every round read
+    /// as waiting though it went a blink later; offline it never waits. A
+    /// refused op has not gone either.
+    async fn waits_after_sending(&self, id: &str) -> Result<bool, CoreError> {
+        if self.current_session().is_some_and(|s| s.online) {
+            let _ = tokio::time::timeout(K_ROUND_SENT_WAIT, self.drain_outbox()).await;
+        }
+        self.send_in_background(Vec::new());
+        Ok(self.store.list_active()?.iter().any(|i| i.id == id))
+    }
+
     /// ONE pass over the outbox: every op due now, in FIFO order. Only the
     /// outbox pump runs it (`pump.rs`); everyone else asks the pump
     /// ([`Self::drain_outbox`], [`Self::send_in_background`]). The report says
@@ -2702,6 +2714,12 @@ impl MadarCore {
                 ) {
                     obj.entry("id").or_insert_with(|| serde_json::json!(id));
                 }
+                rebase_json(&mut cmd.request, &["moved_at"], delta);
+                for side in ["on_a", "on_b"] {
+                    if let Some(bill) = cmd.request[side]["bill"].as_str() {
+                        cmd.request[side]["bill"] = self.server_ticket_id(bill).into();
+                    }
+                }
                 // Not idempotent-on-409: a refused move (TABLE_DIRTY, TABLE_HELD)
                 // is something a person asked for and must be TOLD failed —
                 // acking it left the till showing a move that never happened.
@@ -2760,6 +2778,12 @@ impl MadarCore {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // Always when they sat: the server compares it with when a move or
+                // a "They left" was made.
+                if let Some(obj) = cmd.request.as_object_mut() {
+                    obj.entry("seated_at")
+                        .or_insert_with(|| item.event_at.clone().into());
+                }
                 rebase_json(&mut cmd.request, &["seated_at"], delta);
                 (
                     serde_json::json!({ "op": "hold_table", "teller_id": teller_id, "table_id": cmd.table_id, "request": cmd.request }),
@@ -2780,10 +2804,12 @@ impl MadarCore {
                 )
             }
             "release_table" => {
-                let cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // Whoever sat down after this keeps the table.
+                cmd.request["released_at"] = occurred_at(&item.event_at, delta).into();
                 (
                     serde_json::json!({ "op": "release_table", "teller_id": teller_id, "table_id": cmd.table_id, "request": with_act_id(cmd.request, &item.id) }),
                     Idem::Yes(&[]),
@@ -3221,7 +3247,13 @@ impl MadarCore {
                         SendOutcome::Acked(None)
                     }
                     "swap_tables" => {
-                        self.note_moved_bills(item);
+                        if obj.get("moved") == Some(&serde_json::json!(false)) {
+                            // The party had left, or was moved already: the room
+                            // is the server's.
+                            self.nudge_sync();
+                        } else {
+                            self.note_moved_bills(item);
+                        }
                         SendOutcome::Acked(None)
                     }
                     "seat_booking" => {
@@ -3631,7 +3663,7 @@ fn with_act_id(mut request: serde_json::Value, outbox_id: &str) -> serde_json::V
 ///   other 409 is a refusal (a booking no longer active, a table race, …).
 /// * `add_ticket_round`: the same (review round 2): a round replayed again is
 ///   a 200; the copy that raced its first on the round key is a 409 coded as
-///   landed; a round on a settled or voided bill is a refusal.
+///   landed; a round on a voided bill is a refusal.
 /// * `void_ticket_line`: a line already off an OPEN bill is a 200; on a paid
 ///   bill the code says whether this void took it off first, and on a voided
 ///   bill the line is owed for anyway.
@@ -3959,12 +3991,15 @@ pub(crate) fn queued_ticket_view(
         opened_at: event_at.to_string(),
         queued_offline: true,
         lines,
+        added_after_payment: None,
     }
 }
 
 // ── outbox backoff (mirrors offline_queue.dart constants) ────────────────────
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
+/// The most a round's "Sent to kitchen" waits for its send.
+const K_ROUND_SENT_WAIT: std::time::Duration = std::time::Duration::from_millis(1_500);
 const K_MAX_RETRIES: i64 = 8;
 /// ... and how long an op must have kept failing at the server (5xx, timeout)
 /// before it dead-letters, whatever the count (owner, 2026-12-19): a server
@@ -8515,8 +8550,20 @@ impl MadarCore {
         }
         // The bills follow their parties ([`Self::overlay_bills`]) for as long as
         // the move is on its way.
-        let bills = self
-            .overlay_bills(&self.bill_source())?
+        let open_bills = self.overlay_bills(&self.bill_source())?;
+        // Who sat at a table when this was asked: a move sent late moves them,
+        // never the party that has the table by then.
+        let on = |table: &str, occupied: bool| {
+            occupied.then(|| {
+                serde_json::json!({
+                    "bill": open_bills.iter()
+                        .find(|b| b.table_id.as_deref() == Some(table)).map(|b| &b.id),
+                    "party": before.0.iter().find(|t| t.id == table).and_then(|t| t.party_id.as_ref()),
+                })
+            })
+        };
+        let (on_a, on_b) = (on(&table_a, occ_a), on(&table_b, occ_b));
+        let bills = open_bills
             .into_iter()
             .filter_map(|t| match t.table_id {
                 Some(at) if at == table_a => Some((t.id, table_b.clone())),
@@ -8530,7 +8577,8 @@ impl MadarCore {
         let swap_id = uuid::Uuid::new_v4();
         let cmd = held::SwapCommand {
             request: serde_json::json!({
-                "branch_id": branch, "table_a": table_a, "table_b": table_b, "id": swap_id
+                "branch_id": branch, "table_a": table_a, "table_b": table_b, "id": swap_id,
+                "moved_at": now, "on_a": on_a, "on_b": on_b
             }),
             bills,
         };
@@ -13316,10 +13364,8 @@ impl MadarCore {
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
             .await;
-        self.send_in_background(Vec::new());
-
         let tid = ticket_id.to_string();
-        let queued_offline = self.store.pending()?.iter().any(|i| i.id == tid);
+        let queued_offline = self.waits_after_sending(&tid).await?;
         Ok(tickets::TicketFiredView {
             ticket_id: tid,
             ticket_ref: None,
@@ -13427,9 +13473,7 @@ impl MadarCore {
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
             .await;
-        self.send_in_background(Vec::new());
-        let rid = round_id.to_string();
-        let queued_offline = self.store.pending()?.iter().any(|i| i.id == rid);
+        let queued_offline = self.waits_after_sending(&round_id.to_string()).await?;
         Ok(tickets::TicketFiredView {
             ticket_id,
             ticket_ref: None,

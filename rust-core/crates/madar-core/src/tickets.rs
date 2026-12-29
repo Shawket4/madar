@@ -137,6 +137,9 @@ pub struct TicketView {
     pub opened_at: String,
     pub queued_offline: bool,
     pub lines: Vec<TicketLineView>,
+    /// "Added after payment": the table (or the bill's reference) of the paid
+    /// bill whose late round opened this one. `None` on every other bill.
+    pub added_after_payment: Option<String>,
 }
 
 /// The bill as the server prices it: what is owed, and how it was arrived at.
@@ -332,6 +335,7 @@ pub(crate) fn to_view_with(
         opened_at: v.opened_at.rfc3339_own(),
         queued_offline,
         lines,
+        added_after_payment: flat(&v.added_after_payment),
     }
 }
 

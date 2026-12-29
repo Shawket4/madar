@@ -379,6 +379,30 @@ async fn a_refused_fire_is_withdrawn_from_every_kitchen_board() {
     assert!(board_ids(&late).await.is_empty());
 }
 
+/// The waiter's screen says "Sent to kitchen" or "Not sent yet" by this: with
+/// internet the round has gone by the time it answers, without it waits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_round_says_whether_it_has_gone() {
+    let stub = Stub::start(|req| {
+        req.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::json(200, serde_json::json!({ "id": uuid::Uuid::new_v4() })))
+    })
+    .await;
+    for online in [true, false] {
+        let waiter = testkit::online_core(&stub.base, "").await;
+        waiter.set_online(online);
+        waiter
+            .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+            .unwrap();
+        let fired = waiter
+            .fire_ticket(None, None, None, None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(fired.queued_offline, !online, "online: {online}");
+    }
+}
+
 /// Throwing away a dead fire withdraws it too (the refusal may have come
 /// before this build, or the op died while the relay was down).
 #[tokio::test]

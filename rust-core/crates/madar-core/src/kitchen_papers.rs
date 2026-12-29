@@ -11,6 +11,8 @@
 //! - A paper no printer took is offered ([`MadarCore::kitchen_papers_due`]) on
 //!   the sender and on every till of the shop's network that can print it:
 //!   "Table 5's round has not printed", **Print here**, or let it go.
+//! - Where screens take the work, a round no screen can have seen is offered the
+//!   same way ([`Screens`]): the kitchen cannot see it, so somebody must know.
 //! - Printed here, it says REPRINT, or MAY BE A COPY, and the time: two people
 //!   pressing at once on two tills cannot put two plain papers on the rail.
 //! - A void prints CANCELLED for the dishes already on paper, where the paper
@@ -48,6 +50,78 @@ const K_EARLY: &str = "kitchen:paper-early:";
 const WIDTH: u32 = 48;
 const EV_WAITING: &str = "paper.waiting";
 const EV_STATE: &str = "paper.state";
+
+/// When this device last knew of a kitchen screen on the shop's network.
+const K_SCREEN_ON_LAN: &str = "kitchen:screen-on-lan";
+/// The server's last word on the branch's kitchen screens ([`ScreenSeen`]).
+const K_SCREEN_SEEN: &str = "kitchen:screen-seen";
+/// A screen that hears of a round asks for it at once; one whose live
+/// connection is down asks at least once a minute.
+const SCREEN_ASKS_MS: i64 = 75_000;
+/// And one with nothing to do asks within three minutes all the same.
+const SCREEN_IS_QUIET_MS: i64 = 240_000;
+/// This device's idea of the server's clock is known to the second only, and a
+/// screen asks half a second after the round: one that asked just "before" it
+/// has it.
+const CLOCK_SLACK_MS: i64 = 2_000;
+/// How soon the server's word is looked for again.
+const ASK_AGAIN_MS: i64 = 10_000;
+
+/// When a kitchen screen last asked the server for its work, and when the
+/// server said so. Milliseconds on its clock.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+struct ScreenSeen {
+    seen: i64,
+    asked: i64,
+}
+
+/// What this device knows of the branch's kitchen screens.
+struct Screens {
+    on_lan: i64,
+    server: Option<ScreenSeen>,
+    /// Ops that still wait here: their rounds are on no server.
+    unsent: Vec<String>,
+}
+
+/// Whether a screen can have seen a round.
+#[derive(Debug, PartialEq, Eq)]
+enum Sight {
+    /// It has, or nobody can say.
+    Fine,
+    /// Too early to say, or the server has not been asked since: look again in
+    /// this many milliseconds.
+    Early(i64),
+    /// None has.
+    Unseen,
+}
+
+impl Screens {
+    fn sight(&self, p: &Paper, now: i64) -> Sight {
+        // A screen on the network since it was sent has it from there.
+        if self.on_lan >= p.made {
+            return Sight::Fine;
+        }
+        let waits = self
+            .unsent
+            .iter()
+            .any(|id| *id == p.act || Some(id) == p.bill.as_ref());
+        let wait = match self.server {
+            _ if waits => WAIT_MS,
+            None => return Sight::Fine,
+            Some(s) if s.seen >= p.made - CLOCK_SLACK_MS => return Sight::Fine,
+            Some(s) if p.made - s.seen > SCREEN_IS_QUIET_MS => WAIT_MS,
+            Some(_) => SCREEN_ASKS_MS,
+        };
+        let left = p.made + wait - now;
+        if left > 0 {
+            return Sight::Early(left);
+        }
+        match self.server {
+            Some(s) if !waits && s.asked < p.made + wait => Sight::Early(ASK_AGAIN_MS),
+            _ => Sight::Unseen,
+        }
+    }
+}
 
 /// In the order they win: two devices that heard different things agree on the
 /// later one, in whatever order they hear them.
@@ -151,6 +225,15 @@ impl Paper {
         // device no longer prints it by itself (`kitchen_papers_to_print`), so it
         // is asked about now and not hours from now.
         .map(|ms| if ms >= 2 * WAIT_MS { 0 } else { ms })
+    }
+    /// A screen is to take it, and this device would say so if none can: the one
+    /// that sent it, or one that can print it.
+    fn for_a_screen(&self, now: i64, has_printer: bool, me: &str) -> bool {
+        !self.needed
+            && self.kind == Kind::Make
+            && self.state == State::Waiting
+            && now - self.made < OFFER_FOR_MS
+            && (self.by == me || self.prints_on(has_printer))
     }
     /// The kitchen may be cooking from it: it printed, somebody said it needed
     /// no paper, or a printer was asked and never answered.
@@ -359,6 +442,16 @@ impl MadarCore {
         let Some(act) = new.first().map(|p| p.act.clone()) else {
             return;
         };
+        // Whether a kitchen screen has it is known only by asking the server
+        // later ([`Screens::sight`]). Asked for here: the notice is read from a
+        // thread that can start nothing.
+        if self.screen_on_lan() + crate::lan::PEER_TTL_MS < new[0].made
+            && new.iter().any(|p| p.kind == Kind::Make && !p.needed)
+        {
+            for ms in [WAIT_MS, SCREEN_ASKS_MS] {
+                self.nudge_sync_after(std::time::Duration::from_millis(ms.unsigned_abs() + 1_000));
+            }
+        }
         self.store.emit_changes([changes::KITCHEN]);
         if let Ok(data) = serde_json::to_string(new) {
             self.say_paper_event(format!("paper:{act}"), EV_WAITING, data);
@@ -546,7 +639,61 @@ impl MadarCore {
         ) > 0
     }
 
-    /// What has not printed [`WAIT_MS`] after it was sent, oldest first.
+    /// Keep the server's word on when a kitchen screen last asked for its work.
+    /// Read apart from the generated model, as `server_features` is.
+    pub(crate) fn remember_kitchen_seen(&self, body: &str) {
+        #[derive(Deserialize)]
+        struct Said {
+            server_time: String,
+            #[serde(default)]
+            kitchen_seen_at: Option<String>,
+        }
+        let ms = |at: &str| Some(crate::time_compat::api_instant(at)?.unix_millis());
+        let said = serde_json::from_str::<Said>(body).ok().and_then(|s| {
+            Some(ScreenSeen {
+                seen: ms(s.kitchen_seen_at.as_deref()?)?,
+                asked: ms(&s.server_time)?,
+            })
+        });
+        if let Some(said) = said {
+            put(&self.store, K_SCREEN_SEEN, "", &said);
+        }
+    }
+
+    /// When a kitchen screen was last heard on the shop's network, as of now.
+    fn screen_on_lan(&self) -> i64 {
+        let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // Not "now": one switched off a moment ago is still on the list.
+        if let Some(ago) = relay.and_then(|r| r.kitchen_screen_heard_ago()) {
+            let heard = self.corrected_now_ms() - ago;
+            put(&self.store, K_SCREEN_ON_LAN, "", &heard);
+            return heard;
+        }
+        get(&self.store, K_SCREEN_ON_LAN, "").unwrap_or_default()
+    }
+
+    /// `None` where no kitchen screen takes the work.
+    fn screens(&self) -> Option<Screens> {
+        let branch = self.session_branch_id().ok()?;
+        if self.kitchen_paper_mode().as_deref() != Some("kds")
+            || !self.branch_has_kitchen_screen(&branch)
+        {
+            return None;
+        }
+        let waiting = self.store.list_active().unwrap_or_default();
+        Some(Screens {
+            on_lan: self.screen_on_lan(),
+            // With no live stream (the Free plan) a screen asks every few
+            // minutes at best: its silence says nothing.
+            server: (!self.stream_less_plan())
+                .then(|| get(&self.store, K_SCREEN_SEEN, ""))
+                .flatten(),
+            unsent: waiting.into_iter().map(|i| i.id).collect(),
+        })
+    }
+
+    /// What has not printed [`WAIT_MS`] after it was sent, oldest first, and
+    /// what no kitchen screen can have seen.
     /// `has_printer`: this device prints. One that does not is told only of
     /// papers for a section's own printer, which it can still reach.
     pub fn kitchen_papers_due(&self, has_printer: bool) -> KitchenPapersNotice {
@@ -554,8 +701,33 @@ impl MadarCore {
         let me = self.lan_device_id();
         let mut out: Vec<KitchenPapersDueView> = Vec::new();
         let mut next_ms: Option<i64> = None;
-        for p in read(&self.store) {
-            match p.due_in(now, has_printer, &me) {
+        let papers = read(&self.store);
+        let screens = papers
+            .iter()
+            .any(|p| p.for_a_screen(now, has_printer, &me))
+            .then(|| self.screens())
+            .flatten();
+        for mut p in papers {
+            let mut unseen = false;
+            if let Some(screens) = screens
+                .as_ref()
+                .filter(|_| p.for_a_screen(now, has_printer, &me))
+            {
+                match screens.sight(&p, now) {
+                    Sight::Fine => continue,
+                    Sight::Early(ms) => {
+                        next_ms = Some(next_ms.map_or(ms, |n| n.min(ms)));
+                        continue;
+                    }
+                    Sight::Unseen => {
+                        unseen = true;
+                        p.needed = true;
+                        // It goes away by itself once a screen has the round.
+                        next_ms = Some(next_ms.map_or(ASK_AGAIN_MS, |n| n.min(ASK_AGAIN_MS)));
+                    }
+                }
+            }
+            match p.due_in(now, has_printer || (unseen && p.by == me), &me) {
                 None => continue,
                 Some(ms) if ms > 0 => {
                     next_ms = Some(next_ms.map_or(ms, |n| n.min(ms)));
@@ -570,6 +742,7 @@ impl MadarCore {
             }
             let filled = |s: &Option<String>| s.clone().filter(|s| !s.trim().is_empty());
             let key = |place: &str| match p.kind {
+                Kind::Make if unseen => format!("kitchen.not_seen_{place}"),
                 Kind::Make => format!("kitchen.not_printed_{place}"),
                 Kind::Cancelled => format!("kitchen.cancel_not_printed_{place}"),
             };
