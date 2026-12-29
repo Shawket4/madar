@@ -308,16 +308,17 @@ void main() {
     );
   });
 
-  testWidgets('OFFR-DSC-034 an emptied Arabic name is sent empty, to clear it', (
-    tester,
-  ) async {
-    final h = await pumpDiscounts(tester, path: _edit('student'));
-    await h.enterText(dialogField('Discount name (ع)'), '');
-    await h.tap(inDialog(find.text('Save')));
-    await h.expectToast('Discount updated');
-    final body = patches(h).single.body! as Map;
-    expect(body['name_translations'], {'ar': ''});
-  });
+  testWidgets(
+    'OFFR-DSC-034 an emptied Arabic name is sent empty, to clear it',
+    (tester) async {
+      final h = await pumpDiscounts(tester, path: _edit('student'));
+      await h.enterText(dialogField('Discount name (ع)'), '');
+      await h.tap(inDialog(find.text('Save')));
+      await h.expectToast('Discount updated');
+      final body = patches(h).single.body! as Map;
+      expect(body['name_translations'], {'ar': ''});
+    },
+  );
 
   testWidgets('OFFR-DSC-035 a failed save toasts the server\'s words and '
       'keeps the form', (tester) async {
