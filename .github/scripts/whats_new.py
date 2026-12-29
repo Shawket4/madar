@@ -4,8 +4,10 @@
     whats_new.py --app tayar [--tag tayar-v1.1.0] [--ref HEAD] [--repo .]
                  [--format md|text]
 
-Lists the commits since the app's previous release that touched the app, newest
-first. md is a section for the GitHub release; text is for TestFlight.
+A release with its own words (apps/<app>/release_notes/<version>.json, the file
+the Windows update shows) says those, in English and Arabic, and nothing else.
+Without that file it lists the commits since the app's previous release that
+touched the app, newest first. md is a section for the GitHub release; text is for TestFlight.
 
 Left out: merges, version bumps, and the names that say they change nothing a
 person sees (ci:, chore:, docs:, test:, build:, style:, refactor:). A commit that
@@ -13,6 +15,7 @@ opens with another app's name ("Tayar: ...") is not listed for this one, whateve
 shared code it touched. So: name a commit for the person who will read it here.
 """
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -97,6 +100,17 @@ def commit_names(repo, app, since, ref):
     return out
 
 
+def written(repo, app, version):
+    """The words somebody wrote for this version, English then Arabic; or none."""
+    folder = {"pos": "madar"}.get(app, app)
+    file = os.path.join(repo, "apps", folder, "release_notes", f"{version}.json")
+    if not os.path.exists(file):
+        return []
+    with open(file, encoding="utf-8") as f:
+        notes = json.load(f)["notes"]
+    return [notes[lang].strip() for lang in ("en", "ar") if (notes.get(lang) or "").strip()]
+
+
 def escape(name):
     """A commit name is text: it may not mention a person or draw anything."""
     name = re.sub(r"([\\`*_\[\]<>])", r"\\\1", name)
@@ -114,6 +128,14 @@ def main():
 
     prefix = APPS[a.app][0]
     tag = a.tag if a.tag and a.tag.startswith(prefix) and key(a.tag[len(prefix):]) else None
+    own = written(a.repo, a.app, tag[len(prefix):]) if tag else []
+    if own:
+        text = "\n\n".join(own) + "\n"
+        if a.format == "text":
+            sys.stdout.write(text[:TESTFLIGHT_MOST])
+        else:
+            print(f"## What's new\n\n{text}")
+        return
     since = previous_tag(a.repo, prefix, tag, a.ref)
     names = commit_names(a.repo, a.app, since, a.ref) if since else []
     if not since:
