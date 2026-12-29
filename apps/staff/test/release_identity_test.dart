@@ -72,6 +72,29 @@ void main() {
   group('Android', () {
     const res = 'android/app/src/main/res';
 
+    // Dawam 1.2.4 never got "Allow all the time" on Android 11 and later: the
+    // background permission was asked together with the foreground ones, and
+    // Android refuses that without a word, so every shift read "tracking off".
+    test('background location is asked alone, by the host', () {
+      final host = _read(
+        'android/app/src/main/kotlin/com/madar/dawam/MainActivity.kt',
+      );
+      expect(host, contains('"requestAlways" -> requestAlways(result)'));
+      final asked = RegExp(
+        r'requestPermissions\(arrayOf\(([^)]*)\)',
+      ).allMatches(host).map((m) => m.group(1));
+      expect(asked, ['Manifest.permission.ACCESS_BACKGROUND_LOCATION']);
+      // Both phones go through the one ask: no Android branch around it.
+      final boot = _read('lib/boot.dart');
+      final always = boot.substring(
+        boot.indexOf('Future<bool> alwaysLocation'),
+      );
+      expect(
+        always.substring(0, always.indexOf('Stream<DawamFix> track()')),
+        allOf(contains('host.requestAlways()'), isNot(contains('isIOS'))),
+      );
+    });
+
     test('the launcher label is the localised app_name', () {
       expect(
         _read('android/app/src/main/AndroidManifest.xml'),

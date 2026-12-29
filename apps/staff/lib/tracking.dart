@@ -53,7 +53,7 @@ class TrackingChannel {
 
   Future<void> stop() => _channel.invokeMethod<void>('stop');
 
-  /// iOS's upgrade to "Always" location (the host's own ask).
+  /// The upgrade to "Always" location, the host's own ask on both phones.
   Future<bool?> requestAlways() => _channel.invokeMethod<bool>('requestAlways');
 
   /// Take the host's readings from now on, and ask for the ones it kept.

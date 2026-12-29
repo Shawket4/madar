@@ -374,26 +374,22 @@ class _BridgeBackend implements DawamBackend {
   @override
   Future<bool> alwaysLocation() async {
     try {
-      if (Platform.isIOS) {
-        // geolocator never asks iOS for "Always" once "While Using" is set:
-        // the upgrade is the host's ask, once per install (AlwaysLocation).
-        return await AlwaysLocation(
-          check: Geolocator.checkPermission,
-          request: Geolocator.requestPermission,
-          askAlways: () => host.requestAlways().timeout(
-            const Duration(seconds: 30),
-            onTimeout: () => null,
-          ),
-          asked: () => prefs.getBool(_askedAlways) ?? false,
-          markAsked: () => prefs.setBool(_askedAlways, true),
-        )();
-      }
-      var p = await Geolocator.checkPermission();
-      if (p == LocationPermission.denied ||
-          p == LocationPermission.whileInUse) {
-        p = await Geolocator.requestPermission();
-      }
-      return p == LocationPermission.always;
+      // geolocator never gets "Always" once "While Using" is set: it doesn't
+      // ask iOS, and on Android 11 and later it asks for the background and
+      // the foreground permission together, which Android refuses without
+      // showing anything. The upgrade is the host's own ask, once per install
+      // (AlwaysLocation). Android opens its Settings page for it, so the
+      // answer may take a while.
+      return await AlwaysLocation(
+        check: Geolocator.checkPermission,
+        request: Geolocator.requestPermission,
+        askAlways: () => host.requestAlways().timeout(
+          Duration(seconds: Platform.isAndroid ? 120 : 30),
+          onTimeout: () => null,
+        ),
+        asked: () => prefs.getBool(_askedAlways) ?? false,
+        markAsked: () => prefs.setBool(_askedAlways, true),
+      )();
     } on Object {
       return false;
     }
