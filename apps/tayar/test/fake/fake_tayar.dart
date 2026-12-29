@@ -98,7 +98,7 @@ List<Bag> threeBags() => [
       'Villa 118, Royal Gardens Compound, gate 3, Dahshur Link Road',
       'فيلا 118، كمبوند رويال جاردنز، بوابة 3، وصلة دهشور',
     ),
-    landmark: ('After the Mobil station', 'بعد محطة موبيل'),
+    landmark: ('After the Green Lamp station', 'بعد محطة اللمبة الخضرا'),
     note: (
       'Tell the guard it is for Dr. Youssef. Leave the bag at the door and ring once, the baby is asleep.',
       'قول للأمن إنها للدكتور يوسف. سيب الشنطة على الباب ورن مرة واحدة، البيبي نايم.',
