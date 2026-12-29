@@ -65,6 +65,8 @@ const K_KITCHEN_NOTED: &str = "cart:kitchen_noted";
 const SCREEN: &str = "screen";
 /// No note reads so: they are trimmed.
 const CHANGED: &str = " ";
+/// Under [`K_KITCHEN_NOTED`], filed under "": the table its last paper named.
+const TABLE: &str = "table";
 /// kv key — the cart the last whole-cart chit was made from ([`Built`]).
 const K_KITCHEN_BUILT: &str = "cart:kitchen_built";
 /// kv key — which chit that was, by its id. The till's, not the order's: the
@@ -134,6 +136,9 @@ struct Built {
     id: String,
     qty: HashMap<String, i64>,
     notes: Notes,
+    /// The table the chit names.
+    #[serde(default)]
+    table: Option<String>,
 }
 
 fn as_it_stands(store: &Store, ctx: Ctx<'_>) -> CoreResult<Built> {
@@ -142,13 +147,15 @@ fn as_it_stands(store: &Store, ctx: Ctx<'_>) -> CoreResult<Built> {
         id: String::new(),
         qty: lines.into_iter().map(|l| (l.key, l.qty)).collect(),
         notes: notes_now(store, ctx)?,
+        table: None,
     })
 }
 
-/// A whole-cart chit is about to be made.
-pub(crate) fn chit_built(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+/// A whole-cart chit is about to be made; `table`: the one it names.
+pub(crate) fn chit_built(store: &Store, ctx: Ctx<'_>, table: Option<&str>) -> CoreResult<()> {
     let mut built = as_it_stands(store, ctx)?;
     built.id = uuid::Uuid::new_v4().to_string();
+    built.table = table.map(str::to_string);
     store.kv_put(&key_for(ctx, K_KITCHEN_PRINTING), &built.id)?;
     store.kv_put(
         &key_for(ctx, K_KITCHEN_BUILT),
@@ -204,22 +211,35 @@ fn note_changed(loc: &str, now: Option<String>) -> String {
 }
 
 /// The last whole-cart chit made here printed: its order has it on paper, at
-/// this table or another; a parked one finds out when it is brought back.
-pub(crate) fn mark_kitchen_paper(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+/// this table or another; a parked one finds out when it is brought back. Its
+/// id: an order sold or put on a bill meanwhile has papers that wait for it.
+pub(crate) fn mark_kitchen_paper(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<String>> {
     let id = store.kv_get(&key_for(ctx, K_KITCHEN_PRINTING))?;
     let Some(id) = id.filter(|id| !id.is_empty()) else {
-        return Ok(());
+        return Ok(None);
     };
     let mut printed = chits_printed(store)?;
     if !printed.contains(&id) {
-        printed.push(id);
+        printed.push(id.clone());
         printed.drain(..printed.len().saturating_sub(100));
         store.kv_put(K_KITCHEN_PRINTED, &serde_json::to_string(&printed)?)?;
     }
     for ctx in contexts(store)? {
         settle_chit(store, ctx.as_deref())?;
     }
-    Ok(())
+    Ok(Some(id))
+}
+
+/// Did the whole-cart chit `id` print?
+pub(crate) fn chit_printed(store: &Store, id: &str) -> bool {
+    chits_printed(store).is_ok_and(|all| all.iter().any(|p| p == id))
+}
+
+/// The table the kitchen's paper of this cart names.
+pub(crate) fn table_on_paper(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<String>> {
+    Ok(notes_had(store, ctx)?
+        .remove(TABLE)
+        .and_then(|mut t| t.remove("")))
 }
 
 fn chits_printed(store: &Store) -> CoreResult<Vec<String>> {
@@ -240,7 +260,14 @@ fn settle_chit(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
         return Ok(());
     }
     store.kv_put(&key, "")?;
-    kitchen_has(store, ctx, &built, &[K_KITCHEN_SENT, K_KITCHEN_PAPER])
+    kitchen_has(store, ctx, &built, &[K_KITCHEN_SENT, K_KITCHEN_PAPER])?;
+    let mut noted = notes_had(store, ctx)?;
+    let named = built.table.map(|t| (String::new(), t));
+    noted.insert(TABLE.to_string(), named.into_iter().collect());
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_NOTED),
+        &serde_json::to_string(&noted)?,
+    )
 }
 
 /// A line sent with more before was made with more: its amount only grows.
@@ -286,7 +313,81 @@ pub(crate) fn unsent_to_kitchen(
     loc: &str,
     again: &str,
 ) -> CoreResult<Left> {
-    left(store, ctx, K_KITCHEN_SENT, loc, again)
+    left(store, ctx, K_KITCHEN_SENT, loc, again, None)
+}
+
+/// The same once the chit that was made of this cart, and that nobody has heard
+/// of yet, prints; with its id. `None`: there is no such chit.
+pub(crate) fn unsent_after_chit(
+    store: &Store,
+    ctx: Ctx<'_>,
+    loc: &str,
+    again: &str,
+) -> CoreResult<Option<(String, Left)>> {
+    after_chit(store, ctx, K_KITCHEN_SENT, loc, again)
+}
+
+fn after_chit(
+    store: &Store,
+    ctx: Ctx<'_>,
+    by: &str,
+    loc: &str,
+    again: &str,
+) -> CoreResult<Option<(String, Left)>> {
+    let built = store.kv_get(&key_for(ctx, K_KITCHEN_BUILT))?;
+    let Some(chit) = built.and_then(|v| serde_json::from_str::<Built>(&v).ok()) else {
+        return Ok(None);
+    };
+    let left = left(store, ctx, by, loc, again, Some(&chit))?;
+    Ok(Some((chit.id, left)))
+}
+
+/// What the kitchen is owed of a cart about to be sold or put on a bill, by line
+/// key: it outlives the cart.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct Owed {
+    /// Food to make: how many.
+    pub new: HashMap<String, i64>,
+    /// Had with another note: how many, and what its note says now.
+    pub noted: HashMap<String, (i64, String)>,
+}
+
+impl From<Left> for Owed {
+    fn from(left: Left) -> Self {
+        let noted = left.noted.into_iter();
+        Self {
+            new: left.new.into_iter().map(|l| (l.key, l.qty)).collect(),
+            noted: noted
+                .map(|l| (l.key, (l.qty, l.kitchen_note.unwrap_or_default())))
+                .collect(),
+        }
+    }
+}
+
+/// [`Owed`] now, and once the chit still on its way (by its id) prints.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(crate) struct KitchenOwed {
+    pub now: Owed,
+    pub after_chit: Option<(String, Owed)>,
+}
+
+/// `paper`: what no paper had; else what neither paper nor screen had.
+pub(crate) fn kitchen_owed(
+    store: &Store,
+    ctx: Ctx<'_>,
+    paper: bool,
+    loc: &str,
+    again: &str,
+) -> CoreResult<KitchenOwed> {
+    let by = if paper {
+        K_KITCHEN_PAPER
+    } else {
+        K_KITCHEN_SENT
+    };
+    Ok(KitchenOwed {
+        now: left(store, ctx, by, loc, again, None)?.into(),
+        after_chit: after_chit(store, ctx, by, loc, again)?.map(|(id, left)| (id, left.into())),
+    })
 }
 
 /// The same for the whole-cart chit: what no paper of this cart had yet.
@@ -296,12 +397,27 @@ pub(crate) fn not_on_paper(
     loc: &str,
     again: &str,
 ) -> CoreResult<Left> {
-    left(store, ctx, K_KITCHEN_PAPER, loc, again)
+    left(store, ctx, K_KITCHEN_PAPER, loc, again, None)
 }
 
-fn left(store: &Store, ctx: Ctx<'_>, by: &str, loc: &str, again: &str) -> CoreResult<Left> {
-    let had = kitchen_map(store, ctx, by)?;
-    let before = notes_had(store, ctx)?.remove(by).unwrap_or_default();
+/// `chit`: taken as printed.
+fn left(
+    store: &Store,
+    ctx: Ctx<'_>,
+    by: &str,
+    loc: &str,
+    again: &str,
+    chit: Option<&Built>,
+) -> CoreResult<Left> {
+    let mut had = kitchen_map(store, ctx, by)?;
+    let mut before = notes_had(store, ctx)?.remove(by).unwrap_or_default();
+    if let Some(chit) = chit {
+        for (key, qty) in &chit.qty {
+            let had = had.entry(key.clone()).or_default();
+            *had = (*had).max(*qty);
+        }
+        before.clone_from(&chit.notes);
+    }
     let now = notes_now(store, ctx)?;
     // How the note under `key` changed, in words.
     let changed = |key: &str| {
