@@ -318,6 +318,8 @@ async fn an_order_goes_out_whole_and_its_paper_comes_back() {
             "customer_name": "Mona", "customer_phone": "01001234567",
             "address_line": "7 Road 9", "address_id": address, "delivery_fee": 4_000,
             "delivery_notes": "Ring twice", "order_note": "For the office",
+            // Each dish's words for the kitchen's screens.
+            "kitchen_notes": ["For the office", "For the office — rush"],
             "payment_method_hint": "instapay", "prepaid_method": "instapay", "quoted_total": 24_000,
         })
     );

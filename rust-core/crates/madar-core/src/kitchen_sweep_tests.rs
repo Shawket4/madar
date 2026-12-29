@@ -390,8 +390,11 @@ async fn a_round_says_whether_it_has_gone() {
     })
     .await;
     for online in [true, false] {
-        let waiter = testkit::online_core(&stub.base, "").await;
-        waiter.set_online(online);
+        let waiter = if online {
+            testkit::online_core(&stub.base, "").await
+        } else {
+            testkit::offline_core("http://127.0.0.1:1", "").await
+        };
         waiter
             .cart_add(None, uid("burger"), "Burger".into(), 5_000)
             .unwrap();
@@ -427,7 +430,11 @@ async fn a_round_the_server_refuses_says_so() {
         .add_ticket_round(None, uid("voided-bill"))
         .await
         .unwrap();
-    assert!(round.refused && round.queued_offline);
+    assert!(
+        round.refused && round.queued_offline,
+        "{:?}",
+        waiter.list_outbox()
+    );
     burger();
     let fired = waiter
         .fire_ticket(None, None, None, None, None, None)
@@ -441,9 +448,10 @@ async fn a_round_the_server_refuses_says_so() {
         .unwrap();
     assert!(next.refused, "held behind the refused bill");
 
-    waiter.set_online(false);
-    burger();
-    let waits = waiter
+    let away = testkit::offline_core("http://127.0.0.1:1", "").await;
+    away.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let waits = away
         .fire_ticket(None, None, None, None, None, None)
         .await
         .unwrap();
@@ -1372,6 +1380,8 @@ async fn a_round_the_server_already_holds_is_acked() {
         .await
         .unwrap();
     drain_to_the_end(&waiter, &bill.ticket_id, false).await;
+    // Read while it waits: online, it goes before the call answers.
+    waiter.set_online(false);
     waiter
         .cart_add(None, uid("fries"), "Fries".into(), 2_000)
         .unwrap();
@@ -1380,6 +1390,7 @@ async fn a_round_the_server_already_holds_is_acked() {
         .await
         .unwrap();
     let round = round_op(&waiter);
+    waiter.set_online(true);
     drain_to_the_end(&waiter, &round.id, false).await;
     assert!(
         !waiter
@@ -3202,9 +3213,11 @@ fn seat_table_5(core: &MadarCore) -> String {
 
 /// The counter's cart goes to `table`, and onto its bill: a new one, or `bill`.
 async fn onto_the_bill(till: &MadarCore, table: &str, bill: Option<String>) -> String {
-    till.hold_cart(None, "Sara".into(), None, None).unwrap();
+    let onto = Some(table.to_string());
+    till.hold_cart_on_table(None, "Sara".into(), None, None, onto)
+        .unwrap();
     let id = till.list_drafts().unwrap().remove(0).id;
-    till.restore_draft(Some(table.into()), id).unwrap();
+    till.restore_draft(None, id).unwrap();
     let table = Some(table.to_string());
     match bill {
         Some(id) => till.add_ticket_round(table, id).await.unwrap(),

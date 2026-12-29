@@ -780,9 +780,11 @@ fn add_dish(core: &MadarCore, name: &str) {
 
 /// The counter's cart goes to `table` and onto a new bill there.
 async fn onto_a_bill(core: &MadarCore, table: &str) -> String {
-    core.hold_cart(None, "Sara".into(), None, None).unwrap();
+    let onto = Some(table.to_string());
+    core.hold_cart_on_table(None, "Sara".into(), None, None, onto)
+        .unwrap();
     let id = core.list_drafts().unwrap().remove(0).id;
-    core.restore_draft(Some(table.into()), id).unwrap();
+    core.restore_draft(None, id).unwrap();
     core.fire_ticket(Some(table.into()), None, None, None, None, None)
         .await
         .unwrap()
