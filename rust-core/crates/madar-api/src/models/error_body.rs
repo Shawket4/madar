@@ -25,7 +25,7 @@ pub struct ErrorBody {
     /// Human-readable error message.
     #[serde(rename = "error")]
     pub error: String,
-    /// A plan refusal's message in Arabic; `error` is the English one.
+    /// The message in Arabic, for a plan refusal and for the few codes that bring both languages (`TILL_FIGURES_HIDDEN`); `error` is the English one.
     #[serde(
         rename = "error_ar",
         default,

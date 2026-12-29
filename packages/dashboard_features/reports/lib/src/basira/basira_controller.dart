@@ -57,6 +57,11 @@ class BasiraState {
   final bool busy;
   final BasiraNotice? notice;
 
+  /// The picked conversation is not on screen yet. Its turns take the
+  /// transcript's place when they arrive, so a question asked before them
+  /// would vanish with its answer.
+  bool get threadNotOpen => loadingThread || failedThread != null;
+
   /// The header's title: the open conversation's, when the list has it.
   String? get activeTitle {
     for (final c in conversations) {
@@ -120,8 +125,17 @@ class BasiraController extends Notifier<BasiraState> {
   /// cache: the web reads a conversation fresh on every press.
   (String, Future<wire.ConversationDetail>, DateTime)? _warm;
 
+  /// Counts the shops looked at: a read made for the last one is dropped.
+  int _shop = 0;
+
   @override
   BasiraState build() {
+    // Another shop starts the page again: its own list, none of the last
+    // one's conversations.
+    ref.watch(orgIdProvider);
+    _shop++;
+    _openSeq++;
+    _warm = null;
     ref.onDispose(() => _abort(dispose: true));
     Future.microtask(() {
       if (ref.mounted) refreshList();
@@ -142,20 +156,23 @@ class BasiraController extends Notifier<BasiraState> {
   /// The 30 most recent conversations (REP-BAS-003/017). A failure leaves the
   /// list as it was and toasts; with no list held, it says so in its place.
   Future<void> refreshList() async {
+    final shop = _shop;
     if (state.listError != null) {
       _set((s) => s.copyWith(listError: null, loadingList: true));
     }
     try {
       final list = await _ai.listConversations(limit: 30);
+      if (shop != _shop) return;
       _set((s) => s.copyWith(conversations: list.conversations));
     } on Object catch (e) {
+      if (shop != _shop) return;
       if (state.conversations.isEmpty) {
         _set((s) => s.copyWith(listError: e));
       } else {
         _toast(e);
       }
     } finally {
-      _set((s) => s.copyWith(loadingList: false));
+      if (shop == _shop) _set((s) => s.copyWith(loadingList: false));
     }
   }
 
@@ -238,11 +255,11 @@ class BasiraController extends Notifier<BasiraState> {
     );
   }
 
-  /// Asks [text] (REP-BAS-014–018): ignored when blank or while another
-  /// question streams.
+  /// Asks [text] (REP-BAS-014–018): ignored when blank, while another
+  /// question streams, or until the picked conversation is open.
   Future<void> ask(String text) async {
     final question = text.trim();
-    if (question.isEmpty || state.busy) return;
+    if (question.isEmpty || state.busy || state.threadNotOpen) return;
     _warm = null;
     final id = 'x${++_seq}';
     final conversationId = state.activeId;

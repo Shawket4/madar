@@ -228,7 +228,7 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   /// Send every kitchen chit of the sale again, headed as a reprint, each to
   /// its own printer; a chit that fails says so on its own toast.
   Future<void> _reprintKitchen() async {
-    if (kEdition || _kitchenChits.isEmpty || _kitchenPrinting) return;
+    if (_kitchenChits.isEmpty || _kitchenPrinting) return;
     setState(() => _kitchenPrinting = true);
     final bridge = ref.read(bridgeProvider);
     final toasts = ref.read(appToastProvider.notifier);

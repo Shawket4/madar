@@ -269,11 +269,16 @@ void main() {
     );
   });
 
-  // It is drawn on the ink chrome only, where an ink glyph cannot be seen.
-  testWidgets('the connection glyph is light in both themes', (tester) async {
+  // It is drawn in the top bar, which is paper: ink there by day, light by
+  // night, unless its place gives it a colour.
+  testWidgets('the connection glyph takes the text colour in both themes', (
+    tester,
+  ) async {
     for (final colors in [MadarColors.light, MadarColors.dark]) {
       await tester.pumpWidget(
         MaterialApp(
+          // A fresh app each time: a kept one would fade between the themes.
+          key: ValueKey(colors),
           theme: ThemeData(extensions: [colors]),
           home: const MediaQuery(
             data: MediaQueryData(disableAnimations: true),
@@ -288,8 +293,8 @@ void main() {
         ),
         paints
           ..circle()
-          ..circle(color: colors.onChrome)
-          ..path(color: colors.onChrome),
+          ..circle(color: colors.textPrimary)
+          ..path(color: colors.textPrimary),
       );
     }
   });

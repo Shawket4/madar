@@ -99,7 +99,7 @@ pub struct GetTillParams {
 pub struct GetTillReportParams {
     /// Till ID
     pub till_id: String,
-    /// A one-time manager-PIN unlock (a `ReplayApproval` as JSON) for an OPEN till's figures, when the caller does not hold `till.cash_spot_check`. Read from POS/KDS clients >= 0.7.11 only; a closed till's report never needs it.
+    /// A one-time manager-PIN unlock (a `ReplayApproval` as JSON) for an OPEN till's figures, when the caller does not hold `till.cash_spot_check`. Read from POS/KDS clients >= 0.7.11 only; a closed till's report never needs it (403 `TILL_FIGURES_HIDDEN` where the close report is hidden from the caller).
     pub x_madar_approval: Option<String>,
 }
 

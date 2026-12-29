@@ -657,6 +657,7 @@ async fn a_refused_count_redraws_from_the_truth() {
 /// Each code the riders' and phone orders' calls refuse with, in the till's
 /// language, its figures in the sentence.
 #[tokio::test]
+#[cfg_attr(feature = "edition", ignore = "the edition: it has no riders")]
 async fn every_refusal_reads_in_the_tills_language() {
     let vars =
         json!({ "number": "D42", "total": 24_500, "name": "Latte", "over": 1_000, "short": 500 });

@@ -1565,7 +1565,7 @@ mod core_tests {
                 "items": [
                     { "id": "00000000-0000-0000-0000-00000000b201", "round_number": 1, "round_fired_at": fired,
                       "line_total": 6_000, "voided": false,
-                      "line": { "name": "Sash Classic", "size_label": "Iced", "qty": 1,
+                      "line": { "name": "House Classic", "size_label": "Iced", "qty": 1,
                                 "modifiers": ["Sugar: Mazboot (1 tsp)", "Oat milk"],
                                 "input": { "quantity": 1, "notes": "no ice, glass cup" } } },
                     { "id": "00000000-0000-0000-0000-00000000b202", "round_number": 1, "round_fired_at": fired,
@@ -1590,7 +1590,7 @@ mod core_tests {
             .expect("the round is in the flow");
         assert_eq!(u.kind, "round");
         assert_eq!(u.lines.len(), 2, "{:?}", u.lines);
-        assert_eq!(u.lines[0].name, "Sash Classic");
+        assert_eq!(u.lines[0].name, "House Classic");
         assert_eq!(u.lines[0].size_label.as_deref(), Some("Iced"));
         assert_eq!(
             u.lines[0].details,
@@ -1758,7 +1758,7 @@ mod core_tests {
         let receipt = ReceiptView {
             lines: vec![
                 ReceiptLineView {
-                    name: "Sash Classic".into(),
+                    name: "House Classic".into(),
                     qty: 2,
                     size_label: Some("Double".into()),
                     addons: vec![m("Sugar: Mazboot (1 tsp)"), m("Extra shot ×2")],
@@ -1784,7 +1784,7 @@ mod core_tests {
                 rows[0].name.as_str(),
                 rows[0].size_label.as_deref()
             ),
-            (2, "Sash Classic", Some("Double"))
+            (2, "House Classic", Some("Double"))
         );
         assert_eq!(
             rows[0].details,

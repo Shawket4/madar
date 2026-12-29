@@ -370,6 +370,7 @@ void registerCountsMocks(MockServer server, MockDb db) {
       final bookQty = (rec['on_hand']! as num).toDouble();
       final qty = (it['counted_qty']! as num).toDouble();
       it['book_qty'] = bookQty;
+      if (!_flagged(bookQty, qty, threshold)) it['variance_reason'] = null;
       final delta = qty - bookQty;
       if (delta.abs() > 1e-9) {
         rec

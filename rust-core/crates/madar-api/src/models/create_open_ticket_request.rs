@@ -78,6 +78,9 @@ pub struct CreateOpenTicketRequest {
     /// Client-priced items (same shape as a POS order line) — recorded verbatim.
     #[serde(rename = "items")]
     pub items: Vec<models::OrderItemInput>,
+    /// What only the kitchen reads, one entry per item in the order of `items` (blank for none). It is on the kitchen's screens and never on the bill.
+    #[serde(rename = "kitchen_notes", skip_serializing_if = "Option::is_none")]
+    pub kitchen_notes: Option<Vec<String>>,
     #[serde(
         rename = "notes",
         default,
@@ -118,6 +121,7 @@ impl CreateOpenTicketRequest {
             guest_count: None,
             idempotency_key: None,
             items,
+            kitchen_notes: None,
             notes: None,
             round_idempotency_key: None,
             table_id: None,

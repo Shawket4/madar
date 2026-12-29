@@ -94,8 +94,7 @@ bool _hiddenByKeyboard(BuildContext context) {
 const double _spinnerSize = 20;
 const double _spinnerStroke = 2.5;
 
-/// A field's edge at rest, and the focus ring's spread.
-const double _fieldBorder = 1.5;
+/// The focus ring's spread.
 const double _focusRing = 3;
 
 /// A segmented control's inner padding and its thumb's radius.
@@ -123,6 +122,12 @@ extension MadarToneX on MadarTone {
     MadarTone.danger => c.danger,
   };
 
+  /// Words on [tint]: the tone pulled toward the text, so small type on a
+  /// wash keeps its contrast.
+  Color onTint(MadarColors c) => this == MadarTone.neutral
+      ? c.textSecondary
+      : Color.lerp(color(c), c.textPrimary, 0.4)!;
+
   /// The wash behind it.
   Color tint(MadarColors c) => switch (this) {
     MadarTone.neutral => c.surfaceAlt,
@@ -133,6 +138,27 @@ extension MadarToneX on MadarTone {
   };
 }
 
+/// The edge of a control that is not the primary: one hairline on the card
+/// white, so a quiet button reads as a button on the paper and in a card.
+/// Painted OVER the box (a foreground decoration), so it takes no room.
+BoxDecoration _quietEdge(MadarColors colors, double radius) => BoxDecoration(
+  borderRadius: BorderRadius.circular(radius),
+  border: Border.all(color: colors.border),
+);
+
+/// The faint lift under a quiet control. None in the dark, where a shadow
+/// is not seen.
+List<BoxShadow>? _quietLift(BuildContext context, MadarColors colors) =>
+    _isDark(context)
+    ? null
+    : [
+        BoxShadow(
+          color: colors.chrome.withValues(alpha: 0.05),
+          offset: const Offset(0, 1),
+          blurRadius: 2,
+        ),
+      ];
+
 // ── Button ───────────────────────────────────────────────────────────────
 
 /// Emphasis of a [MadarButton].
@@ -141,13 +167,13 @@ enum MadarButtonVariant {
   /// screen or sheet.
   primary,
 
-  /// The alternative to the primary: the sunk grey with ink text. Quiet on
+  /// The alternative to the primary: card white, one hairline, ink text (the
+  /// dashboard's outline button). Quiet on
   /// purpose — two ink buttons side by side make the reader stop and choose,
   /// which is exactly what a secondary action must not do.
   secondary,
 
-  /// Legacy name for [secondary]. The hairline outline it used to draw is
-  /// gone; it renders the sunk fill.
+  /// Legacy name for [secondary]; the two draw the same.
   outline,
 
   /// A link-weight action: no fill, ink text. "Add tip", "Not now".
@@ -193,6 +219,12 @@ enum MadarButtonSize {
   bar,
 }
 
+/// A full-size button's word: the dashboard's weight, not a headline's.
+final TextStyle _buttonLabel = MadarType.button.copyWith(
+  fontSize: 16,
+  fontWeight: FontWeight.w600,
+);
+
 /// The geometry of each [MadarButtonSize]: height, corner, label, glyph,
 /// side padding and the gap between glyph and label.
 ({
@@ -207,7 +239,7 @@ _sizeSpec(MadarButtonSize size) => switch (size) {
   MadarButtonSize.regular => (
     height: Metrics.buttonHeight,
     radius: Radii.control,
-    label: MadarType.button,
+    label: _buttonLabel,
     glyph: IconSize.lg,
     pad: 22,
     gap: 10,
@@ -239,14 +271,14 @@ _sizeSpec(MadarButtonSize size) => switch (size) {
   MadarButtonSize.bar => (
     height: Metrics.barHeight,
     radius: Radii.bar,
-    label: MadarType.button,
+    label: _buttonLabel,
     glyph: IconSize.lg,
     pad: 18,
     gap: 10,
   ),
 };
 
-/// THE button. Flat fill, 12px corners, a 17-bold label, a tactile press
+/// THE button. Flat fill, 12px corners, a 16-semibold label, a tactile press
 /// scale and an impact haptic; a spinner (at 40%) while [loading]; one neutral
 /// well with muted text when disabled, whatever the variant.
 ///
@@ -266,8 +298,14 @@ class MadarButton extends StatelessWidget {
     this.loading = false,
     this.enabled = true,
     this.tooltip,
+    this.muted = false,
     super.key,
   });
+
+  /// A segment of a [MadarSegmented]: its count sits beside the word, and a
+  /// [MadarButtonVariant.ghost] (the choice not taken) is in the secondary
+  /// text colour.
+  final bool muted;
 
   /// Already-localized label. Empty for a glyph-only square.
   final String label;
@@ -345,8 +383,11 @@ class MadarButton extends StatelessWidget {
     var (Color? fill, Color fg) = switch (variant) {
       MadarButtonVariant.primary => (colors.accent, colors.textOnAccent),
       MadarButtonVariant.secondary ||
-      MadarButtonVariant.outline => (colors.surfaceAlt, colors.textPrimary),
-      MadarButtonVariant.ghost => (null, colors.accent),
+      MadarButtonVariant.outline => (colors.surface, colors.textPrimary),
+      MadarButtonVariant.ghost => (
+        null,
+        muted ? colors.textSecondary : colors.accent,
+      ),
       MadarButtonVariant.danger => (colors.danger, Colors.white),
       MadarButtonVariant.ink => (_inkFill(context, colors), Colors.white),
     };
@@ -357,6 +398,11 @@ class MadarButton extends StatelessWidget {
       fill = variant == MadarButtonVariant.ghost ? null : colors.surfaceAlt;
       fg = colors.textMuted;
     }
+
+    final quiet =
+        enabled &&
+        (variant == MadarButtonVariant.secondary ||
+            variant == MadarButtonVariant.outline);
 
     final spec = _sizeSpec(size);
     final labelStyle = spec.label.copyWith(color: fg);
@@ -375,7 +421,9 @@ class MadarButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(spec.radius),
+        boxShadow: quiet ? _quietLift(context, colors) : null,
       ),
+      foregroundDecoration: quiet ? _quietEdge(colors, spec.radius) : null,
       // NO `alignment:` here. A Container with an alignment wraps its child
       // in an Align, which EXPANDS to fill loose constraints — which turned a
       // toolbar of four compact buttons into four full-width bars stacked
@@ -443,7 +491,8 @@ class MadarButton extends StatelessWidget {
                   style: labelStyle,
                 );
           return Row(
-            mainAxisAlignment: trailing == null || size == MadarButtonSize.tool
+            mainAxisAlignment:
+                trailing == null || muted || size == MadarButtonSize.tool
                 ? MainAxisAlignment.center
                 : MainAxisAlignment.spaceBetween,
             mainAxisSize: fillLine ? MainAxisSize.max : MainAxisSize.min,
@@ -501,7 +550,7 @@ class MadarButton extends StatelessWidget {
 }
 
 /// The least a button's label steps down to before it is cut: 85% of its
-/// size (a regular button's 17 to 14.5).
+/// size (a regular button's 16 to 13.5).
 const double _buttonLabelFloor = 0.85;
 
 /// A button's word in the width it is given: at its own size where it fits,
@@ -603,7 +652,7 @@ class MadarMoneyBar extends StatelessWidget {
       MadarButtonVariant.danger => (colors.danger, Colors.white),
       MadarButtonVariant.ink => (_inkFill(context, colors), Colors.white),
       MadarButtonVariant.secondary ||
-      MadarButtonVariant.outline => (colors.surfaceAlt, colors.textPrimary),
+      MadarButtonVariant.outline => (colors.surface, colors.textPrimary),
       _ => (colors.accent, colors.textOnAccent),
     };
     if (!enabled) {
@@ -613,6 +662,11 @@ class MadarMoneyBar extends StatelessWidget {
     }
     final showReason = !enabled && reason != null;
     final cart = size == MadarButtonSize.bar;
+    final radius = cart ? Radii.bar : Radii.control;
+    final quiet =
+        enabled &&
+        (variant == MadarButtonVariant.secondary ||
+            variant == MadarButtonVariant.outline);
 
     Widget bar = Container(
       height: cart ? Metrics.barHeight : Metrics.moneyBarHeight,
@@ -621,8 +675,10 @@ class MadarMoneyBar extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(cart ? Radii.bar : Radii.control),
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: quiet ? _quietLift(context, colors) : null,
       ),
+      foregroundDecoration: quiet ? _quietEdge(colors, radius) : null,
       child: LayoutBuilder(
         builder: (context, constraints) {
           // Same rule as the button: fill a dictated width, shrink-wrap a
@@ -633,8 +689,8 @@ class MadarMoneyBar extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: cart
-                ? MadarType.button.copyWith(color: fg)
-                : MadarType.button.copyWith(fontSize: 18, color: fg),
+                ? _buttonLabel.copyWith(color: fg)
+                : _buttonLabel.copyWith(fontSize: 18, color: fg),
           );
           // The verb is never cut — the figure scales down first if the two
           // do not fit: the cart's bar (Park beside it, a 300 column), and
@@ -780,7 +836,8 @@ class MadarGlyphTile extends StatelessWidget {
   /// Glyph colour. Defaults to the primary text.
   final Color? tint;
 
-  /// Tile fill. Defaults to the sunk grey.
+  /// Tile fill. Defaults to card white with a hairline, like a secondary
+  /// button; a fill of its own draws no edge.
   final Color? background;
 
   /// What the tile does, for a screen reader — and, on a long press, for
@@ -835,9 +892,13 @@ class MadarGlyphTile extends StatelessWidget {
       height: side,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: background ?? colors.surfaceAlt,
+        color: background ?? colors.surface,
         borderRadius: BorderRadius.circular(radius),
+        boxShadow: background == null ? _quietLift(context, colors) : null,
       ),
+      foregroundDecoration: background == null
+          ? _quietEdge(colors, radius)
+          : null,
       child: word == null
           ? mark
           : Column(
@@ -899,7 +960,7 @@ class MadarGlyphTile extends StatelessWidget {
 
 // ── Text field ───────────────────────────────────────────────────────────
 
-/// THE text field: 52 tall on the surface with a 1.5px edge; focused, the
+/// THE text field: 52 tall on the surface with a 1px edge; focused, the
 /// edge turns ink and a 3px ink-wash ring sits outside it. A leading
 /// glyph tints ink while focused.
 ///
@@ -1204,7 +1265,6 @@ class _MadarFieldState extends State<MadarField>
               borderRadius: BorderRadius.circular(Radii.control),
               border: Border.all(
                 color: focused ? colors.accent : colors.border,
-                width: _fieldBorder,
               ),
               // A hard ring, not a glow: zero blur, a 3px spread of the wash.
               boxShadow: focused
@@ -1455,7 +1515,6 @@ class _MadarAmountFieldState extends State<MadarAmountField>
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: focused ? colors.accent : colors.border,
-                width: _fieldBorder,
               ),
               boxShadow: focused
                   ? [
@@ -1736,12 +1795,8 @@ class MadarRow extends StatelessWidget {
           // holding a MadarButton (a LayoutBuilder) cannot answer.
           SizedBox(width: bar != null ? Space.lg : Space.card),
           if (glyph != null) ...[
-            MadarGlyphIcon(
-              glyph!,
-              size: IconSize.xl,
-              color: colors.textSecondary,
-            ),
-            const SizedBox(width: Space.lg),
+            MadarIconTile(glyph!),
+            const SizedBox(width: Space.md),
           ] else if (leading != null) ...[
             leading!,
             const SizedBox(width: Space.lg),
@@ -1847,8 +1902,50 @@ class MadarRow extends StatelessWidget {
   }
 }
 
-/// THE section header: a 12-bold tracked uppercase label in the secondary
-/// colour, with an optional end-aligned affordance.
+/// The still tile a row's or a heading's glyph sits in: 36 square on the sunk
+/// grey. It names what the row is about; it is not pressed (that is
+/// [MadarGlyphTile]).
+class MadarIconTile extends StatelessWidget {
+  const MadarIconTile(
+    this.glyph, {
+    this.tone = MadarTone.neutral,
+    this.large = false,
+    super.key,
+  });
+
+  final MadarGlyph glyph;
+
+  /// Tints the tile where the glyph carries a state.
+  final MadarTone tone;
+
+  /// 48 with a bigger glyph, at the head of a card.
+  final bool large;
+
+  /// The tile's side in a row.
+  static const double side = 36;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    return Container(
+      width: large ? Metrics.toolHeight : side,
+      height: large ? Metrics.toolHeight : side,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tone.tint(colors),
+        borderRadius: BorderRadius.circular(large ? Radii.control : Radii.sm),
+      ),
+      child: MadarGlyphIcon(
+        glyph,
+        size: large ? IconSize.xl : IconSize.md,
+        color: tone.color(colors),
+      ),
+    );
+  }
+}
+
+/// THE section header: a 16-semibold line in the primary text, sentence case,
+/// with a small muted glyph and an optional end-aligned affordance.
 class MadarSectionHeader extends StatelessWidget {
   const MadarSectionHeader({
     required this.text,
@@ -1859,7 +1956,7 @@ class MadarSectionHeader extends StatelessWidget {
     super.key,
   });
 
-  /// Label; uppercased for display.
+  /// Label, as written.
   final String text;
 
   /// Legacy SF-Symbol glyph ahead of the label.
@@ -1881,30 +1978,23 @@ class MadarSectionHeader extends StatelessWidget {
     // the label alone — so every section header carrying a [trailing] action
     // clamped that control to 20px. A 44pt compact button came out 20 tall
     // and under a finger it read as broken, which is exactly what it was.
-    // The label still never renders shorter than 20, so headers with no
-    // action space identically to before.
+    // The label still never renders shorter than 24, so headers with no
+    // action all space alike.
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 20),
+      constraints: const BoxConstraints(minHeight: 24),
       child: Row(
         spacing: 10,
         children: [
           if (glyph != null)
-            MadarGlyphIcon(
-              glyph!,
-              size: IconSize.xs,
-              color: colors.textSecondary,
-            )
+            MadarGlyphIcon(glyph!, size: IconSize.md, color: colors.textMuted)
           else if (icon != null)
-            MadarIcon(icon, tint: colors.textSecondary, size: IconSize.xs),
+            MadarIcon(icon, tint: colors.textMuted),
           Expanded(
             child: MadarClippedText(
-              text.toUpperCase(),
+              labelCase(text),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: MadarType.label.copyWith(
-                color: colors.textSecondary,
-                letterSpacing: MadarType.tracking,
-              ),
+              style: MadarType.title.copyWith(color: colors.textPrimary),
             ),
           ),
           ?trailing,
@@ -1946,7 +2036,7 @@ class MadarHairline extends StatelessWidget {
 
 // ── Chip, segment, tag, stepper ──────────────────────────────────────────
 
-/// THE chip: a 44 pill on the sunk grey; on, it fills with ink. A category,
+/// THE chip: a 44 pill, card white with a hairline; on, it fills with ink. A category,
 /// a filter, a reason. [MadarChip.tile] is the squarer 52 version that
 /// carries a figure — a party size, a minute count — and fills INK when on,
 /// because choosing a number is choosing, not filtering.
@@ -1988,11 +2078,11 @@ class MadarChip extends StatelessWidget {
     final colors = context.madarColors;
     final (Color fill, Color fg) = _tile
         ? (
-            selected ? colors.accent : colors.surfaceAlt,
+            selected ? colors.accent : colors.surface,
             selected ? colors.textOnAccent : colors.textSecondary,
           )
         : (
-            selected ? _inkFill(context, colors) : colors.surfaceAlt,
+            selected ? _inkFill(context, colors) : colors.surface,
             selected ? Colors.white : colors.textSecondary,
           );
     final style = _tile
@@ -2011,6 +2101,9 @@ class MadarChip extends StatelessWidget {
         color: fill,
         borderRadius: BorderRadius.circular(_tile ? Radii.control : Radii.pill),
       ),
+      foregroundDecoration: selected
+          ? null
+          : _quietEdge(colors, _tile ? Radii.control : Radii.pill),
       // The label gives way (ellipsis) where the chip's box is bounded — a
       // note chip in a 300-wide cart — and takes its natural width where it
       // is not (a horizontal strip). A Flexible under an unbounded width
@@ -2078,19 +2171,10 @@ class MadarSegmentItem<T> {
   final MadarGlyph? glyph;
 }
 
-/// THE toggle: a row of the kit's own buttons, the chosen one filled.
-///
-/// Plan / List; Bills / Online / Kitchen. It used to be a sunk track with a
-/// white thumb — the platform's stock segmented control by another name,
-/// which is exactly why those two toggles read as bolted on. Every toggle in
-/// this app is now the same button the cash in / cash out screen uses, at the
-/// compact height, equal-width across the row.
-///
-/// The chosen cell used to read ink-on-white — correct by the letter of the
-/// spec, but in the floor's Plan/List and the Queue's Bills/Online it landed
-/// as the platform's own stock segmented control, not a considered Madar
-/// one. Accent settles which cell is chosen at a glance instead of asking
-/// the reader to compare two greys.
+/// THE toggle: a sunk track holding the choices, the chosen one a filled ink
+/// pill (the dashboard's segmented control). Plan / List; Bills / Online /
+/// Kitchen. Each choice is a whole 44 button, so the track is a full touch
+/// target however narrow the row.
 class MadarSegmented<T> extends StatelessWidget {
   const MadarSegmented({
     required this.items,
@@ -2110,7 +2194,7 @@ class MadarSegmented<T> extends StatelessWidget {
   /// others dim and no tap changes it (a setting the plan holds fixed).
   final bool enabled;
 
-  /// The kit's buttons (the default), or a sunk track with a white thumb.
+  /// An ink pill on the track (the default), or a white thumb.
   final MadarSegmentStyle style;
 
   /// Glyphs only, for a toggle that must fit a narrow column (the cart's
@@ -2122,47 +2206,46 @@ class MadarSegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (style == MadarSegmentStyle.track) return _track(context);
-    // THE kit's button, not a segmented track.
-    //
-    // This used to be a pill of cells on a sunk surface — the platform's own
-    // segmented control by another name, which is why the floor's Plan/List
-    // and the queue's Bills/Online read as something bolted on. The ask was
-    // plain: every toggle should be the button the cash in / cash out screen
-    // uses. So it IS that button — the chosen one primary, the rest
-    // secondary, same 44 height, same radius, same press.
-    //
-    // The API is unchanged, so no caller moves.
-    return Row(
-      spacing: Space.sm,
-      children: [
-        for (final item in items)
-          Expanded(
-            key: item.key,
-            child: Semantics(
-              selected: item.value == value,
-              child: MadarButton(
-                label: glyphOnly && item.glyph != null ? '' : item.label,
-                tooltip: glyphOnly && item.glyph != null ? item.label : null,
-                glyph: item.glyph,
-                // The count rides the button's own trailing slot rather than
-                // being glued onto the label — it stays mono, and the label
-                // stays the label for anything reading the screen.
-                trailing: item.count == null
-                    ? null
-                    : Text('${item.count}', style: MadarType.numMd),
-                variant: item.value == value
-                    ? MadarButtonVariant.primary
-                    : MadarButtonVariant.secondary,
-                size: MadarButtonSize.compact,
-                enabled: enabled || item.value == value,
-                onTap: () {
-                  if (!enabled || item.value == value) return;
-                  onTap(item.value);
-                },
+    return Container(
+      height: Metrics.segmentHeight,
+      padding: const EdgeInsets.all(_pillInset),
+      decoration: BoxDecoration(
+        color: context.madarColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Row(
+        spacing: _pillInset,
+        children: [
+          for (final item in items)
+            Expanded(
+              key: item.key,
+              child: Semantics(
+                selected: item.value == value,
+                child: MadarButton(
+                  label: glyphOnly && item.glyph != null ? '' : item.label,
+                  tooltip: glyphOnly && item.glyph != null ? item.label : null,
+                  glyph: item.glyph,
+                  // The count rides the button's own trailing slot rather than
+                  // being glued onto the label — it stays mono, and the label
+                  // stays the label for anything reading the screen.
+                  trailing: item.count == null
+                      ? null
+                      : Text('${item.count}', style: MadarType.numMd),
+                  variant: item.value == value
+                      ? MadarButtonVariant.primary
+                      : MadarButtonVariant.ghost,
+                  muted: true,
+                  size: MadarButtonSize.compact,
+                  enabled: enabled || item.value == value,
+                  onTap: () {
+                    if (!enabled || item.value == value) return;
+                    onTap(item.value);
+                  },
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2275,21 +2358,25 @@ class MadarSegmented<T> extends StatelessWidget {
   }
 }
 
+/// The ink pill's inset in its track: a compact button in a
+/// [Metrics.segmentHeight] track.
+const double _pillInset = 2;
+
 /// The track's thumb sits [Space.xs] inside a [Radii.control] track, one
 /// point rounder than the inset would give, so it reads soft.
 const double _thumbRadius = Radii.control - Space.xs + 1;
 
 /// How a [MadarSegmented] is drawn.
 enum MadarSegmentStyle {
-  /// A row of the kit's buttons, the chosen one filled.
+  /// The chosen segment a filled ink pill.
   buttons,
 
   /// A sunk track with a white thumb under the chosen segment.
   track,
 }
 
-/// THE tag: a 26px uppercase state word on its tone's wash — NEW, READY,
-/// QUEUED, VOIDED — with an optional glyph. It names a state; it is not
+/// THE tag: a 26px pill, a state word on its tone's wash — New, Ready,
+/// Queued, Voided — with an optional glyph. It names a state; it is not
 /// pressed.
 class MadarTag extends StatelessWidget {
   const MadarTag({
@@ -2306,13 +2393,13 @@ class MadarTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
-    final fg = tone.color(colors);
+    final fg = tone.onTint(colors);
     return Container(
       height: Metrics.tagHeight,
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: tone.tint(colors),
-        borderRadius: BorderRadius.circular(Radii.xs),
+        borderRadius: BorderRadius.circular(Radii.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2327,11 +2414,14 @@ class MadarTag extends StatelessWidget {
           // word beats a black-and-yellow stripe across a real screen.
           Flexible(
             child: MadarClippedText(
-              label.toUpperCase(),
+              labelCase(label),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               softWrap: false,
-              style: MadarType.label.copyWith(color: fg, letterSpacing: 0.3),
+              style: MadarType.label.copyWith(
+                color: fg,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

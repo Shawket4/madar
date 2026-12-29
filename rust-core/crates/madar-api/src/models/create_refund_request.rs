@@ -64,6 +64,14 @@ pub struct CreateRefundRequest {
     /// The settled sale the money goes back against.
     #[serde(rename = "order_id")]
     pub order_id: uuid::Uuid,
+    /// The payment it gives back, by its own id: a bill paid twice has more than one. Read in a branch with a hub only.
+    #[serde(
+        rename = "payment_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payment_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "reason")]
     pub reason: models::RefundReason,
     /// The shift whose drawer the money leaves. Omit for a live request and the actor's own open shift at the order's branch is used; a replayed offline refund must name the shift it was issued in, the way a queued sale does.
@@ -93,6 +101,7 @@ impl CreateRefundRequest {
             method,
             note: None,
             order_id,
+            payment_id: None,
             reason,
             till_id: None,
         }

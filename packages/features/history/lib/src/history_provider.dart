@@ -645,8 +645,7 @@ class HistoryNotifier extends Notifier<HistoryState> {
   /// ONLY by the mutations that change its inputs.
   HistoryState _derive(HistoryState s) {
     final query = s.search.trim();
-    // Digits typed on an Arabic keyboard are the ones the rows carry; a name
-    // is compared as typed, because it can hold Arabic digits itself.
+    // Digits typed on an Arabic keyboard are the ones the rows carry.
     final ql = MadarDigitsFormatter.foldDigits(query).toLowerCase();
     final named = foldForSearch(query);
     final amount = ql.replaceAll(',', '');
@@ -664,7 +663,7 @@ class HistoryNotifier extends Notifier<HistoryState> {
           // The person picked as serving ("Who's serving?"), as well.
           foldForSearch(o.soldByName ?? '').contains(named) ||
           (o.orderRef?.toLowerCase().contains(ql) ?? false) ||
-          o.paymentLabel.toLowerCase().contains(ql) ||
+          foldForSearch(o.paymentLabel).contains(named) ||
           // An amount, with or without its commas: "196", "1420", "1,420.00".
           (amount.isNotEmpty &&
               Money.format(

@@ -11,6 +11,7 @@ class ActivateDeviceRequest {
     required this.deviceId,
     this.holdsWorkOf,
     this.platform,
+    this.staysInShop,
     this.explicitNulls = const {},
   });
 
@@ -32,6 +33,10 @@ class ActivateDeviceRequest {
       'ActivateDeviceRequest.holds_work_of',
     ),
     platform: decStringN(json['platform'], 'ActivateDeviceRequest.platform'),
+    staysInShop: decBoolN(
+      json['stays_in_shop'],
+      'ActivateDeviceRequest.stays_in_shop',
+    ),
   );
 
   final String? appVersion;
@@ -52,6 +57,10 @@ class ActivateDeviceRequest {
 
   final String? platform;
 
+  /// Does the device stay in the shop, as the person setting it up answers?
+  /// Left out by an app that does not ask.
+  final bool? staysInShop;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -67,6 +76,8 @@ class ActivateDeviceRequest {
       'holds_work_of': holdsWorkOf,
     if (platform != null || explicitNulls.contains('platform'))
       'platform': platform,
+    if (staysInShop != null || explicitNulls.contains('stays_in_shop'))
+      'stays_in_shop': staysInShop,
   };
 
   @override

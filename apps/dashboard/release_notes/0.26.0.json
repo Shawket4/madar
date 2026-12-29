@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Booking rules in one place: how long guests usually stay, how early to warn staff, and which tables can be joined. A waiter's limit for voiding unpaid bills is on the role. A number box you empty asks for a number instead of keeping the old one, and an Arabic comma is read as a decimal point. Search finds Arabic names however they are spelled. Factory recipes, combos, pay-outs and profit and loss show the same figures as the web. The screens have the same new look as the till.",
+    "ar": "قواعد الحجز في مكان واحد: الضيوف بيقعدوا قد إيه في العادة، ننبّه الموظفين قبلها بقد إيه، وأنهي ترابيزات ينفع تتضم على بعض. حد الويتر في إلغاء الفواتير اللي ما اتدفعتش بقى على الدور بتاعه. خانة الرقم لو فضّيتها بتطلب رقم بدل ما تسيب القديم، والفاصلة العربي بتتقري علامة عشرية. البحث بيلاقي الأسماء العربي مهما اتكتبت إزاي. وصفات المصنع والكومبو والمصروفات والأرباح والخسائر بنفس أرقام الويب. والشاشات بنفس شكل الكاشير الجديد."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

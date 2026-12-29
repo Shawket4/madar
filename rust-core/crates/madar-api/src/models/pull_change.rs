@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PullChange {
+    /// The row as it is now; null for a deletion. In a branch whose hub is on, a deleted `open_ticket` says what became of the bill: `status` (`settled` | `voided`), its keys, when and by whom, and its payments.
     #[serde(rename = "data")]
     pub data: serde_json::Value,
     #[serde(rename = "id")]

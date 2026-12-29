@@ -313,7 +313,7 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
 
   void _preview() {
     final d = state.draft;
-    if (d == null) return;
+    if (d == null || !d.readable) return;
     ref.read(choicePreviewProvider(key).notifier).request(d, _lang);
   }
 
@@ -356,6 +356,7 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
   /// Whether Next is blocked: a blocking problem of the current step.
   bool get nextBlocked =>
       anyBlocking(state.problems, state.step) ||
+      unreadable ||
       (state.step == DraftStep.prices && _unreadShown);
 
   /// An unread price box of the draft as it is now (a removed option's box
@@ -370,11 +371,16 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
     );
   }
 
+  /// A box of the draft holds a number it could not read: Next and Save wait
+  /// for it.
+  bool get unreadable => !(state.draft?.readable ?? true);
+
   /// Whether Save is possible from here: nothing blocks anywhere.
   bool get canSave =>
       state.ready &&
       !state.saving &&
       !_unreadShown &&
+      !unreadable &&
       !anyBlocking(state.problems);
 
   void next() {

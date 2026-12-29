@@ -43,6 +43,22 @@ void main() {
     expect(saveButton, findsNothing);
   });
 
+  testWidgets("the usual stay, the clearing time and the early warning are the "
+      "branch's own", (tester) async {
+    final m = bkgServer();
+    final before = _wire(m.db);
+    final h = await pumpBookingRules(tester, query: _helio, backend: m);
+    await h.enterText(_input('bkg-usual_stay_minutes'), '120');
+    await h.enterText(_input('bkg-clearing_minutes'), '5');
+    await h.tap(saveButton);
+    await h.expectToast('Changes saved');
+    expect(m.server.callsTo(bkgSettings, method: 'PUT').single.body, {
+      ...before,
+      'usual_stay_minutes': 120,
+      'clearing_minutes': 5,
+    });
+  });
+
   testWidgets('a change put back is no change', (tester) async {
     final h = await pumpBookingRules(tester, query: _helio);
     final enabled = inside(byKey('bkg-enabled'), find.byType(DashSwitch));
@@ -61,6 +77,27 @@ void main() {
     expect(inside(byKey('bkg-max_party'), find.text(words)), findsOneWidget);
     expect(find.text(h.t('bookings.fixMarked')), findsOneWidget);
     expect(h.server.callsTo(bkgSettings, method: 'PUT'), isEmpty);
+  });
+
+  testWidgets('a number box left empty is refused under it, never saved as the '
+      'number before', (tester) async {
+    final h = await pumpBookingRules(tester, query: _helio);
+    await h.enterText(_input('bkg-hold_minutes'), '');
+    await h.enterText(_input('bkg-auto_no_show_minutes'), 'soon');
+    await h.tap(saveButton);
+    final words = find.text(h.t('inputs.unreadable'));
+    expect(inside(byKey('bkg-hold_minutes'), words), findsOneWidget);
+    expect(inside(byKey('bkg-auto_no_show_minutes'), words), findsOneWidget);
+    expect(h.server.callsTo(bkgSettings, method: 'PUT'), isEmpty);
+    // Empty is "none" where the box says so.
+    await h.enterText(_input('bkg-hold_minutes'), '20');
+    await h.enterText(_input('bkg-auto_no_show_minutes'), '');
+    await h.tap(saveButton);
+    await h.expectToast('Changes saved');
+    final sent =
+        h.server.callsTo(bkgSettings, method: 'PUT').single.body! as Map;
+    expect(sent['hold_minutes'], 20);
+    expect(sent['auto_no_show_minutes'], isNull);
   });
 
   testWidgets('a refused save says why, and keeps what was typed', (
@@ -172,5 +209,28 @@ void main() {
         .invalidate(BookingSettingsPaths.invalidated);
     await h.settle();
     expect(tester.widget<DashSwitch>(otp).value, !was);
+  });
+
+  testWidgets('a switch put back while the save runs is still to be saved', (
+    tester,
+  ) async {
+    final m = bkgServer();
+    final was = _wire(m.db)['enabled']! as bool;
+    final h = await pumpBookingRules(tester, query: _helio, backend: m);
+    final enabled = inside(byKey('bkg-enabled'), find.byType(DashSwitch));
+    await h.tap(enabled);
+    final gate = m.server.hold('PUT', bkgSettings);
+    await h.tap(saveButton);
+    await h.tap(enabled);
+    gate.release();
+    await h.settle();
+    await h.flushTimers();
+    expect(tester.widget<DashSwitch>(enabled).value, was);
+    await h.tap(saveButton);
+    await h.settle();
+    final puts = m.server.callsTo(bkgSettings, method: 'PUT');
+    expect([for (final p in puts) (p.body! as Map)['enabled']], [!was, was]);
+    await h.flushTimers();
+    expect(saveButton, findsNothing);
   });
 }

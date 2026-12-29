@@ -13,6 +13,17 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BookingView {
+    /// Staff said the guest is here, waiting to be seated.
+    #[serde(
+        rename = "arrived_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub arrived_at: Option<Option<String>>,
+    /// The tables booked: once seated, the ones from before the party sat, which \"Not here yet\" gives back.
+    #[serde(rename = "booked_table_ids", skip_serializing_if = "Option::is_none")]
+    pub booked_table_ids: Option<Vec<uuid::Uuid>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(
@@ -62,6 +73,14 @@ pub struct BookingView {
     pub customer_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "ends_at")]
     pub ends_at: String,
+    /// When they are due, for a drive that is known.
+    #[serde(
+        rename = "expected_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_at: Option<Option<String>>,
     #[serde(rename = "guest_name")]
     pub guest_name: String,
     #[serde(rename = "guest_phone")]
@@ -83,6 +102,14 @@ pub struct BookingView {
         skip_serializing_if = "Option::is_none"
     )]
     pub no_show_at: Option<Option<String>>,
+    /// It was a no-show until a seating from before that arrived.
+    #[serde(
+        rename = "no_show_undone_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub no_show_undone_at: Option<Option<String>>,
     #[serde(
         rename = "notes",
         default,
@@ -90,6 +117,14 @@ pub struct BookingView {
         skip_serializing_if = "Option::is_none"
     )]
     pub notes: Option<Option<String>>,
+    /// The guest said \"On my way\".
+    #[serde(
+        rename = "on_the_way_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub on_the_way_at: Option<Option<String>>,
     /// The ticket this party is (or was) eating on. DERIVED from `open_tickets.booking_id` — the live one if there is one, else the latest — never stored on the booking.
     #[serde(
         rename = "open_ticket_id",
@@ -131,10 +166,16 @@ pub struct BookingView {
     /// `confirmed` | `seated` | `completed` | `no_show` | `cancelled`.
     #[serde(rename = "status")]
     pub status: String,
+    /// The guest picked this table themselves: ask before giving them another.
+    #[serde(rename = "table_chosen", skip_serializing_if = "Option::is_none")]
+    pub table_chosen: Option<bool>,
     #[serde(rename = "table_ids")]
     pub table_ids: Vec<uuid::Uuid>,
     #[serde(rename = "table_labels")]
     pub table_labels: Vec<String>,
+    /// Two tables the branch never said can be pushed together: look before the party arrives. Not on the till's feed, which knows the lists.
+    #[serde(rename = "tables_unconfirmed", skip_serializing_if = "Option::is_none")]
+    pub tables_unconfirmed: Option<bool>,
     #[serde(rename = "updated_at")]
     pub updated_at: String,
 }
@@ -160,6 +201,8 @@ impl BookingView {
         updated_at: String,
     ) -> BookingView {
         BookingView {
+            arrived_at: None,
+            booked_table_ids: None,
             branch_id,
             cancel_reason: None,
             cancelled_at: None,
@@ -169,6 +212,7 @@ impl BookingView {
             created_by: None,
             customer_id: None,
             ends_at,
+            expected_at: None,
             guest_name,
             guest_phone,
             held_from,
@@ -176,7 +220,9 @@ impl BookingView {
             locale,
             needs_table,
             no_show_at: None,
+            no_show_undone_at: None,
             notes: None,
+            on_the_way_at: None,
             open_ticket_id: None,
             party_size,
             phone_verified,
@@ -186,8 +232,10 @@ impl BookingView {
             source,
             starts_at,
             status,
+            table_chosen: None,
             table_ids,
             table_labels,
+            tables_unconfirmed: None,
             updated_at,
         }
     }

@@ -51,6 +51,7 @@ pub struct Till {
         skip_serializing_if = "Option::is_none"
     )]
     pub closing_cash_declared: Option<Option<i64>>,
+    /// What the system expected at close. `null` while the till is open, and on a closed one where the close report is hidden from the caller (`till_close_report`), as are the difference and `reconciliation_status`.
     #[serde(
         rename = "closing_cash_system",
         default,
@@ -79,6 +80,7 @@ pub struct Till {
         skip_serializing_if = "Option::is_none"
     )]
     pub device_label: Option<Option<String>>,
+    /// Methods whose count was disputed; the cash line is not among them where the close report is hidden from the caller.
     #[serde(rename = "disagreement_count")]
     pub disagreement_count: i64,
     #[serde(

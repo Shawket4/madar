@@ -32,7 +32,7 @@ Class | Method | HTTP request | Description
 *AccountingApi* | [**delete_account**](docs/AccountingApi.md#delete_account) | **DELETE** /accounting/accounts/{id} | 
 *AccountingApi* | [**delete_journal_entry**](docs/AccountingApi.md#delete_journal_entry) | **DELETE** /accounting/entries/{id} | 
 *AccountingApi* | [**export_general_ledger**](docs/AccountingApi.md#export_general_ledger) | **GET** /accounting/orgs/{org_id}/export/general-ledger | Every account's ledger lines from `from` to `to` (one account with `account_id`), flat, ordered by account code, date, entry number and position, with the running balance per account starting from its opening balance (profit and loss accounts from the fiscal year start). No row cap. With a `branch_id`, org-level lines are excluded.
-*AccountingApi* | [**export_journal**](docs/AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every posted or reversed entry from `from` to `to`, flat, ordered by date, entry number and line position. No row cap. With a `branch_id`, org-level lines are excluded.
+*AccountingApi* | [**export_journal**](docs/AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every entry from `from` to `to` that matches the journal list's filters, flat, ordered by date, entry number and line position; with no `status`, the posted and reversed ones. No row cap. With a `branch_id`, org-level lines are excluded.
 *AccountingApi* | [**get_account_mapping**](docs/AccountingApi.md#get_account_mapping) | **GET** /accounting/orgs/{org_id}/mapping | 
 *AccountingApi* | [**get_accounting_settings**](docs/AccountingApi.md#get_accounting_settings) | **GET** /accounting/orgs/{org_id}/settings | 
 *AccountingApi* | [**get_journal_entry**](docs/AccountingApi.md#get_journal_entry) | **GET** /accounting/entries/{id} | 
@@ -91,6 +91,7 @@ Class | Method | HTTP request | Description
 *AuthzApi* | [**set_policy**](docs/AuthzApi.md#set_policy) | **PUT** /authz/policy | 
 *AuthzApi* | [**set_role_grant**](docs/AuthzApi.md#set_role_grant) | **PUT** /authz/roles/{id}/grants | 
 *AuthzApi* | [**user_access**](docs/AuthzApi.md#user_access) | **GET** /authz/users/{id} | 
+*BookingsApi* | [**booking_arrived**](docs/BookingsApi.md#booking_arrived) | **POST** /bookings/{id}/arrived | 
 *BookingsApi* | [**booking_availability**](docs/BookingsApi.md#booking_availability) | **GET** /bookings/availability | 
 *BookingsApi* | [**booking_stats**](docs/BookingsApi.md#booking_stats) | **GET** /bookings/stats | 
 *BookingsApi* | [**cancel_booking**](docs/BookingsApi.md#cancel_booking) | **POST** /bookings/{id}/cancel | 
@@ -102,6 +103,7 @@ Class | Method | HTTP request | Description
 *BookingsApi* | [**no_show_booking**](docs/BookingsApi.md#no_show_booking) | **POST** /bookings/{id}/no-show | 
 *BookingsApi* | [**put_booking_settings**](docs/BookingsApi.md#put_booking_settings) | **PUT** /bookings/settings | Save a branch's booking rules. Needs `bookings.edit` and, at that branch, `delivery.settings.edit` (owner and manager by default).
 *BookingsApi* | [**seat_booking**](docs/BookingsApi.md#seat_booking) | **POST** /bookings/{id}/seat | 
+*BookingsApi* | [**unseat_booking**](docs/BookingsApi.md#unseat_booking) | **POST** /bookings/{id}/unseat | 
 *BookingsApi* | [**update_booking**](docs/BookingsApi.md#update_booking) | **PATCH** /bookings/{id} | 
 *BookingsPublicApi* | [**booking_branches**](docs/BookingsPublicApi.md#booking_branches) | **GET** /public/booking-branches | A shop's branches that take table bookings online.
 *BookingsPublicApi* | [**booking_info**](docs/BookingsPublicApi.md#booking_info) | **GET** /public/branches/{id}/booking-info | A branch's booking rules: party sizes, slot length, lead time and how far ahead.
@@ -163,16 +165,27 @@ Class | Method | HTTP request | Description
 *DeliveryPublicApi* | [**public_geocode**](docs/DeliveryPublicApi.md#public_geocode) | **GET** /public/geocode | Address search for the delivery map: up to six places in Egypt. Public and rate-limited per IP; the geocoder is reached only from the server.
 *DeliveryPublicApi* | [**public_menu**](docs/DeliveryPublicApi.md#public_menu) | **GET** /public/branches/{id}/menu | A branch's menu for one ordering channel, with prices in piastres.
 *DeliveryPublicApi* | [**track_delivery_order**](docs/DeliveryPublicApi.md#track_delivery_order) | **GET** /public/delivery-orders/{id}/track | An online order's status, timeline and totals, from the id in its tracking link.
+*DevicesApi* | [**ask**](docs/DevicesApi.md#ask) | **POST** /devices/me/hub-ask | Ask the branch's hub whether a bill may be charged. Held until it answers or the question's 12 seconds are over. The same `request` again is the same question. Types: `madar_hub::cloud`.
+*DevicesApi* | [**collect**](docs/DevicesApi.md#collect) | **POST** /devices/me/hub-mail/collect | The hub says what it dealt with, and is given what waits, oldest first. A message comes again until it is named in `taken` or `refused`.
 *DevicesApi* | [**create_code**](docs/DevicesApi.md#create_code) | **POST** /devices/activation-codes | 
 *DevicesApi* | [**device_snapshot**](docs/DevicesApi.md#device_snapshot) | **GET** /devices/me/authz-snapshot | 
+*DevicesApi* | [**get_hub**](docs/DevicesApi.md#get_hub) | **GET** /branch-hub/{branch_id} | 
+*DevicesApi* | [**get_mail**](docs/DevicesApi.md#get_mail) | **GET** /devices/me/hub-mail | Where the caller's messages are.
+*DevicesApi* | [**hub_list**](docs/DevicesApi.md#hub_list) | **GET** /devices/me/hub-list | The branch's list on its own, for a device that asks while it works and with nobody signed in on it: a device taken off the branch is refused by the others within a minute, not at their next sign-in.
+*DevicesApi* | [**hub_session**](docs/DevicesApi.md#hub_session) | **POST** /devices/me/hub-session | The session a device sends with while it is the hub and nobody is signed in on it. Not a person: each op keeps the name of whoever did it. Given to any device that can be the hub, since the line decides which one is.
 *DevicesApi* | [**list_client_versions**](docs/DevicesApi.md#list_client_versions) | **GET** /devices/client-versions | 
 *DevicesApi* | [**list_codes**](docs/DevicesApi.md#list_codes) | **GET** /devices/activation-codes | 
 *DevicesApi* | [**list_devices**](docs/DevicesApi.md#list_devices) | **GET** /devices | 
 *DevicesApi* | [**mint_credential**](docs/DevicesApi.md#mint_credential) | **POST** /devices/me/credential | A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
+*DevicesApi* | [**post_mail**](docs/DevicesApi.md#post_mail) | **POST** /devices/me/hub-mail | Leave rounds for the branch's hub. The same one twice is one message. Types: `madar_hub::cloud`.
+*DevicesApi* | [**put_hub**](docs/DevicesApi.md#put_hub) | **PUT** /branch-hub/{branch_id} | Madar's switch. On is refused until every device of the branch is ready; off is never refused.
+*DevicesApi* | [**put_key**](docs/DevicesApi.md#put_key) | **POST** /devices/me/hub-key | A device hands in its public key, once the branch is being prepared. The same key again changes nothing; a new one replaces it (the app lost its own), and the list says so from then on.
+*DevicesApi* | [**questions**](docs/DevicesApi.md#questions) | **POST** /devices/me/hub-questions | The hub's answers, and the questions that wait for one. With neither, held for `hold_ms` (15 s at most). An answer in time is named in `taken` and the phone hears it; a late one in `late`, and nobody ever does; one to a question the server does not know in neither.
 *DevicesApi* | [**register_device**](docs/DevicesApi.md#register_device) | **POST** /devices/register | 
 *DevicesApi* | [**reset_credential_seen**](docs/DevicesApi.md#reset_credential_seen) | **POST** /devices/{id}/credential-seen/reset | The owner forgets that this till has shown its own key (T1b, R4-S2): a till rolled back to an app that sends no key, or one that lost its key, vouches for who signed in on it again (\"rule 3c\"). The till keeps its key; the next time it shows it, the mark is set again. Owner only (403 `OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it and when are kept on the device (`credential_seen_reset_by/_at`).
 *DevicesApi* | [**revoke_code**](docs/DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 *DevicesApi* | [**update_device**](docs/DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
+*DevicesApi* | [**withdraw**](docs/DevicesApi.md#withdraw) | **POST** /devices/me/hub-ask/withdraw | The sheet was closed: the question is over, whatever the hub says now.
 *DiagnosticsApi* | [**close_request**](docs/DiagnosticsApi.md#close_request) | **POST** /admin/diag/requests/{id}/close | 
 *DiagnosticsApi* | [**complete_upload**](docs/DiagnosticsApi.md#complete_upload) | **POST** /diag/uploads/{id}/complete | 
 *DiagnosticsApi* | [**list_diag_requests**](docs/DiagnosticsApi.md#list_diag_requests) | **GET** /admin/diag/requests | 
@@ -193,6 +206,7 @@ Class | Method | HTTP request | Description
 *FloorApi* | [**clear_table**](docs/FloorApi.md#clear_table) | **POST** /floor/tables/{id}/clear | Mark a bussed table ready for the next party.
 *FloorApi* | [**hold_table**](docs/FloorApi.md#hold_table) | **POST** /floor/tables/{id}/hold | Take a table for a party with no bill yet.
 *FloorApi* | [**release_table**](docs/FloorApi.md#release_table) | **POST** /floor/tables/{id}/release | Give back a table a till was holding for its own parked order.
+*FloorApi* | [**set_table_stay**](docs/FloorApi.md#set_table_stay) | **POST** /floor/tables/{id}/stay | The party at this table stays longer (or leaves sooner) than usual.
 *FloorApi* | [**swap_tables**](docs/FloorApi.md#swap_tables) | **POST** /floor/tables/swap | 
 *FloorApi* | [**table_history**](docs/FloorApi.md#table_history) | **GET** /floor/tables/{id}/history | A table's history and what it earns.
 *FloorTransfersApi* | [**cancel_transfer**](docs/FloorTransfersApi.md#cancel_transfer) | **POST** /floor/transfers/{id}/cancel | 
@@ -884,6 +898,7 @@ Class | Method | HTTP request | Description
 *StocktakesApi* | [**upsert_items**](docs/StocktakesApi.md#upsert_items) | **PUT** /stocktakes/{id}/items | 
 *StocktakesApi* | [**variance_report**](docs/StocktakesApi.md#variance_report) | **GET** /stocktakes/{id}/variance-report | 
 *SyncApi* | [**pull**](docs/SyncApi.md#pull) | **POST** /sync/pull | 
+*SyncApi* | [**push**](docs/SyncApi.md#push) | **POST** /sync/hub | The hub's own copy of the shop's log, up to 200 operations, oldest first. Each is answered in order; the hub sends again what was neither kept nor refused. Types: `madar_hub::cloud`.
 *SyncApi* | [**replay_batch**](docs/SyncApi.md#replay_batch) | **POST** /sync/replay/batch | POST /sync/replay/batch
 *TillsApi* | [**add_cash_movement**](docs/TillsApi.md#add_cash_movement) | **POST** /tills/{till_id}/cash-movements | 
 *TillsApi* | [**close_preview**](docs/TillsApi.md#close_preview) | **GET** /tills/{till_id}/close-preview | 
@@ -971,6 +986,7 @@ Class | Method | HTTP request | Description
  - [ApproverResponse](docs/ApproverResponse.md)
  - [ArchiveFilter](docs/ArchiveFilter.md)
  - [ArchiveIngredientRequest](docs/ArchiveIngredientRequest.md)
+ - [ArrivedRequest](docs/ArrivedRequest.md)
  - [AskSwap](docs/AskSwap.md)
  - [AssetBundleRef](docs/AssetBundleRef.md)
  - [AssetGroupRef](docs/AssetGroupRef.md)
@@ -1000,6 +1016,7 @@ Class | Method | HTTP request | Description
  - [BalanceSheet](docs/BalanceSheet.md)
  - [BillControl](docs/BillControl.md)
  - [BillFromOrders](docs/BillFromOrders.md)
+ - [BillPayment](docs/BillPayment.md)
  - [BilledNotReceived](docs/BilledNotReceived.md)
  - [BirthdayGiftView](docs/BirthdayGiftView.md)
  - [BirthdayPreview](docs/BirthdayPreview.md)
@@ -1018,6 +1035,7 @@ Class | Method | HTTP request | Description
  - [BranchDeliverySettings](docs/BranchDeliverySettings.md)
  - [BranchDoseStops](docs/BranchDoseStops.md)
  - [BranchFairness](docs/BranchFairness.md)
+ - [BranchHub](docs/BranchHub.md)
  - [BranchKind](docs/BranchKind.md)
  - [BranchMenuOverride](docs/BranchMenuOverride.md)
  - [BranchMenuOverrideInput](docs/BranchMenuOverrideInput.md)
@@ -1393,6 +1411,11 @@ Class | Method | HTTP request | Description
  - [HolidayDecision](docs/HolidayDecision.md)
  - [HolidayView](docs/HolidayView.md)
  - [HoursEntry](docs/HoursEntry.md)
+ - [HubDevice](docs/HubDevice.md)
+ - [HubList](docs/HubList.md)
+ - [HubSession](docs/HubSession.md)
+ - [HubState](docs/HubState.md)
+ - [HubWait](docs/HubWait.md)
  - [InTransitReport](docs/InTransitReport.md)
  - [InTransitRow](docs/InTransitRow.md)
  - [IngredientBranchStock](docs/IngredientBranchStock.md)
@@ -1547,6 +1570,7 @@ Class | Method | HTTP request | Description
  - [OpenShift](docs/OpenShift.md)
  - [OpenShiftRequest](docs/OpenShiftRequest.md)
  - [OpenTicketItemView](docs/OpenTicketItemView.md)
+ - [OpenTicketRoundView](docs/OpenTicketRoundView.md)
  - [OpenTicketView](docs/OpenTicketView.md)
  - [OpenTillRequest](docs/OpenTillRequest.md)
  - [OptionPrice](docs/OptionPrice.md)
@@ -1812,12 +1836,14 @@ Class | Method | HTTP request | Description
  - [PutAllocations](docs/PutAllocations.md)
  - [PutAllowedAddonsRequest](docs/PutAllowedAddonsRequest.md)
  - [PutAttendanceSettingsRequest](docs/PutAttendanceSettingsRequest.md)
+ - [PutBranchHubRequest](docs/PutBranchHubRequest.md)
  - [PutCardDesign](docs/PutCardDesign.md)
  - [PutCardEndorsement](docs/PutCardEndorsement.md)
  - [PutCoverage](docs/PutCoverage.md)
  - [PutDayRequest](docs/PutDayRequest.md)
  - [PutEarningItems](docs/PutEarningItems.md)
  - [PutEmployeeRequest](docs/PutEmployeeRequest.md)
+ - [PutHubKeyRequest](docs/PutHubKeyRequest.md)
  - [PutItemOptionsRequest](docs/PutItemOptionsRequest.md)
  - [PutMappingRow](docs/PutMappingRow.md)
  - [PutModifierGroupsRequest](docs/PutModifierGroupsRequest.md)
@@ -2090,6 +2116,7 @@ Class | Method | HTTP request | Description
  - [SupplierSpendRow](docs/SupplierSpendRow.md)
  - [SupplierStatement](docs/SupplierStatement.md)
  - [Swap](docs/Swap.md)
+ - [SwapParty](docs/SwapParty.md)
  - [SwapTablesRequest](docs/SwapTablesRequest.md)
  - [SyncIngredient](docs/SyncIngredient.md)
  - [SyncItem](docs/SyncItem.md)
@@ -2102,6 +2129,7 @@ Class | Method | HTTP request | Description
  - [TableOrderRequest](docs/TableOrderRequest.md)
  - [TablePosition](docs/TablePosition.md)
  - [TableSitting](docs/TableSitting.md)
+ - [TableStayRequest](docs/TableStayRequest.md)
  - [TapAnswer](docs/TapAnswer.md)
  - [TapLinkInput](docs/TapLinkInput.md)
  - [TapLinkResult](docs/TapLinkResult.md)
@@ -2165,6 +2193,7 @@ Class | Method | HTTP request | Description
  - [TypeChecksum](docs/TypeChecksum.md)
  - [UnpostedDocument](docs/UnpostedDocument.md)
  - [UnregisterPushDevice](docs/UnregisterPushDevice.md)
+ - [UnseatBookingRequest](docs/UnseatBookingRequest.md)
  - [UnsettledPeriod](docs/UnsettledPeriod.md)
  - [Untouched](docs/Untouched.md)
  - [UpdateAccount](docs/UpdateAccount.md)

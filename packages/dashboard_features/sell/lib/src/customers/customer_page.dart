@@ -638,6 +638,7 @@ class _OrdersState extends ConsumerState<_Orders> {
               numeric: true,
               minWidth: 120,
               text: (o) => fmt.fmtMoney(o.total),
+              figure: (o) => fmt.fmtMoney(o.total),
               cell: (context, o) => Text(
                 dashFigure(fmt.fmtMoney(o.total)),
                 maxLines: 1,

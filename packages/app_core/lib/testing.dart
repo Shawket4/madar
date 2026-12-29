@@ -96,6 +96,10 @@ Map<String, String> _parse(String source, String lang) {
           .group(2)!
           .replaceAll(r'\"', '"')
           .replaceAll(r'\n', '\n')
+          .replaceAllMapped(
+            RegExp(r'\\u\{([0-9A-Fa-f]+)\}'),
+            (u) => String.fromCharCode(int.parse(u.group(1)!, radix: 16)),
+          )
           .replaceAll(r'\\', r'\'),
   };
 }
@@ -190,7 +194,7 @@ bool? fakeRecipeInvocation(
 ///
 /// [role] is read only for a `can` call, so a fake whose `currentSession` is
 /// itself answered by `noSuchMethod` does not recurse.
-bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
+Object? fakeCanInvocation(Invocation invocation, String? Function() role) {
   if (invocation.memberName == #can) {
     return fakeCan(role(), invocation.namedArguments[#cap]! as String);
   }
@@ -212,8 +216,26 @@ bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
   if (invocation.memberName == #canRecordWaste) {
     return fakeCan(role(), 'inventory.waste.record');
   }
-  return null;
+  return fakeNoHubInvocation(invocation);
 }
+
+/// `noSuchMethod` helper: a shop with no main device, which is every shop
+/// until its owner switches one on. The two local reads the screens make, or
+/// null when the invocation is something else.
+Object? fakeNoHubInvocation(Invocation invocation) =>
+    switch (invocation.memberName) {
+      #hubStatus => const HubStatusView(
+        isOn: false,
+        here: false,
+        ready: false,
+        problem: '',
+      ),
+      #hubBills => const <HubBillView>[],
+      #hubStillMine => true,
+      #hubUnfinished => const <HubUnfinishedView>[],
+      #hubPayments => const <HubPaymentView>[],
+      _ => null,
+    };
 
 // ── the till's connection state in fakes ──────────────────────────────────
 
@@ -363,10 +385,15 @@ const TellerPick kTellerPickOff = TellerPick(
 
 /// `noSuchMethod` helper: [pick] (off unless given) for a `tellerPick`
 /// invocation, or null when the invocation is something else.
-TellerPick? fakeTellerPickInvocation(
+Object? fakeTellerPickInvocation(
   Invocation invocation, [
   TellerPick pick = kTellerPickOff,
-]) => invocation.memberName == #tellerPick ? pick : null;
+]) => switch (invocation.memberName) {
+  #tellerPick => pick,
+  // Asked of every bill beside it before Charge opens: not paid yet.
+  #billPaidKey => '',
+  _ => null,
+};
 
 // ── the Sell screen's category row in fakes ────────────────────────────────
 

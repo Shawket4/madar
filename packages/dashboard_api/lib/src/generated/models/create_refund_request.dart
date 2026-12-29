@@ -14,6 +14,7 @@ class CreateRefundRequest {
     required this.method,
     this.note,
     required this.orderId,
+    this.paymentId,
     required this.reason,
     this.tillId,
     this.explicitNulls = const {},
@@ -40,6 +41,7 @@ class CreateRefundRequest {
     method: decString(json['method'], 'CreateRefundRequest.method'),
     note: decStringN(json['note'], 'CreateRefundRequest.note'),
     orderId: decString(json['order_id'], 'CreateRefundRequest.order_id'),
+    paymentId: decStringN(json['payment_id'], 'CreateRefundRequest.payment_id'),
     reason: decEnum(
       json['reason'],
       'CreateRefundRequest.reason',
@@ -78,6 +80,10 @@ class CreateRefundRequest {
   /// The settled sale the money goes back against.
   final String orderId;
 
+  /// The payment it gives back, by its own id: a bill paid twice has more
+  /// than one. Read in a branch with a hub only.
+  final String? paymentId;
+
   final RefundReason reason;
 
   /// The shift whose drawer the money leaves. Omit for a live request and the
@@ -104,6 +110,8 @@ class CreateRefundRequest {
     'method': method,
     if (note != null || explicitNulls.contains('note')) 'note': note,
     'order_id': orderId,
+    if (paymentId != null || explicitNulls.contains('payment_id'))
+      'payment_id': paymentId,
     'reason': reason.toJson(),
     if (tillId != null || explicitNulls.contains('till_id')) 'till_id': tillId,
   };

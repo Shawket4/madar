@@ -13,6 +13,10 @@ use serde_json::{json, Value};
 use crate::testkit::{self, Stub, StubResponse};
 use crate::MadarCore;
 
+/// The bills the server refused.
+#[path = "refused_bill_tests.rs"]
+mod refused;
+
 const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
@@ -29,7 +33,7 @@ type FeedRow = (i64, Option<Value>);
 
 /// What the stand-in server holds.
 #[derive(Default)]
-struct World {
+pub(crate) struct World {
     up: AtomicBool,
     seq: AtomicI64,
     /// The feed: (type, id) → (seq, row or None = deleted).
@@ -45,6 +49,14 @@ struct World {
 }
 
 impl World {
+    /// One that answers.
+    pub(crate) fn there() -> Self {
+        let world = Self::default();
+        world.up.store(true, SeqCst);
+        world.seq.store(1, SeqCst);
+        world
+    }
+
     fn put(&self, ty: &str, id: &str, row: Value) -> i64 {
         let seq = self.seq.fetch_add(1, SeqCst) + 1;
         self.feed
@@ -120,6 +132,15 @@ impl World {
             "tax_inclusive": false, "total": total + tax, "tax_rate": 0.14, "service_charge_rate": 0.0, "service_charge_taxable": true });
     }
 
+    /// MadarRust looks for a bill's key before it finds fault with the bill (a
+    /// 400, 404, 409 or 422), and answers one it has with a yes.
+    fn has(&self, env: &Value, status: u16) -> bool {
+        let key = env["request"]["idempotency_key"].as_str();
+        env["op"] == "fire_open_ticket"
+            && matches!(status, 400 | 404 | 409 | 422)
+            && key.is_some_and(|k| self.bill_of.lock().unwrap().contains_key(k))
+    }
+
     /// One replayed op, applied like MadarRust's handler.
     fn apply(&self, env: &Value) -> (u16, Value) {
         let req = &env["request"];
@@ -145,7 +166,7 @@ impl World {
                 let (items, _) = Self::lines(env, 1);
                 let mut bill = json!({ "id": id, "branch_id": testkit::BRANCH, "status": "open", "ready": false,
                     "ticket_ref": "T-0001", "opened_by": testkit::TELLER, "opened_by_name": "Sara",
-                    "table_id": req["table_id"], "opened_at": now(), "items": items, "subtotal": 0 });
+                    "table_id": req["table_id"], "opened_at": env["occurred_at"], "items": items, "subtotal": 0 });
                 Self::price(&mut bill);
                 self.bill_of.lock().unwrap().insert(key, id.clone());
                 self.put("open_ticket", &id, bill.clone());
@@ -255,12 +276,16 @@ impl World {
                 (200, o)
             }
             // MadarRust bookings `seat_core`: a seated party is moved on the
-            // floor, never seated again somewhere else.
+            // floor, never seated again somewhere else, unless it sits nowhere.
             "seat_booking" => {
                 let id = env["booking_id"].as_str().unwrap().to_string();
                 let mut b = self.get("booking", &id).unwrap();
                 let want = req["table_ids"].clone();
-                if b["status"] == "seated" {
+                let sits = b["table_ids"].as_array().unwrap().iter().any(|t| {
+                    self.get("floor_table", t.as_str().unwrap())
+                        .is_some_and(|t| t["status"] == "seated")
+                });
+                if b["status"] == "seated" && sits {
                     if want.is_array() && want != b["table_ids"] {
                         return (
                             409,
@@ -268,6 +293,9 @@ impl World {
                         );
                     }
                     return (200, b);
+                }
+                if b["status"] == "confirmed" {
+                    b["booked_table_ids"] = b["table_ids"].clone();
                 }
                 if want.is_array() {
                     b["table_ids"] = want;
@@ -277,6 +305,27 @@ impl World {
                 }
                 b["status"] = json!("seated");
                 self.put("booking", &id, b.clone());
+                (200, b)
+            }
+            "booking_arrived" => {
+                let id = env["booking_id"].as_str().unwrap().to_string();
+                let mut b = self.get("booking", &id).unwrap();
+                b["arrived_at"] = req["arrived_at"].clone();
+                self.put("booking", &id, b.clone());
+                (200, b)
+            }
+            // MadarRust bookings `unseat_core`, for a till that says it in order.
+            "unseat_booking" => {
+                let id = env["booking_id"].as_str().unwrap().to_string();
+                let mut b = self.get("booking", &id).unwrap();
+                if b["status"] == "seated" {
+                    for t in b["table_ids"].as_array().unwrap() {
+                        self.table_is(t.as_str().unwrap(), "free");
+                    }
+                    b["table_ids"] = json!([uid("3")]);
+                    b["status"] = json!("confirmed");
+                    self.put("booking", &id, b.clone());
+                }
                 (200, b)
             }
             "release_table" => {
@@ -333,7 +382,7 @@ impl World {
         }
     }
 
-    fn handle(&self, r: &testkit::SeenRequest) -> Option<StubResponse> {
+    pub(crate) fn handle(&self, r: &testkit::SeenRequest) -> Option<StubResponse> {
         if !self.up.load(SeqCst) {
             return Some(StubResponse::hangup());
         }
@@ -366,7 +415,8 @@ impl World {
         }
         let env = r.json();
         let op = env["op"].as_str().unwrap_or("").to_string();
-        if let Some((status, body)) = self.refuse.lock().unwrap().get(&op).cloned() {
+        let no = self.refuse.lock().unwrap().get(&op).cloned();
+        if let Some((status, body)) = no.filter(|(status, _)| !self.has(&env, *status)) {
             return Some(StubResponse::json(status, body));
         }
         let (status, body) = self.apply(&env);
@@ -1245,7 +1295,7 @@ async fn a_booked_party_is_seated_on_every_screen() {
 
 /// Seated at 3 by mistake, "Unseat", then "Seat a booking here" at 5.
 #[tokio::test]
-async fn a_booked_party_seated_again_is_seated_or_refused() {
+async fn a_booked_party_seated_at_the_wrong_table_is_seated_again() {
     let (world, _stub, core, mona) = mona_booked().await;
     core.seat_booking(mona.clone(), Some(uid("3")))
         .await
@@ -1259,19 +1309,69 @@ async fn a_booked_party_seated_again_is_seated_or_refused() {
         1,
         "the list still offers her"
     );
-    let said = core.seat_booking(mona, Some(uid("5"))).await;
-    let room = table_five(&world, &core).await;
-    let heard = world
+    assert!(core.list_arrivals().unwrap()[0].needs_table);
+    core.seat_booking(mona.clone(), Some(uid("5")))
+        .await
+        .unwrap();
+    assert_eq!(table_five(&world, &core).await, "seated");
+    // She sits there now: not at a third.
+    let said = core.seat_booking(mona, Some(uid("3"))).await;
+    assert!(said.is_err(), "{said:?}");
+    let at: Vec<Value> = world
         .applied
         .lock()
         .unwrap()
         .iter()
         .filter(|e| e["op"] == "seat_booking")
-        .count();
-    assert!(
-        said.is_err() || room == "seated",
-        "the till said \"Party seated\"; table 5 is {room} on every screen and the server heard {heard} seating"
-    );
+        .map(|e| e["request"]["table_ids"].clone())
+        .collect();
+    assert_eq!(at, [json!([uid("3")]), json!([uid("5")])]);
+}
+
+/// "Not here yet", then she comes and is seated: every screen follows, on line
+/// and off. The second seating is a new word, not the first one again.
+#[tokio::test]
+async fn a_party_put_back_to_waiting_is_seated_when_it_comes() {
+    for up in [true, false] {
+        let (world, _stub, core, mona) = mona_booked().await;
+        if !up {
+            offline(&world, &core);
+        }
+        core.seat_booking(mona.clone(), Some(uid("5")))
+            .await
+            .unwrap();
+        if up {
+            assert_eq!(table_five(&world, &core).await, "seated");
+        }
+        assert!(core.unseat_booking(mona.clone(), false).await.unwrap());
+        let b = core.list_arrivals().unwrap().remove(0);
+        assert_eq!((b.status.as_str(), b.needs_table), ("confirmed", false));
+        assert_eq!(b.table_ids, vec![uid("3")], "where she was booked");
+        if up {
+            assert_eq!(table_five(&world, &core).await, "free");
+            assert_eq!(core.list_arrivals().unwrap()[0].status, "confirmed");
+        }
+        core.seat_booking(mona, Some(uid("5"))).await.unwrap();
+        world.up.store(true, SeqCst);
+        assert_eq!(table_five(&world, &core).await, "seated");
+        assert_eq!(core.list_arrivals().unwrap()[0].status, "seated");
+        assert!(core.store.pending().unwrap().is_empty(), "nothing stuck");
+    }
+}
+
+/// The same with no connection the whole time: both seatings wait, in order.
+#[tokio::test]
+async fn seated_at_the_wrong_table_offline_is_put_right_offline() {
+    let (world, _stub, core, mona) = mona_booked().await;
+    offline(&world, &core);
+    core.seat_booking(mona.clone(), Some(uid("3")))
+        .await
+        .unwrap();
+    core.unseat_table(uid("3")).await.unwrap();
+    core.seat_booking(mona, Some(uid("5"))).await.unwrap();
+    world.up.store(true, SeqCst);
+    assert_eq!(table_five(&world, &core).await, "seated");
+    assert_eq!(core.list_arrivals().unwrap()[0].table_ids, vec![uid("5")]);
 }
 
 // ── A move that has to wait ─────────────────────────────────────────────────

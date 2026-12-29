@@ -77,6 +77,11 @@ interface NativeModuleInterface {
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_bump(uniffiSelf: bigint, itemId: Uint8Array): bigint;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_clear_sections(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_ensure_session(uniffiSelf: bigint): bigint;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_in_front(uniffiSelf: bigint, front: number): bigint;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_new_secret(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_setup(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_unlock(uniffiSelf: bigint, secret: Uint8Array): bigint;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_unlock_desktop(uniffiSelf: bigint): bigint;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_lan_advert(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_lan_note_peer(uniffiSelf: bigint, deviceId: Uint8Array, branchId: Uint8Array, host: Uint8Array, port: number, role: Uint8Array, stationId: Uint8Array, deviceCode: Uint8Array, uniffi_out_err: UniffiRustCallStatus): number;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_lan_start(uniffiSelf: bigint): bigint;
@@ -86,6 +91,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_locale(uniffiSelf: bigint, locale: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_push_token(uniffiSelf: bigint, token: Uint8Array, locale: Uint8Array, platform: Uint8Array): bigint;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_sections(uniffiSelf: bigint, mode: Uint8Array, sectionIds: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(uniffiSelf: bigint, stays: number, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_start_realtime(uniffiSelf: bigint, listener: bigint): bigint;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_state(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_stations(uniffiSelf: bigint): bigint;
@@ -102,6 +108,11 @@ interface NativeModuleInterface {
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_bump(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_clear_sections(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_ensure_session(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_in_front(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_new_secret(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_setup(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_unlock(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_unlock_desktop(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_lan_advert(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_lan_note_peer(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_lan_start(): number;
@@ -111,6 +122,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_locale(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_push_token(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_state(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_stations(): number;

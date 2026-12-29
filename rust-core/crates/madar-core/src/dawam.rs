@@ -96,60 +96,7 @@ const LIVE_MS: i64 = 30_000;
 
 // ── time since boot (CL-11) ───────────────────────────────────────────────
 
-/// Milliseconds since the device booted, counting deep sleep: `CLOCK_BOOTTIME`
-/// on Android and Linux, `CLOCK_MONOTONIC` on Apple (which keeps counting
-/// asleep), `GetTickCount64` on Windows (below). A queued punch is dated by it
-/// (CL-11) and only goes live when it says moments ago (STAFF-7), so it must
-/// be the machine's clock on every platform the core ships for: a process
-/// clock makes every restart of the app read as a reboot, and each punch
-/// queued before it lose its elapsed time and go unverified.
-#[cfg(not(windows))]
-pub(crate) fn boot_ms() -> i64 {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    const CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "ios"
-    ))]
-    {
-        let mut ts = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        // SAFETY: `ts` is a valid out-pointer for the duration of the call.
-        if unsafe { libc::clock_gettime(CLOCK, &mut ts) } == 0 {
-            // 32-bit Android has a 32-bit `time_t`.
-            #[allow(clippy::unnecessary_cast)]
-            return ts.tv_sec as i64 * 1000 + ts.tv_nsec as i64 / 1_000_000;
-        }
-    }
-    // Any other target (none ships today): process uptime, so a restart
-    // reads as a reboot and a punch from an earlier run goes stamped.
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START
-        .get_or_init(std::time::Instant::now)
-        .elapsed()
-        .as_millis() as i64
-}
-
-/// Windows (the desktop till and the host tests): `GetTickCount64`, the
-/// milliseconds since the system started, sleep and hibernation included,
-/// like the phones' boot clocks. It used to be the process's uptime: every
-/// restart of the app read as a reboot, and the host tests, which forge a
-/// punch queued at boot time 0, saw it go live in the run's first 30 s.
-#[cfg(windows)]
-pub(crate) fn boot_ms() -> i64 {
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetTickCount64() -> u64;
-    }
-    // SAFETY: takes no arguments and touches no memory of ours; it cannot fail.
-    unsafe { GetTickCount64() as i64 }
-}
+pub(crate) use madar_outbox::boot_ms;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 struct Anchor {
@@ -1153,6 +1100,10 @@ pub(crate) const PUNCH_CODES: &[&str] = &[
     // A colleague is covering this shift (owner decision #1): every way of
     // punching its owner in is refused, with the coverer's name.
     "SHIFT_COVERED",
+    // The till's PIN punch: the owner has not saved the attendance rules, or
+    // that shift was already worked today.
+    "RULES_NOT_SET",
+    "SHIFT_ALREADY_WORKED",
 ];
 
 /// The server's money refusals (E2E money BB2): the body is kept, and the
@@ -5934,6 +5885,21 @@ fn notice_text(locale: &str, key: &str, args: &Value) -> String {
                     w
                 }
             }
+            // The server's own reason by its code; a typed one as typed.
+            ("reason", Value::String(x)) => args
+                .get("reason_code")
+                .and_then(Value::as_str)
+                .map(|code| i18n::tr(locale, &format!("staff.pay_reason_{code}")))
+                .filter(|w| !w.starts_with("staff.") && !w.contains('{'))
+                .unwrap_or_else(|| x.clone()),
+            ("method", Value::String(x)) => {
+                let w = i18n::tr(locale, &format!("staff.paid_by_{x}"));
+                if w.starts_with("staff.") {
+                    x.clone()
+                } else {
+                    w
+                }
+            }
             ("date", Value::String(x)) => wire::parse_date_ymd(&x[..x.len().min(10)])
                 .map(|d| {
                     format!(
@@ -7419,6 +7385,7 @@ mod tests {
     /// server's sentence on an English phone, as the till's Sync list does
     /// (the server writes English). A refused ping is dropped quietly.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn every_refused_queued_punch_is_said_in_the_phones_language() {
         use crate::testkit::{online_core, Stub, StubResponse, BRANCH, TELLER};
 
@@ -9226,6 +9193,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     fn every_roster_refusal_and_notice_is_in_both_languages() {
         let keys = ROSTER_CODES
             .iter()
@@ -10312,6 +10280,7 @@ mod tests {
     /// month, and refused; now it is dated into the next open one, and the
     /// snapshot says which, for the sheet's "lands in" line.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_new_pay_line_lands_in_the_first_open_month() {
         use crate::testkit::StubResponse;
         use std::sync::atomic::{AtomicBool, Ordering};
@@ -10742,6 +10711,7 @@ mod tests {
     /// day's excuse, of the right length, and a request naming the evening
     /// shift leaves the morning shift alone. RQ-8: the half shows.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn an_approved_request_lands_on_its_own_shift_and_night_excuses_count_right() {
         use crate::testkit::{StubResponse, BRANCH, TELLER};
         let today = today_cairo();
@@ -11565,6 +11535,7 @@ mod tests {
     /// the server's English ("Absent — no check-in recorded") on an Arabic
     /// screen. A line with a reason code is worded here, as on the payslip.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_rule_line_in_the_adjustments_list_is_worded_in_the_phone_language() {
         use crate::testkit::{StubResponse, TELLER};
         let (_stub, core) = cafe(&["hr.attendance.read", "hr.payroll.run"], |m, p, _| match (m, p) {
@@ -11638,6 +11609,7 @@ mod tests {
     /// Decision #1: a closed month is `PERIOD_CLOSED` everywhere, and the
     /// phone says it in the person's language.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_closed_month_is_worded_in_both_languages() {
         use crate::testkit::StubResponse;
         let d = today_cairo().to_string();
@@ -11674,6 +11646,7 @@ mod tests {
     /// `OWN_DECISION`, and the phone says it in the person's language (it
     /// showed the server's English on an Arabic screen).
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn deciding_your_own_flag_is_worded_in_both_languages() {
         use crate::testkit::StubResponse;
         let (_stub, core) = cafe(
@@ -11827,6 +11800,7 @@ mod tests {
     /// overlapping one exists, reads in the phone's language (E2E: English
     /// on an Arabic phone): REQUEST_ALREADY_DECIDED, OVERLAPPING_REQUEST.
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn request_refusals_read_in_the_phones_language() {
         use crate::testkit::{StubResponse, TELLER};
         let d = today_cairo().to_string();
@@ -12478,6 +12452,44 @@ mod tests {
         assert!(n("ar", "staff.n_shift_changed", many).contains("3 أكتوبر، 5 أكتوبر"));
     }
 
+    /// The way someone was paid is a code: the inbox says it in words, as the
+    /// server's push does (`push::render`).
+    #[test]
+    fn a_paid_notice_names_the_way_in_the_readers_language() {
+        let paid = |lang: &str, m: &str| notice_text(lang, "staff.n_paid", &json!({ "method": m }));
+        assert_eq!(paid("en", "bank"), "Your pay is marked paid (bank)");
+        assert_eq!(paid("ar", "cash"), "مرتبك اتعلّم إنه اتدفع (كاش)");
+        assert_eq!(paid("ar", "wallet"), "مرتبك اتعلّم إنه اتدفع (محفظة)");
+        assert_eq!(paid("ar", "cheque"), "مرتبك اتعلّم إنه اتدفع (cheque)");
+    }
+
+    /// A reason the server wrote itself carries a code and reads in the
+    /// reader's language; one a person typed, or a code this build has no
+    /// words for, reads as sent.
+    #[test]
+    fn a_deduction_notice_words_the_servers_own_reason() {
+        let added = |lang: &str, args: Value| notice_text(lang, "staff.n_deduction_added", &args);
+        let left =
+            json!({ "reason": "Left mid-shift", "reason_code": "left_mid_shift", "amount": 5000 });
+        assert_eq!(
+            added("en", left.clone()),
+            "A deduction was added: Left mid-shift (EGP 50.00)"
+        );
+        assert_eq!(
+            added("ar", left),
+            "اتضاف خصم: خرج أثناء الوردية (50.00 ج.م)"
+        );
+        for code in [Value::Null, json!("late"), json!("something_new")] {
+            assert_eq!(
+                added(
+                    "ar",
+                    json!({ "reason": "Broke a glass", "reason_code": code, "amount": 5000 })
+                ),
+                "اتضاف خصم: Broke a glass (50.00 ج.م)"
+            );
+        }
+    }
+
     #[test]
     fn an_advance_request_notice_is_worded() {
         let args = json!({ "name": "Omar", "kind": "salary_advance", "date": "2026-09-25" });
@@ -12494,6 +12506,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     fn the_window_words_are_in_both_languages() {
         for k in [
             "staff.week_not_loaded",
@@ -12719,6 +12732,7 @@ mod tests {
     /// withdrawing one that no longer waits, and posting or claiming a shift
     /// that already started (owner's 19 Sep row, B-H1-2).
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_claim_or_open_shift_refused_says_why_in_both_languages() {
         use crate::testkit::{StubResponse, BRANCH};
         let refuse = |code: &str| {
@@ -14332,6 +14346,7 @@ mod tests {
     /// The server's answers to a keyed act sent again read in the phone's
     /// language (sweep T4).
     #[tokio::test(flavor = "multi_thread")]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff app")]
     async fn a_keyed_acts_refusals_are_said_in_the_phones_language() {
         use crate::testkit::StubResponse;
         let (_stub, core) = cafe(&["hr.adjustments.create"], move |m, p, r| match (m, p) {

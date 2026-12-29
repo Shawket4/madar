@@ -7,10 +7,11 @@ import type { KitchenLine, KitchenPart, SourceType } from "@/data/types";
 import { kitchen, mix, radius, space, wash, type Palette } from "@/theme/tokens";
 import { useColors } from "@/theme/use-theme";
 import { Button } from "@/components/ui/button";
+import { OrderRef } from "@/components/app/order-ref";
 import { Txt } from "@/components/ui/text";
 import { StatusPill } from "@/components/app/status-pill";
 import { formatClock } from "@/lib/hooks";
-import { ageMs, ageTone, formatAge, type AgeTone } from "./logic";
+import { ageMs, ageTone, formatAge, orderedLine, type AgeTone } from "./logic";
 
 export const SOURCE_ICON: Record<SourceType, LucideIcon> = { dine_in: Utensils, takeaway: ShoppingBag, online: Globe };
 
@@ -44,6 +45,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
   const h = headerLook(c, tone);
   const SourceIcon = SOURCE_ICON[part.sourceType];
   const done = tone === "done";
+  const ordered = orderedLine(part, now);
 
   return (
     <View
@@ -59,7 +61,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
       {/* Header: order number largest, then type · waiter, age on the end side. */}
       <View style={{ backgroundColor: h.bg, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <Txt size={kitchen.orderNumber} mono weight="bold" color={h.fg} style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{part.kitchenRef}</Txt>
+          <OrderRef size={kitchen.orderNumber} color={h.fg} style={{ flexShrink: 1 }} value={part.kitchenRef} />
           <View style={{ flex: 1 }} />
           {done ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -72,10 +74,16 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <SourceIcon size={16} color={h.fg} />
-          <Txt size={15} weight="semibold" color={h.fg}>{sourceLabel(t, part)}</Txt>
+          <Txt size={15} weight="semibold" color={h.fg} numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{sourceLabel(t, part)}</Txt>
           <Txt size={14} color={h.sub} numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{part.waiter ? `· ${part.waiter} ` : ""}· {formatClock(part.firedAtWall)}</Txt>
         </View>
       </View>
+
+      {ordered ? (
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
+          <Txt size={15} weight="bold">{ordered}</Txt>
+        </View>
+      ) : null}
 
       {sectionName ? (
         <View style={{ paddingHorizontal: space.lg, paddingVertical: 6, backgroundColor: c.muted, borderBottomWidth: 1, borderBottomColor: c.border }}>

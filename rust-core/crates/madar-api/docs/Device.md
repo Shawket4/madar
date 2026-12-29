@@ -22,6 +22,7 @@ Name | Type | Description | Notes
 **plan_inactive** | Option<**bool**> | The Free plan switched this till off (it is not its branch's active one): it shows \"This till isn't active\" instead of the sell screen. Always `false` on Paid. | [optional]
 **platform** | Option<**String**> |  | [optional]
 **retired_at** | Option<**String**> |  | [optional]
+**stays_in_shop** | Option<**bool**> | Does it stay in the shop? `true`: fixed, powered, its app in front. `false`: carried around. Null: nobody was asked yet. A kitchen screen that stays also keeps its branch's PIN checks (the offline bundle). | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

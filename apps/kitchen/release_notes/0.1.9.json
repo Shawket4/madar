@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Notes for the whole order, such as allergies, now show on every dish. When an order changes, dishes already made stay made. An order that was handed off comes back when one of its dishes is recalled or added to. A void made without internet leaves the screens at once.",
+    "ar": "ملاحظات الطلب كله، زي الحساسية، بقت تظهر على كل صنف. لو الطلب اتغير، الأصناف اللي اتعملت بتفضل معمولة. الطلب اللي اتسلم بيرجع لو صنف منه اترجع أو اتزود عليه. والإلغاء من غير إنترنت بيختفي من الشاشات على طول."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

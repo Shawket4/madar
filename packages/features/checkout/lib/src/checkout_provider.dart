@@ -436,6 +436,14 @@ class CheckoutState {
 
   bool get canCharge => block == ChargeBlock.none;
 
+  /// Cash alone, by what is picked now: no card goes into a machine.
+  bool get cashOnly => splitMode
+      ? splitLegs.every(
+          (l) =>
+              paymentMethods.any((m) => m.id == l.paymentMethodId && m.isCash),
+        )
+      : isCash;
+
   /// Exact cash is the lit primary: it needs only a till and cash to be
   /// the method.
   bool get canChargeExact =>
@@ -1012,7 +1020,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     // From the till's own list. A customer it does not hold yet (someone who
     // joined at the stand a minute ago) is taken from the tap queue, as the
     // tap itself described them: without that the sale went out with NO
-    // customer, so no name on the receipt and no points (Sash, 2026-12-04).
+    // customer, so no name on the receipt and no points (a shop, 2026-12-04).
     // Anyone else the till does not hold is simply not shown — the server
     // still has them on the bill.
     final linked = customerId == null
@@ -1636,13 +1644,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The kitchen chits follow the receipt (whatever it ends as; at once
       // with no receipt), after the sale has landed. Each failure says so on
       // its own; none of it can reach the sale.
-      final outcome = kEdition || autoChits == null
+      final outcome = autoChits == null || receipt == null
           ? withReceipt
           : withReceipt.withKitchenChitsJob(
               runAutoKitchenChits(
                 bridge: bridge,
                 printer: printer,
                 capture: autoChits,
+                sale: receipt,
                 receiptJob: withReceipt.printJob,
                 soldBy: soldBy,
                 onFailure: (message) => toasts.show(
@@ -1683,7 +1692,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The bill moved while the sheet was up (TILL-1): show the bill as it
       // is now, with the reason, and let the teller charge that.
       if (e is MadarError_Validation &&
-          e.field == 'bill_changed' &&
+          (e.field == 'bill_changed' || e.field == 'bill_refused') &&
           s.target is BillChargeTarget) {
         await _reopenBill(bridge, session, s.target! as BillChargeTarget, e);
         return;

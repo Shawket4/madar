@@ -834,8 +834,9 @@ class _AcceptingChip extends ConsumerWidget {
         height: Metrics.chipHeight,
         padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.lg),
         decoration: BoxDecoration(
-          color: colors.surfaceAlt,
+          color: colors.surface,
           borderRadius: BorderRadius.circular(Radii.pill),
+          border: Border.all(color: colors.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

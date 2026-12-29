@@ -99,7 +99,9 @@ pub fn table_for_sync_type(ty: &str) -> &'static str {
 pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
     let mut t = vec![OUTBOX];
     t.extend_from_slice(match op_type {
-        "open_till" | "open_shift" | "close_till" | "close_shift" => &[TILLS][..],
+        "open_till" | "open_shift" | "close_till" | "close_shift" | "force_close_till" => {
+            &[TILLS][..]
+        }
         // A sale rung here is in the order flow at once (a local unit), and
         // a visit of the customer it names (the Customers tab).
         "create_order" => &[ORDERS, TILLS, ORDER_FLOW, CUSTOMERS][..],
@@ -120,13 +122,16 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "open_ticket" | "ticket_add_round" => &[OPEN_TICKETS, FLOOR, KITCHEN, ORDER_FLOW][..],
         "void_ticket" | "void_ticket_line" => &[OPEN_TICKETS, FLOOR, KITCHEN][..],
         "bump_kitchen" | "unbump_kitchen" | "send_cart_to_kitchen" => &[KITCHEN][..],
-        "seat_booking" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
+        // "They've left" and "Not here yet" take a bill off its table.
+        "seat_booking" | "unseat_booking" => &[BOOKINGS, FLOOR, OPEN_TICKETS][..],
+        "booking_arrived" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
         "swap_tables"
         | "create_table_transfer"
         | "cancel_table_transfer"
         | "fulfill_table_transfer"
         | "clear_table"
         | "hold_table"
+        | "set_table_stay"
         | "release_table" => &[FLOOR][..],
         // A LAN peer's op mirrored here: its bills and kitchen work overlay the
         // boards. The Customers tab only for a customer op or a sale
@@ -175,7 +180,7 @@ pub fn tables_for_event(event_type: &str) -> Vec<&'static str> {
     }
     let mut t = Vec::new();
     let has = |p: &str| event_type.starts_with(p);
-    if has("kitchen.") {
+    if has("kitchen.") || has("paper.") {
         t.push(KITCHEN);
     }
     if has("ticket.") {
@@ -332,6 +337,7 @@ mod tests {
     #[test]
     fn realtime_events_name_the_boards_they_move() {
         assert_eq!(tables_for_event("resync"), vec![ALL]);
+        assert_eq!(tables_for_event("paper.state"), vec![KITCHEN]);
         assert!(tables_for_event("ticket.fired").contains(&OPEN_TICKETS));
         assert!(tables_for_event("order.created").contains(&TILLS));
         assert!(tables_for_event("booking.arriving").contains(&BOOKINGS));

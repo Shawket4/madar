@@ -456,6 +456,12 @@ class _FakeBridge implements MadarBridge {
     reason: '',
   );
 
+  /// The bill or line each decision and each approval was about, and what was
+  /// voided under whose approval.
+  final List<(String?, String?)> voidAsked = [];
+  final List<(String?, String?)> voidApproved = [];
+  final List<(String?, String?)> voided = [];
+
   /// Manual syncs asked for (a person's pull), and what landing one does to
   /// the local rows.
   int syncs = 0;
@@ -485,6 +491,11 @@ class _FakeBridge implements MadarBridge {
 
   /// Tables seated during the test — the floor reads them back seated.
   final Set<String> seated = {};
+
+  (String?, String?) _bill(Invocation i) => (
+    i.namedArguments[#ticketId] as String?,
+    i.namedArguments[#itemId] as String?,
+  );
 
   List<CartLineView> _cartOf(Invocation i) =>
       carts[i.namedArguments[#tableId] as String?] ??= [];
@@ -531,7 +542,31 @@ class _FakeBridge implements MadarBridge {
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;
     }
     if (name == #isRtl) return rtl;
-    if (name == #decideTicketVoid) return voidDecision;
+    if (name == #decideTicketVoid) {
+      voidAsked.add(_bill(invocation));
+      return voidDecision;
+    }
+    if (name == #approveTicketVoid) {
+      if (invocation.namedArguments[#approverPin] != '482913') {
+        return Future<ApprovalView>.error(
+          const MadarError.forbidden(resource: 'approval', action: 'Wrong PIN'),
+        );
+      }
+      voidApproved.add(_bill(invocation));
+      return Future<ApprovalView>.value(
+        const ApprovalView(
+          id: 'ap-1',
+          capability: 'tickets.void',
+          approverId: 'u-9',
+          approverName: 'Mona',
+        ),
+      );
+    }
+    if (name == #voidTicket || name == #voidTicketLine) {
+      final approval = invocation.namedArguments[#approval] as ApprovalView?;
+      voided.add((_bill(invocation).$1, approval?.id));
+      return Future<bool>.value(true);
+    }
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) {
       rtl = invocation.namedArguments[#locale] == 'ar';
@@ -597,7 +632,7 @@ class _FakeBridge implements MadarBridge {
           invocation.namedArguments[#meta]! as CartMeta;
       return Future<void>.value();
     }
-    if (name == #seatBooking || name == #completeDraft) {
+    if (name == #seatBookingAt || name == #completeDraft) {
       return Future<void>.value();
     }
     if (name == #mirrorTableStatus) {
@@ -615,7 +650,11 @@ class _FakeBridge implements MadarBridge {
       _cartOf(invocation).clear();
       metas.remove(invocation.namedArguments[#tableId]);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     // No printer configured: a fired round prints nothing.
@@ -653,7 +692,11 @@ class _FakeBridge implements MadarBridge {
       _cartOf(invocation).clear();
       metas.remove(invocation.namedArguments[#tableId]);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-new', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-new',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     if (name == #cartLines) {
@@ -1139,7 +1182,7 @@ void main() {
       await tester.tap(find.text('T6'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('PARTY SIZE'), findsOneWidget);
+      expect(find.text('Party size'), findsOneWidget);
       expect(find.text('Seat'), findsOneWidget);
       await _capture(tester, 'floor-phone-seat');
     });
@@ -1157,8 +1200,8 @@ void main() {
       await tester.tap(find.text('Open bill'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('ROUND 1'), findsOneWidget);
-      expect(find.text('ROUND 2'), findsOneWidget);
+      expect(find.text('Round 1'), findsOneWidget);
+      expect(find.text('Round 2'), findsOneWidget);
     });
   });
 
@@ -1230,6 +1273,51 @@ void main() {
       );
     });
 
+    // A waiter, in every shop: nothing comes off on a wrong PIN or a closed
+    // sheet, and a manager's goes with the void to the server.
+    testWidgets("a waiter's void goes through on a manager's PIN only", (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..voidDecision = const ActDecisionView(
+          outcome: 'needs_approval',
+          reason: 'A manager has to approve this void',
+        );
+      await _mount(
+        tester,
+        screen: const BillScreen(ticketId: 'tk-1', canCharge: false),
+        size: _ipad,
+        bridge: bridge,
+      );
+      Future<void> settle() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await tester.tap(find.text('2× Latte'));
+      await settle();
+      final line = bridge.voidAsked.single;
+      expect(line.$1, 'tk-1');
+      expect(line.$2, isNotEmpty, reason: 'judged on that line');
+
+      Future<void> pin(String digits) async {
+        await tester.enterText(find.byType(EditableText).last, digits);
+        await tester.pump();
+        await tester.tap(find.text('Approve'));
+        await settle();
+      }
+
+      await pin('111111');
+      expect(find.text('Wrong PIN'), findsOneWidget);
+      expect(bridge.voided, isEmpty);
+      await pin('482913');
+      expect(bridge.voidApproved, [line]);
+      await tester.tap(find.widgetWithText(MadarButton, 'Void order'));
+      await settle();
+      expect(bridge.voided, [('tk-1', 'ap-1')]);
+    });
+
     testWidgets('a void the person may not make is refused at once', (
       tester,
     ) async {
@@ -1299,8 +1387,8 @@ void main() {
         size: _phone,
         bridge: _FakeBridge(role: 'waiter'),
       );
-      expect(find.text('MINE'), findsOneWidget);
-      expect(find.text('OTHERS'), findsOneWidget);
+      expect(find.text('Mine'), findsOneWidget);
+      expect(find.text('Others'), findsOneWidget);
       await _capture(tester, 'bills-phone');
     });
 
@@ -1316,7 +1404,7 @@ void main() {
         size: _phone,
         bridge: bridge,
       );
-      expect(find.text('MINE'), findsNothing);
+      expect(find.text('Mine'), findsNothing);
       bridge.onSync = () => bridge.tickets = _tickets;
 
       final box = tester.getRect(find.byType(RefreshIndicator).first);
@@ -1332,7 +1420,7 @@ void main() {
       }
 
       expect(bridge.syncs, 1, reason: 'one manual sync per pull');
-      expect(find.text('MINE'), findsOneWidget, reason: 'the bills show');
+      expect(find.text('Mine'), findsOneWidget, reason: 'the bills show');
     });
   });
 }
@@ -1567,15 +1655,11 @@ void _cartContextTests() {
       await settle(tester);
       await c
           .read(orderProvider.notifier)
-          .seatBooking(
-            _table(
-              id: 't6',
-              label: 'T6',
-              x: 0,
-              y: 0,
-              bookingId: 'bk-1',
-              bookingGuest: 'Nour',
-            ),
+          .seatBookingAt(
+            'bk-1',
+            tableIds: ['t6'],
+            tableLabel: 'T6',
+            guest: 'Nour',
           );
       expect(c.read(cartProvider('t6')).bookingId, 'bk-1');
       expect(c.read(cartProvider('t6')).meta.guestName, 'Nour');

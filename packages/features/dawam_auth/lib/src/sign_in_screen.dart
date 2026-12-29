@@ -66,7 +66,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   void _sendCode() => _step$(() async {
-    await _store.requestCode(_phone.text.trim());
+    var left = 300;
+    try {
+      await _store.requestCode(_phone.text.trim());
+    } on DawamError catch (e) {
+      // Sent within the last minute (the app was closed, the number was
+      // changed and typed again): that code still works, so go on to type it.
+      if (e.code != 'OTP_RECENTLY_SENT') rethrow;
+      left = 240;
+    }
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -74,7 +82,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (_left <= 0) _back(tr('staff.the_code_expired_send_a_new'));
     });
     setState(() {
-      _left = 300;
+      _left = left;
       _code.clear();
       _step = _Step.code;
     });
@@ -91,7 +99,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   // The server counts the tries and says how many are left (RO-2).
   void _verify() => _step$(() async {
     final orgs = await _store.verifyCode(_phone.text.trim(), _code.text.trim());
-    _timer?.cancel(); // the code is deleted on use
+    // The code is deleted on use; the business pick still needs it.
+    if (orgs == null) _timer?.cancel();
     setState(() {
       _orgs = orgs ?? const [];
       _step = orgs != null ? _Step.org : _Step.privacy;
@@ -105,6 +114,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _code.text.trim(),
       orgId: orgId,
     );
+    _timer?.cancel();
     setState(() => _step = _Step.privacy);
     await _privacyOrFinish();
   });
@@ -237,6 +247,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 }),
               ),
       ),
+    MadarButton(
+      label: tr('staff.change_number'),
+      variant: MadarButtonVariant.ghost,
+      onTap: _back,
+    ),
   ];
 
   List<Widget> _privacyStep(MadarColors c) => [
@@ -244,7 +259,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     MadarCard.column(
       children: [
         for (final (g, line) in [
-          (MadarGlyph.globe, tr('staff.privacy_pings')),
+          (MadarGlyph.globe, tr('staff.privacy_background')),
+          (MadarGlyph.clock, tr('staff.privacy_pings')),
           (MadarGlyph.lock, tr('staff.privacy_off_shift')),
           (MadarGlyph.trash, tr('staff.privacy_wipe')),
         ])

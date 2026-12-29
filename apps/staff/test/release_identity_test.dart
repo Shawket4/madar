@@ -58,8 +58,42 @@ void main() {
     }
   });
 
+  // Google Play rejected 1.2.x for "missing prominent disclosure" (2026-12-28):
+  // the notice shown before the "Always" prompt must say this in so many words.
+  test('the notice says location is used with the app closed', () {
+    final en = coreWord('staff.privacy_background');
+    expect(en, contains('collects location data to enable'));
+    expect(en, contains('even when the app is closed or not in use'));
+    final ar = coreWord('staff.privacy_background', arabic: true);
+    expect(ar, contains('موقعك'));
+    expect(ar, contains('التطبيق مقفول أو مش مستخدم'));
+  });
+
   group('Android', () {
     const res = 'android/app/src/main/res';
+
+    // Dawam 1.2.4 never got "Allow all the time" on Android 11 and later: the
+    // background permission was asked together with the foreground ones, and
+    // Android refuses that without a word, so every shift read "tracking off".
+    test('background location is asked alone, by the host', () {
+      final host = _read(
+        'android/app/src/main/kotlin/com/madar/dawam/MainActivity.kt',
+      );
+      expect(host, contains('"requestAlways" -> requestAlways(result)'));
+      final asked = RegExp(
+        r'requestPermissions\(arrayOf\(([^)]*)\)',
+      ).allMatches(host).map((m) => m.group(1));
+      expect(asked, ['Manifest.permission.ACCESS_BACKGROUND_LOCATION']);
+      // Both phones go through the one ask: no Android branch around it.
+      final boot = _read('lib/boot.dart');
+      final always = boot.substring(
+        boot.indexOf('Future<bool> alwaysLocation'),
+      );
+      expect(
+        always.substring(0, always.indexOf('Stream<DawamFix> track()')),
+        allOf(contains('host.requestAlways()'), isNot(contains('isIOS'))),
+      );
+    });
 
     test('the launcher label is the localised app_name', () {
       expect(

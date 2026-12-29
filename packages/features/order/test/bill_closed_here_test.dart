@@ -83,6 +83,11 @@ class _Core implements MadarBridge {
 
   Map<Symbol, dynamic>? settled;
   bool voided = false;
+  int again = 0;
+
+  /// The till has the bill's payment.
+  bool paid = false;
+  bool offline = false;
 
   /// What the core does with a payment or a void: the bill is closed here.
   void _closeHere() {
@@ -97,6 +102,9 @@ class _Core implements MadarBridge {
   dynamic noSuchMethod(Invocation i) {
     final can = fakeCanInvocation(i, () => 'teller');
     if (can != null) return can;
+    if (i.memberName == #billPaidKey) {
+      return paid ? 'bill.already_paid_waits' : '';
+    }
     final pick = fakeTellerPickInvocation(i);
     if (pick != null) return pick;
     final row = fakeCategoryRowInvocation(i, () => const []);
@@ -123,6 +131,16 @@ class _Core implements MadarBridge {
         return open.isEmpty
             ? Future<TicketView>.error(const MadarError.offline(detail: 'gone'))
             : Future<TicketView>.value(open.first);
+      case #sendBillAgain:
+        again += 1;
+        open = [_bill];
+        return Future<TicketFiredView>.value(
+          TicketFiredView(
+            ticketId: _bill.id,
+            queuedOffline: offline,
+            refused: false,
+          ),
+        );
       case #currentTill || #refreshTill:
         return Future<TillView?>.value(_till);
       case #ownOpenTill:
@@ -143,7 +161,33 @@ class _Core implements MadarBridge {
         return Future<List<TicketView>>.value(open);
       case #floorLayout:
         return Future<FloorLayoutView>.value(
-          const FloorLayoutView(sections: [], tables: []),
+          const FloorLayoutView(
+            sections: [
+              FloorSectionInfo(
+                id: 's',
+                name: 'Inside',
+                ordering: 0,
+                canvasW: 900,
+                canvasH: 400,
+              ),
+            ],
+            tables: [
+              FloorTableStateView(
+                id: 't5',
+                sectionId: 's',
+                label: 'T5',
+                seats: 4,
+                shape: 'rect',
+                status: 'seated',
+                posX: 40,
+                posY: 40,
+                width: 90,
+                height: 90,
+                rotation: 0,
+                heldLockedByOther: false,
+              ),
+            ],
+          ),
         );
       case #mirrorTableStatus:
         marked.add('${a[#tableId]} ${a[#status]}');
@@ -375,8 +419,108 @@ Future<List<String>> _charge(
   return said;
 }
 
+/// [_bill], refused by the server, as the core lists it.
+TicketView _refused({bool paid = false}) => TicketView(
+  id: _bill.id,
+  ticketRef: _bill.ticketRef,
+  tableId: _bill.tableId,
+  status: _bill.status,
+  ready: _bill.ready,
+  subtotalMinor: _bill.subtotalMinor,
+  openedAt: _bill.openedAt,
+  queuedOffline: false,
+  lines: _bill.lines,
+  bill: _bill.bill,
+  refused: RefusedBillView(reason: 'No such table', whole: true, paid: paid),
+);
+
 void main() {
   final closedElsewhere = coreWord('bill.gone');
+
+  testWidgets('a bill the server refused says why, and is sent again here', (
+    tester,
+  ) async {
+    final core = _Core()..open = [_refused()];
+    await _open(tester, core);
+    expect(find.text(coreWord('bill.refused')), findsOneWidget);
+    expect(find.textContaining('No such table'), findsOneWidget);
+    expect(find.byType(MadarMoneyBar), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('refused.send')));
+    await _wait(tester, 800);
+    expect(core.again, 1);
+    expect(find.byKey(const ValueKey('refused.bill')), findsNothing);
+    expect(find.text(coreWord('bill.refused')), findsNothing);
+  });
+
+  testWidgets('one its guest has paid is not charged again', (tester) async {
+    final core = _Core()
+      ..open = [_refused(paid: true)]
+      ..paid = true;
+    await _open(tester, core);
+    expect(find.text(coreWord('bill.paid_waiting')), findsOneWidget);
+    expect(find.byType(MadarMoneyBar), findsNothing);
+    expect(find.byKey(const ValueKey('refused.send')), findsOneWidget);
+  });
+
+  // Every way from the room to its payment: the inspector beside the floor,
+  // the table's sheet on a phone, the bill that opens on Charge.
+  for (final way in ['floor', 'sheet', 'bill']) {
+    for (final offline in [false, true]) {
+      testWidgets('refused and paid, from the $way, sent again '
+          '${offline ? 'offline' : 'and accepted'}: never asked for again', (
+        tester,
+      ) async {
+        final core = _Core()
+          ..open = [_refused(paid: true)]
+          ..paid = true
+          ..offline = offline;
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = way == 'sheet'
+            ? const Size(390, 844)
+            : const Size(1194, 834);
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [bridgeProvider.overrideWithValue(core)],
+            child: MaterialApp(
+              theme: MadarTheme.light(),
+              home: way == 'bill'
+                  ? const BillScreen(ticketId: 'tk-1', chargeOnOpen: true)
+                  : const FloorScreen(),
+            ),
+          ),
+        );
+        await _wait(tester, 1500);
+        if (way != 'bill') {
+          await tester.tap(find.text('T5').first);
+          await _wait(tester, 800);
+          final charge = find.byKey(const ValueKey('floor.action.charge'));
+          await tester.ensureVisible(charge.last);
+          await tester.tap(charge.last);
+          await _wait(tester, 1000);
+        }
+        expect(find.text(coreWord('bill.already_paid_waits')), findsWidgets);
+        expect(core.again, 0, reason: 'nothing is sent by itself');
+        expect(find.byType(ChargeSheet), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('refused.send')).last);
+        await _wait(tester, 1500);
+        expect(core.again, 1);
+        expect(find.byType(ChargeSheet), findsNothing);
+        expect(find.byKey(const ValueKey('refused.bill')), findsNothing);
+        expect(core.settled, isNull);
+      });
+    }
+  }
+
+  testWidgets('a bill read before it was paid is not charged', (tester) async {
+    final core = _Core()..paid = true;
+    final c = await _open(tester, core);
+    final said = _toasts(c);
+    await tester.tap(find.byType(MadarMoneyBar));
+    await _wait(tester, 800);
+    expect(find.byType(ChargeSheet), findsNothing);
+    expect(said, [coreWord('bill.already_paid_waits')]);
+  });
 
   testWidgets('a bill closed on another till says so', (tester) async {
     final core = _Core();

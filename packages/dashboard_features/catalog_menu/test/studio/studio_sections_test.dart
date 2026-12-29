@@ -880,6 +880,27 @@ void main() {
       await h.flushTimers();
     });
 
+    testWidgets('how many may be picked, left empty or not a number, is '
+        'refused, never saved as before', (tester) async {
+      final h = await pumpStudio(tester);
+      Finder count(String key) => find.descendant(
+        of: groupCard('extras'),
+        matching: find.bySemanticsLabel(h.t(key)),
+      );
+      await pickRule(h, 'Extras', 'Between');
+      for (final (box, typed) in [
+        ('choices.options.least', ''),
+        ('choices.options.most', 'two'),
+      ]) {
+        await h.enterText(count(box), typed);
+        await tapSave(h);
+        await h.expectToast(h.t('inputs.unreadable'));
+        await h.enterText(count(box), '2');
+      }
+      expect(h.server.callsTo(groupsT, method: 'PUT'), isEmpty);
+      await h.flushTimers();
+    });
+
     testWidgets('M0 Min above Max: an inline error, nothing written; '
         'fixed, it saves', (tester) async {
       final h = await pumpStudio(tester);
@@ -907,6 +928,25 @@ void main() {
       expect(error, findsNothing);
       await tapSave(h);
       expect(h.server.callsTo(groupsT, method: 'PUT'), hasLength(1));
+      await h.flushTimers();
+    });
+
+    testWidgets('"Between 1 and 10" keeps its boxes on the way', (
+      tester,
+    ) async {
+      final h = await pumpStudio(tester);
+      final most = find.descendant(
+        of: groupCard('extras'),
+        matching: find.bySemanticsLabel(h.t('choices.options.most')),
+      );
+      await pickRule(h, 'Extras', 'Between');
+      await h.enterText(most, '1');
+      await h.enterText(most, '10');
+      await tapSave(h);
+      final e = (lastBody(h, 'PUT', groupsT)['groups']! as List)
+          .cast<Map<String, Object?>>()
+          .firstWhere((g) => g['group_id'] == MenuSeedIds.group('extras'));
+      expect((e['min_override'], e['max_override']), (1, 10));
       await h.flushTimers();
     });
 

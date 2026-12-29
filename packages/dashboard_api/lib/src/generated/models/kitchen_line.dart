@@ -14,6 +14,7 @@ class KitchenLine {
     this.notes,
     required this.qty,
     this.sizeLabel,
+    this.wasQty,
     this.explicitNulls = const {},
   });
 
@@ -33,6 +34,7 @@ class KitchenLine {
     notes: decStringN(json['notes'], 'KitchenLine.notes'),
     qty: decInt(json['qty'], 'KitchenLine.qty'),
     sizeLabel: decStringN(json['size_label'], 'KitchenLine.size_label'),
+    wasQty: decIntN(json['was_qty'], 'KitchenLine.was_qty'),
   );
 
   final KitchenComboTag? combo;
@@ -48,6 +50,10 @@ class KitchenLine {
   final int qty;
 
   final String? sizeLabel;
+
+  /// Not made yet, and the order asked for this amount before it changed.
+  /// Older screens show the new amount and leave this out.
+  final int? wasQty;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -65,6 +71,7 @@ class KitchenLine {
     'qty': qty,
     if (sizeLabel != null || explicitNulls.contains('size_label'))
       'size_label': sizeLabel,
+    if (wasQty != null || explicitNulls.contains('was_qty')) 'was_qty': wasQty,
   };
 
   @override

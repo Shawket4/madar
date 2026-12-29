@@ -13,6 +13,7 @@ import 'package:go_router/go_router.dart';
 
 import '../shared/export.dart';
 import '../shared/org_errors.dart';
+import '../shared/permission_search.dart';
 import '../shared/url_params.dart';
 import 'departments_dialog.dart';
 import 'import_people_dialog.dart';
@@ -70,13 +71,10 @@ class _EveryoneTabState extends ConsumerState<EveryoneTab> {
     _dropUnknown('dept', departments?.map((d) => d.id));
 
     String names(Person p) => all.rolesOf(p).map((r) => r.name).join(' · ');
-    final words = [
-      for (final w in q.toLowerCase().split(RegExp(r'\s+')))
-        if (w.isNotEmpty) w,
-    ];
+    final words = searchWords(q);
     bool found(Person p) {
       final e = p.employee;
-      final hay = [
+      return matchesAllWords(words, [
         p.name,
         e?.name,
         p.account?.email,
@@ -85,8 +83,7 @@ class _EveryoneTabState extends ConsumerState<EveryoneTab> {
         e?.jobTitle,
         e?.employeeCode,
         names(p),
-      ].whereType<String>().join(' ').toLowerCase();
-      return words.every(hay.contains);
+      ]);
     }
 
     final rows = [
@@ -313,6 +310,7 @@ class _EveryoneTabState extends ConsumerState<EveryoneTab> {
           numeric: true,
           minWidth: 200,
           sortValue: (p) => p.employee?.baseSalaryPiastres ?? -1,
+          figure: (p) => fmt.fmtMoney(p.employee?.baseSalaryPiastres),
           cell: (context, p) {
             final e = p.employee;
             return switch (e == null ? SalaryState.hidden : salaryStateOf(e)) {

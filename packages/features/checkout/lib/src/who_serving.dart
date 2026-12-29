@@ -251,18 +251,14 @@ class _PersonTile extends StatelessWidget {
             Space.sm,
           ),
           decoration: BoxDecoration(
-            color: selected
-                ? colors.accentBg
-                : quiet
-                ? colors.surface
-                : colors.surfaceAlt,
+            color: selected ? colors.accentBg : colors.surface,
             borderRadius: BorderRadius.circular(Radii.control),
             border: Border.all(
               color: selected
                   ? colors.accent
                   : quiet
                   ? colors.borderLight
-                  : Colors.transparent,
+                  : colors.border,
               width: 2,
             ),
           ),

@@ -263,21 +263,15 @@ class ShiftCard extends ConsumerWidget {
     return MadarCard.column(
       spacing: Space.lg,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                coverOf != null
-                    ? tr('staff.covering', {'name': name(store.emp(coverOf))})
-                    : '${tplName(tp)}${b == null ? '' : ' · ${loc(b)}'}',
-                style: MadarType.label.copyWith(
-                  color: c.textMuted,
-                  letterSpacing: MadarType.tracking,
-                ),
-              ),
-            ),
-            MadarStatusPill(status),
-          ],
+        MadarLineEnds(
+          spacing: 0,
+          start: Text(
+            coverOf != null
+                ? tr('staff.covering', {'name': name(store.emp(coverOf))})
+                : '${tplName(tp)}${b == null ? '' : ' · ${loc(b)}'}',
+            style: MadarType.bodySm.copyWith(color: c.textMuted),
+          ),
+          end: MadarStatusPill(status),
         ),
         Text(
           shiftWindow(s),

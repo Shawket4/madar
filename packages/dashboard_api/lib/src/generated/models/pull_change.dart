@@ -20,6 +20,9 @@ class PullChange {
     type: decString(json['type'], 'PullChange.type'),
   );
 
+  /// The row as it is now; null for a deletion. In a branch whose hub is on,
+  /// a deleted `open_ticket` says what became of the bill: `status`
+  /// (`settled` | `voided`), its keys, when and by whom, and its payments.
   final Map<String, Object?> data;
 
   final String id;

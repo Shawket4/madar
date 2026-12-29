@@ -1415,7 +1415,7 @@
         "tags": [
           "accounting"
         ],
-        "summary": "Every line of every posted or reversed entry from `from` to `to`, flat,\nordered by date, entry number and line position. No row cap. With a\n`branch_id`, org-level lines are excluded.",
+        "summary": "Every line of every entry from `from` to `to` that matches the journal\nlist's filters, flat, ordered by date, entry number and line position; with\nno `status`, the posted and reversed ones. No row cap. With a `branch_id`,\norg-level lines are excluded.",
         "operationId": "export_journal",
         "parameters": [
           {
@@ -1461,11 +1461,47 @@
           {
             "name": "account_id",
             "in": "query",
-            "description": "Only this account (general-ledger export).",
+            "description": "Only entries with a line on this account.",
             "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "source_type",
+            "in": "query",
+            "description": "Only this source type.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceType"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EntryKind"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only this status; drafts are left out unless they are asked for.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EntryStatus"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search the reference, memo and source reference.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -10394,6 +10430,113 @@
         ]
       }
     },
+    "/bookings/{id}/arrived": {
+      "post": {
+        "tags": [
+          "bookings"
+        ],
+        "operationId": "booking_arrived",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Booking ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/bookings/{id}/cancel": {
       "post": {
         "tags": [
@@ -10719,6 +10862,113 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SeatBookingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/bookings/{id}/unseat": {
+      "post": {
+        "tags": [
+          "bookings"
+        ],
+        "operationId": "unseat_booking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Booking ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnseatBookingRequest"
               }
             }
           },
@@ -11356,6 +11606,209 @@
                   "items": {
                     "$ref": "#/components/schemas/BranchDoseStops"
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/branch-hub/{branch_id}": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "operationId": "get_hub",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The branch's hub and its devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchHub"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Madar's switch. On is refused until every device of the branch is ready;\noff is never refused.",
+        "operationId": "put_hub",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutBranchHubRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchHub"
                 }
               }
             }
@@ -21665,6 +22118,992 @@
         ]
       }
     },
+    "/devices/me/hub-ask": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Ask the branch's hub whether a bill may be charged. Held until it answers or\nthe question's 12 seconds are over. The same `request` again is the same\nquestion. Types: `madar_hub::cloud`.",
+        "operationId": "ask",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`HubQuestion` { v, request, until_ms, session, person, act, ops }",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`QuestionHeard` { state, answer? }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 256 KiB"
+          },
+          "422": {
+            "description": "`NOT_A_QUESTION`"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`HUB_ASK_BUSY`: too many are held; nothing was kept"
+          }
+        }
+      }
+    },
+    "/devices/me/hub-ask/withdraw": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "The sheet was closed: the question is over, whatever the hub says now.",
+        "operationId": "withdraw",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`WithdrawQuestion` { v, request }",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "It is over, or was"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/devices/me/hub-key": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "A device hands in its public key, once the branch is being prepared. The\nsame key again changes nothing; a new one replaces it (the app lost its\nown), and the list says so from then on.",
+        "operationId": "put_key",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutHubKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/devices/me/hub-list": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "The branch's list on its own, for a device that asks while it works and with\nnobody signed in on it: a device taken off the branch is refused by the\nothers within a minute, not at their next sign-in.",
+        "operationId": "hub_list",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/devices/me/hub-mail": {
+      "get": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Where the caller's messages are.",
+        "operationId": "get_mail",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`HubMailAnswer` { sent }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Leave rounds for the branch's hub. The same one twice is one message.\nTypes: `madar_hub::cloud`.",
+        "operationId": "post_mail",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`HubMailRequest` { v, ops }",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`HubMailAnswer` { sent }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 200 operations or 1 MiB"
+          },
+          "422": {
+            "description": "`NOT_BY_MAIL`: nothing of the request was kept"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/devices/me/hub-mail/collect": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "The hub says what it dealt with, and is given what waits, oldest first. A\nmessage comes again until it is named in `taken` or `refused`.",
+        "operationId": "collect",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`CollectRequest` { v, taken, refused }",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`CollectAnswer` { items, others }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/devices/me/hub-questions": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "The hub's answers, and the questions that wait for one. With neither, held\nfor `hold_ms` (15 s at most). An answer in time is named in `taken` and the\nphone hears it; a late one in `late`, and nobody ever does; one to a\nquestion the server does not know in neither.",
+        "operationId": "questions",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`QuestionsRequest` { v, answers: [{ request, answer }], hold_ms }",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`QuestionsAnswer` { taken, late, questions, others }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`HUB_ASK_BUSY`: too many are held; the answers were not read"
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/devices/me/hub-session": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "The session a device sends with while it is the hub and nobody is signed in\non it. Not a person: each op keeps the name of whoever did it. Given to any\ndevice that can be the hub, since the line decides which one is.",
+        "operationId": "hub_session",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The device's session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/devices/register": {
       "post": {
         "tags": [
@@ -24271,6 +25710,108 @@
         "responses": {
           "200": {
             "description": "Table is free"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/floor/tables/{id}/stay": {
+      "post": {
+        "tags": [
+          "floor"
+        ],
+        "summary": "The party at this table stays longer (or leaves sooner) than usual.",
+        "description": "Nothing is moved, cancelled or refused by it: it changes when the table is\nexpected free, and the staff see what follows. A party that has left by the\ntime it arrives is left alone.",
+        "operationId": "set_table_stay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Table ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableStayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Kept, or an older word than the one that stands"
           },
           "400": {
             "description": "Bad request — validation failed or malformed input",
@@ -54876,7 +56417,7 @@
           {
             "name": "slug",
             "in": "query",
-            "description": "The first label of the hostname, when it does not — `rue` for\n`rue.madar-pos.cloud`.",
+            "description": "The first label of the hostname, when it does not — `corner` for\n`corner.madar-pos.cloud`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -55387,7 +56928,7 @@
           {
             "name": "slug",
             "in": "query",
-            "description": "The first label of the hostname, when it does not — `rue` for\n`rue.madar-pos.cloud`.",
+            "description": "The first label of the hostname, when it does not — `corner` for\n`corner.madar-pos.cloud`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -55598,7 +57139,7 @@
           {
             "name": "slug",
             "in": "query",
-            "description": "The first label of the hostname, when it does not — `rue` for\n`rue.madar-pos.cloud`.",
+            "description": "The first label of the hostname, when it does not — `corner` for\n`corner.madar-pos.cloud`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -56637,7 +58178,7 @@
           {
             "name": "host",
             "in": "query",
-            "description": "The shop's host, e.g. `rue.madar-pos.cloud`. nginx sends it as the\n`X-Shell-Host` header; the query parameter is for tests and probes.",
+            "description": "The shop's host, e.g. `corner.madar-pos.cloud`. nginx sends it as the\n`X-Shell-Host` header; the query parameter is for tests and probes.",
             "required": false,
             "schema": {
               "type": "string"
@@ -68761,7 +70302,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Till sessions opened in the range, newest first. Every session at a branch where the caller holds `till.read.branch`; elsewhere only the caller's own.",
+            "description": "Till sessions opened in the range, newest first. Every session at a branch where the caller holds `till.read.branch`; elsewhere only the caller's own. A closed till whose close report is hidden from the caller is left out of 'every branch', and refused (403 `TILL_FIGURES_HIDDEN`) for one branch.",
             "content": {
               "application/json": {
                 "schema": {
@@ -89308,6 +90849,126 @@
         ]
       }
     },
+    "/sync/hub": {
+      "post": {
+        "tags": [
+          "sync"
+        ],
+        "summary": "The hub's own copy of the shop's log, up to 200 operations, oldest first.\nEach is answered in order; the hub sends again what was neither kept nor\nrefused. Types: `madar_hub::cloud`.",
+        "operationId": "push",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "`HubPush` { v, generation, ops }",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "`HubPushAnswer` { v, newest, results, sync_seq }",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 200 operations or 4 MiB"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/sync/pull": {
       "post": {
         "tags": [
@@ -91258,7 +92919,7 @@
           {
             "name": "X-Madar-Approval",
             "in": "header",
-            "description": "A one-time manager-PIN unlock (a `ReplayApproval` as JSON) for an OPEN till's figures, when the caller does not hold `till.cash_spot_check`. Read from POS/KDS clients >= 0.7.11 only; a closed till's report never needs it.",
+            "description": "A one-time manager-PIN unlock (a `ReplayApproval` as JSON) for an OPEN till's figures, when the caller does not hold `till.cash_spot_check`. Read from POS/KDS clients >= 0.7.11 only; a closed till's report never needs it (403 `TILL_FIGURES_HIDDEN` where the close report is hidden from the caller).",
             "required": false,
             "schema": {
               "type": [
@@ -93374,6 +95035,13 @@
               "string",
               "null"
             ]
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does the device stay in the shop, as the person setting it up answers?\nLeft out by an app that does not ask."
           }
         }
       },
@@ -93539,6 +95207,13 @@
             "items": {
               "$ref": "#/components/schemas/OrderItemInput"
             }
+          },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What only the kitchen reads, one entry per item in the order of `items`\n(blank for none). It is on the kitchen's screens and never on the bill."
           },
           "notes": {
             "type": [
@@ -95112,6 +96787,19 @@
           }
         }
       },
+      "ArrivedRequest": {
+        "type": "object",
+        "properties": {
+          "arrived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When staff said it, on the till's corrected clock. Now when left out."
+          }
+        }
+      },
       "AskSwap": {
         "type": "object",
         "required": [
@@ -96514,6 +98202,58 @@
           }
         }
       },
+      "BillPayment": {
+        "type": "object",
+        "description": "One payment of a bill, in an order's details.",
+        "required": [
+          "payment_id",
+          "method",
+          "amount",
+          "extra",
+          "taken_at"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "card_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card machine's own number: a manager marked it by hand."
+          },
+          "extra": {
+            "type": "boolean",
+            "description": "Taken for a bill that was already paid."
+          },
+          "method": {
+            "type": "string"
+          },
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taken_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taken_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "taken_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "BilledNotReceived": {
         "type": "object",
         "description": "Billed goods not (fully) received.",
@@ -96740,9 +98480,25 @@
             "type": "string",
             "format": "uuid"
           },
+          "clearing_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "From the party leaving to the table being ready. As above."
+          },
           "default_duration_minutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "early_warning_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long before a booking the tills alert to a table still taken."
           },
           "enabled": {
             "type": "boolean",
@@ -96798,6 +98554,14 @@
           "slot_minutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "usual_stay_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How long a party usually stays: when its table is expected free, and\nhow far ahead a walk-in is warned of a booking. Always answered. Left\nout of a save (a dashboard from before these three), it is kept."
           }
         }
       },
@@ -96877,6 +98641,22 @@
           "updated_at"
         ],
         "properties": {
+          "arrived_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Staff said the guest is here, waiting to be seated."
+          },
+          "booked_table_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The tables booked: once seated, the ones from before the party sat,\nwhich \"Not here yet\" gives back."
+          },
           "branch_id": {
             "type": "string",
             "format": "uuid"
@@ -96930,6 +98710,14 @@
             "type": "string",
             "format": "date-time"
           },
+          "expected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they are due, for a drive that is known."
+          },
           "guest_name": {
             "type": "string"
           },
@@ -96959,11 +98747,27 @@
             ],
             "format": "date-time"
           },
+          "no_show_undone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "It was a no-show until a seating from before that arrived."
+          },
           "notes": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "on_the_way_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The guest said \"On my way\"."
           },
           "open_ticket_id": {
             "type": [
@@ -97013,6 +98817,10 @@
             "type": "string",
             "description": "`confirmed` | `seated` | `completed` | `no_show` | `cancelled`."
           },
+          "table_chosen": {
+            "type": "boolean",
+            "description": "The guest picked this table themselves: ask before giving them another."
+          },
           "table_ids": {
             "type": "array",
             "items": {
@@ -97025,6 +98833,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "tables_unconfirmed": {
+            "type": "boolean",
+            "description": "Two tables the branch never said can be pushed together: look before\nthe party arrives. Not on the till's feed, which knows the lists."
           },
           "updated_at": {
             "type": "string",
@@ -97733,6 +99545,83 @@
             "items": {
               "$ref": "#/components/schemas/FairnessRow"
             }
+          }
+        }
+      },
+      "BranchHub": {
+        "type": "object",
+        "required": [
+          "branch_id",
+          "state",
+          "log_not_sent",
+          "nothing_stays",
+          "devices",
+          "not_ready"
+        ],
+        "properties": {
+          "always_on_device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "changed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HubDevice"
+            }
+          },
+          "log_not_sent": {
+            "type": "boolean",
+            "description": "Switched off less than a week ago, and no device has handed over the\nshop's log since: what only a lost device had may not be here yet."
+          },
+          "main_device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device that is the hub, as the server last heard. Null: none yet."
+          },
+          "main_heard_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it last spoke to the server. A shop without internet works on, and\nis not heard from."
+          },
+          "not_ready": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it cannot be switched on yet, one line each; empty when it can."
+          },
+          "nothing_stays": {
+            "type": "boolean",
+            "description": "No till or computer here is said to stay in the shop: nothing can be\nthe hub."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/HubState"
           }
         }
       },
@@ -104066,7 +105955,7 @@
               "boolean",
               "null"
             ],
-            "description": "Create even when no table fits (the booking shows as \"needs a table\")."
+            "description": "Create even when no table fits (the booking shows as \"needs a table\").\nOnly for `bookings.force`; from anyone else it counts as not sent."
           },
           "guest_name": {
             "type": "string"
@@ -104398,7 +106287,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Operator-facing label, e.g. \"Rue — One Ninety\"."
+            "description": "Operator-facing label, e.g. \"Corner — Riverside\"."
           },
           "username": {
             "type": "string",
@@ -105123,6 +107012,13 @@
             },
             "description": "Client-priced items (same shape as a POS order line) — recorded verbatim."
           },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What only the kitchen reads, one entry per item in the order of `items`\n(blank for none). It is on the kitchen's screens and never on the bill."
+          },
           "notes": {
             "type": [
               "string",
@@ -105389,6 +107285,13 @@
               "$ref": "#/components/schemas/OrderItemInput"
             }
           },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What only the kitchen reads, one entry per item in the order of `items`\n(blank for none). It is on the kitchen's screens and never on the receipt."
+          },
           "live_approval": {
             "oneOf": [
               {
@@ -105572,7 +107475,7 @@
           },
           "name": {
             "type": "string",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "receipt_footer": {
             "type": [
@@ -105605,7 +107508,7 @@
           },
           "slug": {
             "type": "string",
-            "example": "the-rue"
+            "example": "the-corner"
           },
           "tax_inclusive": {
             "type": [
@@ -106057,6 +107960,14 @@
             "type": "string",
             "format": "uuid",
             "description": "The settled sale the money goes back against."
+          },
+          "payment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The payment it gives back, by its own id: a bill paid twice has more\nthan one. Read in a branch with a hub only."
           },
           "reason": {
             "$ref": "#/components/schemas/RefundReason"
@@ -109780,6 +111691,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does it stay in the shop? `true`: fixed, powered, its app in front.\n`false`: carried around. Null: nobody was asked yet. A kitchen screen\nthat stays also keeps its branch's PIN checks (the offline bundle)."
           }
         }
       },
@@ -111670,7 +113588,7 @@
               "string",
               "null"
             ],
-            "description": "A plan refusal's message in Arabic; `error` is the English one."
+            "description": "The message in Arabic, for a plan refusal and for the few codes that\nbring both languages (`TILL_FIGURES_HIDDEN`); `error` is the English one."
           },
           "feature": {
             "type": [
@@ -111737,6 +113655,7 @@
           "ACTIVATION_CODE_INVALID",
           "ACTIVATION_CODE_OTHER_APP",
           "ACTIVATION_CODE_USED",
+          "ACT_PERSON_MISMATCH",
           "ADDON_ON_PAID",
           "ADJUSTMENT_KIND_INVALID",
           "ADJUSTMENT_NOT_FOUND",
@@ -111765,15 +113684,18 @@
           "BATCH_TOO_LARGE",
           "BILL_MIXED_SUPPLIERS",
           "BILL_NEEDS_APPROVAL",
+          "BILL_NOT_OPEN",
           "BILL_ON_HOLD",
           "BOM_CYCLE",
           "BOM_EMPTY",
           "BOM_EXISTS",
           "BOM_SELF",
           "BOM_TOO_DEEP",
+          "BOOKING_BRANCH_OFFLINE",
           "BOOKING_LIMIT",
           "BOOKING_NOT_ACTIVE",
           "BOOKING_NOT_CHANGEABLE",
+          "BOOKING_NO_TABLE",
           "BOOKING_ONLINE_OFF",
           "BOOKING_OTHER_BRANCH",
           "BOOKING_OVERLAP",
@@ -111782,10 +113704,13 @@
           "BOOKING_SEATED_ELSEWHERE",
           "BOOKING_SEATED_TABLE_TAKEN",
           "BOOKING_SEATED_TOO_SMALL",
+          "BOOKING_TABLE_TAKEN",
           "BOOKING_TIME_NOT_OFFERED",
           "BOOKING_TOO_FAR",
           "BOOKING_TOO_SOON",
           "BRANCHES_REQUIRED",
+          "BRANCH_HUB_NOT_READY",
+          "BRANCH_HUB_OFF",
           "BRANCH_IN_USE",
           "BRANCH_NOT_FOUND",
           "BRANCH_NO_LOCATION",
@@ -111847,6 +113772,7 @@
           "DELIVERY_PAST_PREPARING",
           "DELIVERY_TOTAL_CHANGED",
           "DELIVERY_ZONE_NOT_FOUND",
+          "DEPARTMENT_HAS_PEOPLE",
           "DEVICE_CODE_TAKEN",
           "DEVICE_CREDENTIAL_REQUIRED",
           "DEVICE_HAS_CREDENTIAL",
@@ -111901,13 +113827,24 @@
           "HAND_IN_CHANGED",
           "HAND_IN_OVER",
           "HAND_IN_SHORT",
+          "HUB_ASK_BUSY",
+          "HUB_GENERATION_TOO_HIGH",
+          "HUB_KEY_TAKEN",
+          "HUB_MAIL_TOO_LARGE",
+          "HUB_NOT_AS_LISTED",
+          "HUB_PUSH_TOO_LARGE",
           "IDEMPOTENCY_KEY_REUSED",
           "IDENTITY_CHOICE_REQUIRED",
           "IDENTITY_LOCKED_AFTER_MERGE",
           "IDENTITY_REPLACE_LIMIT",
+          "INGREDIENT_CATEGORY_NAME_TAKEN",
           "INGREDIENT_IN_USE",
           "INGREDIENT_NAME_ARCHIVED",
+          "INGREDIENT_NAME_TAKEN",
+          "KEPT_FOR_REVIEW",
+          "KITCHEN_CLOSED",
           "LAST_BRANCH",
+          "LAST_OWNER",
           "LATER_PERIOD_APPROVED",
           "LATE_ARRIVAL_TIME_REQUIRED",
           "LEAVE_PAY_REQUIRED",
@@ -111957,13 +113894,18 @@
           "MODULE_OFF",
           "NAME_REQUIRED",
           "NAME_TAKEN",
+          "NEVER_THE_HUB",
           "NOTHING_TO_BILL",
           "NOTHING_TO_COMBINE",
           "NOT_AN_EMPLOYEE",
+          "NOT_A_HUB_PUSH",
+          "NOT_A_QUESTION",
           "NOT_A_RUNNING_LINE",
+          "NOT_BY_MAIL",
           "NOT_CLOCKED_IN",
           "NOT_IMPLEMENTED",
           "NOT_ROSTERED",
+          "NOT_THE_HUB",
           "NOT_WAIVED",
           "NOT_YOUR_BRANCH",
           "NO_BRANCH_YET",
@@ -111979,6 +113921,7 @@
           "OPEN_SHIFT_NOT_FOUND",
           "ORDER_FULLY_REFUNDED",
           "ORDER_REFUNDED",
+          "ORDER_SENT_BILL_CLOSED",
           "ORG_CURRENCY_LOCKED",
           "ORG_FIELD_MADAR_ONLY",
           "ORG_SUSPENDED",
@@ -112011,6 +113954,7 @@
           "PAID_BY_PAYSLIPS",
           "PARTIAL_RECEIPTS_OFF",
           "PASSWORD_TOO_SHORT",
+          "PAYMENT_METHOD_NAME_TAKEN",
           "PAYMENT_METHOD_UNAVAILABLE",
           "PAYMENT_NOT_DRAFT",
           "PAYMENT_NOT_POSTED",
@@ -112037,11 +113981,13 @@
           "PICK_A_COLLEAGUE",
           "PICK_SOMEONE_ELSE",
           "PIN_NOT_UNIQUE",
+          "PIN_TAKEN",
           "PIN_THROTTLED",
           "PIN_WRONG_BRANCH",
           "PLAN_CHANGED",
           "PLAN_NOT_FREE",
           "PO_HAS_BILL",
+          "PO_HAS_RECEIPTS",
           "PO_NEEDS_APPROVAL",
           "PO_NOT_EDITABLE",
           "PO_NOT_PARTIAL",
@@ -112078,6 +114024,7 @@
           "RANGE_TOO_WIDE",
           "RATE_LIMITED",
           "REASON_REQUIRED",
+          "RECIPE_BASE_NAME_TAKEN",
           "RECONCILIATION_AMOUNT_REQUIRED",
           "RECONCILIATION_NOTE_REQUIRED",
           "RECORD_EXISTS",
@@ -112092,6 +114039,7 @@
           "REQUEST_NOT_FOUND",
           "RESOLUTION_DOESNT_FIT",
           "RETURN_ORDER_NOT_HERE",
+          "RETURN_OVER_ON_HAND",
           "RETURN_OVER_RECEIVED",
           "REWARD_IN_COMBO",
           "RIDER_APP_OFF",
@@ -112104,6 +114052,8 @@
           "RIDER_ORDER_MOVED",
           "RIDER_PAGE_OFF",
           "RIDER_SIGNED_OUT",
+          "ROLE_BUILT_IN",
+          "ROLE_HAS_PEOPLE",
           "RULES_NOT_SET",
           "RULE_LINE_NOT_DELETED",
           "RULE_LINE_ORPHANED",
@@ -112148,6 +114098,7 @@
           "STAFF_DRINK_IN_COMBO",
           "STATUS_UNKNOWN",
           "SUGGESTION_STALE",
+          "SUPPLIER_CODE_TAKEN",
           "SWAP_EXISTS",
           "SWAP_OTHER_BRANCH",
           "SWAP_STALE",
@@ -112162,13 +114113,18 @@
           "TICKET_VOIDED",
           "TILL_BOUND_TO_OTHER_DEVICE",
           "TILL_ENTITY_REMOVED",
+          "TILL_FIGURES_HIDDEN",
+          "TILL_HAS_CASH_MOVES",
+          "TILL_HAS_SALES",
           "TILL_NOT_OPEN",
           "TILL_ONLY",
           "TILL_OPEN_AT_OTHER_BRANCH",
           "TILL_OPEN_ELSEWHERE",
           "TILL_REQUIRED",
+          "TILL_STILL_OPEN",
           "TIMES_BOTH_OR_NEITHER",
           "TOKEN_EXPIRED",
+          "TOO_LATE_TO_RESTORE",
           "TOO_MANY_HASHES",
           "TRANSFER_CANCELLED",
           "TRANSFER_CHANGED",
@@ -113004,8 +114960,24 @@
           "is_active": {
             "type": "boolean"
           },
+          "joins_with": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The tables this one can be pushed together with for a big party. Until\nsome table of the branch lists one, any two in one section are."
+          },
           "label": {
             "type": "string"
+          },
+          "last_order_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Their newest round. The tills are not sent it: they have the bills."
           },
           "next_booking": {
             "oneOf": [
@@ -113021,6 +114993,14 @@
           "org_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The party at this table; the same on every table joined for them, and\nwherever they move."
           },
           "party_size": {
             "type": [
@@ -113063,6 +115043,28 @@
           },
           "shape": {
             "type": "string"
+          },
+          "staff_end_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The end staff set (\"Staying longer\"), when they set it and which change\nit was. With `seated_at` and `last_order_at`, what `madar_stay::outlook`\ncalculates the free time from; that time itself is never stored."
+          },
+          "staff_end_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "staff_end_set_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "status": {
             "type": "string"
@@ -114994,6 +116996,117 @@
           }
         }
       },
+      "HubDevice": {
+        "type": "object",
+        "description": "A device as the switch shows it.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "standing",
+          "has_key",
+          "speaks"
+        ],
+        "properties": {
+          "has_key": {
+            "type": "boolean",
+            "description": "It handed in its key: its app knows about the hub."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "speaks": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version of the hub its app speaks; 0: none."
+          },
+          "standing": {
+            "type": "string",
+            "description": "`always_on` | `fixed` | `while_in_front` | `last_while_in_front` | `carried`"
+          },
+          "waits_for": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HubWait",
+                "description": "Why it is not ready. Null: it is. While the hub is on: why it works\noutside it. It sells as ever, but hears nothing on the shop's network."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "HubList": {
+        "type": "object",
+        "required": [
+          "list"
+        ],
+        "properties": {
+          "again_in_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Ask again after this long. Null: the hub is switched off, stop asking.",
+            "minimum": 0
+          },
+          "list": {
+            "type": "object",
+            "description": "The branch's signed list of devices, as the offline bundle carries it."
+          },
+          "pull_past": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "While the hub is on: a device works with it only once its pull of the\nbranch answered a `next` of this or more. Until then its open bills may\nlack the keys the shop's log names them by."
+          }
+        }
+      },
+      "HubSession": {
+        "type": "object",
+        "required": [
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string",
+            "description": "A bearer token for `/sync/hub`, `/devices/me/hub-mail/collect`,\n`/sync/replay`, `/sync/replay/batch` and `/sync/pull` only. Each request on it also carries the device's own\ncredential."
+          }
+        }
+      },
+      "HubState": {
+        "type": "string",
+        "description": "`branch_hub.state`.",
+        "enum": [
+          "off",
+          "preparing",
+          "on"
+        ]
+      },
+      "HubWait": {
+        "type": "string",
+        "description": "Why a device is not ready for a hub.",
+        "enum": [
+          "key",
+          "newer_app"
+        ]
+      },
       "InTransitReport": {
         "type": "object",
         "description": "`GET /inventory/orgs/{org_id}/in-transit`.",
@@ -116606,6 +118719,14 @@
               "string",
               "null"
             ]
+          },
+          "was_qty": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Not made yet, and the order asked for this amount before it changed.\nOlder screens show the new amount and leave this out."
           }
         }
       },
@@ -116701,6 +118822,14 @@
             "format": "uuid"
           },
           "line": {},
+          "open_ticket_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The bill line it was fired from: with the internet down, a line taken\noff the bill comes off the kitchen screens by it."
+          },
           "qty": {
             "type": "integer",
             "format": "int32"
@@ -121449,9 +123578,24 @@
             "format": "uuid",
             "description": "The device's branch."
           },
+          "device_list": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The branch's signed list of devices (`madar_link::SignedList`), where\nthe branch hub is on, being prepared, or was. Absent everywhere else."
+          },
           "generated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "hub_pull_past": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "While the branch's hub is on: how far this device's pull must have got\nbefore it works with it (`HubList.pull_past`)."
           },
           "lan_branch_key": {
             "type": [
@@ -122094,6 +124238,14 @@
           "line": {
             "description": "The frozen priced SnapshotLine (name, size, addons, totals)."
           },
+          "line_no": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The line's place in its round, from 0. Only in a branch whose hub is on:\nits devices name a line by its round and this."
+          },
           "line_total": {
             "type": "integer",
             "format": "int64"
@@ -122121,8 +124273,55 @@
             "type": "integer",
             "format": "int32"
           },
+          "void_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "voided": {
             "type": "boolean"
+          },
+          "voided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When, by whom and why the line was taken off. Only in a branch whose hub\nis on: what is done on the dashboard goes into the shop's own log."
+          },
+          "voided_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "OpenTicketRoundView": {
+        "type": "object",
+        "description": "A round by the names the branch's hub knows it by.",
+        "required": [
+          "id",
+          "number"
+        ],
+        "properties": {
+          "client_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The round's own key, made by the device that sent it. Null: a very old\ndevice; the round goes by its `id`."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -122138,6 +124337,25 @@
           "items"
         ],
         "properties": {
+          "added_after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The id of the closed bill this one was opened after (`added_after_payment`\nsays it in words)."
+          },
+          "added_after_payment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Added after payment\": the bill was opened by a round that came after its\nparty had paid. The table they paid at, else that bill's number. Left out\nof every other bill, as before there were any."
+          },
+          "added_after_void": {
+            "type": "boolean",
+            "description": "That bill was voided, not paid. Left out when false."
+          },
           "bill": {
             "$ref": "#/components/schemas/TicketBill",
             "description": "The bill as the SERVER prices it — see [`TicketBill`]. This is the\nfigure the till shows and the drawer collects, because it is the figure\nthe settle will book; `subtotal` above is only its first line."
@@ -122153,6 +124371,14 @@
           "branch_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "client_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The bill's own key, made by the device that opened it. Only in a branch\nwhose hub is on, as are `rounds` and `added_after`."
           },
           "customer_id": {
             "type": [
@@ -122244,6 +124470,15 @@
             ],
             "format": "date-time",
             "description": "The last moment the kitchen had the whole ticket plated. History for\nthe timing reports; `ready` is the live fact."
+          },
+          "rounds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OpenTicketRoundView"
+            }
           },
           "settled_at": {
             "type": [
@@ -123219,6 +125454,13 @@
               "items"
             ],
             "properties": {
+              "bill_payments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BillPayment"
+                },
+                "description": "Each payment of the bill, where the till names them (a branch with a\nhub). On the single-order detail only; absent when there is none."
+              },
               "deals": {
                 "type": "array",
                 "items": {
@@ -124274,7 +126516,7 @@
           },
           "name": {
             "type": "string",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "plan": {
             "type": "string",
@@ -124316,7 +126558,7 @@
               "null"
             ],
             "description": "`None` when the shop has no address of its own. Never an empty string —\nthe column holds NULL for that and a CHECK keeps it so.",
-            "example": "the-rue"
+            "example": "the-corner"
           },
           "social_links": {
             "type": "object",
@@ -127479,6 +129721,13 @@
             "items": {
               "$ref": "#/components/schemas/CartLineInput"
             }
+          },
+          "kitchen_notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the kitchen's screens say of each dish, one entry per item in the\norder of `items` (blank for none): never on the bag or to the customer."
           },
           "order_note": {
             "type": [
@@ -132196,14 +134445,14 @@
           },
           "name": {
             "type": "string",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "owner": {
             "$ref": "#/components/schemas/ProvisionOwner"
           },
           "slug": {
             "type": "string",
-            "example": "the-rue"
+            "example": "the-corner"
           },
           "tax_rate": {
             "type": [
@@ -133324,7 +135573,8 @@
         ],
         "properties": {
           "data": {
-            "type": "object"
+            "type": "object",
+            "description": "The row as it is now; null for a deletion. In a branch whose hub is on,\na deleted `open_ticket` says what became of the bill: `status`\n(`settled` | `voided`), its keys, when and by whom, and its payments."
           },
           "id": {
             "type": "string",
@@ -133451,6 +135701,13 @@
           },
           "has_more": {
             "type": "boolean"
+          },
+          "kitchen_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a kitchen screen of the branch last asked for its changes, for a\nclient that names a protocol: a till tells whoever sent a round after it\nthat the kitchen cannot see it."
           },
           "ledger_retention_hours": {
             "type": [
@@ -134294,6 +136551,29 @@
           }
         }
       },
+      "PutBranchHubRequest": {
+        "type": "object",
+        "required": [
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "always_on_device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The branch's computer that is never switched off. Left out: unchanged."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/HubState"
+          }
+        }
+      },
       "PutCardDesign": {
         "type": "object",
         "required": [
@@ -134546,6 +136826,32 @@
               "null"
             ],
             "format": "date"
+          }
+        }
+      },
+      "PutHubKeyRequest": {
+        "type": "object",
+        "required": [
+          "public_key",
+          "proof"
+        ],
+        "properties": {
+          "proof": {
+            "type": "string",
+            "description": "The key's own signature over the device's id, hex: whoever sends a key\nholds its private half."
+          },
+          "public_key": {
+            "type": "string",
+            "description": "The device's public key: 64 hex characters."
+          },
+          "speaks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version of the hub this app speaks. Left out: none.",
+            "minimum": 0
           }
         }
       },
@@ -136936,6 +139242,13 @@
               "string",
               "null"
             ]
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does it stay in the shop? Kept only until somebody has answered: a\nmanager's correction is not undone by the next sign-in."
           }
         }
       },
@@ -140449,6 +142762,21 @@
       "SeatBookingRequest": {
         "type": "object",
         "properties": {
+          "already_here": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "\"They're already sitting there\": the party at the named tables, seated\nas a walk-in or with a bill, is this booking's. Left out, a table with\nanyone at it is refused."
+          },
+          "seated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they sat down, on the till's corrected clock. Now when left out."
+          },
           "table_ids": {
             "type": [
               "array",
@@ -140459,6 +142787,13 @@
               "format": "uuid"
             },
             "description": "Seat the party on these tables instead (a walk-in took theirs, or the\nhost prefers another). Omit to keep the claim."
+          },
+          "they_left": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "\"They've left\": whoever the system has at the tables is gone. A bill\nthere comes off the table and stays open; plates are cleared. Then the\nbooked party sits."
           }
         }
       },
@@ -141214,6 +143549,13 @@
             ],
             "format": "int64"
           },
+          "card_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The card machine's own number, for a card payment a manager marked by\nhand because the till that took it is gone. Kept with the payment and\nshown in the sale's details; the owner is told. Additive."
+          },
           "change_given": {
             "type": [
               "integer",
@@ -141925,7 +144267,7 @@
           "shop_name": {
             "type": "string",
             "description": "The shop's name. It names the organization and its first branch.",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "signup_token": {
             "type": [
@@ -142318,6 +144660,10 @@
               "format": "uuid"
             },
             "description": "The tables the auto-assigner would pick (host view only; empty when\nunavailable)."
+          },
+          "tables_unconfirmed": {
+            "type": "boolean",
+            "description": "The pick is two tables the branch has not said can be pushed together\n(it lists none on its floor plan): look before promising it."
           }
         }
       },
@@ -146234,6 +148580,28 @@
           }
         }
       },
+      "SwapParty": {
+        "type": "object",
+        "description": "A party a move was made for. Either id may be absent (a party seated without\ninternet, with no bill yet): then it is the one seated by `moved_at`.",
+        "properties": {
+          "bill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Their bill: the server's id, or the till's own for one it fired offline."
+          },
+          "party": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The `party_id` of the table they sat at."
+          }
+        }
+      },
       "SwapTablesRequest": {
         "type": "object",
         "required": [
@@ -146253,6 +148621,36 @@
             ],
             "format": "uuid",
             "description": "The till's own id for this swap (its outbox op id). A swap already\napplied under this id answers again without moving anything, so a\nresend after a lost answer cannot swap the parties back. Additive:\nabsent, every call swaps, as before."
+          },
+          "moved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the move was made, by the till's corrected clock. With it, only the\nparties named by `on_a` and `on_b` are moved: a move sent late never\nmoves whoever sat down since. Additive: absent, whoever sits there now\nis moved, as before."
+          },
+          "on_a": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SwapParty",
+                "description": "Who the till saw at `table_a`; absent when nobody sat there."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_b": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SwapParty",
+                "description": "Who the till saw at `table_b`; absent when nobody sat there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "table_a": {
             "type": "string",
@@ -146846,6 +149244,34 @@
             ],
             "format": "int64",
             "description": "What the sale came to after refunds, in minor units. `None` for an\nunsettled, voided or fully refunded bill — a table's takings only count\nmoney that was taken and kept."
+          }
+        }
+      },
+      "TableStayRequest": {
+        "type": "object",
+        "description": "\"Staying longer\": when staff expect the party at a table to leave.",
+        "required": [
+          "id",
+          "set_at"
+        ],
+        "properties": {
+          "end_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`null` = back to the usual estimate."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Minted by the device. The same id twice is once."
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was said, by the corrected clock: the last word stands,\nwhichever arrives first."
           }
         }
       },
@@ -147501,7 +149927,8 @@
               "integer",
               "null"
             ],
-            "format": "int64"
+            "format": "int64",
+            "description": "What the system expected at close. `null` while the till is open, and on\na closed one where the close report is hidden from the caller\n(`till_close_report`), as are the difference and `reconciliation_status`."
           },
           "device_code": {
             "type": [
@@ -147524,7 +149951,8 @@
           },
           "disagreement_count": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Methods whose count was disputed; the cash line is not among them where\nthe close report is hidden from the caller."
           },
           "flagged_at": {
             "type": [
@@ -149586,6 +152014,18 @@
           }
         }
       },
+      "UnseatBookingRequest": {
+        "type": "object",
+        "properties": {
+          "keep_table": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Somebody else is sitting there: they and their bill keep the table, and\nneither is this booking's any more. Left out, the table is freed and an\nunpaid bill stays open at no table."
+          }
+        }
+      },
       "UnsettledPeriod": {
         "type": "object",
         "description": "An older month still to settle (hunt H2-P1).",
@@ -149830,7 +152270,7 @@
               "boolean",
               "null"
             ],
-            "description": "Keep the booking when no table fits after a move (default true)."
+            "description": "Keep the booking when no table fits after a move (default true, for older\ndashboards). Sent `true` without `bookings.force`, it counts as `false`."
           },
           "guest_name": {
             "type": [
@@ -150346,6 +152786,13 @@
               "boolean",
               "null"
             ]
+          },
+          "stays_in_shop": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Does it stay in the shop? Left out: unchanged."
           }
         }
       },
@@ -150400,6 +152847,17 @@
               "boolean",
               "null"
             ]
+          },
+          "joins_with": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every table this one can be pushed together with (replaces the list;\neach named table lists this one back). Empty: none."
           },
           "label": {
             "type": [
@@ -152762,6 +155220,17 @@
         "type": "object",
         "description": "Why a bill is torn up. `reason` is typed; `note` is what actually happened,\nrequired when the reason is `other`.\n\nDeserialised leniently, because a void queued offline by an older till\narrives here months later with the picker's LABEL (`\"Order mistake\"`, or\n`\"Order mistake — burnt\"`) where the enum now is, and a queued op that fails\nto parse dead-letters. Those spellings map exactly as migration\n`20260912020000` mapped the stored rows; an unrecognised string is `other`\nwith the whole text as the note, so nothing the waiter wrote is lost.",
         "properties": {
+          "live_approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReplayApproval",
+                "description": "A manager's one-time PIN approval for the LIVE route, when the caller's\nown right is limited (a waiter's is). `/sync/replay` carries its own on\nthe envelope and never reads this. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "note": {
             "type": [
               "string",
@@ -153277,9 +155746,13 @@
             "type": "boolean",
             "description": "A pairing QR is currently available to scan."
           },
+          "linked": {
+            "type": "boolean",
+            "description": "A number is linked, whether or not it is connected right now."
+          },
           "logged_in": {
             "type": "boolean",
-            "description": "A number is linked and ready to send."
+            "description": "The linked number is signed in to WhatsApp (false while it is offline)."
           },
           "paused": {
             "type": "boolean",

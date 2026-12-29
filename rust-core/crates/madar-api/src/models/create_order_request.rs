@@ -139,6 +139,9 @@ pub struct CreateOrderRequest {
     pub idempotency_key: Option<Option<uuid::Uuid>>,
     #[serde(rename = "items")]
     pub items: Vec<models::OrderItemInput>,
+    /// What only the kitchen reads, one entry per item in the order of `items` (blank for none). It is on the kitchen's screens and never on the receipt.
+    #[serde(rename = "kitchen_notes", skip_serializing_if = "Option::is_none")]
+    pub kitchen_notes: Option<Vec<String>>,
     /// A manager's one-time PIN approval for the LIVE route (owner, 2026-09-17): the offline queue has always carried an `approval` on the replay envelope; this is the same object, sent with the live request instead, so a live over-cap discount need not queue to be approved. Verified the same way replay verifies one; `discount_approval_id` above is set from its `id` once verified. Additive.
     #[serde(
         rename = "live_approval",
@@ -315,6 +318,7 @@ impl CreateOrderRequest {
             discount_value: None,
             idempotency_key: None,
             items,
+            kitchen_notes: None,
             live_approval: None,
             loyalty_birthday_gift: None,
             loyalty_customer_id: None,

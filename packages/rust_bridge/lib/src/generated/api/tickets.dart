@@ -6,6 +6,38 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Why a bill the server refused is still on the floor, and what may be done
+/// about it (`MadarBridge::send_bill_again` and the calls beside it).
+class RefusedBillView {
+  /// The server's reason, in the till's language.
+  final String reason;
+
+  /// The bill itself was refused; `false`: only a round of it was, and the
+  /// server has the rest.
+  final bool whole;
+
+  /// The guest has paid already and the payment waits for this bill.
+  final bool paid;
+
+  const RefusedBillView({
+    required this.reason,
+    required this.whole,
+    required this.paid,
+  });
+
+  @override
+  int get hashCode => reason.hashCode ^ whole.hashCode ^ paid.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RefusedBillView &&
+          runtimeType == other.runtimeType &&
+          reason == other.reason &&
+          whole == other.whole &&
+          paid == other.paid;
+}
+
 /// The bill as the server prices it — the figure the drawer collects, because
 /// it is the figure the settle books.
 class TicketBillView {
@@ -84,15 +116,23 @@ class TicketFiredView {
   final String? ticketRef;
   final bool queuedOffline;
 
+  /// It does not go by itself: the server refused it, or the order it belongs
+  /// to. It stays in Sync until somebody tries it again or discards it.
+  final bool refused;
+
   const TicketFiredView({
     required this.ticketId,
     this.ticketRef,
     required this.queuedOffline,
+    required this.refused,
   });
 
   @override
   int get hashCode =>
-      ticketId.hashCode ^ ticketRef.hashCode ^ queuedOffline.hashCode;
+      ticketId.hashCode ^
+      ticketRef.hashCode ^
+      queuedOffline.hashCode ^
+      refused.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -101,7 +141,8 @@ class TicketFiredView {
           runtimeType == other.runtimeType &&
           ticketId == other.ticketId &&
           ticketRef == other.ticketRef &&
-          queuedOffline == other.queuedOffline;
+          queuedOffline == other.queuedOffline &&
+          refused == other.refused;
 }
 
 /// One bill line (display projection of the frozen `StoredTicketLine`).
@@ -214,6 +255,16 @@ class TicketView {
   final bool queuedOffline;
   final List<TicketLineView> lines;
 
+  /// "Added after payment": the table (or the bill's reference) of the paid
+  /// bill whose late round opened this one. `None` on every other bill.
+  final String? addedAfterPayment;
+
+  /// `true`: that bill was voided, not paid.
+  final bool? addedAfterVoid;
+
+  /// The server refused this bill, or a round of it.
+  final RefusedBillView? refused;
+
   const TicketView({
     required this.id,
     this.ticketRef,
@@ -231,6 +282,9 @@ class TicketView {
     required this.openedAt,
     required this.queuedOffline,
     required this.lines,
+    this.addedAfterPayment,
+    this.addedAfterVoid,
+    this.refused,
   });
 
   @override
@@ -250,7 +304,10 @@ class TicketView {
       orderId.hashCode ^
       openedAt.hashCode ^
       queuedOffline.hashCode ^
-      lines.hashCode;
+      lines.hashCode ^
+      addedAfterPayment.hashCode ^
+      addedAfterVoid.hashCode ^
+      refused.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -272,5 +329,8 @@ class TicketView {
           orderId == other.orderId &&
           openedAt == other.openedAt &&
           queuedOffline == other.queuedOffline &&
-          lines == other.lines;
+          lines == other.lines &&
+          addedAfterPayment == other.addedAfterPayment &&
+          addedAfterVoid == other.addedAfterVoid &&
+          refused == other.refused;
 }

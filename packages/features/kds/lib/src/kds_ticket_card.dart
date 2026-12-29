@@ -15,6 +15,10 @@ import 'package:rust_bridge/rust_bridge.dart';
 const int kdsAgeWarnMinutes = 5;
 const int kdsAgeDangerMinutes = 10;
 
+/// Where the branch has a main device, an older card says when it was ordered:
+/// its round may have been long on its way.
+const int kdsOrderedAtMinutes = 15;
+
 /// The check toggle's side. Sits between the 4-pt steps on purpose: it must
 /// read from across a kitchen, and 20 does not.
 const double _check = 22;
@@ -61,6 +65,8 @@ class KdsTicketCard extends ConsumerWidget {
     final ready =
         ticket.status == 'ready' || ticket.items.every((l) => l.bumped);
     final tone = kdsAgeTone(ageMinutes, ready: ready);
+    final late =
+        !ready && ageMinutes >= kdsOrderedAtMinutes && bridge.hubStatus().isOn;
     return MadarCard(
       flush: true,
       clip: true,
@@ -68,6 +74,28 @@ class KdsTicketCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Header(ticket: ticket, ageMinutes: ageMinutes, tone: tone),
+          if (late)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: Space.lg,
+                end: Space.lg,
+                top: Space.sm,
+              ),
+              child: Text(
+                bridge
+                    .tr(key: 'kitchen.ordered_at')
+                    .replaceAll(
+                      '{time}',
+                      bridge.formatTime(
+                        rfc3339: ticket.createdAt,
+                        style: TimeStyle.time,
+                      ),
+                    ),
+                style: MadarType.label.copyWith(
+                  color: context.madarColors.textPrimary,
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsetsDirectional.symmetric(
               horizontal: Space.lg,
@@ -323,19 +351,20 @@ class _LineRowState extends State<_LineRow> {
                         ),
                         // One item of a combo: its station makes it, and
                         // the tag says which combo it goes out with (C12).
-                        if (line.combo case final combo?)
-                          Consumer(
-                            builder: (context, ref, _) => Text(
-                              ref.bridge
-                                  .tr(key: 'combo.in_combo')
-                                  .replaceAll('{combo}', combo.name),
-                              key: ValueKey('kds-combo-${line.id}'),
-                              style: MadarType.bodySm.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colors.accent,
+                        if (!kEdition)
+                          if (line.combo case final combo?)
+                            Consumer(
+                              builder: (context, ref, _) => Text(
+                                ref.bridge
+                                    .tr(key: 'combo.in_combo')
+                                    .replaceAll('{combo}', combo.name),
+                                key: ValueKey('kds-combo-${line.id}'),
+                                style: MadarType.bodySm.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.accent,
+                                ),
                               ),
                             ),
-                          ),
                         if (line.modifiers.isNotEmpty)
                           Text(
                             line.modifiers.join(', '),
@@ -361,7 +390,7 @@ class _LineRowState extends State<_LineRow> {
                     Padding(
                       padding: const EdgeInsetsDirectional.only(top: 2),
                       child: Text(
-                        station.toUpperCase(),
+                        station,
                         style: MadarType.labelSm.copyWith(
                           color: colors.textMuted,
                         ),

@@ -58,6 +58,10 @@ message.** Their brand folder is passed in (`--brand`).
   A new screen, bridge call or string IS in their app unless one of those leaves it out: decide it in the same change.
 - **`edition.yml` builds it and runs `tool/edition/check.py`,** which fails on a word or a bridge call the edition must not hold.
   A shared module's own word that must not show goes in `stage.py`'s `NAMES`.
+- **Its server leaves some fields out,** and one required field missing makes the whole answer unreadable. After the API or the generated client changed:
+  `tool/edition/answers.py <MadarRust>`; `test_answers.py` then names what `ABSENT` in `stage.py` lacks.
+- **Their kitchen screens' app** is `apps/kitchen` under other names: `tool/edition/build-kitchen.sh` (Android, iOS, Linux), checked by
+  `check_kitchen.py`; its names are `KITCHEN_*` in the brand's `brand.env`. It has no push.
 - The ordinary apps must come out unchanged. Tagging this repo releases Madar's apps only.
 
 ## Workspace layout (melos monorepo)

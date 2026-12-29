@@ -100,6 +100,7 @@ class _DeliveryFormState extends ConsumerState<_DeliveryForm> {
       return;
     }
     final bus = ref.read(realtimeBusProvider);
+    final sent = _d.sent;
     setState(() {
       _busy = true;
       _failed = null;
@@ -111,7 +112,7 @@ class _DeliveryFormState extends ConsumerState<_DeliveryForm> {
           .putBranchSettings(body: deliveryInput(_d, widget.settings));
       invalidateBranchSettings(bus);
       if (!mounted) return;
-      _d.saved();
+      _d.saved(sent);
       DashToast.success(context, t('common.saved'));
     } on Object catch (e) {
       _failed = orgErrorWords(e, t);

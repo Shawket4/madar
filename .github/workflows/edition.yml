@@ -81,6 +81,26 @@ jobs:
         working-directory: rust-core
         run: cargo clippy -p madar-core -p madar_frb --features madar_frb/edition --lib --locked -- -D warnings
 
+      - name: Its till reads every answer its server sends
+        run: python3 tool/edition/test_answers.py
+
+      - name: Labels in keys and signatures keep their bytes
+        run: python3 tool/edition/test_labels.py
+
+      # Laid out and read, not built: nothing it does not have in our own code of the kitchen screens' app.
+      - name: The kitchen app's build tree
+        run: |
+          sudo apt-get update && sudo apt-get install -y rsync
+          python3 tool/edition/test_stage_kitchen.py
+
+      # Its tills talk over the shop's own network with this code: the relay,
+      # catch-up and what a peer may hand over, built as the edition builds them.
+      - name: Edition tests of the shop's network
+        working-directory: rust-core
+        # "lan" is also in "language": Dawam's words are not in the edition.
+        run: |
+          cargo test -p madar-core --locked --features edition --lib lan -- --skip dawam::
+
       - name: Build and check
         run: |
           sudo apt-get update && sudo apt-get install -y librsvg2-bin rsync

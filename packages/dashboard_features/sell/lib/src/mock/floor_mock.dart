@@ -230,6 +230,22 @@ class FloorMockHandlers {
     if (label != null && label.trim().isEmpty) {
       req.badRequest('Table label cannot be empty');
     }
+    // A pair is on both its tables.
+    if (body.joinsWith case final want?) {
+      for (final x in _tables.rows.toList()) {
+        if (x['branch_id'] != row['branch_id'] || x['id'] == row['id']) {
+          continue;
+        }
+        final had = [...?(x['joins_with'] as List?)?.cast<String>()];
+        final has = want.contains(x['id']);
+        if (had.contains(row['id']) == has) continue;
+        _tables.update('${x['id']}', {
+          'joins_with': has
+              ? [...had, '${row['id']}']
+              : [...had.where((id) => id != row['id'])],
+        });
+      }
+    }
     // Every field COALESCEs: an absent (or null) one keeps its value.
     return MockResponse.ok(
       _tables.update('${row['id']}', {
@@ -243,6 +259,7 @@ class FloorMockHandlers {
         'height': ?body.height,
         'rotation': ?body.rotation,
         'is_active': ?body.isActive,
+        'joins_with': ?body.joinsWith,
         'updated_at': db.nowIso,
       }),
     );

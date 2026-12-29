@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **method** | **String** | How the money went back — a name from the org's payment-method vocabulary. One tender per refund; a split is two refunds. | 
 **note** | Option<**String**> | Free-text explanation. Required when `reason` is `other`. | [optional]
 **order_id** | **uuid::Uuid** | The settled sale the money goes back against. | 
+**payment_id** | Option<**uuid::Uuid**> | The payment it gives back, by its own id: a bill paid twice has more than one. Read in a branch with a hub only. | [optional]
 **reason** | [**models::RefundReason**](RefundReason.md) |  | 
 **till_id** | Option<**uuid::Uuid**> | The shift whose drawer the money leaves. Omit for a live request and the actor's own open shift at the order's branch is used; a replayed offline refund must name the shift it was issued in, the way a queued sale does. | [optional]
 

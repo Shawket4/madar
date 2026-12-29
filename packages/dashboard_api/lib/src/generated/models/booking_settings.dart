@@ -8,7 +8,9 @@ class BookingSettings {
     this.autoNoShowMinutes,
     required this.blackoutDates,
     required this.branchId,
+    this.clearingMinutes,
     required this.defaultDurationMinutes,
+    this.earlyWarningMinutes,
     required this.enabled,
     required this.holdMinutes,
     required this.horizonDays,
@@ -20,6 +22,7 @@ class BookingSettings {
     this.reminderLeadMinutes,
     required this.requireOtp,
     required this.slotMinutes,
+    this.usualStayMinutes,
     this.explicitNulls = const {},
   });
 
@@ -36,9 +39,17 @@ class BookingSettings {
       (e) => decString(e, 'BookingSettings.blackout_dates[]'),
     ),
     branchId: decString(json['branch_id'], 'BookingSettings.branch_id'),
+    clearingMinutes: decIntN(
+      json['clearing_minutes'],
+      'BookingSettings.clearing_minutes',
+    ),
     defaultDurationMinutes: decInt(
       json['default_duration_minutes'],
       'BookingSettings.default_duration_minutes',
+    ),
+    earlyWarningMinutes: decIntN(
+      json['early_warning_minutes'],
+      'BookingSettings.early_warning_minutes',
     ),
     enabled: decBool(json['enabled'], 'BookingSettings.enabled'),
     holdMinutes: decInt(json['hold_minutes'], 'BookingSettings.hold_minutes'),
@@ -64,6 +75,10 @@ class BookingSettings {
     ),
     requireOtp: decBool(json['require_otp'], 'BookingSettings.require_otp'),
     slotMinutes: decInt(json['slot_minutes'], 'BookingSettings.slot_minutes'),
+    usualStayMinutes: decIntN(
+      json['usual_stay_minutes'],
+      'BookingSettings.usual_stay_minutes',
+    ),
   );
 
   /// Unseated this long after `starts_at` → `no_show` automatically. `null`
@@ -75,7 +90,13 @@ class BookingSettings {
 
   final String branchId;
 
+  /// From the party leaving to the table being ready. As above.
+  final int? clearingMinutes;
+
   final int defaultDurationMinutes;
+
+  /// How long before a booking the tills alert to a table still taken.
+  final int? earlyWarningMinutes;
 
   /// Online (public) booking switch. Host bookings work regardless.
   final bool enabled;
@@ -104,6 +125,11 @@ class BookingSettings {
 
   final int slotMinutes;
 
+  /// How long a party usually stays: when its table is expected free, and
+  /// how far ahead a walk-in is warned of a booking. Always answered. Left
+  /// out of a save (a dashboard from before these three), it is kept.
+  final int? usualStayMinutes;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -114,7 +140,12 @@ class BookingSettings {
       'auto_no_show_minutes': autoNoShowMinutes,
     'blackout_dates': blackoutDates,
     'branch_id': branchId,
+    if (clearingMinutes != null || explicitNulls.contains('clearing_minutes'))
+      'clearing_minutes': clearingMinutes,
     'default_duration_minutes': defaultDurationMinutes,
+    if (earlyWarningMinutes != null ||
+        explicitNulls.contains('early_warning_minutes'))
+      'early_warning_minutes': earlyWarningMinutes,
     'enabled': enabled,
     'hold_minutes': holdMinutes,
     'horizon_days': horizonDays,
@@ -130,6 +161,9 @@ class BookingSettings {
       'reminder_lead_minutes': reminderLeadMinutes,
     'require_otp': requireOtp,
     'slot_minutes': slotMinutes,
+    if (usualStayMinutes != null ||
+        explicitNulls.contains('usual_stay_minutes'))
+      'usual_stay_minutes': usualStayMinutes,
   };
 
   @override

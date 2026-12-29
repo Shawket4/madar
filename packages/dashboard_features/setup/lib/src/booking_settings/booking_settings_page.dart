@@ -117,7 +117,8 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
 
   void _set(String key, Object? value) => setState(() {
     final next = {..._s, key: value};
-    _draft = _same.equals(next, _saved) ? null : next;
+    // While a save runs, back to what was there before it is a change too.
+    _draft = !_busy && _same.equals(next, _saved) ? null : next;
   });
 
   List<Map<String, Object?>> get _hours => [
@@ -171,7 +172,8 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
     setState(() {
       _busy = false;
       _tried = false;
-      _draft = null;
+      // A rule changed while the save ran stays, still to be saved.
+      if (_same.equals(_s, draft)) _draft = null;
     });
     DashToast.success(context, t('common.savedChanges'));
   }
@@ -201,13 +203,12 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
     String? hint,
     String? empty,
     String? suffix,
-    String? error,
   }) => DashNumberField(
     key: ValueKey('bkg-$key'),
     label: label,
-    value: (_s[key] as int?)?.toDouble(),
+    value: (_s[key] as num?)?.toDouble(),
     onChanged: (v) {
-      if (v != null || empty != null) _set(key, v?.round());
+      if (v != null || empty != null) _set(key, dashWhole(v));
     },
     min: min.toDouble(),
     max: max?.toDouble(),
@@ -217,14 +218,18 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
     allowEmpty: empty != null,
     emptyLabel: empty,
     description: hint,
-    errorText: error,
+    errorText: _error(key),
   );
+
+  /// Why [key] is refused, once Save was pressed.
+  String? _error(String key) {
+    final why = _tried ? bookingRulesErrors(_s)[key] : null;
+    return why == null ? null : ref.read(tProvider)(why);
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
-    final errors = _tried ? bookingRulesErrors(_s) : const <String, String>{};
-    String? error(String key) => errors[key] == null ? null : t(errors[key]!);
     final min = t('bookings.unitMin');
 
     return Column(
@@ -252,7 +257,7 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
         DashFormSection(
           title: t('bookings.hours'),
           hint: t('bookings.hoursHint'),
-          children: [_week(t, error('hours')), _daysOff(t)],
+          children: [_week(t, _error('hours')), _daysOff(t)],
         ),
         DashFormSection(
           title: t('bookings.sectionTables'),
@@ -305,6 +310,43 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
             ),
           ],
         ),
+        if (widget.saved.usualStayMinutes != null)
+          DashFormSection(
+            title: t('bookings.sectionStay'),
+            hint: t('bookings.sectionStayHint'),
+            children: [
+              FieldGrid(
+                children: [
+                  _number(
+                    'usual_stay_minutes',
+                    t('bookings.usualStay'),
+                    min: 15,
+                    max: 600,
+                    step: 15,
+                    suffix: min,
+                    hint: t('bookings.usualStayHint'),
+                  ),
+                  _number(
+                    'clearing_minutes',
+                    t('bookings.clearing'),
+                    min: 0,
+                    max: 120,
+                    step: 5,
+                    suffix: min,
+                  ),
+                  _number(
+                    'early_warning_minutes',
+                    t('bookings.earlyWarning'),
+                    min: 0,
+                    max: 120,
+                    step: 5,
+                    suffix: min,
+                    hint: t('bookings.earlyWarningHint'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         DashFormSection(
           title: t('bookings.sectionLimits'),
           children: [
@@ -316,7 +358,6 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
                   t('bookings.maxParty'),
                   min: 1,
                   hint: t('bookings.maxPartyHint'),
-                  error: error('max_party'),
                 ),
                 _number(
                   'lead_time_minutes',

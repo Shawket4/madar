@@ -24,6 +24,7 @@ class CreateOrderRequest {
     this.discountValue,
     this.idempotencyKey,
     required this.items,
+    this.kitchenNotes,
     this.liveApproval,
     this.loyaltyBirthdayGift,
     this.loyaltyCustomerId,
@@ -127,6 +128,11 @@ class CreateOrderRequest {
       'CreateOrderRequest.items',
       (e) =>
           decObject(e, 'CreateOrderRequest.items[]', OrderItemInput.fromJson),
+    ),
+    kitchenNotes: decListN<String>(
+      json['kitchen_notes'],
+      'CreateOrderRequest.kitchen_notes',
+      (e) => decString(e, 'CreateOrderRequest.kitchen_notes[]'),
     ),
     liveApproval: decObjectN(
       json['live_approval'],
@@ -256,6 +262,10 @@ class CreateOrderRequest {
 
   final List<OrderItemInput> items;
 
+  /// What only the kitchen reads, one entry per item in the order of `items`
+  /// (blank for none). It is on the kitchen's screens and never on the receipt.
+  final List<String>? kitchenNotes;
+
   final ReplayApproval? liveApproval;
 
   final LoyaltyGiftInput? loyaltyBirthdayGift;
@@ -384,6 +394,8 @@ class CreateOrderRequest {
     if (idempotencyKey != null || explicitNulls.contains('idempotency_key'))
       'idempotency_key': idempotencyKey,
     'items': items.map((e) => e.toJson()).toList(),
+    if (kitchenNotes != null || explicitNulls.contains('kitchen_notes'))
+      'kitchen_notes': kitchenNotes,
     if (liveApproval != null || explicitNulls.contains('live_approval'))
       'live_approval': liveApproval?.toJson(),
     if (loyaltyBirthdayGift != null ||

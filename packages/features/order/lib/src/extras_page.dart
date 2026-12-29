@@ -175,13 +175,11 @@ class ExtrasStepRow extends ConsumerWidget {
                       children: [
                         Flexible(
                           child: MadarClippedText(
-                            group.title.toUpperCase(),
+                            group.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: MadarType.labelSm.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: colors.textSecondary,
-                              letterSpacing: MadarType.tracking,
+                            style: MadarType.title.copyWith(
+                              color: colors.textPrimary,
                             ),
                           ),
                         ),
@@ -610,7 +608,7 @@ class _ExtraCell extends StatelessWidget {
                           height: 28,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: colors.surfaceAlt,
+                            color: colors.surface,
                             shape: BoxShape.circle,
                             border: Border.all(color: colors.border),
                           ),

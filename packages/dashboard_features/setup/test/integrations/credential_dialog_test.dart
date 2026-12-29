@@ -41,7 +41,7 @@ Future<DashHarness> _open(
   return h;
 }
 
-Future<void> _fill(DashHarness h, {String label = 'Rue — One Ninety'}) async {
+Future<void> _fill(DashHarness h, {String label = 'Corner — Riverside'}) async {
   await h.enterText(_label, label);
   await h.tap(_branch);
   await h.tap(top('Maadi'));
@@ -78,7 +78,7 @@ void main() {
     final h = await _open(tester);
     final field = tester.widget<DashTextField>(_label);
     expect(field.label, 'Label');
-    expect(field.placeholder, 'Rue — One Ninety');
+    expect(field.placeholder, 'Corner — Riverside');
     expect(field.description, 'Who this credential is for. Only you see it.');
     await h.tap(top('Issue credential'));
     expect(_in(find.text('This field is required')), findsOneWidget);
@@ -108,7 +108,7 @@ void main() {
       [for (final o in select.options) o.label],
       ['Heliopolis', 'Maadi', 'Zamalek'],
     );
-    await h.enterText(_label, 'Rue');
+    await h.enterText(_label, 'Corner');
     await h.tap(top('Issue credential'));
     expect(_in(find.text('Choose a branch')), findsOneWidget);
   });
@@ -160,7 +160,7 @@ void main() {
     _pinRandom();
     final h = await _open(tester);
     final seen = watchInvalidations(h);
-    await _fill(h, label: '  Rue — One Ninety  ');
+    await _fill(h, label: '  Corner — Riverside  ');
     final username = _username(tester);
     await h.tap(top('Issue credential'));
     final call = h.server
@@ -169,7 +169,7 @@ void main() {
         .single;
     expect(call.body, {
       'branch_id': SeedIds.maadi,
-      'name': 'Rue — One Ninety',
+      'name': 'Corner — Riverside',
       'username': username,
     });
     expect(seen, [
@@ -178,7 +178,7 @@ void main() {
     expect(listCalls(h), 2);
     expect(_dialog, findsNothing);
     expect(h.location.queryParameters.containsKey('edit'), isFalse);
-    expect(top('Credentials for Rue — One Ninety'), findsOneWidget);
+    expect(top('Credentials for Corner — Riverside'), findsOneWidget);
     expect(top(h.t('integrations.handoff.createdHint')), findsOneWidget);
   });
 
@@ -201,8 +201,8 @@ void main() {
     expect(posts, hasLength(2));
     final second = (posts[1].body! as Map)['username'] as String;
     expect(second, isNot(firstTry));
-    expect(second, startsWith('rue-one-ninety-'));
-    expect(top('Credentials for Rue — One Ninety'), findsOneWidget);
+    expect(second, startsWith('corner-riverside-'));
+    expect(top('Credentials for Corner — Riverside'), findsOneWidget);
   });
 
   testWidgets('SET-INT-019 a second 409 (or any other failure) toasts and '
@@ -251,7 +251,7 @@ void main() {
     gate.release();
     await h.settle();
     expect(_dialog, findsNothing);
-    expect(top('Credentials for Rue — One Ninety'), findsOneWidget);
+    expect(top('Credentials for Corner — Riverside'), findsOneWidget);
   });
 
   testWidgets('SET-INT-019 no secure random: the reason, nothing created', (
@@ -273,7 +273,7 @@ void main() {
   });
 
   test('SET-INT-018 the slug and the suffix alphabet', () {
-    expect(credentialSlug('Rue — One Ninety'), 'rue-one-ninety');
+    expect(credentialSlug('Corner — Riverside'), 'corner-riverside');
     expect(credentialSlug('Café Rouge'), 'cafe-rouge');
     expect(credentialSlug('مقهى الصباح'), '');
     expect(credentialSlug('ﬁne ①'), 'fine-1');

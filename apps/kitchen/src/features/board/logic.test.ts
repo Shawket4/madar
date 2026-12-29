@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import type { Ticket } from "../../data/types.ts";
 import {
-  ageTone, allDay, anyLate, boardParts, formatAge, LATE_REPEAT_MS, newParts, orderReady, partStatus, RECALL_MS, recallable, RED_MIN,
+  ageTone, allDay, anyLate, boardParts, formatAge, LATE_REPEAT_MS, newParts, orderedLine, orderReady, partStatus, RECALL_MS, recallable, RED_MIN,
   shouldRing, toParts, chimeStep, ownParts,
 } from "./logic.ts";
 
@@ -24,6 +24,14 @@ function ticket(over: Partial<Ticket> = {}): Ticket {
     ...over,
   };
 }
+
+test("an old card says when it was ordered, where the core gave the words", () => {
+  const line = (min: number, over: Partial<Ticket> = {}) =>
+    orderedLine(toParts([ticket({ createdAt: ago(min), orderedAt: "Ordered at 2:05 PM", ...over })], "grill")[0], NOW);
+  assert.equal(line(16), "Ordered at 2:05 PM");
+  assert.equal(line(14), undefined);
+  assert.equal(line(16, { orderedAt: undefined }), undefined);
+});
 
 test("a ticket splits by section; an unrouted line goes to the default (KS-4)", () => {
   const parts = toParts([ticket()], "grill");

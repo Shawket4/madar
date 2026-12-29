@@ -508,10 +508,31 @@ class _DashChartSelectionState<K extends Object>
   );
 }
 
+/// A dot for each point with no neighbour (one day alone, or between two
+/// gaps): no line runs through it, so nothing else would show it.
+FlDotData _lonePoints(LineChartBarData bar) {
+  final spots = bar.spots;
+  bool gap(int i) => i < 0 || i >= spots.length || spots[i].isNull();
+  final lone = {
+    for (var i = 0; i < spots.length; i++)
+      if (!gap(i) && gap(i - 1) && gap(i + 1)) spots[i].x,
+  };
+  if (lone.isEmpty) return const FlDotData(show: false);
+  return FlDotData(
+    checkToShowDot: (spot, _) => lone.contains(spot.x),
+    getDotPainter: (_, _, b, _) => FlDotCirclePainter(
+      radius: 3.5,
+      color: b.color ?? const Color(0xFF000000),
+      strokeWidth: 0,
+    ),
+  );
+}
+
 /// [data] under a [DashChartSelection] keyed by spot index (the lines share
 /// their indices, one per x): fl_chart's own touch handling off, the
 /// nearest x anywhere on the plot touched (as Recharts picks it), and the
-/// kept [x] shown, each line's dot and the tooltip.
+/// kept [x] shown, each line's dot and the tooltip. A point standing alone
+/// has its dot from the start.
 LineChartData dashLineSelected(
   LineChartData data,
   int? x,
@@ -519,10 +540,12 @@ LineChartData dashLineSelected(
 ) {
   final bars = [
     for (final b in data.lineBarsData)
-      if (x != null && x < b.spots.length && b.spots[x].isNotNull())
-        b.copyWith(showingIndicators: [x])
-      else
-        b,
+      b.copyWith(
+        dotData: _lonePoints(b),
+        showingIndicators: [
+          if (x != null && x < b.spots.length && b.spots[x].isNotNull()) x,
+        ],
+      ),
   ];
   final spots = [
     for (final (i, b) in bars.indexed)

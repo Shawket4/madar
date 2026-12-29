@@ -96,6 +96,7 @@ class FinChart extends StatelessWidget {
               final tp = TextPainter(
                 text: TextSpan(text: l, style: style),
                 textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
                 maxLines: 1,
               )..layout();
               widest = math.max(widest, tp.width);

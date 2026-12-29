@@ -22,6 +22,9 @@ pub struct AddRoundRequest {
     pub idempotency_key: Option<Option<uuid::Uuid>>,
     #[serde(rename = "items")]
     pub items: Vec<models::OrderItemInput>,
+    /// What only the kitchen reads, one entry per item in the order of `items` (blank for none). It is on the kitchen's screens and never on the bill.
+    #[serde(rename = "kitchen_notes", skip_serializing_if = "Option::is_none")]
+    pub kitchen_notes: Option<Vec<String>>,
     /// The order's note typed with this round: added to the bill's own.
     #[serde(
         rename = "notes",
@@ -37,6 +40,7 @@ impl AddRoundRequest {
         AddRoundRequest {
             idempotency_key: None,
             items,
+            kitchen_notes: None,
             notes: None,
         }
     }

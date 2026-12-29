@@ -111,6 +111,12 @@ void main() {
             .substring(area.path.length + 1)
             .replaceAll(r'\', '/');
         final code = _code(f.readAsStringSync());
+        expect(
+          !path.contains('/mock/') &&
+              RegExp(r'\.toLowerCase\(\)\s*\.contains\(').hasMatch(code),
+          isFalse,
+          reason: '$path: searchFinds reads Arabic however it is typed',
+        );
         for (final r in _rules) {
           if (r.hits(code)) found['${r.name} | $path'] = r.instead;
         }

@@ -1737,6 +1737,12 @@ mod sweep_kitchen_tests {
     //! CORE-U1) and what a peer may hand over (CORE-U3).
     use super::*;
 
+    /// Does this build sync `ty`? The separate edition has fewer types (no
+    /// kitchen tickets, deliveries or deals); what it has obeys the same rules.
+    fn synced(ty: &str) -> bool {
+        crate::sync_pull::SYNCED_TYPES.contains(&ty)
+    }
+
     const T0: i64 = 1_800_000_000_000;
 
     fn fire(key: &str, sent_at_ms: i64) -> LogEntry {
@@ -1843,14 +1849,15 @@ mod sweep_kitchen_tests {
         s.with_conn(|c| {
             for ty in PEER_REFUSED_TYPES {
                 assert!(
-                    crate::sync_pull::SYNCED_TYPES.contains(ty),
+                    madar_sync::ALL_TYPES.contains(ty),
                     "{ty} is a real synced type"
                 );
-                assert_eq!(
-                    apply_peer_row(c, "B", &row(ty, "x"))?,
-                    Err(Refused::CloudOnly),
-                    "{ty}"
-                );
+                let why = if synced(ty) {
+                    Refused::CloudOnly
+                } else {
+                    Refused::UnknownType
+                };
+                assert_eq!(apply_peer_row(c, "B", &row(ty, "x"))?, Err(why), "{ty}");
             }
             for ty in [
                 "category",
@@ -1860,7 +1867,12 @@ mod sweep_kitchen_tests {
                 "floor_table",
                 "customer",
             ] {
-                assert_eq!(apply_peer_row(c, "B", &row(ty, "y"))?, Ok(()), "{ty}");
+                let takes = if synced(ty) {
+                    Ok(())
+                } else {
+                    Err(Refused::UnknownType)
+                };
+                assert_eq!(apply_peer_row(c, "B", &row(ty, "y"))?, takes, "{ty}");
             }
             Ok(())
         })
@@ -2168,9 +2180,12 @@ mod sweep_kitchen_tests {
             "kitchen_ticket",
             "booking",
             "delivery",
-        ];
+        ]
+        .into_iter()
+        .filter(|ty| synced(ty))
+        .collect::<Vec<_>>();
         s.with_conn(|c| {
-            for ty in types {
+            for ty in types.iter().copied() {
                 cloud_row(
                     c,
                     ty,
@@ -2190,7 +2205,7 @@ mod sweep_kitchen_tests {
             }
             // The pull went past seq 80 and did not bring it: the server's back.
             purge_unconfirmed(c, "B", 100)?;
-            for ty in types {
+            for ty in types.iter().copied() {
                 assert_eq!(
                     held(c, ty, "r1"),
                     Some((50, serde_json::json!({ "id": "r1", "v": "old" }))),
@@ -2303,7 +2318,17 @@ mod sweep_kitchen_tests {
             ("kitchen_ticket", "kt-1"),
             ("booking", "bk-1"),
             ("delivery", "dl-1"),
-        ];
+        ]
+        .into_iter()
+        .filter(|(ty, _)| synced(ty))
+        .collect::<Vec<_>>();
+        // A row the giver has since removed: a closed kitchen ticket, or a
+        // table taken off the plan where the build has no kitchen.
+        let gone = if synced("kitchen_ticket") {
+            "kitchen_ticket"
+        } else {
+            "floor_table"
+        };
         tablet
             .with_conn(|c| {
                 for (n, (ty, id)) in rows.iter().enumerate() {
@@ -2317,7 +2342,7 @@ mod sweep_kitchen_tests {
                 }
                 cloud_row(
                     c,
-                    "kitchen_ticket",
+                    gone,
                     "kt-done",
                     17,
                     serde_json::json!({ "id": "kt-done" }),
@@ -2359,8 +2384,8 @@ mod sweep_kitchen_tests {
                     None,
                 )?;
                 c.execute(
-                    "INSERT INTO sync_tombstones(branch_id, type, id, seq, peer, recorded_at) VALUES('B','kitchen_ticket','kt-done',39,0,0)",
-                    [],
+                    "INSERT INTO sync_tombstones(branch_id, type, id, seq, peer, recorded_at) VALUES('B',?1,'kt-done',39,0,0)",
+                    [gone],
                 )?;
                 set_cursor(c, 40);
                 Ok(())
@@ -2373,7 +2398,7 @@ mod sweep_kitchen_tests {
                     assert_eq!(held(c, ty, id).unwrap().1["v"], "now", "{ty}");
                 }
                 assert!(
-                    held(c, "kitchen_ticket", "kt-done").is_none(),
+                    held(c, gone, "kt-done").is_none(),
                     "the closed ticket left the board"
                 );
                 assert_eq!(
@@ -2634,9 +2659,11 @@ mod sweep_kitchen_tests {
 
             // A deal rule switched off on a channel spreads; switched on does not.
             let deal = |pos: bool| serde_json::json!({ "id": "dr1", "is_active": true, "sell": { "pos": pos, "qr": true } });
-            cloud_row(c, "deal_rule", "dr1", 10, deal(true));
-            assert_eq!(apply(c, "deal_rule", "dr1", 20, deal(false)), Ok(()));
-            assert_eq!(apply(c, "deal_rule", "dr1", 30, deal(true)), Err(Refused::CloudOnly));
+            if synced("deal_rule") {
+                cloud_row(c, "deal_rule", "dr1", 10, deal(true));
+                assert_eq!(apply(c, "deal_rule", "dr1", 20, deal(false)), Ok(()));
+                assert_eq!(apply(c, "deal_rule", "dr1", 30, deal(true)), Err(Refused::CloudOnly));
+            }
 
             // A method taken off the branch's list spreads; one added does not.
             let list = |ids: &[&str]| serde_json::json!({ "id": "B", "scope": "branch", "payment_method_ids": ids });

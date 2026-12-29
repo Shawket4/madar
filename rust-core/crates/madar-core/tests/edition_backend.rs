@@ -5,8 +5,8 @@
 //! MADAR_ED_BASE=http://127.0.0.1:5340 MADAR_ED_CODE=12345678 MADAR_ED_NAME=Sara MADAR_ED_PIN=123456 \
 //!   cargo test -p madar-core --features edition,backend-tests --test edition_backend -- --ignored
 //! ```
-//! The code is a fresh activation code of a branch with a menu, a cash method
-//! and one table; the person may sell, void and refund.
+//! The code is a fresh activation code of a branch with a menu, a cash method,
+//! one table and one discount; the person may sell, void and refund.
 
 mod common;
 
@@ -103,6 +103,9 @@ async fn a_day_with_the_server_there_gone_and_back() {
     core.sync_full().await.expect("the first snapshot");
     let status = core.sync_status();
     assert_eq!(status.freshness.state, "fresh", "{status:?}");
+
+    let presets = core.list_discounts().expect("the discounts");
+    assert!(!presets.is_empty(), "the branch has a discount");
 
     let floor = core.floor_layout().expect("the floor");
     let table = floor.tables.first().expect("a table").id.clone();

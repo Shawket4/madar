@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Bookings on the till: take one, move it, or seat the party at another table when theirs is taken. The till warns you when a booked table will not be free in time, and a wrong tap can be taken back. A waiter who voids an unpaid bill now needs a manager's PIN, with or without internet. The kitchen is clearer: Sent shows only when the order really went, a paper that did not print is offered again, and notes for the whole order, such as allergies, show on every dish. A round that arrives after its bill was paid opens a new bill marked Added after payment. A bill the server did not accept now stays on the floor with the reason, and can be sent again. A bill that is already paid is not charged a second time. The screens have a new, calmer look and use the whole tablet. Past tills hide their figures where the branch hides the report.",
+    "ar": "الحجوزات بقت على الكاشير: خد حجز، انقله، أو قعّد الضيوف على ترابيزة تانية لو ترابيزتهم مشغولة. الكاشير بينبهك لو ترابيزة محجوزة مش هتفضى في معادها، ولو ضغطت غلط تقدر ترجع فيها. الويتر اللي يلغي فاتورة لسه ما اتدفعتش محتاج الرقم السري للمدير، بإنترنت أو من غيره. المطبخ بقى أوضح: «اتبعت» بتظهر بس لما الطلب يكون راح فعلاً، والورقة اللي ما اتطبعتش بتتعرض عليك تاني، وملاحظات الطلب كله زي الحساسية بتظهر على كل صنف. الطلب اللي يوصل بعد ما الفاتورة اتدفعت بيفتح فاتورة جديدة مكتوب عليها إنها اتضافت بعد الدفع. الفاتورة اللي الخادم ما قبلهاش بتفضل في الصالة ومعاها السبب، وتقدر تبعتها تاني من «إرسال مرة أخرى». والفاتورة اللي اتدفعت خلاص ما بتتحصّلش مرة تانية. الشاشات شكلها أهدى وبتستخدم التابلت كله. والورديات القديمة بتخفي أرقامها لو الفرع مخفي التقرير."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

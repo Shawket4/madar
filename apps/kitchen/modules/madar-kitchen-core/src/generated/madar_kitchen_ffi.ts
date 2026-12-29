@@ -114,6 +114,67 @@ const FfiConverterTypeBranch = (() => {
     return new FFIConverter();
 })();
 
+/**
+ * What the screen must do for the branch's hub (`madar_core::branch_hub`).
+ */
+export type HubSetup = {
+    asked: boolean,
+    on: boolean,
+    needsSecret: boolean,
+    /**
+     * Keep the screen on: the shop counts on this screen being there.
+     */
+    screenOn: boolean,
+    links: number
+}
+
+/**
+ * Generated factory for {@link HubSetup} record objects.
+ */
+export const HubSetup = (() => {
+    const defaults = () => ({
+    });
+    const create = (() => {
+        return uniffiCreateRecord<HubSetup, ReturnType<typeof defaults>>(defaults);
+    })();
+    return Object.freeze({
+        create,
+        new: create,
+        defaults: () => Object.freeze(defaults()) as Partial<HubSetup>,
+    });
+})();
+
+const FfiConverterTypeHubSetup = (() => {
+    type TypeName = HubSetup;
+    class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+        readFromCursor(c: Cursor): TypeName {
+            return {
+                asked: FfiConverterBool.readFromCursor(c), 
+                on: FfiConverterBool.readFromCursor(c), 
+                needsSecret: FfiConverterBool.readFromCursor(c), 
+                screenOn: FfiConverterBool.readFromCursor(c), 
+                links: FfiConverterUInt32.readFromCursor(c)
+            };
+        }
+        writeIntoCursor(value: TypeName, c: Cursor): void {
+            FfiConverterBool.writeIntoCursor(value.asked, c);
+            FfiConverterBool.writeIntoCursor(value.on, c);
+            FfiConverterBool.writeIntoCursor(value.needsSecret, c);
+            FfiConverterBool.writeIntoCursor(value.screenOn, c);
+            FfiConverterUInt32.writeIntoCursor(value.links, c);
+        }
+        allocationSize(value: TypeName): number {
+            return FfiConverterBool.allocationSize(value.asked) +
+             FfiConverterBool.allocationSize(value.on) +
+             FfiConverterBool.allocationSize(value.needsSecret) +
+             FfiConverterBool.allocationSize(value.screenOn) +
+             FfiConverterUInt32.allocationSize(value.links);
+            
+        }
+    };
+    return new FFIConverter();
+})();
+
 export type KitchenState = {
     /**
      * `setup` (not activated yet) · `sections` (pick what this screen shows)
@@ -447,6 +508,16 @@ export type Ticket = {
      */
     status: string,
     createdAt: string,
+    /**
+     * When it was fired, on the branch's wall clock (`2026-12-28T19:05:00`,
+     * no zone): the time a card shows. `created_at` is for ages only.
+     */
+    firedAtWall?: string,
+    /**
+     * "Ordered at 2:05 PM", for a card older than 15 minutes; only where the
+     * branch has a main device.
+     */
+    orderedAt?: string,
     items: Array<Line>,
     /**
      * When the kitchen finished it (its last line bumped), for a ticket the
@@ -485,6 +556,8 @@ const FfiConverterTypeTicket = (() => {
                 sourceType: FfiConverterString.readFromCursor(c), 
                 status: FfiConverterString.readFromCursor(c), 
                 createdAt: FfiConverterString.readFromCursor(c), 
+                firedAtWall: FfiConverterOptionalString.readFromCursor(c), 
+                orderedAt: FfiConverterOptionalString.readFromCursor(c), 
                 items: FfiConverterSequenceTypeLine.readFromCursor(c), 
                 finishedAt: FfiConverterOptionalString.readFromCursor(c)
             };
@@ -498,6 +571,8 @@ const FfiConverterTypeTicket = (() => {
             FfiConverterString.writeIntoCursor(value.sourceType, c);
             FfiConverterString.writeIntoCursor(value.status, c);
             FfiConverterString.writeIntoCursor(value.createdAt, c);
+            FfiConverterOptionalString.writeIntoCursor(value.firedAtWall, c);
+            FfiConverterOptionalString.writeIntoCursor(value.orderedAt, c);
             FfiConverterSequenceTypeLine.writeIntoCursor(value.items, c);
             FfiConverterOptionalString.writeIntoCursor(value.finishedAt, c);
         }
@@ -510,6 +585,8 @@ const FfiConverterTypeTicket = (() => {
              FfiConverterString.allocationSize(value.sourceType) +
              FfiConverterString.allocationSize(value.status) +
              FfiConverterString.allocationSize(value.createdAt) +
+             FfiConverterOptionalString.allocationSize(value.firedAtWall) +
+             FfiConverterOptionalString.allocationSize(value.orderedAt) +
              FfiConverterSequenceTypeLine.allocationSize(value.items) +
              FfiConverterOptionalString.allocationSize(value.finishedAt);
             
@@ -877,6 +954,28 @@ export interface KitchenCoreLike {
  */
     ensureSession(asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
 /**
+ * The app went behind another one (`false`) or came back.
+ */
+    hubInFront(front: boolean, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+/**
+ * A new secret for the system's key storage: store it, read it back, give
+ * what was read to [`Self::hub_unlock`]. Never log it.
+ */
+    hubNewSecret() /*throws*/: string;
+/**
+ * What the screen must do for the branch's hub; all false where the branch
+ * has none.
+ */
+    hubSetup(): HubSetup;
+/**
+ * Open this screen's key with the secret the system's storage gave.
+ */
+    hubUnlock(secret: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+/**
+ * The same on Windows and Linux, where the core keeps the secret.
+ */
+    hubUnlockDesktop(asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
+/**
  * What to advertise over the system's Bonjour (`_madar._tcp`); `None`
  * while the relay is down. iOS blocks the core's own multicast discovery
  * without a restricted entitlement, so the host advertises and browses.
@@ -912,6 +1011,13 @@ export interface KitchenCoreLike {
  * it is the first id given (the default section).
  */
     setSections(mode: string, sectionIds: Array<string>) /*throws*/: void;
+/**
+ * "Does this screen stay in the shop?", asked while it is set up and sent
+ * with its code. One that stays checks a manager's PIN by itself, and may
+ * take over when the shop's main device is off. A manager can change the
+ * answer later, on the device's page.
+ */
+    setStaysInShop(stays: boolean) /*throws*/: void;
 /**
  * Subscribe to the branch's realtime stream. Idempotent in the core.
  */
@@ -1075,6 +1181,137 @@ export class KitchenCore extends UniffiAbstractObject implements KitchenCoreLike
             /*rustCaller:*/ uniffiCaller,
             /*rustFutureFunc:*/ () => {
                 return nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_ensure_session(
+                    uniffiTypeKitchenCoreObjectFactory.clonePointer(this)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_poll_void,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_cancel_void,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_complete_void,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_free_void,
+            /*liftFunc:*/ (_v) => {},
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeKitchenError.lift.bind(FfiConverterTypeKitchenError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
+/**
+ * The app went behind another one (`false`) or came back.
+ */
+    async hubInFront(front: boolean, asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_in_front(
+                    uniffiTypeKitchenCoreObjectFactory.clonePointer(this),FfiConverterBool.lower(front, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_poll_void,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_cancel_void,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_complete_void,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_free_void,
+            /*liftFunc:*/ (_v) => {},
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeKitchenError.lift.bind(FfiConverterTypeKitchenError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
+/**
+ * A new secret for the system's key storage: store it, read it back, give
+ * what was read to [`Self::hub_unlock`]. Never log it.
+ */
+    hubNewSecret(): string /*throws*/ {
+    const __rb: Uint8Array = uniffiCaller.rustCallWithError(
+            /*liftError:*/ FfiConverterTypeKitchenError.lift.bind(FfiConverterTypeKitchenError),
+            /*caller:*/ (callStatus) => {
+                return nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_new_secret(
+                uniffiTypeKitchenCoreObjectFactory.clonePointer(this),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    try {
+        return FfiConverterString.lift(__rb);
+    } finally {
+        nativeModule().rustbuffer_free(__rb);
+    }
+    }
+    
+/**
+ * What the screen must do for the branch's hub; all false where the branch
+ * has none.
+ */
+    hubSetup(): HubSetup {
+    const __rb: Uint8Array = uniffiCaller.rustCall(
+            /*caller:*/ (callStatus) => {
+                return nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_setup(
+                uniffiTypeKitchenCoreObjectFactory.clonePointer(this),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    try {
+        return FfiConverterTypeHubSetup.lift(__rb);
+    } finally {
+        nativeModule().rustbuffer_free(__rb);
+    }
+    }
+    
+/**
+ * Open this screen's key with the secret the system's storage gave.
+ */
+    async hubUnlock(secret: string, asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_unlock(
+                    uniffiTypeKitchenCoreObjectFactory.clonePointer(this),FfiConverterString.lower(secret, nativeModule().rustbuffer_alloc)
+                );
+            },
+            /*pollFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_poll_void,
+            /*cancelFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_cancel_void,
+            /*completeFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_complete_void,
+            /*freeFunc:*/ nativeModule().ubrn_ffi_madar_kitchen_ffi_rust_future_free_void,
+            /*liftFunc:*/ (_v) => {},
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+            /*asyncOpts:*/ asyncOpts_,
+            /*errorHandler:*/ FfiConverterTypeKitchenError.lift.bind(FfiConverterTypeKitchenError)
+        );
+    } catch (__error: any) {
+        if (uniffiIsDebug && __error instanceof Error) {
+            __error.stack = __stack;
+        }
+        throw __error;
+    }
+    }
+    
+/**
+ * The same on Windows and Linux, where the core keeps the secret.
+ */
+    async hubUnlockDesktop(asyncOpts_?: { signal: AbortSignal }): Promise<void> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+        return await uniffiRustCallAsync(
+            /*rustCaller:*/ uniffiCaller,
+            /*rustFutureFunc:*/ () => {
+                return nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_hub_unlock_desktop(
                     uniffiTypeKitchenCoreObjectFactory.clonePointer(this)
                 );
             },
@@ -1261,6 +1498,23 @@ export class KitchenCore extends UniffiAbstractObject implements KitchenCoreLike
                 uniffiTypeKitchenCoreObjectFactory.clonePointer(this),
         FfiConverterString.lower(mode, nativeModule().rustbuffer_alloc),
         FfiConverterSequenceString.lower(sectionIds, nativeModule().rustbuffer_alloc),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    }
+    
+/**
+ * "Does this screen stay in the shop?", asked while it is set up and sent
+ * with its code. One that stays checks a manager's PIN by itself, and may
+ * take over when the shop's main device is off. A manager can change the
+ * answer later, on the device's page.
+ */
+    setStaysInShop(stays: boolean): void /*throws*/ {uniffiCaller.rustCallWithError(
+            /*liftError:*/ FfiConverterTypeKitchenError.lift.bind(FfiConverterTypeKitchenError),
+            /*caller:*/ (callStatus) => { nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(
+                uniffiTypeKitchenCoreObjectFactory.clonePointer(this),
+        FfiConverterBool.lower(stays, nativeModule().rustbuffer_alloc),
                 callStatus);
             },
             /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
@@ -1593,6 +1847,21 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_ensure_session() !== 32572) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_ensure_session");
     }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_in_front() !== 22795) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_in_front");
+    }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_new_secret() !== 24625) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_new_secret");
+    }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_setup() !== 7069) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_setup");
+    }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_unlock() !== 8261) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_unlock");
+    }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_unlock_desktop() !== 10509) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_hub_unlock_desktop");
+    }
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_lan_advert() !== 26821) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_lan_advert");
     }
@@ -1619,6 +1888,9 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections() !== 41166) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections");
+    }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop() !== 19426) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop");
     }
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime() !== 32481) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime");
@@ -1658,6 +1930,7 @@ export default Object.freeze({
   initialize: uniffiEnsureInitialized,
   converters: {
     FfiConverterTypeBranch,
+    FfiConverterTypeHubSetup,
     FfiConverterTypeKitchenCore,
     FfiConverterTypeKitchenError,
     FfiConverterTypeKitchenListener,

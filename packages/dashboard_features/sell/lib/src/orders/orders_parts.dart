@@ -113,10 +113,9 @@ class _ExcludeListState extends ConsumerState<_ExcludeList> {
       for (final m in menu.value ?? const <MenuItem>[])
         (m.id, translatedName(m.name, m.nameTranslations, lang)),
     ];
-    final q = _query.trim().toLowerCase();
     final shown = [
       for (final o in options)
-        if (q.isEmpty || o.$2.toLowerCase().contains(q)) o,
+        if (searchFinds(_query, [o.$2])) o,
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

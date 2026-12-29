@@ -96,7 +96,7 @@ impl MadarCore {
             .filter(|t| !t.is_empty())
     }
 
-    async fn fetch_authz_keys(&self) -> Option<String> {
+    pub(crate) async fn fetch_authz_keys(&self) -> Option<String> {
         let keys = self
             .api
             .get_with_headers("/auth/authz-keys", &[])
@@ -378,10 +378,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
-            core.grants_at(BRANCH, OMAR)
-                .unwrap()
-                .capabilities
-                .contains(&"orders.void".to_string())
+            core.grants_at(BRANCH, OMAR).unwrap().can(Cap::OrdersVoid)
         };
         let row = |epoch: Option<i64>, caps: &[&str]| serde_json::json!({ "id": OMAR, "authz_epoch": epoch, "capabilities": caps });
         // The signed list is of epoch 7.

@@ -885,26 +885,14 @@ class CartNotifier extends Notifier<CartState> {
     if (state.isBusy || state.lines.isEmpty) return false;
     final order = ref.read(orderProvider);
     final ticket = cartTicket(order, state);
-    final label = cartTableLabel(order, state);
-    // Captured BEFORE the fire: a successful one clears the cart.
-    final round = List<CartLineView>.unmodifiable(state.lines);
     state = state.copyWith(isBusy: true);
-    final orderNote =
-        notes ?? await _note(() => _bridge.cartNote(tableId: arg));
-    final kitchenNote = kEdition
-        ? null
-        : await _note(() => _bridge.cartKitchenNote(tableId: arg));
     var ok = false;
     try {
+      final TicketFiredView fired;
       if (ticket != null) {
-        await _bridge.addTicketRound(tableId: arg, ticketId: ticket.id);
-        _order.showToast(
-          _tr('waiter.fired'),
-          tone: ChipTone.success,
-          icon: 'checkmark.circle',
-        );
+        fired = await _bridge.addTicketRound(tableId: arg, ticketId: ticket.id);
       } else {
-        final fired = await _bridge.fireTicket(
+        fired = await _bridge.fireTicket(
           tableId: arg,
           // A table-less bill carries the name it was started under.
           customerName: state.name ?? state.meta.guestName,
@@ -917,14 +905,17 @@ class CartNotifier extends Notifier<CartState> {
           customerId: state.meta.customerId,
         );
         _order._dropPendingCovers(arg);
-        _order.showToast(
-          fired.queuedOffline
-              ? '${_tr('waiter.fired')} · ${_tr('waiter.queued')}'
-              : _tr('waiter.fired'),
-          tone: ChipTone.success,
-          icon: 'checkmark.circle',
-        );
       }
+      final (word, tone, icon) = fired.refused
+          ? ('waiter.refused', ChipTone.danger, 'xmark.circle')
+          : !fired.queuedOffline
+          ? ('waiter.fired', ChipTone.success, 'checkmark.circle')
+          // With a main device in the shop it waits for that, not for the
+          // internet.
+          : _bridge.hubStatus().isOn
+          ? ('hub.not_sent', ChipTone.warning, 'wifi.slash')
+          : ('waiter.not_sent', ChipTone.warning, 'wifi.slash');
+      _order.showToast(_tr(word), tone: tone, icon: icon);
       ok = true;
     } on MadarError catch (e) {
       _order._fail(e);
@@ -933,28 +924,10 @@ class CartNotifier extends Notifier<CartState> {
     }
     if (!ok || !ref.mounted) return false;
     await Future.wait([load(), _order.loadOpenTickets()]);
-    unawaited(
-      _order.printRound(
-        round,
-        tableLabel: label,
-        ticketRef: ticket?.ticketRef,
-        orderNote: orderNote,
-        kitchenNote: kitchenNote,
-      ),
-    );
+    unawaited(_order.printKitchenWork());
     state = state.copyWith(activeTicketId: null, firedSeq: state.firedSeq + 1);
     _order._refreshShell();
     return true;
-  }
-
-  /// One of the cart's notes, for the round's chits. One that cannot be read
-  /// never stops the round.
-  Future<String?> _note(Future<String?> Function() read) async {
-    try {
-      return await read();
-    } on Object {
-      return null;
-    }
   }
 
   /// This cart just CHECKED OUT through Charge — close the loop: the held

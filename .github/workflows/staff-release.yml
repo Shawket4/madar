@@ -7,6 +7,7 @@ name: Staff release
 # Runs ONLY on its own tag (owner, 2026-09-25: no build on pushes to main):
 #   git tag staff-v1.0.0 && git push origin staff-v1.0.0  (TestFlight + AAB + GitHub Release)
 # The POS has its own tags (v*.*.*, deploy.yml); a POS tag never builds Dawam.
+# A tag whose version is not the one in apps/staff/pubspec.yaml fails before anything builds.
 # A tag with a suffix (staff-v1.0.0-beta.1) publishes as a pre-release.
 # A manual run (workflow_dispatch) needs this file on the default branch;
 # until it is merged, a tag is the way to run it.
@@ -42,8 +43,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Tag matches pubspec.yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          set -euo pipefail
+          app=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' apps/staff/pubspec.yaml)
+          [ -n "$app" ] || { echo "::error::no version in apps/staff/pubspec.yaml"; exit 1; }
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#staff-v}"
+            # staff-v1.0.0-beta.1 builds the pubspec's 1.0.0.
+            [ "${tag%%-*}" = "$app" ] || { echo "::error::Tag $GITHUB_REF_NAME, but pubspec.yaml says $app: bump it first."; exit 1; }
+          fi
+          echo "Dawam $app"
+
   build-android:
     name: Build Android (APK + AAB)
+    needs: version
     runs-on: ubuntu-latest
     outputs:
       diawi_url: ${{ steps.diawi.outputs.diawi_url }}
@@ -174,16 +192,19 @@ jobs:
 
       # Both artifacts share one build number, so the APK that was tested and
       # the AAB that is uploaded carry the same versionCode.
+      # Flutter would add 2000 to the arm64 APK's by itself, and phones hold such
+      # numbers from before: a phone refuses a lower one, so both files count from 3000.
       - name: Build APKs (one per ABI)
         working-directory: apps/staff
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm64,android-arm \
-            --build-number=${{ github.run_number }}
+            -P force-version-code-ignoring-abi=true \
+            --build-number=$((GITHUB_RUN_NUMBER + 3000))
 
       - name: Build App Bundle (Play upload)
         working-directory: apps/staff
-        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        run: flutter build appbundle --release --build-number=$((GITHUB_RUN_NUMBER + 3000))
 
       # Catch a debug-signed "release" before it reaches a store or a phone.
       - name: Verify release signing
@@ -272,7 +293,10 @@ jobs:
 
   build-ios:
     name: Build iOS + upload to TestFlight
+    needs: version
     runs-on: macos-26
+    outputs:
+      testflight: ${{ steps.asc.outputs.ready }}
     env:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -416,6 +440,18 @@ jobs:
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" apps/staff/ios/Runner/GoogleService-Info.plist 2>/dev/null || true
 
+  # What to Test on that build, from the commit names.
+  testflight-notes:
+    name: TestFlight notes
+    needs: build-ios
+    if: needs.build-ios.outputs.testflight == 'true'
+    uses: ./.github/workflows/testflight-notes.yml
+    with:
+      app: staff
+      bundle_id: com.madar.dawam
+      tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    secrets: inherit
+
   # iOS never blocks the release (as the POS's): it ships no file here, and a
   # failed iOS job (an expired App Store Connect login, say) still fails the
   # run, visibly. Android must succeed.
@@ -427,6 +463,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Every commit and tag: What's new is written from the commit names.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          path: src
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
@@ -444,6 +486,7 @@ jobs:
           DIAWI_URL: ${{ needs.build-android.outputs.diawi_url }}
         run: |
           {
+            (cd src && python3 .github/scripts/whats_new.py --app staff --tag "$GITHUB_REF_NAME") || echo "::warning::No What's new: the script failed." >&2
             if [ -n "$DIAWI_URL" ]; then
               echo "## 📱 Android — install over the air"
               echo ""
@@ -452,7 +495,7 @@ jobs:
             fi
             echo "## 🏪 Google Play"
             echo ""
-            echo "**app-release.aab** below is the Play upload (release-signed, versionCode ${{ github.run_number }}) — upload it from the Play Console."
+            echo "**app-release.aab** below is the Play upload (release-signed, versionCode $((GITHUB_RUN_NUMBER + 3000))) — upload it from the Play Console."
             echo ""
             echo "## 🍎 iOS"
             echo ""
@@ -470,7 +513,6 @@ jobs:
           prerelease: ${{ steps.meta.outputs.pre == 'true' }}
           # The repo's "Latest" release is the POS's; a staff one never takes it.
           make_latest: "false"
-          generate_release_notes: true
           body_path: notes.md
           files: |
             artifacts/dawam-android-apk/app-arm64-v8a-release.apk
@@ -481,11 +523,6 @@ jobs:
       # (tool/downloads/madar-downloads-pull, a timer every 5 minutes): it takes this
       # release once downloads.json is on it, so attaching it is the step that must
       # not fail. Runs AFTER the GitHub release above exists.
-      - uses: actions/checkout@v7
-        if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
-        with:
-          sparse-checkout: .github/scripts
-          path: src
       - name: Stage for downloads.madar-pos.cloud
         if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
         env:

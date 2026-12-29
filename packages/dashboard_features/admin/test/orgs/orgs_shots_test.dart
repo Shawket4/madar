@@ -68,7 +68,7 @@ void main() {
       await h.shot('orgs/wizard-business-errors');
       await h.enterText(
         find.byKey(const ValueKey('wizard-name')),
-        'Drops Coffee',
+        'Amber Coffee',
       );
       await h.tapKey(const ValueKey('wizard-template-cafe'));
       await _wizardNext(h);

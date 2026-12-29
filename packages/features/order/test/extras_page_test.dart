@@ -23,7 +23,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
-/// Drops' Extras on prod (2026-09-26), in EN, with the Arabic the shop uses.
+/// A shop's Extras (2026-09-26), in EN, with the Arabic the shop uses.
 const _extrasEn = <(String, String, int)>[
   ('shot', 'Extra Shot', 5000),
   ('condensed', 'Condensed Milk', 6000),

@@ -415,7 +415,7 @@ void main() {
   });
 
   group('payloads', () {
-    test('item: {} for an empty Arabic name; nulls kept', () {
+    test('item: an empty Arabic text is sent empty; nulls kept', () {
       final j = itemPayload(
         const ItemDraft(name: 'Latte'),
         imageRemoved: true,
@@ -423,9 +423,9 @@ void main() {
       ).toJson();
       expect(j, {
         'name': 'Latte',
-        'name_translations': <String, Object?>{},
+        'name_translations': {'ar': ''},
         'description': null,
-        'description_translations': <String, Object?>{},
+        'description_translations': {'ar': ''},
         'category_id': null,
         'is_active': true,
         'image_url': null,
@@ -437,6 +437,15 @@ void main() {
           descriptionArRead: true,
         ).toJson().containsKey('image_url'),
         isFalse,
+      );
+      expect(
+        itemPayload(
+          const ItemDraft(name: 'L'),
+          imageRemoved: false,
+          descriptionArRead: false,
+        ).toJson().containsKey('description_translations'),
+        isFalse,
+        reason: 'one that was not read stays as stored',
       );
     });
 

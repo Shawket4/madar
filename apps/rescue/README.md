@@ -3,7 +3,7 @@
 A one-screen Android app whose only job is to copy the POS's local SQLite store
 to shared storage, so it can be fetched off a device that cannot sync.
 
-It exists because of a real incident (2026-09-20, One Ninety): a till had weeks
+It exists because of a real incident (2026-09-20): a till had weeks
 of offline orders that would not drain, the tablet was a release build with no
 USB debugging, and there was no way to read its database. `adb run-as` is
 refused on a release build and `adb backup` needs debugging enabled, so the only
@@ -59,9 +59,9 @@ flutter build apk --release --target-platform android-arm64
 **Set the version code before building.** `pubspec.yaml`'s build number becomes
 the Android version code, and it has to sit *above the version on the tablet* and
 *below the current POS release*, so the POS can be reinstalled over the rescue
-app afterwards without an uninstall. At the time of writing POS 0.7.10 is
-versionCode 2029 and this is pinned at `+2028`. Check the shipping release and
-adjust if that has moved:
+app afterwards without an uninstall. Tablets hold POS builds up to
+versionCode 2089 and the next POS starts at 3090, so this is pinned at `+2999`.
+Check the shipping release and adjust if that has moved:
 
 ```sh
 aapt2 dump badging app-release.apk | head -1   # reads versionCode

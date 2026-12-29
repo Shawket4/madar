@@ -2,7 +2,7 @@
   "expo": {
     "name": "Madar Kitchen",
     "slug": "madar-kitchen",
-    "version": "0.1.7",
+    "version": "0.1.9",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -35,6 +35,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "permissions": [
         "ACCESS_NETWORK_STATE",
         "ACCESS_WIFI_STATE",
@@ -48,6 +49,7 @@
     },
     "plugins": [
       "expo-font",
+      ["expo-secure-store", { "faceIDPermission": false }],
       "./plugins/with-scene-lifecycle",
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",

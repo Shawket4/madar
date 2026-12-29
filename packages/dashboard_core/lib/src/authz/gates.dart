@@ -55,6 +55,8 @@ const Set<String> staleRefusalCodes = {
   'PRODUCTION_WRONG_STATUS', 'PO_NOT_EDITABLE', 'PO_NOT_TO_APPROVE',
   'PO_NOT_SENDABLE', 'PO_NOT_PARTIAL', 'DOC_NOT_DRAFT', 'DOC_NOT_POSTED',
   'PAYMENT_NOT_DRAFT', 'PAYMENT_NOT_POSTED',
+  // A journal entry a colleague posted, changed or reversed first.
+  'ACC_ENTRY_NOT_DRAFT', 'ACC_ALREADY_REVERSED',
 };
 
 /// Whether [error] is a stale refusal (`isStaleRefusal`).

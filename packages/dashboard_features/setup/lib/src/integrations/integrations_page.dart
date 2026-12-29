@@ -151,7 +151,6 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
     _syncDialog(platform: platform);
     final q = ref.watch(integrationCredentialsProvider);
     final rows = q.value ?? const <CredentialSummary>[];
-    final needle = _q.trim().toLowerCase();
     return DashPageScope(
       branch: false,
       dates: false,
@@ -179,12 +178,10 @@ class _IntegrationsPageState extends ConsumerState<IntegrationsPage> {
         child: _CredentialsTable(
           rows: [
             for (final c in rows)
-              if ('${c.name} ${c.username} ${c.branchName}'
-                  .toLowerCase()
-                  .contains(needle))
+              if (searchFinds(_q, ['${c.name} ${c.username} ${c.branchName}']))
                 c,
           ],
-          searching: needle.isNotEmpty,
+          searching: _q.trim().isNotEmpty,
           loading: q.awaitingFirst,
           errorText: q.failedFirst ? errorMessage(q.error, t) : null,
           retrying: q.isLoading,

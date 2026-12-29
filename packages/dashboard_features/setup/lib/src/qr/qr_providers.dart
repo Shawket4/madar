@@ -223,13 +223,21 @@ class LiveQrView<T> {
 
 /// Holds a live code's last answer across a change of key (a switch was
 /// flipped), so the old image stays up, with a busy veil, until the new one
-/// lands. One per place that shows a code.
+/// lands. Held only while the SAME code is drawn in another look: another
+/// unit's or branch's could be printed as this one's. One per place that
+/// shows a code.
 class LiveQrHold<T> {
   T? _last;
+  Object? _code;
 
   /// The view of [q], the current key's read; null = nothing asked for (the
-  /// held answer is forgotten).
-  LiveQrView<T> view(AsyncValue<T>? q) {
+  /// held answer is forgotten). [code] is what the key makes, its look left
+  /// out; null where only one code is ever shown.
+  LiveQrView<T> view(AsyncValue<T>? q, {required Object? code}) {
+    if (code != _code) {
+      _code = code;
+      _last = null;
+    }
     if (q == null) {
       _last = null;
       return const LiveQrView();

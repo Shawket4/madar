@@ -49,7 +49,8 @@ class UpdateBookingRequest {
 
   final int? durationMinutes;
 
-  /// Keep the booking when no table fits after a move (default true).
+  /// Keep the booking when no table fits after a move (default true, for older
+  /// dashboards). Sent `true` without `bookings.force`, it counts as `false`.
   final bool? force;
 
   final String? guestName;

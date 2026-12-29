@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-const _items = '1× Milkshake Sash (Classic), 1× Matcha Sash (Glass Cup)';
+const _items = '1× Milkshake House (Classic), 1× Matcha House (Glass Cup)';
 
 FlowUnitView _unit(String id, String number, {String? items}) => FlowUnitView(
   id: id,
@@ -130,10 +130,7 @@ void main() {
 
   testWidgets('a tablet shows the items in their own column', (tester) async {
     await _pump(tester, const Size(1194, 834));
-    expect(
-      find.text(coreWord('queue.col_items').toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(coreWord('queue.col_items')), findsOneWidget);
     expect(find.text(_items), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _capture(tester, 'orders-segment-tablet');

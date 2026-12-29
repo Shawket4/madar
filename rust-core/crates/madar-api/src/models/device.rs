@@ -104,6 +104,14 @@ pub struct Device {
         skip_serializing_if = "Option::is_none"
     )]
     pub retired_at: Option<Option<String>>,
+    /// Does it stay in the shop? `true`: fixed, powered, its app in front. `false`: carried around. Null: nobody was asked yet. A kitchen screen that stays also keeps its branch's PIN checks (the offline bundle).
+    #[serde(
+        rename = "stays_in_shop",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stays_in_shop: Option<Option<bool>>,
 }
 
 impl Device {
@@ -135,6 +143,7 @@ impl Device {
             plan_inactive: None,
             platform: None,
             retired_at: None,
+            stays_in_shop: None,
         }
     }
 }

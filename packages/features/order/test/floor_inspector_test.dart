@@ -19,6 +19,7 @@ FloorTableStateView _table({
   double x = 0,
   double y = 0,
   String id = 't1',
+  String bookingStatus = 'confirmed',
 }) => FloorTableStateView(
   id: id,
   label: id.toUpperCase(),
@@ -34,7 +35,7 @@ FloorTableStateView _table({
   seatedAt: status == 'seated' ? _ago(20) : null,
   bookingId: booking == null ? null : 'b1',
   bookingGuest: booking,
-  bookingStatus: booking == null ? null : 'confirmed',
+  bookingStatus: booking == null ? null : bookingStatus,
   bookingHeldFrom: booking == null ? null : _ago(5),
   bookingStartsAt: booking == null ? null : _ago(-10),
 );
@@ -61,6 +62,7 @@ Future<_Recorder> _pumpDetail(
   required FloorTableStateView table,
   TicketView? ticket,
   bool canCharge = true,
+  String? paying,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 1200);
@@ -78,6 +80,7 @@ Future<_Recorder> _pumpDetail(
           locale: 'en',
           word: (k) => k,
           canCharge: canCharge,
+          paying: paying,
           onAction: rec.call,
         ),
       ),
@@ -117,6 +120,43 @@ void main() {
         'floor.action.openBill',
         'floor.action.unseat',
       ]);
+    });
+
+    testWidgets('a bill being paid on another till is said on its table', (
+      tester,
+    ) async {
+      final table = _table(status: 'seated');
+      await _pumpDetail(tester, table: table, ticket: _ticket());
+      expect(find.byKey(const ValueKey('floor.paying')), findsNothing);
+      await _pumpDetail(
+        tester,
+        table: table,
+        ticket: _ticket(),
+        paying: 'Being paid on Till 2',
+      );
+      expect(find.text('Being paid on Till 2'), findsOneWidget);
+    });
+
+    testWidgets('who sits there: a walk-in is not the party still to come', (
+      tester,
+    ) async {
+      final said = find.textContaining('Nadine');
+      await _pumpDetail(
+        tester,
+        table: _table(status: 'seated', booking: 'Nadine'),
+      );
+      expect(said, findsNothing);
+      await _pumpDetail(tester, table: _table(booking: 'Nadine'));
+      expect(said, findsWidgets, reason: 'nobody there yet: kept for her');
+      await _pumpDetail(
+        tester,
+        table: _table(
+          status: 'seated',
+          booking: 'Nadine',
+          bookingStatus: 'seated',
+        ),
+      );
+      expect(said, findsWidgets, reason: 'her own party');
     });
 
     testWidgets('a bill: charge first, then round, move, open, void', (
@@ -160,6 +200,7 @@ void main() {
       await _pumpDetail(tester, table: _table(booking: 'Omar'));
       expect(_actionKeys(tester), [
         'floor.action.seatBooking',
+        'floor.action.seatElsewhere',
         'floor.action.noShow',
         'floor.action.walkIn',
       ]);

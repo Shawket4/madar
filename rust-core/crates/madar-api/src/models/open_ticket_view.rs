@@ -13,6 +13,25 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpenTicketView {
+    /// The id of the closed bill this one was opened after (`added_after_payment` says it in words).
+    #[serde(
+        rename = "added_after",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub added_after: Option<Option<uuid::Uuid>>,
+    /// \"Added after payment\": the bill was opened by a round that came after its party had paid. The table they paid at, else that bill's number. Left out of every other bill, as before there were any.
+    #[serde(
+        rename = "added_after_payment",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub added_after_payment: Option<Option<String>>,
+    /// That bill was voided, not paid. Left out when false.
+    #[serde(rename = "added_after_void", skip_serializing_if = "Option::is_none")]
+    pub added_after_void: Option<bool>,
     /// The bill as the SERVER prices it — see [`TicketBill`]. This is the figure the till shows and the drawer collects, because it is the figure the settle will book; `subtotal` above is only its first line.
     #[serde(rename = "bill", skip_serializing_if = "Option::is_none")]
     pub bill: Option<Box<models::TicketBill>>,
@@ -26,6 +45,14 @@ pub struct OpenTicketView {
     pub booking_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// The bill's own key, made by the device that opened it. Only in a branch whose hub is on, as are `rounds` and `added_after`.
+    #[serde(
+        rename = "client_key",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_key: Option<Option<uuid::Uuid>>,
     /// The customer this bill belongs to, when one is known (design §2.5): a table-QR guest who gave a phone, the party's booking, or one the waiter attached. `customer_name` is the free-text snapshot and may be set without it. Settling carries it onto the sale.
     #[serde(
         rename = "customer_id",
@@ -111,6 +138,13 @@ pub struct OpenTicketView {
     )]
     pub ready_at: Option<Option<String>>,
     #[serde(
+        rename = "rounds",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rounds: Option<Option<Vec<models::OpenTicketRoundView>>>,
+    #[serde(
         rename = "settled_at",
         default,
         with = "::serde_with::rust::double_option",
@@ -179,9 +213,13 @@ impl OpenTicketView {
         subtotal: i64,
     ) -> OpenTicketView {
         OpenTicketView {
+            added_after: None,
+            added_after_payment: None,
+            added_after_void: None,
             bill: None,
             booking_id: None,
             branch_id,
+            client_key: None,
             customer_id: None,
             customer_name: None,
             discount_id: None,
@@ -197,6 +235,7 @@ impl OpenTicketView {
             order_id: None,
             ready: None,
             ready_at: None,
+            rounds: None,
             settled_at: None,
             status,
             subtotal,

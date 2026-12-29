@@ -448,6 +448,9 @@ pub struct OrderFull {
         skip_serializing_if = "Option::is_none"
     )]
     pub waiter_name: Option<Option<String>>,
+    /// Each payment of the bill, where the till names them (a branch with a hub). On the single-order detail only; absent when there is none.
+    #[serde(rename = "bill_payments", skip_serializing_if = "Option::is_none")]
+    pub bill_payments: Option<Vec<models::BillPayment>>,
     /// The deals applied to this sale (combos module). Additive.
     #[serde(rename = "deals", skip_serializing_if = "Option::is_none")]
     pub deals: Option<Vec<models::OrderDeal>>,
@@ -569,6 +572,7 @@ impl OrderFull {
             voided_by: None,
             waiter_id: None,
             waiter_name: None,
+            bill_payments: None,
             deals: None,
             delivery: None,
             items,

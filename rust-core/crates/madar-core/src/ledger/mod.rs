@@ -662,6 +662,13 @@ pub(crate) fn delete_row(conn: &Connection, ty: &str, key: &str) -> CoreResult<u
     Ok(conn.execute(&format!("DELETE FROM {table} WHERE {kcol}=?1"), [key])? as u32)
 }
 
+/// The server booked a refund as cash that left the drawer: it was more than the
+/// sale had left. The two rows have one key, and only the cash counts.
+pub(crate) fn cash_took_refunds_place(conn: &Connection, key: &str) -> CoreResult<bool> {
+    let booked = stored_meta(conn, T_REFUND, key)?.is_some_and(|r| r.srv_seq > 0);
+    Ok(!booked && delete_row(conn, T_REFUND, key)? > 0)
+}
+
 #[cfg(test)]
 mod prop_tests;
 #[cfg(test)]

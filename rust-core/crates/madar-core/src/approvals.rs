@@ -89,6 +89,22 @@ pub(crate) fn effective_from(g: &AuthzGrants) -> EffectiveSet {
     }
 }
 
+/// The kinds of role a teller row says its person holds at its branch.
+fn kinds_of_row(row: &serde_json::Value) -> madar_authz::Kinds {
+    let mut kinds = madar_authz::Kinds::default();
+    for k in row
+        .get("role_kinds")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .filter_map(madar_authz::RoleKind::parse)
+    {
+        kinds.insert(k);
+    }
+    kinds
+}
+
 pub(crate) fn request(
     cap: Cap,
     amount_minor: Option<i64>,
@@ -294,6 +310,34 @@ impl MadarCore {
             .filter(|s| !s.is_empty())
     }
 
+    /// What a limit on voiding this bill, or one line of it, is judged on, as
+    /// the server judges it (`madar_authz::acts::TicketVoidAsk`): did the
+    /// signed-in person open it, and what comes off. From this device's copy,
+    /// never the network; what is not here stays unknown, and an unknown figure
+    /// never slips under a limit.
+    pub(crate) fn ticket_void_ask(
+        &self,
+        ticket_id: &str,
+        item_id: Option<&str>,
+    ) -> madar_authz::acts::TicketVoidAsk {
+        let bill = self.cached_ticket(ticket_id).map(|(_, view)| view);
+        let me = self.current_session().map(|s| s.user_id);
+        madar_authz::acts::TicketVoidAsk {
+            own: bill
+                .as_ref()
+                .and_then(|b| b.waiter_id.as_ref())
+                .map(|w| me.as_ref() == Some(w)),
+            amount_minor: bill.as_ref().and_then(|b| match item_id {
+                Some(item) => b
+                    .lines
+                    .iter()
+                    .find(|l| l.id == item)
+                    .map(|l| l.line_total_minor),
+                None => Some(b.subtotal_minor),
+            }),
+        }
+    }
+
     /// A manager approves voiding a bill (`item_id = None`) or one of its lines,
     /// bound to that bill or line (TILL-6).
     pub fn approve_ticket_void(
@@ -302,16 +346,18 @@ impl MadarCore {
         ticket_id: String,
         item_id: Option<String>,
     ) -> Result<ApprovalView, CoreError> {
-        let act = match item_id.filter(|i| !i.is_empty()) {
+        let item_id = item_id.filter(|i| !i.is_empty());
+        let ask = self.ticket_void_ask(&ticket_id, item_id.as_deref());
+        let mut req = ask.request();
+        if ask.amount_minor.is_none() {
+            // Not known here: the server has the figure, and none is made up.
+            req.amount = None;
+        }
+        let act = match item_id {
             Some(item) => format!("line:{item}"),
             None => format!("ticket:{}", self.server_ticket_id(&ticket_id)),
         };
-        self.approve_request_on(
-            approver_pin,
-            &Request::of(Cap::TicketsVoid),
-            None,
-            Some(act),
-        )
+        self.approve_request_on(approver_pin, &req, None, Some(act))
     }
 
     /// A manager approves `cap_key` for the signed-in person by typing their
@@ -358,6 +404,18 @@ impl MadarCore {
     /// approval to (`order:<id>`, `ticket:<id>`, `line:<id>`, `till:<id>`,
     /// `flags:<branch>`).
     pub(crate) fn approve_request_on(
+        &self,
+        approver_pin: String,
+        req: &Request,
+        actor: Option<&str>,
+        act: Option<String>,
+    ) -> Result<ApprovalView, CoreError> {
+        let given = self.approve_request_here(approver_pin.clone(), req, actor, act)?;
+        self.hub_keep_pin(&given.id, &approver_pin);
+        Ok(given)
+    }
+
+    fn approve_request_here(
         &self,
         approver_pin: String,
         req: &Request,
@@ -450,11 +508,9 @@ impl MadarCore {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
             })?;
-        can_approve(&effective_from(&grants), &approver_id, &subject, req).map_err(|w| {
-            CoreError::Forbidden {
-                resource: "approval".into(),
-                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
-            }
+        can_approve(&grants, &approver_id, &subject, req).map_err(|w| CoreError::Forbidden {
+            resource: "approval".into(),
+            action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
         })?;
         Ok(ApprovalView {
             id: uuid::Uuid::new_v4().to_string(),
@@ -474,11 +530,10 @@ impl MadarCore {
     /// (a row can be edited on the device, a signature cannot) unless their row
     /// is newer, by the same rule as the signed-in person's own rights
     /// (`adopt_feed_permissions`).
-    pub(crate) fn grants_at(
-        &self,
-        branch: &str,
-        user: &str,
-    ) -> Option<crate::session::AuthzGrants> {
+    /// With the kinds of role they hold there, which some acts ask of an
+    /// approver (`madar_authz::needs_a_manager`): a row that names none is
+    /// nobody's manager.
+    pub(crate) fn grants_at(&self, branch: &str, user: &str) -> Option<EffectiveSet> {
         let row = crate::sync_pull::rows_of_type(&self.store, branch, "teller")
             .into_iter()
             .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(user));
@@ -487,13 +542,15 @@ impl MadarCore {
             .and_then(|r| r.get("authz_epoch"))
             .and_then(|x| x.as_i64())
             .unwrap_or(i64::MIN);
-        let of_row = row
-            .as_ref()
-            .and_then(crate::sync_pull::grants_from_teller_row);
+        let of_row = row.as_ref().and_then(|row| {
+            let mut eff = effective_from(&crate::sync_pull::grants_from_teller_row(row)?);
+            eff.kinds = kinds_of_row(row);
+            Some(eff)
+        });
         let Some(list) = self.verified_snapshot(branch) else {
             return of_row;
         };
-        let signed = crate::authz_snapshot::grants_for(&list, user);
+        let signed = list.user(user).filter(|u| u.active).map(|u| u.eff.clone());
         if list.org_epoch >= row_epoch {
             signed.or(of_row)
         } else {
@@ -530,11 +587,9 @@ impl MadarCore {
                 resource: "approval".into(),
                 action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
             })?;
-        can_approve(&effective_from(&grants), &approver_id, "", req).map_err(|w| {
-            CoreError::Forbidden {
-                resource: "approval".into(),
-                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
-            }
+        can_approve(&grants, &approver_id, "", req).map_err(|w| CoreError::Forbidden {
+            resource: "approval".into(),
+            action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
         })?;
         Ok((approver_id, approver_name))
     }

@@ -304,6 +304,39 @@ void main() {
       await h.shot('basira/area');
     });
 
+    testWidgets('REP-BAS-024 bar: a touched item with an unknown cost reads '
+        '"—", never 0.00', (tester) async {
+      final h = await pumpBasira(tester);
+      await _answer(h, [
+        _block(
+          viz: 'bar',
+          columns: [
+            _col('item', 'Item', 'label'),
+            _col('cost', 'Cost', 'money'),
+          ],
+          rows: [
+            {'item': 'Latte', 'cost': 1200},
+            {'item': 'Mocha', 'cost': null},
+          ],
+        ),
+      ]);
+      final d = tester.widget<BarChart>(_inCard(find.byType(BarChart))).data;
+      String tip(int i) {
+        final g = d.barGroups[i];
+        final item = d.barTouchData.touchTooltipData.getTooltipItem(
+          g,
+          i,
+          g.barRods.first,
+          0,
+        );
+        return [for (final s in item!.children!) s.toPlainText()].join();
+      }
+
+      expect(tip(0), contains('12.00'));
+      expect(tip(1), contains('—'));
+      expect(tip(1), isNot(contains('0.00')));
+    });
+
     testWidgets('REP-BAS-023 bar: at most two measures; labels tilt past '
         'six', (tester) async {
       final h = await pumpBasira(tester);
@@ -568,14 +601,16 @@ void main() {
           {'d': 'Mon', 'h': '10', 'v': 10},
           {'d': 'Mon', 'h': '09', 'v': 5},
           {'d': 'Tue', 'h': '09', 'v': 0},
+          {'d': 'Wed', 'h': '09', 'v': null},
         ],
         'd',
         'h',
         'v',
       );
-      expect(g.rows, ['Mon', 'Tue']);
+      expect(g.rows, ['Mon', 'Tue', 'Wed']);
       expect(g.cols, ['09', '10']);
       expect(g.value('Tue', '10'), 0);
+      expect(g.value('Wed', '09'), isNull);
       expect(g.opacity(0), 0.06);
       expect(g.opacity(10), closeTo(1, 1e-9));
       expect(g.opacity(5), closeTo(0.575, 1e-9));

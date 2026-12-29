@@ -762,11 +762,36 @@ class _BookingsList extends ConsumerWidget {
                       tone: DashTone.warning,
                       small: true,
                     )
-                  : MadarClippedText(
-                      bookingTablesText(t, b),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashType.body.copyWith(color: c.textPrimary),
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MadarClippedText(
+                          bookingTablesText(t, b),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashType.body.copyWith(color: c.textPrimary),
+                        ),
+                        if (bookingStory(b).contains(BookingStory.chosen))
+                          MadarClippedText(
+                            t('bookings.choseTable'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashType.small.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        if ((b.tablesUnconfirmed ?? false) &&
+                            b.status == 'confirmed')
+                          MadarClippedText(
+                            t('bookings.checkPair'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashType.meta.copyWith(
+                              color: DashTone.warning.foreground(c),
+                            ),
+                          ),
+                      ],
                     ),
             ),
             DashColumn<BookingView>(
@@ -865,6 +890,8 @@ class BookingGuestCell extends ConsumerWidget {
     final b = booking;
     final muted = DashType.small.copyWith(color: c.textSecondary);
     final notes = b.notes;
+    final fmt = ref.watch(formatProvider);
+    final story = bookingStory(b);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -880,13 +907,33 @@ class BookingGuestCell extends ConsumerWidget {
             ),
             if (b.source == 'public')
               DashBadge(t('bookings.online'), outline: true),
+            if (story.contains(BookingStory.here))
+              DashStatusPill(
+                label: t('bookings.here'),
+                tone: DashTone.success,
+                small: true,
+              ),
+            if (story.contains(BookingStory.onTheWay))
+              DashStatusPill(
+                label: switch (b.expectedAt) {
+                  final due? => t(
+                    'bookings.onTheWayAbout',
+                    args: {'time': fmt.fmtTime(due)},
+                  ),
+                  null => t('bookings.onTheWay'),
+                },
+                tone: DashTone.success,
+                small: true,
+              ),
+            if (story.contains(BookingStory.cameAfterAll))
+              DashStatusPill(label: t('bookings.cameAfterAll'), small: true),
             if (isLateBooking(b, now))
               DashStatusPill(
                 label: t('bookings.late'),
                 tone: DashTone.warning,
                 small: true,
               )
-            else if (isHeldBooking(b, now))
+            else if (b.arrivedAt == null && isHeldBooking(b, now))
               DashStatusPill(
                 label: t('bookings.dueNow'),
                 tone: DashTone.warning,

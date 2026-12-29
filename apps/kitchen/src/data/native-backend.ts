@@ -1,6 +1,7 @@
 import { Paths } from "expo-file-system";
 import { KitchenCore, KitchenError, type KitchenListener } from "madar-kitchen-core";
 
+import { HubDevice } from "@/lib/hub-device";
 import type { Backend } from "./backend";
 import { KitchenFailure } from "./backend";
 import type { DeviceMode, Route } from "./types";
@@ -33,6 +34,8 @@ export function nativeBackend(): Backend {
   const dir = decodeURI(Paths.document.uri.replace(/^file:\/\//, "")) + "madar-kitchen";
   const core = new KitchenCore(dir, API, ENV, "ar");
 
+  const hub = new HubDevice(core, () => require("@/lib/hub-host").hubHost);
+
   return {
     mock: false,
     state() {
@@ -48,7 +51,11 @@ export function nativeBackend(): Backend {
         pending: s.pending,
       };
     },
-    activate: (code) => call(() => core.activate(code)),
+    activate: (code, stays) =>
+      call(() => {
+        core.setStaysInShop(stays);
+        return core.activate(code);
+      }),
     ensureSession: () => call(() => core.ensureSession()),
     setPushToken: (token, locale, platform) => call(() => core.setPushToken(token, locale, platform)),
     stations: () => call(() => core.stations()),
@@ -69,6 +76,8 @@ export function nativeBackend(): Backend {
     },
     stopRealtime: () => core.stopRealtime(),
     setLocale: (locale) => core.setLocale(locale),
+    hubEnsure: () => hub.ensure(),
+    hubInFront: (front) => hub.inFront(front),
     lanStart: () => call(() => core.lanStart()),
     lanStop: () => core.lanStop(),
     lanStatus: () => {

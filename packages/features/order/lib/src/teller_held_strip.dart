@@ -269,7 +269,7 @@ class TellerHeldStrip extends ConsumerWidget {
                 MadarButton(
                   label: draft.tableLabel == null
                       ? bridge.tr(key: 'tables.assign')
-                      : '${bridge.tr(key: 'order.table')} · ${draft.tableLabel}',
+                      : '${bridge.tr(key: 'order.table')} · ${MadarFormat.isolate(draft.tableLabel!)}',
                   icon: 'square.grid.2x2',
                   variant: MadarButtonVariant.outline,
                   onTap: () => unawaited(() async {
@@ -325,6 +325,9 @@ class TellerHeldStrip extends ConsumerWidget {
     return name == null ? tableLabel : '$name · $tableLabel';
   }
 }
+
+/// Room for the folded button's figure, two digits at text size 1.
+const double kParkedFigureWidth = 20;
 
 /// The parked orders folded into one button ("2 parked ▾") wherever the
 /// cart cannot name every chip; it opens them as a list. Every row does what its chip does: a tap
@@ -412,57 +415,65 @@ class ParkedFoldButton extends StatelessWidget {
                   color: colors.warningBg,
                   borderRadius: BorderRadius.circular(Radii.sm),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: Space.xs,
-                  children: [
-                    MadarGlyphIcon(
-                      MadarGlyph.pause,
-                      size: IconSize.xs,
-                      color: colors.warning,
-                    ),
-                    Flexible(
-                      // The words while they fit; else the figure, with the
-                      // words still the button's spoken name and its hint.
-                      child: LayoutBuilder(
-                        builder: (context, box) {
-                          final style = MadarType.bodySm.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: colors.textPrimary,
-                          );
-                          final painter = TextPainter(
-                            text: TextSpan(
-                              text: label,
-                              style: DefaultTextStyle.of(
-                                context,
-                              ).style.merge(style),
-                            ),
-                            textDirection: Directionality.of(context),
-                            textScaler: MediaQuery.textScalerOf(context),
-                            maxLines: 1,
-                          )..layout();
-                          final fits = painter.width <= box.maxWidth;
-                          painter.dispose();
-                          return MadarClippedText(
-                            fits ? label : '$count',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: fits
-                                ? style
-                                : MadarType.num.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: colors.textPrimary,
-                                  ),
-                          );
-                        },
+                child: LayoutBuilder(
+                  // The figure before the chevron, where only one has room.
+                  builder: (context, room) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Space.xs,
+                    children: [
+                      MadarGlyphIcon(
+                        MadarGlyph.pause,
+                        size: IconSize.xs,
+                        color: colors.warning,
                       ),
-                    ),
-                    MadarGlyphIcon(
-                      MadarGlyph.chevronDown,
-                      size: IconSize.xs,
-                      color: colors.textSecondary,
-                    ),
-                  ],
+                      Flexible(
+                        // The words while they fit; else the figure, with the
+                        // words still the button's spoken name and its hint.
+                        child: LayoutBuilder(
+                          builder: (context, box) {
+                            final style = MadarType.bodySm.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.textPrimary,
+                            );
+                            final painter = TextPainter(
+                              text: TextSpan(
+                                text: label,
+                                style: DefaultTextStyle.of(
+                                  context,
+                                ).style.merge(style),
+                              ),
+                              textDirection: Directionality.of(context),
+                              textScaler: MediaQuery.textScalerOf(context),
+                              maxLines: 1,
+                            )..layout();
+                            final fits = painter.width <= box.maxWidth;
+                            painter.dispose();
+                            return MadarClippedText(
+                              fits ? label : '$count',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: fits
+                                  ? style
+                                  : MadarType.num.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.textPrimary,
+                                    ),
+                            );
+                          },
+                        ),
+                      ),
+                      if (room.maxWidth >=
+                          (IconSize.xs + Space.xs) * 2 +
+                              MediaQuery.textScalerOf(
+                                context,
+                              ).scale(kParkedFigureWidth))
+                        MadarGlyphIcon(
+                          MadarGlyph.chevronDown,
+                          size: IconSize.xs,
+                          color: colors.textSecondary,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -689,7 +700,7 @@ Future<void> editLiveOrderName(
                   return MadarButton(
                     label: label == null
                         ? bridge.tr(key: 'tables.assign')
-                        : '${bridge.tr(key: 'order.table')} · $label',
+                        : '${bridge.tr(key: 'order.table')} · ${MadarFormat.isolate(label)}',
                     icon: 'square.grid.2x2',
                     variant: MadarButtonVariant.outline,
                     onTap: () => unawaited(() async {

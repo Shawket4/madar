@@ -200,6 +200,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     double? discountValue,
   });
 
+  /// Asked before Charge opens for a bill: has this till taken its payment
+  /// already? The key of the words that say so, empty when it has not.
+  String billPaidKey({required String ticketId});
+
   /// A bill re-priced with rewards, under the settle's discount.
   TicketBillView? billWithRewards({
     required String ticketId,
@@ -207,6 +211,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? discountType,
     double? discountValue,
     required bool waiveService,
+  });
+
+  /// "They're here", still to be seated. Shown at once and queued.
+  Future<void> bookingArrived({required String bookingId});
+
+  /// The times a day (today when `None`) offers a party, with the table each
+  /// would get. Asks the server; offline it says so.
+  Future<BookingDayView> bookingTimes({
+    String? date,
+    required int partySize,
+    String? moving,
   });
 
   Future<List<BranchOpenTillView>> branchOpenTills();
@@ -571,6 +586,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   Future<ReceiptView> checkout({String? tableId, required CheckoutInput input});
 
+  /// "Wait": kept on this device, and said again when the guest is here.
+  void clashWait({required String bookingId});
+
   /// Decide what a captured string is: a whole member token, a phone number,
   /// or neither yet.
   ///
@@ -655,6 +673,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   });
+
+  /// Take a booking. Asks the server and never queues: with no answer no
+  /// booking is taken.
+  Future<BookingView> createBooking({required NewBookingInput input});
 
   /// Add a customer; usable at once, synced through the queue.
   CustomerView createCustomer({required String name, String? phone});
@@ -767,8 +789,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// Allowed / needs a manager / refused for voiding a bill or one of its
-  /// lines (`tickets.void`). Offline.
-  ActDecisionView decideTicketVoid();
+  /// lines (`tickets.void`), judged on that bill's figures. Offline.
+  ActDecisionView decideTicketVoid({required String ticketId, String? itemId});
 
   /// Advance one step in the lifecycle from `current` (received→confirmed→…→
   /// delivered). Errors if there's no further forward step.
@@ -932,6 +954,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   Future<void> forceCloseTill({required String tillId, required String reason});
 
+  /// The same with a manager's PIN, for someone who may not do it alone.
+  Future<void> forceCloseTillApproved({
+    required String tillId,
+    required String reason,
+    ApprovalView? approval,
+  });
+
   /// A duration in seconds: `42m`, `1h 05m`, `2d 03h` (Arabic `42 د`…).
   String formatElapsed({required PlatformInt64 secs});
 
@@ -978,6 +1007,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required int line,
   });
 
+  /// Give a booking this table instead of its own: a guest who is here is
+  /// seated at it (offline too), one still to come is moved by the server.
+  Future<void> giveBookingTable({
+    required String bookingId,
+    required String tableId,
+  });
+
   /// Cached ACL check (optimistic while offline).
   bool hasPermission({required String resource, required String action});
 
@@ -1001,6 +1037,119 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? startedAt,
     String? ontoTableId,
   });
+
+  /// The bill on an open Charge sheet is being asked for through the internet:
+  /// what to say meanwhile. `None` otherwise.
+  String? hubAsking({required String ticketId});
+
+  /// Every bill someone is charging or whose payment must be looked at.
+  List<HubBillView> hubBills();
+
+  /// The guest's card is going into the machine.
+  void hubCardStarted({required String ticketId});
+
+  /// The Charge sheet opened, or its figures changed: nobody else can charge
+  /// the bill until it is paid or let go. `checked`: the cashier looked,
+  /// after "may have taken payment". What comes back is to be read before
+  /// the money is taken.
+  Future<String?> hubCharge({
+    required String ticketId,
+    required String tillId,
+    required List<CheckoutRedemption> loyaltyRedemptions,
+    String? discountType,
+    double? discountValue,
+    required bool waiveService,
+    required bool checked,
+  });
+
+  /// Charge a shared bill on this till with no main device possible, by a
+  /// manager's word and a reason. The next `hub_charge` and the settle go
+  /// through; a phone is always refused.
+  void hubChargeAlone({
+    required String ticketId,
+    required String reason,
+    ApprovalView? approval,
+  });
+
+  /// The answer to one of `hub_unfinished`: the money went back, or never did.
+  void hubFinish({required String key, required bool gave});
+
+  /// The app went behind another one (`false`) or came back.
+  Future<void> hubInFront({required bool front});
+
+  /// The sheet closed with nothing taken, or the machine declined the card.
+  void hubLetGo({required String ticketId, required bool declined});
+
+  /// A manager's PIN lets the signed-in person work on this device though the
+  /// main device's list lacks them (`HUB_PERSON`).
+  Future<void> hubLetMeIn({
+    required String reason,
+    required ApprovalView approval,
+  });
+
+  /// The till the shop knows the signed-in person to have open somewhere.
+  String? hubMyOpenTill();
+
+  /// A new secret for the system's key storage. Store it, read it back, and
+  /// give what was read to `hub_unlock`. Never log it.
+  String hubNewSecret();
+
+  /// Two tills were paid for this sale's bill: its payments with money left,
+  /// for the person to pick the one a refund gives back. Empty otherwise.
+  List<HubPaymentView> hubPayments({required String orderId});
+
+  /// The bill on the Charge sheet was given to this device and nobody can say
+  /// that it still is: what to tell the person. `None` otherwise.
+  String? hubRanOut({required String ticketId});
+
+  /// Let a bill go whose device is gone (a manager).
+  Future<void> hubReleaseBill({
+    required String ticketId,
+    ApprovalView? approval,
+  });
+
+  /// What the card machine of a device that is gone says (a manager):
+  /// `reference` is the machine's own number, `None` when it took nothing.
+  Future<void> hubResolvePayment({
+    required String ticketId,
+    required String paymentMethodId,
+    String? reference,
+    ApprovalView? approval,
+  });
+
+  /// More money was given back on this sale than was paid: what to say.
+  String? hubSaleWarning({required String orderId});
+
+  /// What the app must do for the branch's hub here; all false where the
+  /// branch has none.
+  HubSetupView hubSetup();
+
+  /// Seconds until bills can be charged here, for a countdown.
+  int? hubStartingSeconds();
+
+  /// The shop's main device now.
+  HubStatusView hubStatus();
+
+  /// The bill on an open Charge sheet is still this device's to charge.
+  /// `false`: its claim ended, and the sheet asks again.
+  bool hubStillMine({required String ticketId});
+
+  /// `HUB_PAID_ELSEWHERE`, and the cashier did take this money too: it is
+  /// booked as a second payment, and flagged.
+  void hubTookIt({required String ticketId});
+
+  /// Money the main device allowed to go back, with nobody here to hear it.
+  List<HubUnfinishedView> hubUnfinished();
+
+  /// Open this device's key with the secret the system's storage gave.
+  Future<void> hubUnlock({required String secret});
+
+  /// The same on Windows and Linux, where the core keeps the secret.
+  Future<void> hubUnlockDesktop();
+
+  /// Seconds left to take the money of a bill this phone was given through
+  /// the internet; it asks again by itself before that. `None` otherwise.
+  int? hubYesSeconds({required String ticketId});
 
   /// Ignore a tap. It leaves this till at once, connection or not.
   Future<void> ignoreTap({required String tapId});
@@ -1054,6 +1203,21 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Un-bump a kitchen line (undo a mistaken bump). Same outbox-first path.
   Future<void> kdsUnbump({required String itemId});
 
+  /// Remember a counter sale's kitchen papers, once it has landed: the ones
+  /// in `unsent` wait to be printed, the rest the kitchen already has.
+  /// Nothing when this till prints none by itself.
+  Future<void> keepSalePapers({
+    required String orderId,
+    String? orderRef,
+    required List<CartLineView> lines,
+    required List<CartLineView> unsent,
+    String? tableLabel,
+    required bool dineIn,
+    String? orderNote,
+    String? kitchenNote,
+    String? soldBy,
+  });
+
   /// This till's say on automatic kitchen chits: `follow` (default), `always`
   /// or `never`. Device-local.
   String kitchenChitOverride();
@@ -1064,6 +1228,33 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required CartLineView line,
     String? tableLabel,
     String? ticketRef,
+  });
+
+  /// A printer took this paper: no device asks about it any more.
+  void kitchenPaperPrinted({required String id});
+
+  /// What has not printed twenty seconds after it was sent, on this device
+  /// or another of the shop, and when to ask again.
+  KitchenPapersNotice kitchenPapersDue({required bool hasPrinter});
+
+  /// Not needed: nobody is asked about `act` again. `false`: nothing waited.
+  bool kitchenPapersLetGo({required String act});
+
+  /// Print here: what did not print of `act`, on this device's printer (the
+  /// section's own when it has none). One tried before says REPRINT.
+  List<KitchenPaperView> kitchenPapersPrintHere({
+    required String act,
+    required int width,
+    required PrinterBrand tillBrand,
+    required bool hasPrinter,
+  });
+
+  /// The kitchen papers this device prints now, by itself: its own rounds,
+  /// sales and cancelled slips, each once. Asking takes them.
+  List<KitchenPaperView> kitchenPapersToPrint({
+    required int width,
+    required PrinterBrand tillBrand,
+    required bool hasPrinter,
   });
 
   /// A fired round's automatic chits for one of its lines, each dish routed
@@ -1306,6 +1497,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<void> mirrorTableStatus({
     required String tableId,
     required String status,
+  });
+
+  /// Move a booking to another time, table or party size. An empty
+  /// `table_ids` keeps the table when it still fits. Asks the server.
+  Future<BookingView> moveBooking({
+    required String bookingId,
+    String? startsAt,
+    int? partySize,
+    required List<String> tableIds,
+    required bool force,
   });
 
   // HINT: Make it `#[frb(sync)]` to let it become the default constructor of Dart class.
@@ -1653,7 +1854,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// Refund naming the items it is for (their stock is logged as waste),
-  /// with a manager's approval when one was needed.
+  /// with a manager's approval when one was needed. `payment_id`: the one that
+  /// is given back, when two tills were paid for the bill (`hub_payments`).
   Future<void> refundOrderLinesApproved({
     required String orderId,
     required PlatformInt64 amountMinor,
@@ -1662,11 +1864,18 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? note,
     required List<RefundLinePick> lines,
     ApprovalView? approval,
+    String? paymentId,
   });
 
   /// The sale's lines and how many units of each may still be refunded.
   /// Refunded items were served: their stock stays deducted as waste.
   Future<List<RefundableLineView>> refundableLines({required String orderId});
+
+  /// Give a refused bill another table, or none, and send it again.
+  Future<TicketFiredView> refusedBillTable({
+    required String ticketId,
+    String? tableId,
+  });
 
   /// Give a restored draft's claim back without changes (the "never mind"
   /// path out of a resume).
@@ -1825,8 +2034,26 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// The party arrived: mark the booking seated (optionally on another
   /// table). Optimistic-local + queued. Fire their ticket with `booking_id`
-  /// to link it.
+  /// to link it. A table that is not free is refused
+  /// (`BOOKED_TABLE_BUSY`).
   Future<void> seatBooking({required String bookingId, String? tableId});
+
+  /// Seat a booked party at these tables (two when pushed together; empty:
+  /// the ones booked). A table that is not free is refused with the code
+  /// `BOOKED_TABLE_BUSY`. `already_here`: the people sitting there are this
+  /// party. `they_left`: nobody is there any more; an unpaid bill comes off
+  /// the table and stays open. Optimistic-local + queued.
+  Future<void> seatBookingAt({
+    required String bookingId,
+    required List<String> tableIds,
+    required bool alreadyHere,
+    required bool theyLeft,
+  });
+
+  /// Where a booked party can sit now: why their own table cannot be used,
+  /// the free ones best fit first, and the tables with people at them. A
+  /// local read.
+  Future<SeatOptionsView> seatOptions({required String bookingId});
 
   /// SEAT a party: take the table, and nothing else.
   ///
@@ -1837,6 +2064,21 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `covers`: how many sat down, when the host counted — kept on every
   /// device and on the server's hold.
   Future<void> seatTable({required String tableId, int? covers});
+
+  /// Before anyone is seated at `table_id`: its next booking when it starts
+  /// within the branch's usual stay, and a table that would do instead.
+  /// `booking_id`: the booked party being seated, whose own booking is not
+  /// in their way. A local read; it never touches the network.
+  WalkInWarningView? seatingCheck({
+    required String tableId,
+    int? covers,
+    String? bookingId,
+  });
+
+  /// Send a bill the server refused again, or its refused rounds, under the
+  /// same keys. `refused` in the answer: still not taken, and the bill's own
+  /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.
+  Future<TicketFiredView> sendBillAgain({required String ticketId});
 
   /// Best-effort raw-TCP send of pre-rendered ESC/POS bytes to a network
   /// (JetDirect / port 9100) thermal printer.
@@ -2084,6 +2326,19 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// and the device id (printer settings kept) → the device-setup screen.
   Future<void> startReconfigure();
 
+  /// The party stays `minutes` more than expected. Offline too; it moves and
+  /// cancels nothing.
+  Future<void> stayLonger({required String tableId, required int minutes});
+
+  /// The times to pick from for "Until a set time". Local.
+  List<StayTimeView> stayTimes({required String tableId});
+
+  /// The party stays until `at`, one of `stay_times`.
+  Future<void> stayUntil({required String tableId, required String at});
+
+  /// Back to the usual estimate.
+  Future<void> stayUsual({required String tableId});
+
   /// Take a rider off the list. Past orders keep their name. Live.
   Future<void> stopRider({required String riderId});
 
@@ -2256,6 +2511,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String lineKey,
   });
 
+  /// "Not here yet": seated by mistake, so the booking waits again. `false`
+  /// when its table was taken meanwhile. `keep_table`: somebody else sits
+  /// there and keeps the table and the bill. Optimistic-local + queued.
+  Future<bool> unseatBooking({
+    required String bookingId,
+    required bool keepTable,
+  });
+
+  /// What "Not here yet" finds at the party's table. A local read.
+  Future<UnseatView> unseatCheck({required String bookingId});
+
   /// Give a table back without a sale: they left before ordering, or the
   /// wrong table was tapped. Frees it outright — nobody ate, so there is
   /// nothing to bus.
@@ -2381,7 +2647,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// Seating a walk-in at `table_id` now: the table's next booking when it
-  /// starts within 90 minutes, else `None`. A local read on the corrected
+  /// starts within a usual stay, else `None`. A local read on the corrected
   /// clock; it never touches the network.
   WalkInWarningView? walkInCheck({required String tableId});
 

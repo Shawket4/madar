@@ -580,7 +580,12 @@ async fn a_note_typed_on_an_item_goes_with_the_sale_and_the_bill() {
     let sale = t.sell().await;
     assert_eq!(sale["items"][0]["notes"], "allergic to nuts");
     assert!(sale["items"][1].get("notes").is_none_or(Value::is_null));
-    assert!(!sale.to_string().contains("extra hot"), "the cook's own");
+    // The cook's own note goes beside the sale, for the kitchen's screens, and
+    // is nowhere in what was sold.
+    assert_eq!(sale["kitchen_notes"][0], "extra hot");
+    let mut sold = sale.clone();
+    sold.as_object_mut().unwrap().remove("kitchen_notes");
+    assert!(!sold.to_string().contains("extra hot"), "the cook's own");
 
     t.add_with(TEA, vec![], &[], 1, Some("no sugar"));
     let bill = t.send_to_table().await;

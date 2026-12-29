@@ -23,6 +23,7 @@ class Device {
     this.planInactive,
     this.platform,
     this.retiredAt,
+    this.staysInShop,
     this.explicitNulls = const {},
   });
 
@@ -60,6 +61,7 @@ class Device {
     planInactive: decBoolN(json['plan_inactive'], 'Device.plan_inactive'),
     platform: decStringN(json['platform'], 'Device.platform'),
     retiredAt: decDateTimeN(json['retired_at'], 'Device.retired_at'),
+    staysInShop: decBoolN(json['stays_in_shop'], 'Device.stays_in_shop'),
   );
 
   final String? appVersion;
@@ -110,6 +112,11 @@ class Device {
 
   final DateTime? retiredAt;
 
+  /// Does it stay in the shop? `true`: fixed, powered, its app in front.
+  /// `false`: carried around. Null: nobody was asked yet. A kitchen screen
+  /// that stays also keeps its branch's PIN checks (the offline bundle).
+  final bool? staysInShop;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -148,6 +155,8 @@ class Device {
       'platform': platform,
     if (retiredAt != null || explicitNulls.contains('retired_at'))
       'retired_at': encDateTimeN(retiredAt),
+    if (staysInShop != null || explicitNulls.contains('stays_in_shop'))
+      'stays_in_shop': staysInShop,
   };
 
   @override

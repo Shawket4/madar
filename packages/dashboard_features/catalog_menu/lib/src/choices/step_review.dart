@@ -9,6 +9,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/menu_text.dart' show sizeLabelText;
 import 'choice_draft.dart';
 import 'choice_widgets.dart';
 import 'choices_providers.dart';
@@ -22,6 +23,7 @@ class StepReview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final s = ref.watch(choiceEditorProvider(editorKey));
     final d = s.draft;
@@ -36,16 +38,17 @@ class StepReview extends ConsumerWidget {
         .firstOrNull;
     final inventory = ref.hasInventory;
 
+    String count(num n) => amountText(n.toDouble());
     String pickSentence(DraftPick p) => switch (p.preset) {
       PickPreset.exactlyOne => t('choices.review.pickExactlyOne'),
       PickPreset.oneAtMost => t('choices.review.pickOneAtMost'),
       PickPreset.any => t('choices.review.pickAny'),
       PickPreset.between =>
         p.max == null
-            ? t('choices.review.pickAtLeast', args: {'min': p.min})
+            ? t('choices.review.pickAtLeast', args: {'min': count(p.min)})
             : t(
                 'choices.review.pickBetween',
-                args: {'min': p.min, 'max': p.max},
+                args: {'min': count(p.min), 'max': count(p.max!)},
               ),
     };
 
@@ -84,7 +87,7 @@ class StepReview extends ConsumerWidget {
         ),
       (
         DraftStep.prices,
-        '${t('choices.review.pricesCount', args: {'count': d.prices.length})}'
+        '${t('choices.review.pricesCount', count: d.prices.length)}'
             '${d.isAmount && a != null ? ' ${egpText(a.pricePerUnit)} $cur / $unit' : ''}',
       ),
       if (inventory)
@@ -101,7 +104,7 @@ class StepReview extends ConsumerWidget {
         ),
       (
         DraftStep.usedOn,
-        t('choices.review.usedOnCount', args: {'count': d.usedOn.length}),
+        t('choices.review.usedOnCount', count: d.usedOn.length),
       ),
     ];
 
@@ -168,8 +171,8 @@ class StepReview extends ConsumerWidget {
                 FieldLabel(t('choices.review.stockLine')),
                 for (final l in preview.stockSample)
                   Text(
-                    '${l.itemName}${l.sizeLabel == null ? '' : ' (${l.sizeLabel})'}: '
-                    '${amountText(l.quantity)} ${l.unit} ${l.ingredientName}',
+                    '${l.itemName}${l.sizeLabel == null ? '' : ' (${sizeLabelText(l.sizeLabel!, t('recipes.oneSize'))})'}: '
+                    '${amountText(l.quantity)} ${f.fmtUnit(l.unit)} ${l.ingredientName}',
                     style: DashType.body.copyWith(color: c.textPrimary),
                   ),
               ],

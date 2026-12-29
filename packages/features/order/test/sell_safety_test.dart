@@ -134,13 +134,10 @@ class _Fake implements MadarBridge {
   int discards = 0;
   ApprovalView? discardedWith;
   int fires = 0;
+  int fired = 0;
 
-  /// The cart's two notes, gone once it is fired.
-  String? orderNote;
-  String? kitchenNote;
-
-  /// The notes each line's chits were asked with.
-  final List<(String?, String?)> chitNotes = [];
+  /// Rounds fired when the core was asked for the kitchen's papers.
+  final List<int> papersAskedAfter = [];
   int removes = 0;
   int adds = 0;
   int draftReads = 0;
@@ -158,8 +155,14 @@ class _Fake implements MadarBridge {
   /// How many times the till was reconciled with the server.
   int reconciles = 0;
 
+  /// The shop has a main device.
+  bool hub = false;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #hubStatus) {
+      return HubStatusView(isOn: hub, here: false, ready: hub, problem: '');
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -238,15 +241,14 @@ class _Fake implements MadarBridge {
     if (name == #fireTicket) {
       fires += 1;
       return fireGate.future.then((v) {
-        orderNote = kitchenNote = null;
+        fired += 1;
         return v;
       });
     }
-    if (name == #cartNote) return Future<String?>.value(orderNote);
-    if (name == #cartKitchenNote) return Future<String?>.value(kitchenNote);
-    if (name == #kitchenRoundChits) {
-      chitNotes.add((a[#orderNote] as String?, a[#kitchenNote] as String?));
-      return <CartLineChit>[];
+    if (name == #kitchenPapersPrintHere) return <KitchenPaperView>[];
+    if (name == #kitchenPapersToPrint) {
+      papersAskedAfter.add(fired);
+      return <KitchenPaperView>[];
     }
     if (name == #cartRemove) {
       removes += 1;
@@ -644,28 +646,67 @@ void main() {
     final first = cart.fireOrAddRound();
     final second = cart.fireOrAddRound();
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await Future.wait([first, second]);
 
     expect(bridge.fires, 1);
   });
 
-  test("a fired round's chits carry the order's notes", () async {
-    final bridge = _Fake()
-      ..orderNote = 'Allergy: nuts'
-      ..kitchenNote = 'Together';
+  test('a round says whether it has gone, never both', () async {
+    for (final (waits, refused, hub, word) in [
+      (false, false, false, 'waiter.fired'),
+      (true, false, false, 'waiter.not_sent'),
+      (true, true, false, 'waiter.refused'),
+      // With a main device it waits for that, not for the internet.
+      (false, false, true, 'waiter.fired'),
+      (true, false, true, 'hub.not_sent'),
+      (true, true, true, 'waiter.refused'),
+    ]) {
+      final bridge = _Fake()..hub = hub;
+      final c = _container(bridge);
+      final cart = c.read(cartProvider('t1').notifier);
+      await cart.load();
+
+      bridge.fireGate.complete(
+        TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: waits,
+          refused: refused,
+        ),
+      );
+      await cart.fireOrAddRound();
+
+      expect(c.read(appToastProvider)?.text, coreWord(word));
+    }
+  });
+
+  // The core puts the order's notes on each paper before the cart is emptied
+  // (madar-core, every_paper_of_a_round_carries_the_orders_notes).
+  test("a round's papers are asked for once it is fired, not before", () async {
+    final bridge = _Fake();
     final c = _container(bridge);
     final cart = c.read(cartProvider('t1').notifier);
     await cart.load();
-    bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
-    );
 
-    await cart.fireOrAddRound();
+    final firing = cart.fireOrAddRound();
+    await Future<void>.delayed(Duration.zero);
+    expect(bridge.papersAskedAfter, isEmpty);
+    bridge.fireGate.complete(
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
+    );
+    await firing;
     await Future<void>.delayed(Duration.zero);
 
-    expect(bridge.chitNotes, [('Allergy: nuts', 'Together')]);
+    expect(bridge.papersAskedAfter, [1]);
   });
 
   test('an edit the core refuses keeps the original line', () async {

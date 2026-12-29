@@ -21,6 +21,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
+import 'package:feature_checkout/src/hub_hold_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -97,14 +98,14 @@ const _manyMethods = [
   ),
   PaymentMethodView(
     id: 'giftcard',
-    name: 'Rue Zamalek Gift Card',
+    name: 'Zamalek St. Gift Card',
     isCash: false,
     icon: 'gift_card',
     color: '#B08900',
   ),
   PaymentMethodView(
-    id: 'rue-pay',
-    name: 'برنامج رو للدفع الخاص بالفرع',
+    id: 'corner-pay',
+    name: 'برنامج ركن للدفع الخاص بالفرع',
     isCash: false,
     icon: 'rue_pay_v2', // a token this app has never seen
     color: '#2D6CDF',
@@ -386,6 +387,8 @@ class _FakeBridge implements MadarBridge {
     this.tracks = false,
     this.gift = false,
     this.pick = kTellerPickOff,
+    this.hubSays,
+    this.hubSeconds,
     List<PaymentMethodView>? methods,
   }) : methods = methods ?? _methods;
 
@@ -415,8 +418,34 @@ class _FakeBridge implements MadarBridge {
   /// to stand up a shop with many, long, and Arabic-named methods.
   final List<PaymentMethodView> methods;
 
+  /// The main device refuses this bill, with its `state` as the code.
+  final HubBillView? hubSays;
+  final int? hubSeconds;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (hubSays case final bill?) {
+      switch (invocation.memberName) {
+        case #hubStatus:
+          return const HubStatusView(
+            isOn: true,
+            here: false,
+            ready: true,
+            problem: '',
+          );
+        case #hubBills:
+          return [bill];
+        case #hubStartingSeconds:
+          return hubSeconds;
+        case #hubCharge:
+          if (bill.state == 'held') return Future<String?>.value(bill.words);
+          return Future<String?>.error(
+            MadarError.forbidden(resource: bill.state, action: bill.words),
+          );
+        case #hubLetGo:
+          return null;
+      }
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     // A branch that does not ask who's serving unless the scene says so.
@@ -439,7 +468,7 @@ class _FakeBridge implements MadarBridge {
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue Zamalek',
+        branchName: 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );
@@ -462,7 +491,7 @@ class _FakeBridge implements MadarBridge {
         LoyaltyProgrammeView(
           enabled: loyaltyEnabled,
           mode: 'points',
-          programName: rtl ? 'مكافآت رو' : 'Rue Rewards',
+          programName: rtl ? 'مكافآت ركن' : 'Corner Rewards',
           balanceLabel: 'points',
         ),
       );
@@ -1224,6 +1253,72 @@ ChargeOutcome _queuedOutcome() => ChargeOutcome(
 void main() {
   setUpAll(_loadFonts);
 
+  // The bill is another till's, or its payment has to be looked at: why Charge
+  // waits and the way out of it, on a phone and a tablet, in both languages.
+  for (final (name, code, key, wayOut, seconds) in [
+    ('paying', 'HUB_BEING_PAID', 'hub.being_paid', null, null),
+    ('gone', 'HUB_BEING_PAID', 'hub.being_paid', 'release', null),
+    (
+      'card',
+      'HUB_PAYMENT_UNKNOWN',
+      'hub.payment_unknown',
+      'check_machine',
+      null,
+    ),
+    ('check', 'HUB_CHECK_FIRST', 'hub.check_first', null, null),
+    ('starting', 'HUB_NOT_READY', 'hub.not_ready', null, 12),
+    ('missing', 'held', 'hub.may_have_more', null, null),
+  ]) {
+    for (final (device, size) in [('phone', _phone), ('ipad', _ipad)]) {
+      for (final rtl in [false, true]) {
+        final shot = 'charge-hub-$name-$device-${rtl ? 'ar' : 'en'}';
+        testWidgets(shot, (tester) async {
+          final bridge = _FakeBridge(
+            rtl: rtl,
+            hubSeconds: seconds,
+            hubSays: HubBillView(
+              billKey: _ticket.id,
+              ticketId: _ticket.id,
+              state: code,
+              here: false,
+              card: false,
+              wayOut: wayOut,
+              words: coreWord(
+                key,
+                arabic: rtl,
+              ).replaceAll('{device}', rtl ? 'الدرج ٢' : 'Till 2'),
+            ),
+          );
+          await _mount(tester, size: size, bridge: bridge, rtl: rtl);
+          unawaited(
+            showCharge(
+              tester.element(find.byType(_Host)),
+              ChargeTarget.bill(_ticket, tableLabel: 'T5'),
+              presentDoneCard: false,
+            ),
+          );
+          await _settle(tester);
+          await _pickCash(tester);
+          // Read without scrolling: money is taken by what it says.
+          expect(
+            find
+                .descendant(
+                  of: find.byType(HubHoldPanel),
+                  matching: find.byType(NoticeBanner),
+                )
+                .hitTestable(),
+            findsOneWidget,
+          );
+          final bar = tester.widget<MadarMoneyBar>(find.byType(MadarMoneyBar));
+          if (code != 'held') expect(bar.enabled, isFalse);
+          await _capture(tester, shot);
+          Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+          await _settle(tester);
+        });
+      }
+    }
+  }
+
   testWidgets('a discount picked on a BILL moves the due', (tester) async {
     final bridge = _FakeBridge();
     await _mount(tester, size: _ipad, bridge: bridge);
@@ -1519,7 +1614,7 @@ void main() {
     // Nothing loyalty anywhere on it: not the drawer's Scan card button, not
     // the quiet row that names the programme.
     expect(find.text('Scan card'), findsNothing);
-    expect(find.text('Rue Rewards'), findsNothing);
+    expect(find.text('Corner Rewards'), findsNothing);
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
     await _settle(tester);
     expect(await pending, isNull);
@@ -1534,8 +1629,8 @@ void main() {
       presentDoneCard: false,
     );
     await _settle(tester);
-    // "Rue Rewards", not the generic "Member" — the shop named it.
-    expect(find.text('Rue Rewards'), findsOneWidget);
+    // "Corner Rewards", not the generic "Member" — the shop named it.
+    expect(find.text('Corner Rewards'), findsOneWidget);
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
     await _settle(tester);
     expect(await pending, isNull);
@@ -1911,8 +2006,8 @@ void main() {
     expect(find.text('Visa / Mastercard'), findsOneWidget);
     expect(find.text('InstaPay'), findsOneWidget);
     expect(find.text('فودافون كاش'), findsOneWidget);
-    expect(find.text('Rue Zamalek Gift Card'), findsOneWidget);
-    expect(find.text('برنامج رو للدفع الخاص بالفرع'), findsOneWidget);
+    expect(find.text('Zamalek St. Gift Card'), findsOneWidget);
+    expect(find.text('برنامج ركن للدفع الخاص بالفرع'), findsOneWidget);
     // Flagged by kind, not just by name or icon: a branded name like
     // "InstaPay" or "فودافون كاش" still says "Wallet" underneath, and
     // both the gift card and the never-seen 'rue_pay_v2' icon token read

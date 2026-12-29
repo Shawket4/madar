@@ -63,6 +63,9 @@ pub(crate) fn upsert(
             return Ok(false);
         }
     }
+    if ty == T_CASH {
+        super::cash_took_refunds_place(conn, &key)?;
+    }
     let protected = is_protected(conn, ty, &key)?;
     // A till the server closed is closed here too, over an open of this
     // device's that is still queued or dead.

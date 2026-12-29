@@ -133,6 +133,8 @@ struct Ticket {
     status: String,
     created_at: String,
     fired_at_wall: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ordered_at: Option<String>,
     items: Vec<Line>,
     finished_at: Option<String>,
 }
@@ -166,7 +168,12 @@ fn kitchen_snapshot(k: State<'_, Kitchen>) -> Snapshot {
 }
 
 #[tauri::command]
-async fn kitchen_activate(k: State<'_, Kitchen>, code: String) -> Answer<Branch> {
+async fn kitchen_activate(
+    k: State<'_, Kitchen>,
+    code: String,
+    stays_in_shop: bool,
+) -> Answer<Branch> {
+    k.core.set_stays_in_shop(stays_in_shop)?;
     let b = k.core.activate(code).await?;
     Ok(Branch {
         id: b.id,
@@ -229,6 +236,7 @@ async fn kitchen_tickets(k: State<'_, Kitchen>) -> Answer<Vec<Ticket>> {
             status: t.status,
             created_at: t.created_at,
             fired_at_wall: t.fired_at_wall,
+            ordered_at: t.ordered_at,
             items: t
                 .items
                 .into_iter()
@@ -303,6 +311,16 @@ async fn kitchen_lan_start(k: State<'_, Kitchen>) -> Answer<()> {
 #[tauri::command]
 fn kitchen_lan_stop(k: State<'_, Kitchen>) {
     k.core.lan_stop();
+}
+
+/// This screen's key for the branch hub, when the branch asks for one.
+#[tauri::command]
+async fn kitchen_hub_ensure(k: State<'_, Kitchen>) -> Answer<()> {
+    let setup = k.core.hub_setup();
+    if setup.asked && setup.needs_secret {
+        k.core.hub_unlock_desktop().await?;
+    }
+    Ok(())
 }
 
 /// The screen's settings (theme, language, chime): a failure only costs the defaults.
@@ -382,6 +400,7 @@ pub fn run() {
             kitchen_set_locale,
             kitchen_lan_start,
             kitchen_lan_stop,
+            kitchen_hub_ensure,
             kitchen_save_prefs,
         ])
         .run(tauri::generate_context!())

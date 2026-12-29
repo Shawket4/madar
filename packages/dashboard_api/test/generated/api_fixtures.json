@@ -158,7 +158,8 @@
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "plan_inactive": true,
     "platform": "text",
-    "retired_at": "2026-10-08T07:00:00.000Z"
+    "retired_at": "2026-10-08T07:00:00.000Z",
+    "stays_in_shop": true
    },
    "device_token": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -214,6 +215,9 @@
    "to_stage": "new"
   },
   "add_round": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -228,6 +232,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -241,12 +246,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -256,6 +265,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -445,6 +461,9 @@
    "unit": "text",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "yield_pct": 1.5
+  },
+  "ask": {
+   "a": 1
   },
   "ask_swap": {
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -645,6 +664,50 @@
    "total": 7,
    "vat": 7
   },
+  "booking_arrived": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "cancel_reason": "text",
+   "cancelled_at": "2026-10-08T07:00:00.000Z",
+   "cancelled_by": "text",
+   "completed_at": "2026-10-08T07:00:00.000Z",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
+   "guest_name": "text",
+   "guest_phone": "text",
+   "held_from": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "locale": "text",
+   "needs_table": true,
+   "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
+   "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
+   "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party_size": 7,
+   "phone_verified": true,
+   "reminder_sent_at": "2026-10-08T07:00:00.000Z",
+   "seated_at": "2026-10-08T07:00:00.000Z",
+   "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source": "text",
+   "starts_at": "2026-10-08T07:00:00.000Z",
+   "status": "text",
+   "table_chosen": true,
+   "table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
+   "table_labels": [
+    "text"
+   ],
+   "tables_unconfirmed": true,
+   "updated_at": "2026-10-08T07:00:00.000Z"
+  },
   "booking_availability": {
    "date": "text",
    "slots": [
@@ -652,7 +715,8 @@
      "available": true,
      "ends_at": "2026-10-08T07:00:00.000Z",
      "starts_at": "2026-10-08T07:00:00.000Z",
-     "table_ids": []
+     "table_ids": [],
+     "tables_unconfirmed": true
     }
    ],
    "timezone": "text"
@@ -1263,6 +1327,10 @@
    }
   },
   "cancel_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -1272,6 +1340,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -1279,7 +1348,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -1289,12 +1360,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "cancel_delivery_order": {
@@ -2368,6 +2441,9 @@
    "status": "requested",
    "value": 7
   },
+  "collect": {
+   "a": 1
+  },
   "collector_token": {
    "expires_at": "2026-10-08T07:00:00.000Z",
    "session_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -2410,6 +2486,10 @@
    "to": "2026-10-08"
   },
   "complete_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -2419,6 +2499,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -2426,7 +2507,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -2436,12 +2519,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "complete_onboarding": {
@@ -2764,6 +2849,10 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "create_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -2773,6 +2862,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -2780,7 +2870,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -2790,12 +2882,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "create_branch": {
@@ -3362,7 +3456,11 @@
    "height": 1.5,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "joins_with": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "label": "text",
+   "last_order_at": "2026-10-08T07:00:00.000Z",
    "next_booking": {
     "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "ends_at": "2026-10-08T07:00:00.000Z",
@@ -3373,6 +3471,7 @@
     "status": "text"
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "pos_x": 1.5,
    "pos_y": 1.5,
@@ -3381,6 +3480,9 @@
    "seats": 7,
    "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "shape": "text",
+   "staff_end_at": "2026-10-08T07:00:00.000Z",
+   "staff_end_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "staff_end_set_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "width": 1.5
@@ -3803,6 +3905,9 @@
    ]
   },
   "create_open_ticket": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -3817,6 +3922,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3830,12 +3936,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -3845,6 +3955,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -3878,6 +3995,18 @@
   },
   "create_order": {
    "amount_tendered": 7,
+   "bill_payments": [
+    {
+     "amount": 7,
+     "card_reference": "text",
+     "extra": true,
+     "method": "text",
+     "payment_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "taken_at": "2026-10-08T07:00:00.000Z",
+     "taken_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "taken_by_name": "text"
+    }
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "change_given": 7,
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -6785,6 +6914,10 @@
    ]
   },
   "get_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -6794,6 +6927,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -6801,7 +6935,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -6811,12 +6947,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "get_booking_settings": {
@@ -6825,7 +6963,9 @@
     "text"
    ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "clearing_minutes": 7,
    "default_duration_minutes": 7,
+   "early_warning_minutes": 7,
    "enabled": true,
    "hold_minutes": 7,
    "horizon_days": 7,
@@ -6842,7 +6982,8 @@
    "min_party": 7,
    "reminder_lead_minutes": 7,
    "require_otp": true,
-   "slot_minutes": 7
+   "slot_minutes": 7,
+   "usual_stay_minutes": 7
   },
   "get_branch": {
    "address": "text",
@@ -7614,6 +7755,31 @@
     ]
    }
   ],
+  "get_hub": {
+   "always_on_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "changed_at": "2026-10-08T07:00:00.000Z",
+   "devices": [
+    {
+     "has_key": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "name": "text",
+     "speaks": 7,
+     "standing": "text",
+     "waits_for": "key"
+    }
+   ],
+   "log_not_sent": true,
+   "main_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "main_heard_at": "2026-10-08T07:00:00.000Z",
+   "not_ready": [
+    "text"
+   ],
+   "nothing_stays": true,
+   "reason": "text",
+   "state": "off"
+  },
   "get_inventory_settings": {
    "stocktake_variance_threshold_pct": 1.5,
    "transfer_approve_over": 7,
@@ -8306,6 +8472,9 @@
     "reachable": true
    }
   },
+  "get_mail": {
+   "a": 1
+  },
   "get_margin_targets": {
    "branches": [
     {
@@ -8581,6 +8750,9 @@
    "since": "2026-10-08T07:00:00.000Z"
   },
   "get_open_ticket": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -8595,6 +8767,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8608,12 +8781,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -8623,6 +8800,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -8635,6 +8819,18 @@
   },
   "get_order": {
    "amount_tendered": 7,
+   "bill_payments": [
+    {
+     "amount": 7,
+     "card_reference": "text",
+     "extra": true,
+     "method": "text",
+     "payment_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "taken_at": "2026-10-08T07:00:00.000Z",
+     "taken_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "taken_by_name": "text"
+    }
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "change_given": 7,
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -10477,6 +10673,17 @@
    "total": 7,
    "vat": 7
   },
+  "hub_list": {
+   "again_in_seconds": 7,
+   "list": {
+    "a": 1
+   },
+   "pull_past": 7
+  },
+  "hub_session": {
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "token": "text"
+  },
   "ignore_loyalty_tap": {
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "status": "text",
@@ -10895,6 +11102,10 @@
   ],
   "list_bookings": [
    {
+    "arrived_at": "2026-10-08T07:00:00.000Z",
+    "booked_table_ids": [
+     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    ],
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "cancel_reason": "text",
     "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -10904,6 +11115,7 @@
     "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "ends_at": "2026-10-08T07:00:00.000Z",
+    "expected_at": "2026-10-08T07:00:00.000Z",
     "guest_name": "text",
     "guest_phone": "text",
     "held_from": "2026-10-08T07:00:00.000Z",
@@ -10911,7 +11123,9 @@
     "locale": "text",
     "needs_table": true,
     "no_show_at": "2026-10-08T07:00:00.000Z",
+    "no_show_undone_at": "2026-10-08T07:00:00.000Z",
     "notes": "text",
+    "on_the_way_at": "2026-10-08T07:00:00.000Z",
     "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "party_size": 7,
     "phone_verified": true,
@@ -10921,12 +11135,14 @@
     "source": "text",
     "starts_at": "2026-10-08T07:00:00.000Z",
     "status": "text",
+    "table_chosen": true,
     "table_ids": [
      "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     ],
     "table_labels": [
      "text"
     ],
+    "tables_unconfirmed": true,
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
@@ -11343,6 +11559,10 @@
   ],
   "list_customer_bookings": [
    {
+    "arrived_at": "2026-10-08T07:00:00.000Z",
+    "booked_table_ids": [
+     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    ],
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "cancel_reason": "text",
     "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -11352,6 +11572,7 @@
     "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "ends_at": "2026-10-08T07:00:00.000Z",
+    "expected_at": "2026-10-08T07:00:00.000Z",
     "guest_name": "text",
     "guest_phone": "text",
     "held_from": "2026-10-08T07:00:00.000Z",
@@ -11359,7 +11580,9 @@
     "locale": "text",
     "needs_table": true,
     "no_show_at": "2026-10-08T07:00:00.000Z",
+    "no_show_undone_at": "2026-10-08T07:00:00.000Z",
     "notes": "text",
+    "on_the_way_at": "2026-10-08T07:00:00.000Z",
     "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "party_size": 7,
     "phone_verified": true,
@@ -11369,12 +11592,14 @@
     "source": "text",
     "starts_at": "2026-10-08T07:00:00.000Z",
     "status": "text",
+    "table_chosen": true,
     "table_ids": [
      "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     ],
     "table_labels": [
      "text"
     ],
+    "tables_unconfirmed": true,
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
@@ -11598,7 +11823,8 @@
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "plan_inactive": true,
     "platform": "text",
-    "retired_at": "2026-10-08T07:00:00.000Z"
+    "retired_at": "2026-10-08T07:00:00.000Z",
+    "stays_in_shop": true
    }
   ],
   "list_diag_requests": {
@@ -11795,7 +12021,11 @@
     "height": 1.5,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "joins_with": [
+     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    ],
     "label": "text",
+    "last_order_at": "2026-10-08T07:00:00.000Z",
     "next_booking": {
      "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "ends_at": "2026-10-08T07:00:00.000Z",
@@ -11806,6 +12036,7 @@
      "status": "text"
     },
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "party_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "party_size": 7,
     "pos_x": 1.5,
     "pos_y": 1.5,
@@ -11814,6 +12045,9 @@
     "seats": 7,
     "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "shape": "text",
+    "staff_end_at": "2026-10-08T07:00:00.000Z",
+    "staff_end_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "staff_end_set_at": "2026-10-08T07:00:00.000Z",
     "status": "text",
     "updated_at": "2026-10-08T07:00:00.000Z",
     "width": 1.5
@@ -12122,6 +12356,9 @@
   ],
   "list_open_tickets": [
    {
+    "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "added_after_payment": "text",
+    "added_after_void": true,
     "bill": {
      "deals_amount": 7,
      "discount_amount": 7,
@@ -12136,6 +12373,7 @@
     },
     "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "customer_name": "text",
     "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -12160,6 +12398,12 @@
     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "ready": true,
     "ready_at": "2026-10-08T07:00:00.000Z",
+    "rounds": [
+     {
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "number": 7
+     }
+    ],
     "settled_at": "2026-10-08T07:00:00.000Z",
     "status": "text",
     "subtotal": 7,
@@ -14840,6 +15084,9 @@
    }
   },
   "move_ticket_table": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -14854,6 +15101,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -14867,12 +15115,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -14882,6 +15134,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -15463,6 +15722,10 @@
    "timezone": "text"
   },
   "no_show_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -15472,6 +15735,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -15479,7 +15743,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -15489,17 +15755,23 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "offline_auth_bundle": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "device_list": {
+    "a": 1
+   },
    "generated_at": "2026-10-08T07:00:00.000Z",
+   "hub_pull_past": 7,
    "lan_branch_key": "text",
    "lan_secret": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -16403,6 +16675,9 @@
    "source_version": 7,
    "status": "draft",
    "total": 7
+  },
+  "post_mail": {
+   "a": 1
   },
   "post_open_shift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17558,6 +17833,7 @@
    },
    "full": true,
    "has_more": true,
+   "kitchen_seen_at": "text",
    "ledger_retention_hours": 7,
    "ledger_window": {
     "from": "text"
@@ -17621,6 +17897,9 @@
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "work_shift_name": "text",
    "worked_minutes": 7
+  },
+  "push": {
+   "a": 1
   },
   "put_account_mapping": {
    "rows": [
@@ -17745,7 +18024,9 @@
     "text"
    ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "clearing_minutes": 7,
    "default_duration_minutes": 7,
+   "early_warning_minutes": 7,
    "enabled": true,
    "hold_minutes": 7,
    "horizon_days": 7,
@@ -17762,7 +18043,8 @@
    "min_party": 7,
    "reminder_lead_minutes": 7,
    "require_otp": true,
-   "slot_minutes": 7
+   "slot_minutes": 7,
+   "usual_stay_minutes": 7
   },
   "put_branch_availability": {
    "payment_method_ids": [
@@ -18101,6 +18383,31 @@
    "termination_date": "2026-10-08",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "put_hub": {
+   "always_on_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "changed_at": "2026-10-08T07:00:00.000Z",
+   "devices": [
+    {
+     "has_key": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "name": "text",
+     "speaks": 7,
+     "standing": "text",
+     "waits_for": "key"
+    }
+   ],
+   "log_not_sent": true,
+   "main_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "main_heard_at": "2026-10-08T07:00:00.000Z",
+   "not_ready": [
+    "text"
+   ],
+   "nothing_stays": true,
+   "reason": "text",
+   "state": "off"
   },
   "put_item_options": [
    {
@@ -19174,6 +19481,9 @@
    ],
    "total": 7
   },
+  "questions": {
+   "a": 1
+  },
   "quote_phone_order": {
    "delivery_fee": 7,
    "discount_amount": 7,
@@ -19544,7 +19854,8 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "plan_inactive": true,
    "platform": "text",
-   "retired_at": "2026-10-08T07:00:00.000Z"
+   "retired_at": "2026-10-08T07:00:00.000Z",
+   "stays_in_shop": true
   },
   "register_release": {
    "created": true,
@@ -20066,7 +20377,8 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "plan_inactive": true,
    "platform": "text",
-   "retired_at": "2026-10-08T07:00:00.000Z"
+   "retired_at": "2026-10-08T07:00:00.000Z",
+   "stays_in_shop": true
   },
   "reset_day": {
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20716,7 +21028,11 @@
     "height": 1.5,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "joins_with": [
+     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    ],
     "label": "text",
+    "last_order_at": "2026-10-08T07:00:00.000Z",
     "next_booking": {
      "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "ends_at": "2026-10-08T07:00:00.000Z",
@@ -20727,6 +21043,7 @@
      "status": "text"
     },
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "party_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "party_size": 7,
     "pos_x": 1.5,
     "pos_y": 1.5,
@@ -20735,6 +21052,9 @@
     "seats": 7,
     "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "shape": "text",
+    "staff_end_at": "2026-10-08T07:00:00.000Z",
+    "staff_end_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "staff_end_set_at": "2026-10-08T07:00:00.000Z",
     "status": "text",
     "updated_at": "2026-10-08T07:00:00.000Z",
     "width": 1.5
@@ -20955,6 +21275,10 @@
    ]
   },
   "seat_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -20964,6 +21288,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -20971,7 +21296,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -20981,12 +21308,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "send_cart": {
@@ -22470,6 +22799,50 @@
     }
    ]
   },
+  "unseat_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "cancel_reason": "text",
+   "cancelled_at": "2026-10-08T07:00:00.000Z",
+   "cancelled_by": "text",
+   "completed_at": "2026-10-08T07:00:00.000Z",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
+   "guest_name": "text",
+   "guest_phone": "text",
+   "held_from": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "locale": "text",
+   "needs_table": true,
+   "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
+   "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
+   "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party_size": 7,
+   "phone_verified": true,
+   "reminder_sent_at": "2026-10-08T07:00:00.000Z",
+   "seated_at": "2026-10-08T07:00:00.000Z",
+   "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source": "text",
+   "starts_at": "2026-10-08T07:00:00.000Z",
+   "status": "text",
+   "table_chosen": true,
+   "table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
+   "table_labels": [
+    "text"
+   ],
+   "tables_unconfirmed": true,
+   "updated_at": "2026-10-08T07:00:00.000Z"
+  },
   "unwaive_deduction": {
    "amount_piastres": 7,
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -22509,6 +22882,10 @@
    "used": true
   },
   "update_booking": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -22518,6 +22895,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -22525,7 +22903,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -22535,12 +22915,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_branch": {
@@ -22843,7 +23225,8 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "plan_inactive": true,
    "platform": "text",
-   "retired_at": "2026-10-08T07:00:00.000Z"
+   "retired_at": "2026-10-08T07:00:00.000Z",
+   "stays_in_shop": true
   },
   "update_discount": {
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -22865,7 +23248,11 @@
    "height": 1.5,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "joins_with": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "label": "text",
+   "last_order_at": "2026-10-08T07:00:00.000Z",
    "next_booking": {
     "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "ends_at": "2026-10-08T07:00:00.000Z",
@@ -22876,6 +23263,7 @@
     "status": "text"
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "pos_x": 1.5,
    "pos_y": 1.5,
@@ -22884,6 +23272,9 @@
    "seats": 7,
    "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "shape": "text",
+   "staff_end_at": "2026-10-08T07:00:00.000Z",
+   "staff_end_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "staff_end_set_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "width": 1.5
@@ -23826,6 +24217,9 @@
    "variance_threshold_pct": 1.5
   },
   "void_open_ticket": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -23840,6 +24234,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -23853,12 +24248,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -23868,6 +24267,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -24056,6 +24462,9 @@
    "yield_ratio": 1.5
   },
   "void_ticket_line": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -24070,6 +24479,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24083,12 +24493,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -24098,6 +24512,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -24260,6 +24681,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24271,6 +24693,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24282,6 +24705,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24293,6 +24717,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24380,7 +24805,8 @@
    "device_code": "text",
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "holds_work_of": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "platform": "text"
+   "platform": "text",
+   "stays_in_shop": true
   },
   "ActivateDeviceResponse": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24403,7 +24829,8 @@
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "plan_inactive": true,
     "platform": "text",
-    "retired_at": "2026-10-08T07:00:00.000Z"
+    "retired_at": "2026-10-08T07:00:00.000Z",
+    "stays_in_shop": true
    },
    "device_token": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24450,6 +24877,9 @@
      },
      "unit_price": 7
     }
+   ],
+   "kitchen_notes": [
+    "text"
    ],
    "notes": "text"
   },
@@ -24917,6 +25347,9 @@
   "ArchiveIngredientRequest": {
    "confirm": true
   },
+  "ArrivedRequest": {
+   "arrived_at": "2026-10-08T07:00:00.000Z"
+  },
   "AskSwap": {
    "my_date": "2026-10-08",
    "my_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25331,7 +25764,8 @@
      "available": true,
      "ends_at": "2026-10-08T07:00:00.000Z",
      "starts_at": "2026-10-08T07:00:00.000Z",
-     "table_ids": []
+     "table_ids": [],
+     "tables_unconfirmed": true
     }
    ],
    "timezone": "text"
@@ -25434,6 +25868,16 @@
    ],
    "supplier_number": "text"
   },
+  "BillPayment": {
+   "amount": 7,
+   "card_reference": "text",
+   "extra": true,
+   "method": "text",
+   "payment_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "taken_at": "2026-10-08T07:00:00.000Z",
+   "taken_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "taken_by_name": "text"
+  },
   "BilledNotReceived": {
    "billed_qty": 1.5,
    "doc_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25483,7 +25927,9 @@
     "text"
    ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "clearing_minutes": 7,
    "default_duration_minutes": 7,
+   "early_warning_minutes": 7,
    "enabled": true,
    "hold_minutes": 7,
    "horizon_days": 7,
@@ -25500,7 +25946,8 @@
    "min_party": 7,
    "reminder_lead_minutes": 7,
    "require_otp": true,
-   "slot_minutes": 7
+   "slot_minutes": 7,
+   "usual_stay_minutes": 7
   },
   "BookingStats": {
    "cancelled": 7,
@@ -25514,6 +25961,10 @@
    "total": 7
   },
   "BookingView": {
+   "arrived_at": "2026-10-08T07:00:00.000Z",
+   "booked_table_ids": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cancel_reason": "text",
    "cancelled_at": "2026-10-08T07:00:00.000Z",
@@ -25523,6 +25974,7 @@
    "created_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ends_at": "2026-10-08T07:00:00.000Z",
+   "expected_at": "2026-10-08T07:00:00.000Z",
    "guest_name": "text",
    "guest_phone": "text",
    "held_from": "2026-10-08T07:00:00.000Z",
@@ -25530,7 +25982,9 @@
    "locale": "text",
    "needs_table": true,
    "no_show_at": "2026-10-08T07:00:00.000Z",
+   "no_show_undone_at": "2026-10-08T07:00:00.000Z",
    "notes": "text",
+   "on_the_way_at": "2026-10-08T07:00:00.000Z",
    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "phone_verified": true,
@@ -25540,12 +25994,14 @@
    "source": "text",
    "starts_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
+   "table_chosen": true,
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "table_labels": [
     "text"
    ],
+   "tables_unconfirmed": true,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "Branch": {
@@ -25726,6 +26182,31 @@
      "willing": 7
     }
    ]
+  },
+  "BranchHub": {
+   "always_on_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "changed_at": "2026-10-08T07:00:00.000Z",
+   "devices": [
+    {
+     "has_key": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "name": "text",
+     "speaks": 7,
+     "standing": "text",
+     "waits_for": "key"
+    }
+   ],
+   "log_not_sent": true,
+   "main_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "main_heard_at": "2026-10-08T07:00:00.000Z",
+   "not_ready": [
+    "text"
+   ],
+   "nothing_stays": true,
+   "reason": "text",
+   "state": "off"
   },
   "BranchKind": "branch",
   "BranchMenuOverride": {
@@ -28751,6 +29232,9 @@
      "unit_price": 7
     }
    ],
+   "kitchen_notes": [
+    "text"
+   ],
    "notes": "text",
    "round_idempotency_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
@@ -28822,6 +29306,9 @@
      },
      "unit_price": 7
     }
+   ],
+   "kitchen_notes": [
+    "text"
    ],
    "live_approval": {
     "amount_minor": 7,
@@ -29013,6 +29500,7 @@
    "method": "text",
    "note": "text",
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "payment_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "reason": "customer_request",
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -30277,7 +30765,8 @@
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "plan_inactive": true,
    "platform": "text",
-   "retired_at": "2026-10-08T07:00:00.000Z"
+   "retired_at": "2026-10-08T07:00:00.000Z",
+   "stays_in_shop": true
   },
   "DeviceAllowList": {
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -31311,7 +31800,11 @@
    "height": 1.5,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "joins_with": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "label": "text",
+   "last_order_at": "2026-10-08T07:00:00.000Z",
    "next_booking": {
     "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "ends_at": "2026-10-08T07:00:00.000Z",
@@ -31322,6 +31815,7 @@
     "status": "text"
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "party_size": 7,
    "pos_x": 1.5,
    "pos_y": 1.5,
@@ -31330,6 +31824,9 @@
    "seats": 7,
    "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "shape": "text",
+   "staff_end_at": "2026-10-08T07:00:00.000Z",
+   "staff_end_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "staff_end_set_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "width": 1.5
@@ -32114,6 +32611,28 @@
    "dow": 7,
    "open": "text"
   },
+  "HubDevice": {
+   "has_key": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "text",
+   "name": "text",
+   "speaks": 7,
+   "standing": "text",
+   "waits_for": "key"
+  },
+  "HubList": {
+   "again_in_seconds": 7,
+   "list": {
+    "a": 1
+   },
+   "pull_past": 7
+  },
+  "HubSession": {
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "token": "text"
+  },
+  "HubState": "off",
+  "HubWait": "key",
   "InTransitReport": {
    "lines": 7,
    "missing_cost_lines": 7,
@@ -32640,7 +33159,8 @@
    "name": "text",
    "notes": "text",
    "qty": 7,
-   "size_label": "text"
+   "size_label": "text",
+   "was_qty": 7
   },
   "KitchenStation": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -32661,6 +33181,7 @@
    "bumped": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "line": "any",
+   "open_ticket_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "qty": 7,
    "station_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "station_name": "text"
@@ -32676,6 +33197,7 @@
      "bumped": true,
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "line": "any",
+     "open_ticket_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty": 7,
      "station_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "station_name": "text"
@@ -34586,7 +35108,11 @@
   },
   "OfflineAuthBundle": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "device_list": {
+    "a": 1
+   },
    "generated_at": "2026-10-08T07:00:00.000Z",
+   "hub_pull_past": 7,
    "lan_branch_key": "text",
    "lan_secret": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34735,14 +35261,26 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "item_name": "text",
    "line": "any",
+   "line_no": 7,
    "line_total": 7,
    "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "quantity": 7,
    "round_fired_at": "2026-10-08T07:00:00.000Z",
    "round_number": 7,
-   "voided": true
+   "void_reason": "text",
+   "voided": true,
+   "voided_at": "2026-10-08T07:00:00.000Z",
+   "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "OpenTicketRoundView": {
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "number": 7
   },
   "OpenTicketView": {
+   "added_after": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "added_after_payment": "text",
+   "added_after_void": true,
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -34757,6 +35295,7 @@
    },
    "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_name": "text",
    "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -34770,12 +35309,16 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "item_name": "text",
      "line": "any",
+     "line_no": 7,
      "line_total": 7,
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "quantity": 7,
      "round_fired_at": "2026-10-08T07:00:00.000Z",
      "round_number": 7,
-     "voided": true
+     "void_reason": "text",
+     "voided": true,
+     "voided_at": "2026-10-08T07:00:00.000Z",
+     "voided_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
    "notes": "text",
@@ -34785,6 +35328,13 @@
    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ready": true,
    "ready_at": "2026-10-08T07:00:00.000Z",
+   "rounds": [
+    {
+     "client_key": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "number": 7
+    }
+   ],
    "settled_at": "2026-10-08T07:00:00.000Z",
    "status": "text",
    "subtotal": 7,
@@ -35133,6 +35683,18 @@
   },
   "OrderFull": {
    "amount_tendered": 7,
+   "bill_payments": [
+    {
+     "amount": 7,
+     "card_reference": "text",
+     "extra": true,
+     "method": "text",
+     "payment_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "taken_at": "2026-10-08T07:00:00.000Z",
+     "taken_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "taken_by_name": "text"
+    }
+   ],
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "change_given": 7,
    "created_at": "2026-10-08T07:00:00.000Z",
@@ -36144,6 +36706,7 @@
    "data": [
     {
      "amount_tendered": 7,
+     "bill_payments": [],
      "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "change_given": 7,
      "created_at": "2026-10-08T07:00:00.000Z",
@@ -36965,6 +37528,9 @@
      "quantity": 7,
      "size_label": "text"
     }
+   ],
+   "kitchen_notes": [
+    "text"
    ],
    "order_note": "text",
    "payment_method_hint": "text",
@@ -39155,6 +39721,7 @@
    },
    "full": true,
    "has_more": true,
+   "kitchen_seen_at": "text",
    "ledger_retention_hours": 7,
    "ledger_window": {
     "from": "text"
@@ -39397,6 +39964,11 @@
    "require_geofence": true,
    "working_days_per_month": 1.5
   },
+  "PutBranchHubRequest": {
+   "always_on_device": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "reason": "text",
+   "state": "off"
+  },
   "PutCardDesign": {
    "design": {
     "apple": {
@@ -39507,6 +40079,11 @@
    "phone": "text",
    "photo_url": "text",
    "termination_date": "2026-10-08"
+  },
+  "PutHubKeyRequest": {
+   "proof": "text",
+   "public_key": "text",
+   "speaks": 7
   },
   "PutItemOptionsRequest": {
    "options": [
@@ -40323,7 +40900,8 @@
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "pos",
    "label": "text",
-   "platform": "text"
+   "platform": "text",
+   "stays_in_shop": true
   },
   "RegisterPushDevice": {
    "app": "text",
@@ -41727,9 +42305,12 @@
    "unmatched_branch": "text"
   },
   "SeatBookingRequest": {
+   "already_here": true,
+   "seated_at": "2026-10-08T07:00:00.000Z",
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
-   ]
+   ],
+   "they_left": true
   },
   "SectionCount": {
    "count": 7,
@@ -41945,6 +42526,7 @@
   },
   "SettleOpenTicketRequest": {
    "amount_tendered": 7,
+   "card_reference": "text",
    "change_given": 7,
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "discount_amount": 7,
@@ -42455,7 +43037,8 @@
    "starts_at": "2026-10-08T07:00:00.000Z",
    "table_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
-   ]
+   ],
+   "tables_unconfirmed": true
   },
   "SnapshotCursor": {
    "after_seq": 7,
@@ -43626,9 +44209,22 @@
    "requester_shift_name": "text",
    "status": "text"
   },
+  "SwapParty": {
+   "bill": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "SwapTablesRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "moved_at": "2026-10-08T07:00:00.000Z",
+   "on_a": {
+    "bill": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "party": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
+   "on_b": {
+    "bill": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "party": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
    "table_a": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "table_b": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -43849,6 +44445,11 @@
    "status": "text",
    "ticket_ref": "text",
    "total_amount": 7
+  },
+  "TableStayRequest": {
+   "end_at": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "set_at": "2026-10-08T07:00:00.000Z"
   },
   "TapAnswer": {
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -44866,6 +45467,9 @@
    "app": "text",
    "token": "text"
   },
+  "UnseatBookingRequest": {
+   "keep_table": true
+  },
   "UnsettledPeriod": {
    "ends_on": "2026-10-08",
    "net_total_piastres": 7,
@@ -45003,7 +45607,8 @@
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "code": "text",
    "label": "text",
-   "retired": true
+   "retired": true,
+   "stays_in_shop": true
   },
   "UpdateDiscountRequest": {
    "dtype": "text",
@@ -45017,6 +45622,9 @@
   "UpdateFloorTableRequest": {
    "height": 1.5,
    "is_active": true,
+   "joins_with": [
+    "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
    "label": "text",
    "pos_x": 1.5,
    "pos_y": 1.5,
@@ -45634,6 +46242,15 @@
   },
   "Viz": "auto",
   "VoidOpenTicketRequest": {
+   "live_approval": {
+    "amount_minor": 7,
+    "approver_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "capability": "text",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "percent_bps": 7,
+    "token": "text",
+    "value_minor": 7
+   },
    "note": "text",
    "reason": "customer_request"
   },
@@ -45796,6 +46413,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",

@@ -437,6 +437,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     fn a_refusal_travels_as_its_resource_and_back() {
         let r = Refusal::feature(Feature::Kitchen);
         assert_eq!(refusal_resource(&r), "plan_feature:kitchen");
@@ -450,6 +451,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     fn a_server_body_names_its_refusal() {
         let body =
             json!({"error": "x", "error_ar": "y", "code": "plan_feature", "feature": "kitchen"})
@@ -478,6 +480,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn the_plan_is_paid_until_something_says_otherwise() {
         let stub = Stub::start(|_| None::<StubResponse>).await;
         let core = testkit::online_core(&stub.base, "").await;
@@ -535,6 +538,7 @@ mod tests {
     /// till and in the dashboard app alike; limits and the stream stay the
     /// plan's.
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn an_add_on_switches_its_feature_on_over_the_plan() {
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
         let addons = |keys: &[&str]| keys.iter().map(|k| k.to_string()).collect::<Vec<_>>();
@@ -572,6 +576,7 @@ mod tests {
     /// pulls names the add-ons, and that outranks what sign-in said, so the
     /// screens show at the next pull rather than the next sign-in.
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn the_feeds_add_ons_outrank_what_sign_in_said() {
         let stub = Stub::start(|_| None::<StubResponse>).await;
         let core = testkit::online_core(&stub.base, "").await;
@@ -616,6 +621,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn the_feed_outranks_what_sign_in_said() {
         let stub = Stub::start(|_| None::<StubResponse>).await;
         let core = testkit::online_core(&stub.base, "").await;
@@ -657,6 +663,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn only_a_free_till_the_plan_switched_off_is_inactive() {
         let stub = Stub::start(|_| None::<StubResponse>).await;
         let core = testkit::online_core(&stub.base, "").await;
@@ -691,6 +698,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn refusals_are_worded_in_the_tills_language() {
         let stub = Stub::start(|_| None::<StubResponse>).await;
         let core = testkit::online_core(&stub.base, "").await;
@@ -733,6 +741,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn a_free_till_opens_no_stream_and_polls_instead() {
         let stub = Stub::start(|r| {
             r.path
@@ -781,6 +790,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has one plan")]
     async fn an_upgrade_opens_the_stream_and_a_downgrade_closes_it() {
         let stub = Stub::start(|r| {
             r.path

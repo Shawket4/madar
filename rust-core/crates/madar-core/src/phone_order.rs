@@ -90,6 +90,8 @@ struct Ring {
     key: Uuid,
     /// The lines the kitchen has had no paper of.
     unsent: Vec<CartLineView>,
+    /// The same once the chit still at the printer, by its id, has printed.
+    unsent_after: Option<(String, Vec<CartLineView>)>,
     kitchen_notes: Vec<String>,
 }
 
@@ -252,11 +254,16 @@ impl MadarCore {
                 detail: "the order in the answer could not be read".into(),
             })?;
         let by_itself = self.kitchen_hears_by_itself();
+        // The chit may have printed while the server answered.
+        let unsent = match &ring.unsent_after {
+            Some((chit, left)) if cart::chit_printed(&self.store, chit) => left,
+            _ => &ring.unsent,
+        };
         Ok(PhonePlacedView {
-            in_kitchen: by_itself || ring.unsent.is_empty(),
+            in_kitchen: by_itself || unsent.is_empty(),
             chits: self.cart_order_slips(
                 &order,
-                &ring.unsent,
+                unsent,
                 ring.kitchen_notes,
                 width,
                 till_brand,
@@ -287,9 +294,12 @@ impl MadarCore {
         // The cart's own key: if the kitchen already has this cart, its ticket
         // becomes this order's instead of a second one.
         let key = cart::kitchen_key_or_new(&self.store, None)?;
+        let (loc, again) = (self.current_locale(), self.chit_again());
         let ring = Ring {
             key,
-            unsent: cart::lines_unsent_to_kitchen(&self.store, None)?,
+            unsent: self.unsent_to_kitchen(None)?,
+            unsent_after: cart::unsent_after_chit(&self.store, None, &loc, &again)?
+                .map(|(chit, left)| (chit, left.all())),
             kitchen_notes: receipt::top_notes(
                 order_note.clone(),
                 cart::kitchen_note(&self.store, None)?,
@@ -320,6 +330,11 @@ impl MadarCore {
         // call, and the order's own with this order alone.
         input.delivery_notes = checkout::note_text(Some(&draft.note)).map(Some);
         input.order_note = checkout::note_text(order_note.as_deref()).map(Some);
+        // For the kitchen's screens, in the words a cart sent ahead has there.
+        let (noted, note) = cart::noted_for_screen(&self.store, None, &self.current_locale())?;
+        let whole = receipt::joined_notes(order_note.as_deref(), note.as_deref());
+        let for_kitchen = crate::kds::kitchen_notes(&noted, whole.as_deref());
+        input.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         input.prepaid_method = (draft.prepaid && !methods.is_cash(&method)).then_some(Some(method));
         input.quoted_total = Some(Some(quoted_total_minor));
         Ok((ring, input))

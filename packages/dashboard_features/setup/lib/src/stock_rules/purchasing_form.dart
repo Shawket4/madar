@@ -41,7 +41,7 @@ class _PurchasingFormState extends ConsumerState<PurchasingForm> {
   int _resets = 0;
 
   Future<void> _save(PurchasingRules next) async {
-    if (_unread) {
+    if (_unread || !next.toleranceBp.isFinite) {
       DashToast.error(context, ref.read(tProvider)('inputs.unreadable'));
       return;
     }

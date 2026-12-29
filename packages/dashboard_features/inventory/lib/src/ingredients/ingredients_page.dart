@@ -440,6 +440,7 @@ class IngredientsTable extends ConsumerWidget {
           // Searched by its raw figure, as the web's accessor (INV-ALL-021).
           text: (it) =>
               it.costPerUnit == null ? '' : jsNumberString(it.costPerUnit!),
+          figure: (it) => f.fmtMoney(it.costPerUnit),
           cell: (context, it) => Text(dashFigure(f.fmtMoney(it.costPerUnit))),
           numeric: true,
           width: _figureWidth,

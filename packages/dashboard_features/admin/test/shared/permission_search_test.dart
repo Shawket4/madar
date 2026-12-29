@@ -4,6 +4,7 @@ import 'package:dashboard_admin/src/shared/capability_groups.dart';
 import 'package:dashboard_admin/src/shared/permission_search.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
+import 'package:design_system/design_system.dart' show foldForSearch;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,16 +30,16 @@ bool _hit(String key, String q) =>
     capabilityMatchesQuery(_meta(key), searchWords(q));
 
 void main() {
-  group('normalizeSearchText', () {
+  group('foldForSearch', () {
     test('folds case, tashkeel, tatweel and Arabic letters', () {
-      expect(normalizeSearchText('Refund'), 'refund');
-      expect(normalizeSearchText('مُحَمَّد'), 'محمد');
-      expect(normalizeSearchText('كـــتاب'), 'كتاب');
-      expect(normalizeSearchText('أإآ'), 'ااا');
-      expect(normalizeSearchText('مدرسة'), 'مدرسه');
-      expect(normalizeSearchText('على'), 'علي');
-      expect(normalizeSearchText('١٢٣'), '123');
-      expect(normalizeSearchText('۴۵۶'), '456');
+      expect(foldForSearch('Refund'), 'refund');
+      expect(foldForSearch('مُحَمَّد'), 'محمد');
+      expect(foldForSearch('كـــتاب'), 'كتاب');
+      expect(foldForSearch('أإآ'), 'ااا');
+      expect(foldForSearch('مدرسة'), 'مدرسه');
+      expect(foldForSearch('على'), 'علي');
+      expect(foldForSearch('١٢٣'), '123');
+      expect(foldForSearch('۴۵۶'), '456');
     });
 
     test('searchWords splits on whitespace and drops blanks', () {

@@ -94,19 +94,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: MadarPageScaffold(
         title: bridge.tr(key: 'settings.title'),
         subtitle: bridge.tr(key: 'settings.subtitle'),
-        width: MadarContentWidth.reading,
+        width: MadarContentWidth.full,
         body: SingleChildScrollView(
           padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.xl,
+          child: _Preferences(
             // The version, Check for updates and the beta switch: on a
             // Windows OTA build only (nothing elsewhere).
-            children: [
-              const _Preferences(),
-              sync,
-              if (!kEdition) const UpdateSettingsSection(),
-            ],
+            below: [sync, if (!kEdition) const UpdateSettingsSection()],
           ),
         ),
       ),
@@ -116,7 +110,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 /// Account, language, theme, the row list, sign out.
 class _Preferences extends ConsumerWidget {
-  const _Preferences();
+  const _Preferences({required this.below});
+
+  /// What follows this person's own settings: sync, updates.
+  final List<Widget> below;
 
   /// Sign-out (guarded in the notifier): pop first, then refresh the shell
   /// so the route flip lands on the shell subtree, not this overlay.
@@ -138,51 +135,53 @@ class _Preferences extends ConsumerWidget {
     final error = ref.watch(settingsProvider.select((s) => s.error));
     // The till is the shell's — the one owner — not a copy loaded here.
     final hasOpenTill = ref.watch(shellProvider.select((s) => s.tillOpen));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final notices = <Widget>[
+      if (error != null)
+        NoticeBanner(
+          text: error.of(ref.bridge),
+          icon: 'exclamationmark.circle',
+        ),
+      if (ref.watch(settingsProvider.select((s) => s.writeError))
+          case final writeError?)
+        NoticeBanner(
+          text: writeError.of(ref.bridge),
+          tone: ChipTone.danger,
+          icon: 'exclamationmark.triangle',
+          onTap: ref.read(settingsProvider.notifier).clearWriteError,
+        ),
+    ];
+    // How this till looks and behaves first, as the design has it; who is
+    // signed in and the device's hardware and diagnostics beside it.
+    const looks = <Widget>[SellLayoutSection(), AppearanceCard()];
+    final device = <Widget>[
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          MadarSectionHeader(text: t('settings.this_device')),
+          const _RowList(),
+        ],
+      ),
+      MadarButton(
+        label: t('settings.sign_out'),
+        glyph: MadarGlyph.signOut,
+        variant: MadarButtonVariant.danger,
+        enabled: !hasOpenTill,
+        tooltip: hasOpenTill ? t('settings.sign_out_shift_open') : null,
+        onTap: () => unawaited(_signOut(context, ref)),
+      ),
+      if (hasOpenTill)
+        Text(
+          t('settings.sign_out_shift_open'),
+          textAlign: TextAlign.center,
+          style: MadarType.bodySm.copyWith(color: colors.textSecondary),
+        ),
+    ];
+    return MadarSplit(
       spacing: Space.xl,
-      children: [
-        if (error != null)
-          NoticeBanner(
-            text: error.of(ref.bridge),
-            icon: 'exclamationmark.circle',
-          ),
-        if (ref.watch(settingsProvider.select((s) => s.writeError))
-            case final writeError?)
-          NoticeBanner(
-            text: writeError.of(ref.bridge),
-            tone: ChipTone.danger,
-            icon: 'exclamationmark.triangle',
-            onTap: ref.read(settingsProvider.notifier).clearWriteError,
-          ),
-        const ProfileCard(),
-        // How this till looks and behaves first, as the design has it; the
-        // device's hardware and diagnostics under it.
-        const SellLayoutSection(),
-        const AppearanceCard(),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.md,
-          children: [
-            MadarSectionHeader(text: t('settings.this_device')),
-            const _RowList(),
-          ],
-        ),
-        MadarButton(
-          label: t('settings.sign_out'),
-          glyph: MadarGlyph.signOut,
-          variant: MadarButtonVariant.danger,
-          enabled: !hasOpenTill,
-          tooltip: hasOpenTill ? t('settings.sign_out_shift_open') : null,
-          onTap: () => unawaited(_signOut(context, ref)),
-        ),
-        if (hasOpenTill)
-          Text(
-            t('settings.sign_out_shift_open'),
-            textAlign: TextAlign.center,
-            style: MadarType.bodySm.copyWith(color: colors.textSecondary),
-          ),
-      ],
+      main: [...notices, ...looks],
+      side: [const ProfileCard(), ...device, ...below],
+      narrow: [...notices, const ProfileCard(), ...looks, ...device, ...below],
     );
   }
 }

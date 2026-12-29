@@ -416,7 +416,8 @@ pub(crate) fn commit_cash(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Cor
 pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
     let seq = enqueue_on(tx, op)?;
     let key = op.entity_id.as_deref().expect("refund_order names its row");
-    if stored(tx, T_REFUND, key)?.is_none() {
+    // Heard of late, after the server booked it as cash: nothing to add.
+    if stored(tx, T_REFUND, key)?.is_none() && stored(tx, T_CASH, key)?.is_none() {
         write_row(tx, T_REFUND, key, row, Origin::Local, None)?;
     }
     Ok(seq)

@@ -10,6 +10,7 @@ Name | Type | Description | Notes
 **data** | Option<**serde_json::Value**> |  | [optional]
 **full** | **bool** |  | 
 **has_more** | **bool** |  | 
+**kitchen_seen_at** | Option<**String**> | When a kitchen screen of the branch last asked for its changes, for a client that names a protocol: a till tells whoever sent a round after it that the kitchen cannot see it. | [optional]
 **ledger_retention_hours** | Option<**i64**> | v2: how long (hours) a ledger row stays on the incremental feed; a cursor older than that is answered `resync_required`. | [optional]
 **ledger_window** | Option<[**models::LedgerWindow**](LedgerWindow.md)> |  | [optional]
 **next** | Option<**i64**> |  | [optional]

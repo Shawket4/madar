@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show refusedBillKey;
 import 'package:feature_settings/src/labels.dart';
 import 'package:feature_settings/src/settings_provider.dart';
 import 'package:feature_settings/src/settings_screen.dart'
@@ -84,11 +85,16 @@ class _MeScreenState extends ConsumerState<MeScreen> {
     ref.listen(ticketTickProvider, (_, _) {
       unawaited(ref.read(meBillsProvider.notifier).load());
     });
+    final sync = SyncSection(
+      compact: true,
+      waiterOnly: true,
+      onSeeAll: _openSync,
+    );
     // A tab body — the shell's top bar above it already paid the top inset.
     return MadarPageScaffold(
       safeTop: false,
       title: ref.bridge.tr(key: 'nav.me'),
-      width: MadarContentWidth.reading,
+      width: MadarContentWidth.full,
       // Pulled: the manual sync, then my bills and the sync card re-read
       // from the local rows.
       body: MadarRefresh(
@@ -102,15 +108,23 @@ class _MeScreenState extends ConsumerState<MeScreen> {
         child: SingleChildScrollView(
           physics: MadarRefresh.physics,
           padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: MadarSplit(
             spacing: Space.xl,
-            children: [
+            main: const [_MyBills(), SellLayoutSection(), AppearanceCard()],
+            side: [
+              const ProfileCard(),
+              sync,
+              const _Device(),
+              const _SignOut(),
+            ],
+            narrow: [
               const ProfileCard(),
               const _MyBills(),
-              SyncSection(compact: true, waiterOnly: true, onSeeAll: _openSync),
+              sync,
               const _Device(),
-              const _Preferences(),
+              const SellLayoutSection(),
+              const AppearanceCard(),
+              const _SignOut(),
             ],
           ),
         ),
@@ -247,7 +261,12 @@ class _Bill extends ConsumerWidget {
       ].join(' · '),
       minor: bill.subtotalMinor,
       currency: currency,
-      status: ready
+      status: bill.refused != null
+          ? MadarStatus(
+              t(refusedBillKey(bill.refused!)),
+              tone: MadarTone.danger,
+            )
+          : ready
           ? MadarStatus(t('notif.ready'), tone: MadarTone.success)
           : bill.queuedOffline
           ? MadarStatus(t('waiter.queued'), tone: MadarTone.warning)
@@ -258,10 +277,10 @@ class _Bill extends ConsumerWidget {
   }
 }
 
-/// Language, theme, sign out. The waiter has no drawer, so sign out is
+/// Sign out. The waiter has no drawer, so it is
 /// never guarded here in practice; the notifier still checks.
-class _Preferences extends ConsumerWidget {
-  const _Preferences();
+class _SignOut extends ConsumerWidget {
+  const _SignOut();
 
   /// No route to pop — the tab lives in the shell — so refresh the shell
   /// and let the route flip to Login.
@@ -290,8 +309,6 @@ class _Preferences extends ConsumerWidget {
             text: error.of(ref.bridge),
             icon: 'exclamationmark.circle',
           ),
-        const SellLayoutSection(),
-        const AppearanceCard(),
         MadarButton(
           label: t('settings.sign_out'),
           glyph: MadarGlyph.signOut,

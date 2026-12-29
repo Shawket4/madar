@@ -19,12 +19,25 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Why this person does not see a till's figures: an open till's wait for the
+/// close; a closed one's report is the manager's to read.
+String figuresHiddenKey({required bool closed}) =>
+    closed ? 'till.closed_blind_note' : 'spot.blind';
+
 /// "The drawer figures stay hidden until the till is closed." — with its
 /// heading above it when the panel stands in for a named card.
 class FiguresHiddenPanel extends ConsumerWidget {
   /// Creates the panel. [titleKey] is the heading the hidden card carried
   /// (null for a sheet, which has its own title).
-  const FiguresHiddenPanel({super.key, this.titleKey, this.action});
+  const FiguresHiddenPanel({
+    super.key,
+    this.titleKey,
+    this.action,
+    this.closed = false,
+  });
+
+  /// The till is closed already.
+  final bool closed;
 
   /// The i18n key of the heading, e.g. `till.cash_in_till`.
   final String? titleKey;
@@ -40,7 +53,7 @@ class FiguresHiddenPanel extends ConsumerWidget {
         if (titleKey case final key?)
           Text(bridge.tr(key: key), style: MadarType.title),
         Text(
-          bridge.tr(key: 'spot.blind'),
+          bridge.tr(key: figuresHiddenKey(closed: closed)),
           style: MadarType.bodySm.copyWith(
             color: context.madarColors.textSecondary,
           ),

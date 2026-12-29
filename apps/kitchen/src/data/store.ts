@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import type { ColorScheme } from "@/theme/tokens";
-import { backend, KitchenFailure, type LanStatus } from "./backend";
+import { backend, KitchenFailure, setDemo, type LanStatus } from "./backend";
 import type { LanBonjour } from "@/lib/lan-bonjour";
 import type { DeviceMode, DeviceState, KitchenLine, KitchenPart, Section, Ticket } from "./types";
 import { anyLate, chimeStep, LATE_REPEAT_MS, ownParts, toParts } from "@/features/board/logic";
@@ -22,13 +22,16 @@ interface KitchenState {
   parts: KitchenPart[];
   /** When this device finished a part, so it lingers green for a moment. */
   finishedAt: Record<string, number>;
-  /** Expo hand-offs (EX-4). Device-local: the server has no hand-off yet. */
+  /** Expo hand-offs (EX-4). Device-local: the server has no hand-off yet. An
+   * order with something to make again is back (`reparts`). */
   handedOff: Record<string, true>;
   connected: boolean;
   /** The LAN relay (LN-1..5): running, and how many peers it can reach. */
   lan: LanStatus;
   /** The last refused or failed action, shown in a banner until dismissed. */
   error: string | null;
+  /** Trying the app without a shop: sample orders, nothing leaves the device. */
+  demo: boolean;
   theme: ColorScheme;
   lang: Lang;
   chime: boolean;
@@ -40,10 +43,13 @@ interface KitchenState {
   /** Backgrounded: close the live stream so the server falls back to push. */
   pause(): void;
   /** The one-time setup: the activation code from the dashboard's branch plan. */
-  activate(code: string): Promise<void>;
+  activate(code: string, staysInShop: boolean): Promise<void>;
   chooseSections(mode: DeviceMode, ids: string[]): void;
   changeSections(): void;
   resetDevice(): void;
+  /** "Try it without a shop", from the setup screen; and back to it. */
+  startDemo(): void;
+  leaveDemo(): void;
   toggleLine(part: KitchenPart, line: KitchenLine): Promise<void>;
   bumpPart(part: KitchenPart): Promise<void>;
   recall(part: KitchenPart): Promise<void>;
@@ -94,7 +100,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
   let seen: ReadonlySet<string> | null = null;
   let lateTimer: ReturnType<typeof setInterval> | null = null;
   const ring = () => {
-    if (backend().mock) return;
+    if (backend().mock && !get().demo) return;
     require("@/lib/chime").playChime();
   };
 
@@ -115,6 +121,15 @@ export const useKitchen = create<KitchenState>((set, get) => {
       if (step.ring) ring();
     }
     set({ tickets, parts });
+    if (!fromRead) return;
+    // Recalled, or a dish added, after it was handed off: the pass has it
+    // again. One that left the board is forgotten.
+    const orders = new Map<string, boolean>();
+    for (const p of parts) orders.set(p.orderId, (orders.get(p.orderId) ?? true) && p.done);
+    const kept = Object.keys(get().handedOff).filter((id) => orders.get(id));
+    if (kept.length < Object.keys(get().handedOff).length) {
+      set({ handedOff: Object.fromEntries(kept.map((id) => [id, true as const])) });
+    }
   };
 
   const loadSections = async () => {
@@ -135,6 +150,11 @@ export const useKitchen = create<KitchenState>((set, get) => {
     reparts(get().tickets);
   };
 
+  /** The last of the three ways new work arrives (LAN, stream, push), in the screen's language. */
+  const startPush = () => {
+    if (!backend().mock) require("@/lib/push").startPush(backend(), get().lang, () => void get().refresh());
+  };
+
   const startLive = async () => {
     await loadSections();
     try {
@@ -152,10 +172,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
     lateTimer ??= setInterval(() => {
       if (get().chime && get().device.route === "board" && anyLate(mine(get().parts).filter((p) => !p.done), Date.now())) ring();
     }, LATE_REPEAT_MS);
-    if (!backend().mock) {
-      // The last of the three ways new work arrives (LAN, stream, push).
-      require("@/lib/push").startPush(backend(), get().lang, () => void get().refresh());
-    }
+    startPush();
     await get().refresh();
   };
 
@@ -184,6 +201,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
     connected: true,
     lan: { running: false, peerCount: 0 },
     error: null,
+    demo: false,
     theme: "dark",
     lang: "ar",
     chime: true,
@@ -195,6 +213,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
       if (!backend().mock) set(require("@/lib/prefs-file").loadPrefs());
       backend().setLocale(get().lang);
       readState();
+      void backend().hubInFront(true).then(() => backend().hubEnsure());
       const { route } = get().device;
       if (route === "board") await startLive();
       else if (route === "sections") {
@@ -216,6 +235,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
         lastSessionCheck = Date.now();
         // Offline this fails quietly: the board reads local rows meanwhile.
         void backend().ensureSession().catch(() => {});
+        void backend().hubEnsure();
       }
       const lan = backend().lanStatus();
       set({ lan });
@@ -232,14 +252,16 @@ export const useKitchen = create<KitchenState>((set, get) => {
 
     pause() {
       backend().stopRealtime();
+      void backend().hubInFront(false);
       // iOS withdraws a suspended app's Bonjour advert; drop ours so the next
       // boot publishes it again instead of believing it is still out there.
       bonjour?.stop();
       set({ connected: false });
     },
 
-    async activate(code) {
-      await backend().activate(code);
+    async activate(code, staysInShop) {
+      await backend().activate(code, staysInShop);
+      if (!backend().mock) require("@/lib/push").forgetPush();
       set({ error: null });
       await get().boot();
     },
@@ -270,6 +292,22 @@ export const useKitchen = create<KitchenState>((set, get) => {
       }
     },
 
+    startDemo() {
+      setDemo(true);
+      seen = null;
+      set({ demo: true, error: null });
+      void get().boot();
+    },
+
+    leaveDemo() {
+      stopLan();
+      backend().stopRealtime();
+      setDemo(false);
+      seen = null;
+      set({ demo: false, settingsOpen: false, recallOpen: false, error: null, connected: true, tickets: [], parts: [], sections: [], finishedAt: {}, handedOff: {} });
+      void get().boot();
+    },
+
     toggleLine: (part, line) => writeLines([line.id], !line.bumped, part.id),
 
     bumpPart: (part) =>
@@ -287,6 +325,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
       }
       if (k === "lang") {
         backend().setLocale(v as string);
+        if (get().device.route === "board") startPush();
         if (get().device.route === "board" || get().device.route === "sections") {
           void loadSections();
           void get().refresh();

@@ -571,7 +571,7 @@ The shop's menu without prices.
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | Option<**uuid::Uuid**> | The shop, when the page already knows which one it is. |  |
-**slug** | Option<**String**> | The first label of the hostname, when it does not — `rue` for `rue.madar-pos.cloud`. |  |
+**slug** | Option<**String**> | The first label of the hostname, when it does not — `corner` for `corner.madar-pos.cloud`. |  |
 
 ### Return type
 
@@ -602,7 +602,7 @@ Public and unauthenticated by necessity: it is the first request a customer's br
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | Option<**uuid::Uuid**> | The shop, when the page already knows which one it is. |  |
-**slug** | Option<**String**> | The first label of the hostname, when it does not — `rue` for `rue.madar-pos.cloud`. |  |
+**slug** | Option<**String**> | The first label of the hostname, when it does not — `corner` for `corner.madar-pos.cloud`. |  |
 
 ### Return type
 
@@ -665,7 +665,7 @@ Public for the same reason `/public/orgs/brand` is — it is the first thing a c
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | Option<**uuid::Uuid**> | The shop, when the page already knows which one it is. |  |
-**slug** | Option<**String**> | The first label of the hostname, when it does not — `rue` for `rue.madar-pos.cloud`. |  |
+**slug** | Option<**String**> | The first label of the hostname, when it does not — `corner` for `corner.madar-pos.cloud`. |  |
 
 ### Return type
 
@@ -695,7 +695,7 @@ Called by nginx for page requests on a shop's own host. Public by nature: it ret
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**host** | Option<**String**> | The shop's host, e.g. `rue.madar-pos.cloud`. nginx sends it as the `X-Shell-Host` header; the query parameter is for tests and probes. |  |
+**host** | Option<**String**> | The shop's host, e.g. `corner.madar-pos.cloud`. nginx sends it as the `X-Shell-Host` header; the query parameter is for tests and probes. |  |
 **path** | Option<**String**> | The page's path and query, e.g. `/order/menu?branch=…`. nginx sends it as the `X-Shell-Path` header. |  |
 
 ### Return type

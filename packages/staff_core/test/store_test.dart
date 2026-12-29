@@ -940,6 +940,10 @@ void main() {
     expect(readNumber('۱۲۵'), 125);
     expect(readNumber('١٬٢٥٠٫٥'), 1250.5);
     expect(readNumber('1,250.50'), 1250.5);
+    expect(readNumber('1,250'), 1250);
+    expect(readNumber('١،٢٥٠،٠٠٠'), 1250000);
+    expect(readNumber('12,50'), 12.5, reason: 'a comma as the decimal point');
+    expect(readNumber('١٢،٥٠'), 12.5, reason: "the Arabic keyboard's comma");
     expect(readNumber(' 40 '), 40);
     expect(readNumber('abc'), isNull);
     expect(readNumber(''), isNull);

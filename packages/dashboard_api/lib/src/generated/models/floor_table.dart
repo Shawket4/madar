@@ -10,9 +10,12 @@ class FloorTable {
     required this.height,
     required this.id,
     required this.isActive,
+    this.joinsWith,
     required this.label,
+    this.lastOrderAt,
     this.nextBooking,
     required this.orgId,
+    this.partyId,
     this.partySize,
     required this.posX,
     required this.posY,
@@ -21,6 +24,9 @@ class FloorTable {
     required this.seats,
     this.sectionId,
     required this.shape,
+    this.staffEndAt,
+    this.staffEndId,
+    this.staffEndSetAt,
     required this.status,
     required this.updatedAt,
     required this.width,
@@ -33,13 +39,23 @@ class FloorTable {
     height: decDouble(json['height'], 'FloorTable.height'),
     id: decString(json['id'], 'FloorTable.id'),
     isActive: decBool(json['is_active'], 'FloorTable.is_active'),
+    joinsWith: decListN<String>(
+      json['joins_with'],
+      'FloorTable.joins_with',
+      (e) => decString(e, 'FloorTable.joins_with[]'),
+    ),
     label: decString(json['label'], 'FloorTable.label'),
+    lastOrderAt: decDateTimeN(
+      json['last_order_at'],
+      'FloorTable.last_order_at',
+    ),
     nextBooking: decObjectN(
       json['next_booking'],
       'FloorTable.next_booking',
       TableBookingHint.fromJson,
     ),
     orgId: decString(json['org_id'], 'FloorTable.org_id'),
+    partyId: decStringN(json['party_id'], 'FloorTable.party_id'),
     partySize: decIntN(json['party_size'], 'FloorTable.party_size'),
     posX: decDouble(json['pos_x'], 'FloorTable.pos_x'),
     posY: decDouble(json['pos_y'], 'FloorTable.pos_y'),
@@ -48,6 +64,12 @@ class FloorTable {
     seats: decInt(json['seats'], 'FloorTable.seats'),
     sectionId: decStringN(json['section_id'], 'FloorTable.section_id'),
     shape: decString(json['shape'], 'FloorTable.shape'),
+    staffEndAt: decDateTimeN(json['staff_end_at'], 'FloorTable.staff_end_at'),
+    staffEndId: decStringN(json['staff_end_id'], 'FloorTable.staff_end_id'),
+    staffEndSetAt: decDateTimeN(
+      json['staff_end_set_at'],
+      'FloorTable.staff_end_set_at',
+    ),
     status: decString(json['status'], 'FloorTable.status'),
     updatedAt: decDateTime(json['updated_at'], 'FloorTable.updated_at'),
     width: decDouble(json['width'], 'FloorTable.width'),
@@ -63,11 +85,22 @@ class FloorTable {
 
   final bool isActive;
 
+  /// The tables this one can be pushed together with for a big party. Until
+  /// some table of the branch lists one, any two in one section are.
+  final List<String>? joinsWith;
+
   final String label;
+
+  /// Their newest round. The tills are not sent it: they have the bills.
+  final DateTime? lastOrderAt;
 
   final TableBookingHint? nextBooking;
 
   final String orgId;
+
+  /// The party at this table; the same on every table joined for them, and
+  /// wherever they move.
+  final String? partyId;
 
   /// How many sat down (covers) on the live occupancy, when the host counted
   /// them or the bill carries a guest count. `null` when free or unknown.
@@ -90,6 +123,15 @@ class FloorTable {
 
   final String shape;
 
+  /// The end staff set ("Staying longer"), when they set it and which change
+  /// it was. With `seated_at` and `last_order_at`, what `madar_stay::outlook`
+  /// calculates the free time from; that time itself is never stored.
+  final DateTime? staffEndAt;
+
+  final String? staffEndId;
+
+  final DateTime? staffEndSetAt;
+
   final String status;
 
   final DateTime updatedAt;
@@ -106,10 +148,16 @@ class FloorTable {
     'height': height,
     'id': id,
     'is_active': isActive,
+    if (joinsWith != null || explicitNulls.contains('joins_with'))
+      'joins_with': joinsWith,
     'label': label,
+    if (lastOrderAt != null || explicitNulls.contains('last_order_at'))
+      'last_order_at': encDateTimeN(lastOrderAt),
     if (nextBooking != null || explicitNulls.contains('next_booking'))
       'next_booking': nextBooking?.toJson(),
     'org_id': orgId,
+    if (partyId != null || explicitNulls.contains('party_id'))
+      'party_id': partyId,
     if (partySize != null || explicitNulls.contains('party_size'))
       'party_size': partySize,
     'pos_x': posX,
@@ -121,6 +169,12 @@ class FloorTable {
     if (sectionId != null || explicitNulls.contains('section_id'))
       'section_id': sectionId,
     'shape': shape,
+    if (staffEndAt != null || explicitNulls.contains('staff_end_at'))
+      'staff_end_at': encDateTimeN(staffEndAt),
+    if (staffEndId != null || explicitNulls.contains('staff_end_id'))
+      'staff_end_id': staffEndId,
+    if (staffEndSetAt != null || explicitNulls.contains('staff_end_set_at'))
+      'staff_end_set_at': encDateTimeN(staffEndSetAt),
     'status': status,
     'updated_at': encDateTime(updatedAt),
     'width': width,

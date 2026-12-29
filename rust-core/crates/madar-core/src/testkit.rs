@@ -89,9 +89,14 @@ impl StubResponse {
         self.delay_ms = ms;
         self
     }
-    /// The same answer carrying one more header.
+    /// The same answer carrying one more header (a test names the ordinary
+    /// ones; the edition's server sends its own names).
     pub fn with_header(mut self, name: &str, value: &str) -> Self {
-        self.headers.push((name.to_string(), value.to_string()));
+        let name = match name.strip_prefix("x-madar-") {
+            Some(rest) if crate::EDITION => format!("x-app-{rest}"),
+            _ => name.to_string(),
+        };
+        self.headers.push((name, value.to_string()));
         self
     }
 }
@@ -257,6 +262,17 @@ pub(crate) async fn offline_core(base: &str, db_path: &str) -> Arc<MadarCore> {
     .await
     .unwrap();
     core
+}
+
+/// A zone where it is ten in the morning now: what a test puts an hour or two
+/// either side of now is today there, whenever it runs.
+pub(crate) fn morning_zone() -> String {
+    match madar_time::OffsetDateTime::now_utc().hour() {
+        10 => "UTC".into(),
+        h @ 0..=9 => format!("Etc/GMT-{}", 10 - h),
+        h @ 11..=22 => format!("Etc/GMT+{}", h - 10),
+        _ => "Etc/GMT-11".into(),
+    }
 }
 
 /// [`offline_core`] holding a bearer, so it drains and pulls.

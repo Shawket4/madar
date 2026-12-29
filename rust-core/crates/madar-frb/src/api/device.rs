@@ -4,11 +4,15 @@
 //! madar-core; owns the `DeviceConfigView` and `BranchView` mirrors.
 use flutter_rust_bridge::frb;
 
+use crate::api::approvals::ApprovalView;
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
+use crate::api::orders::CheckoutRedemption;
 use crate::api::till::HeldLeftOpenView;
 
+pub use madar_core::branch_hub::HubSetupView;
 pub use madar_core::device::DeviceConfigView;
+pub use madar_core::hub_run::{HubBillView, HubPaymentView, HubStatusView, HubUnfinishedView};
 pub use madar_core::lan::{LanAdvertView, LanStatusView};
 pub use madar_core::reconfigure::{ReconfigureBlockerView, ReconfigureReadinessView};
 pub use madar_core::session::BranchView;
@@ -60,6 +64,57 @@ pub struct _DeviceConfigView {
     #[frb(default = false)]
     pub receipt_footer_locked: bool,
     pub configured: bool,
+}
+
+#[frb(mirror(HubStatusView))]
+pub struct _HubStatusView {
+    pub is_on: bool,
+    pub main_device: Option<String>,
+    pub here: bool,
+    pub ready: bool,
+    pub problem: String,
+}
+
+#[frb(mirror(HubBillView))]
+pub struct _HubBillView {
+    pub bill_key: String,
+    pub ticket_id: String,
+    pub state: String,
+    pub here: bool,
+    pub card: bool,
+    pub way_out: Option<String>,
+    pub words: String,
+}
+
+#[frb(mirror(HubPaymentView))]
+pub struct _HubPaymentView {
+    pub payment_id: String,
+    pub device: String,
+    pub time: String,
+    pub amount_minor: i64,
+    pub left_minor: i64,
+    pub is_sale: bool,
+    pub method: String,
+    pub drawer: String,
+}
+
+#[frb(mirror(HubUnfinishedView))]
+pub struct _HubUnfinishedView {
+    pub key: String,
+    pub order_id: String,
+    pub amount_minor: i64,
+    pub words: String,
+}
+
+#[frb(mirror(HubSetupView))]
+pub struct _HubSetupView {
+    pub asked: bool,
+    pub is_on: bool,
+    pub needs_secret: bool,
+    pub key_listed: bool,
+    pub keep_awake: bool,
+    pub screen_on: bool,
+    pub links: u32,
 }
 
 /// The LAN relay's health (Settings → Device → LAN, and the host's retry loop).
@@ -297,6 +352,229 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn lan_status(&self) -> LanStatusView {
         self.inner.lan_status()
+    }
+
+    // ── The branch hub (phase A2) ──────────────────────────────────────────
+
+    /// What the app must do for the branch's hub here; all false where the
+    /// branch has none.
+    #[frb(sync)]
+    pub fn hub_setup(&self) -> HubSetupView {
+        self.inner.hub_setup()
+    }
+
+    /// A new secret for the system's key storage. Store it, read it back, and
+    /// give what was read to `hub_unlock`. Never log it.
+    #[frb(sync)]
+    pub fn hub_new_secret(&self) -> Result<String, MadarError> {
+        self.inner.hub_new_secret().map_err(MadarError::from)
+    }
+
+    /// Open this device's key with the secret the system's storage gave.
+    pub async fn hub_unlock(&self, secret: String) -> Result<(), MadarError> {
+        self.inner
+            .hub_unlock(secret)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The same on Windows and Linux, where the core keeps the secret.
+    pub async fn hub_unlock_desktop(&self) -> Result<(), MadarError> {
+        self.inner
+            .hub_unlock_desktop()
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The app went behind another one (`false`) or came back.
+    pub async fn hub_in_front(&self, front: bool) {
+        self.inner.hub_in_front(front).await;
+    }
+
+    // ── The branch hub running (phase A3). All empty where there is none ───
+
+    /// The shop's main device now.
+    #[frb(sync)]
+    pub fn hub_status(&self) -> HubStatusView {
+        self.inner.hub_status()
+    }
+
+    /// Seconds until bills can be charged here, for a countdown.
+    #[frb(sync)]
+    pub fn hub_starting_seconds(&self) -> Option<u32> {
+        self.inner.hub_starting_seconds()
+    }
+
+    /// Every bill someone is charging or whose payment must be looked at.
+    #[frb(sync)]
+    pub fn hub_bills(&self) -> Vec<HubBillView> {
+        self.inner.hub_bills()
+    }
+
+    /// The Charge sheet opened, or its figures changed: nobody else can charge
+    /// the bill until it is paid or let go. `checked`: the cashier looked,
+    /// after "may have taken payment". What comes back is to be read before
+    /// the money is taken.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn hub_charge(
+        &self,
+        ticket_id: String,
+        till_id: String,
+        loyalty_redemptions: Vec<CheckoutRedemption>,
+        discount_type: Option<String>,
+        discount_value: Option<f64>,
+        waive_service: bool,
+        checked: bool,
+    ) -> Result<Option<String>, MadarError> {
+        self.inner
+            .hub_charge(
+                ticket_id,
+                till_id,
+                loyalty_redemptions,
+                discount_type,
+                discount_value,
+                waive_service,
+                checked,
+            )
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The guest's card is going into the machine.
+    #[frb(sync)]
+    pub fn hub_card_started(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner
+            .hub_card_started(ticket_id)
+            .map_err(MadarError::from)
+    }
+
+    /// The sheet closed with nothing taken, or the machine declined the card.
+    #[frb(sync)]
+    pub fn hub_let_go(&self, ticket_id: String, declined: bool) -> Result<(), MadarError> {
+        self.inner
+            .hub_let_go(ticket_id, declined)
+            .map_err(MadarError::from)
+    }
+
+    /// Let a bill go whose device is gone (a manager).
+    pub async fn hub_release_bill(
+        &self,
+        ticket_id: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .hub_release_bill(ticket_id, approval)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// What the card machine of a device that is gone says (a manager):
+    /// `reference` is the machine's own number, `None` when it took nothing.
+    pub async fn hub_resolve_payment(
+        &self,
+        ticket_id: String,
+        payment_method_id: String,
+        reference: Option<String>,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .hub_resolve_payment(ticket_id, payment_method_id, reference, approval)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Charge a shared bill on this till with no main device possible, by a
+    /// manager's word and a reason. The next `hub_charge` and the settle go
+    /// through; a phone is always refused.
+    #[frb(sync)]
+    pub fn hub_charge_alone(
+        &self,
+        ticket_id: String,
+        reason: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .hub_charge_alone(ticket_id, reason, approval)
+            .map_err(MadarError::from)
+    }
+
+    /// The bill on an open Charge sheet is still this device's to charge.
+    /// `false`: its claim ended, and the sheet asks again.
+    #[frb(sync)]
+    pub fn hub_still_mine(&self, ticket_id: String) -> bool {
+        self.inner.hub_still_mine(ticket_id)
+    }
+
+    /// The bill on an open Charge sheet is being asked for through the internet:
+    /// what to say meanwhile. `None` otherwise.
+    #[frb(sync)]
+    pub fn hub_asking(&self, ticket_id: String) -> Option<String> {
+        self.inner.hub_asking(ticket_id)
+    }
+
+    /// Seconds left to take the money of a bill this phone was given through
+    /// the internet; it asks again by itself before that. `None` otherwise.
+    #[frb(sync)]
+    pub fn hub_yes_seconds(&self, ticket_id: String) -> Option<u32> {
+        self.inner.hub_yes_seconds(ticket_id)
+    }
+
+    /// The bill on the Charge sheet was given to this device and nobody can say
+    /// that it still is: what to tell the person. `None` otherwise.
+    #[frb(sync)]
+    pub fn hub_ran_out(&self, ticket_id: String) -> Option<String> {
+        self.inner.hub_ran_out(ticket_id)
+    }
+
+    /// More money was given back on this sale than was paid: what to say.
+    #[frb(sync)]
+    pub fn hub_sale_warning(&self, order_id: String) -> Option<String> {
+        self.inner.hub_sale_warning(order_id)
+    }
+
+    /// Two tills were paid for this sale's bill: its payments with money left,
+    /// for the person to pick the one a refund gives back. Empty otherwise.
+    #[frb(sync)]
+    pub fn hub_payments(&self, order_id: String) -> Vec<HubPaymentView> {
+        self.inner.hub_payments(order_id)
+    }
+
+    /// `HUB_PAID_ELSEWHERE`, and the cashier did take this money too: it is
+    /// booked as a second payment, and flagged.
+    #[frb(sync)]
+    pub fn hub_took_it(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner.hub_took_it(ticket_id).map_err(MadarError::from)
+    }
+
+    /// Money the main device allowed to go back, with nobody here to hear it.
+    #[frb(sync)]
+    pub fn hub_unfinished(&self) -> Vec<HubUnfinishedView> {
+        self.inner.hub_unfinished()
+    }
+
+    /// The answer to one of `hub_unfinished`: the money went back, or never did.
+    #[frb(sync)]
+    pub fn hub_finish(&self, key: String, gave: bool) -> Result<(), MadarError> {
+        self.inner.hub_finish(key, gave).map_err(MadarError::from)
+    }
+
+    /// The till the shop knows the signed-in person to have open somewhere.
+    #[frb(sync)]
+    pub fn hub_my_open_till(&self) -> Option<String> {
+        self.inner.hub_my_open_till()
+    }
+
+    /// A manager's PIN lets the signed-in person work on this device though the
+    /// main device's list lacks them (`HUB_PERSON`).
+    pub async fn hub_let_me_in(
+        &self,
+        reason: String,
+        approval: ApprovalView,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .hub_let_me_in(reason, approval)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// This device's native Bonjour advert, or `None` while the relay is down.

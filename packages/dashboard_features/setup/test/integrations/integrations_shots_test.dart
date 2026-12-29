@@ -51,7 +51,7 @@ Future<void> shootPage(DashHarness h, String name) async {
   }
 }
 
-final String _rue = IntegrationsSeed.id('rue');
+final String _corner = IntegrationsSeed.id('corner');
 
 void main() {
   tearDown(HandoffZipBuilder.reset);
@@ -101,7 +101,7 @@ void main() {
 
     Future<DashHarness> rotate(WidgetTester tester) async {
       final h = await open(tester);
-      await rowAct(h, _rue, h.t('integrations.rotate'));
+      await rowAct(h, _corner, h.t('integrations.rotate'));
       await confirmAct(h, h.t('integrations.rotate'));
       return h;
     }
@@ -146,7 +146,7 @@ void main() {
 
     testWidgets('rotate confirm, $tag', (tester) async {
       final h = await open(tester);
-      await rowAct(h, _rue, h.t('integrations.rotate'));
+      await rowAct(h, _corner, h.t('integrations.rotate'));
       await h.shot('$_shot/rotate-confirm');
     });
 
@@ -156,7 +156,7 @@ void main() {
       await h.shot('$_shot/issue-dialog');
       await h.enterText(
         find.byKey(const ValueKey('integrations.label')),
-        'Rue — One Ninety',
+        'Corner — Riverside',
       );
       await h.tap(top(h.t('integrations.issue')).last);
       await h.shot('$_shot/issue-invalid');
@@ -185,7 +185,7 @@ void main() {
     testWidgets('handoff close warning, $tag', (tester) async {
       final h = await open(tester);
       h.files.cancelNextSave = true;
-      await rowAct(h, _rue, h.t('integrations.rotate'));
+      await rowAct(h, _corner, h.t('integrations.rotate'));
       await confirmAct(h, h.t('integrations.rotate'));
       await h.tap(find.widgetWithText(DashButton, h.t('common.done')));
       await h.shot('$_shot/handoff-close');

@@ -16,7 +16,7 @@ pub struct CreateCredentialRequest {
     /// The single branch this credential may read.
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
-    /// Operator-facing label, e.g. \"Rue — One Ninety\".
+    /// Operator-facing label, e.g. \"Corner — Riverside\".
     #[serde(rename = "name")]
     pub name: String,
     /// Basic-auth username. Unique across all orgs, case-insensitively.

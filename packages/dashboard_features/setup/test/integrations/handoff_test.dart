@@ -23,7 +23,7 @@ final RegExp _passphraseShape = RegExp(
   r'^[2-9A-HJKMNP-Z]{4}(-[2-9A-HJKMNP-Z]{4}){4}$',
 );
 
-/// Rotates Rue's password as a platform admin: the handoff opens.
+/// Rotates Corner's password as a platform admin: the handoff opens.
 Future<DashHarness> _rotateRue(
   WidgetTester tester, {
   DashSize size = DashSize.desktop,
@@ -33,7 +33,7 @@ Future<DashHarness> _rotateRue(
     persona: Persona.platform,
     size: size,
   );
-  final id = IntegrationsSeed.id('rue');
+  final id = IntegrationsSeed.id('corner');
   await rowAct(h, id, 'Rotate');
   await confirmAct(h, 'Rotate');
   expect(_handoff, findsOneWidget);
@@ -73,18 +73,18 @@ void main() {
     // The mock's now is 2026-10-08 (UTC).
     expect(
       saved.filename,
-      'madar-credentials-rue-one-ninety-k7m2xq-2026-10-08.zip',
+      'madar-credentials-corner-riverside-k7m2xq-2026-10-08.zip',
     );
     expect(saved.mimeType, 'application/zip');
     final files = _open(saved.bytes, passphrase);
     expect(files.keys, ['README.txt', 'credentials.txt']);
     final creds = files['credentials.txt']!;
-    expect(creds, contains('Issued for : Rue — One Ninety'));
-    expect(creds, contains('Username   : rue-one-ninety-k7m2xq'));
+    expect(creds, contains('Issued for : Corner — Riverside'));
+    expect(creds, contains('Username   : corner-riverside-k7m2xq'));
     final secret = RegExp(
       r'Password   : ([0-9a-f]{64})',
     ).firstMatch(creds)![1]!;
-    expect(creds, contains(basicAuthHeader('rue-one-ninety-k7m2xq', secret)));
+    expect(creds, contains(basicAuthHeader('corner-riverside-k7m2xq', secret)));
     expect(files['README.txt'], isNot(contains(secret)));
     // The secret is never on screen.
     expect(find.textContaining(secret), findsNothing);
@@ -96,7 +96,10 @@ void main() {
 
   testWidgets('SET-INT-021 rotated: its title and hint', (tester) async {
     final h = await _rotateRue(tester);
-    expect(_in(find.text('New password for Rue — One Ninety')), findsOneWidget);
+    expect(
+      _in(find.text('New password for Corner — Riverside')),
+      findsOneWidget,
+    );
     expect(
       _in(find.text(h.t('integrations.handoff.rotatedHint'))),
       findsOneWidget,
@@ -214,7 +217,7 @@ void main() {
       'the file?"; Cancel stays, Close anyway closes', (tester) async {
     final h = await pumpIntegrations(tester, persona: Persona.platform);
     h.files.cancelNextSave = true;
-    await rowAct(h, IntegrationsSeed.id('rue'), 'Rotate');
+    await rowAct(h, IntegrationsSeed.id('corner'), 'Rotate');
     await confirmAct(h, 'Rotate');
     expect(h.files.saved, isEmpty);
     await h.tap(find.widgetWithText(DashButton, 'Done'));
@@ -235,7 +238,7 @@ void main() {
   ) async {
     final h = await pumpIntegrations(tester, persona: Persona.platform);
     h.files.cancelNextSave = true;
-    await rowAct(h, IntegrationsSeed.id('rue'), 'Rotate');
+    await rowAct(h, IntegrationsSeed.id('corner'), 'Rotate');
     await confirmAct(h, 'Rotate');
     await h.tap(find.byKey(const ValueKey('handoff-download')));
     expect(h.files.saved, hasLength(1));
@@ -254,11 +257,11 @@ void main() {
   group('the files', () {
     HandoffInput input({
       HandoffMode mode = HandoffMode.created,
-      String label = 'Rue — One Ninety',
+      String label = 'Corner — Riverside',
       String branch = 'Zamalek',
     }) => HandoffInput(
       label: label,
-      username: 'rue-one-ninety-k7m2',
+      username: 'corner-riverside-k7m2',
       secret: 's3cret-partner-token',
       branchName: branch,
       issuedAt: DateTime.utc(2026, 8, 4, 9, 30),
@@ -273,10 +276,10 @@ void main() {
       final files = buildHandoffFiles(input());
       expect(files.map((f) => f.name), ['README.txt', 'credentials.txt']);
       final text = named(files, 'credentials.txt');
-      expect(text, contains('Issued for : Rue — One Ninety\r\n'));
+      expect(text, contains('Issued for : Corner — Riverside\r\n'));
       expect(text, contains('Branch     : Zamalek\r\n'));
       expect(text, contains('Issued on  : 2026-08-04T09:30:00.000Z\r\n'));
-      expect(text, contains('Username   : rue-one-ninety-k7m2\r\n'));
+      expect(text, contains('Username   : corner-riverside-k7m2\r\n'));
       expect(text, contains('Password   : s3cret-partner-token\r\n'));
       const endpoint =
           'https://api.example.test/integrations/analytics/orders'
@@ -285,13 +288,13 @@ void main() {
       expect(
         text,
         contains(
-          'Basic ${'cnVlLW9uZS1uaW5ldHktazdtMjpzM2NyZXQtcGFydG5lci10b2tlbg=='}',
+          'Basic ${'Y29ybmVyLXJpdmVyc2lkZS1rN20yOnMzY3JldC1wYXJ0bmVyLXRva2Vu'}',
         ),
       );
       expect(
         text,
         contains(
-          "curl -u 'rue-one-ninety-k7m2:s3cret-partner-token' \\\r\n"
+          "curl -u 'corner-riverside-k7m2:s3cret-partner-token' \\\r\n"
           "  'https://api.example.test/integrations/analytics/orders"
           "?from=2026-08-04&to=2026-08-04'\r\n",
         ),
@@ -324,7 +327,7 @@ void main() {
 
     test('SET-INT-027 SET-INT-028 CRLF, no BOM, non-ASCII carried', () {
       final files = buildHandoffFiles(
-        input(label: 'وان ناينتي', branch: 'الزمالك'),
+        input(label: 'على النيل', branch: 'الزمالك'),
       );
       for (final f in files) {
         expect(f.name, matches(RegExp(r'^[\x20-\x7E]+$')));
@@ -332,14 +335,17 @@ void main() {
         expect(f.text, contains('\r\n'));
         expect(f.text.replaceAll('\r\n', ''), isNot(contains('\n')));
       }
-      expect(named(files, 'credentials.txt'), contains('وان ناينتي'));
+      expect(named(files, 'credentials.txt'), contains('على النيل'));
       expect(named(files, 'credentials.txt'), contains('الزمالك'));
     });
 
     test('SET-INT-020 the file name: dated, slugged, never a path', () {
       expect(
-        handoffFilename('rue-one-ninety-k7m2', DateTime.utc(2026, 8, 4, 9, 30)),
-        'madar-credentials-rue-one-ninety-k7m2-2026-08-04.zip',
+        handoffFilename(
+          'corner-riverside-k7m2',
+          DateTime.utc(2026, 8, 4, 9, 30),
+        ),
+        'madar-credentials-corner-riverside-k7m2-2026-08-04.zip',
       );
       final odd = handoffFilename('../مدار/x', DateTime.utc(2026, 8, 4));
       expect(

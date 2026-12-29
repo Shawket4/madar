@@ -69,8 +69,16 @@ pub struct ExportJournalParams {
     pub to: String,
     /// Only this location.
     pub branch_id: Option<String>,
-    /// Only this account (general-ledger export).
+    /// Only entries with a line on this account.
     pub account_id: Option<String>,
+    /// Only this source type.
+    pub source_type: Option<models::SourceType>,
+    /// Only this kind.
+    pub kind: Option<models::EntryKind>,
+    /// Only this status; drafts are left out unless they are asked for.
+    pub status: Option<models::EntryStatus>,
+    /// Search the reference, memo and source reference.
+    pub q: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_account_mapping`]
@@ -831,6 +839,18 @@ pub async fn export_journal(
     }
     if let Some(ref param_value) = params.account_id {
         req_builder = req_builder.query(&[("account_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.source_type {
+        req_builder = req_builder.query(&[("source_type", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.kind {
+        req_builder = req_builder.query(&[("kind", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.status {
+        req_builder = req_builder.query(&[("status", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.q {
+        req_builder = req_builder.query(&[("q", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

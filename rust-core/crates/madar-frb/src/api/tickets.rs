@@ -6,6 +6,7 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 use madar_core::approvals::ApprovalView;
 
+pub use madar_core::refused_bill::RefusedBillView;
 pub use madar_core::tickets::{TicketBillView, TicketFiredView, TicketLineView, TicketView};
 
 /// The slim "sent to kitchen" confirmation after a fire/round — deliberately NOT
@@ -19,6 +20,9 @@ pub struct _TicketFiredView {
     /// The server-minted human ref (`T-…`), once known (None while queued offline).
     pub ticket_ref: Option<String>,
     pub queued_offline: bool,
+    /// It does not go by itself: the server refused it, or the order it belongs
+    /// to. It stays in Sync until somebody tries it again or discards it.
+    pub refused: bool,
 }
 
 /// An open ticket for the waiter list / detail screens.
@@ -50,6 +54,26 @@ pub struct _TicketView {
     pub opened_at: String,
     pub queued_offline: bool,
     pub lines: Vec<TicketLineView>,
+    /// "Added after payment": the table (or the bill's reference) of the paid
+    /// bill whose late round opened this one. `None` on every other bill.
+    pub added_after_payment: Option<String>,
+    /// `true`: that bill was voided, not paid.
+    pub added_after_void: Option<bool>,
+    /// The server refused this bill, or a round of it.
+    pub refused: Option<RefusedBillView>,
+}
+
+/// Why a bill the server refused is still on the floor, and what may be done
+/// about it (`MadarBridge::send_bill_again` and the calls beside it).
+#[frb(mirror(RefusedBillView))]
+pub struct _RefusedBillView {
+    /// The server's reason, in the till's language.
+    pub reason: String,
+    /// The bill itself was refused; `false`: only a round of it was, and the
+    /// server has the rest.
+    pub whole: bool,
+    /// The guest has paid already and the payment waits for this bill.
+    pub paid: bool,
 }
 
 /// The bill as the server prices it — the figure the drawer collects, because
@@ -248,6 +272,35 @@ impl MadarBridge {
                 serve_split,
                 expected_total_minor,
             )
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Asked before Charge opens for a bill: has this till taken its payment
+    /// already? The key of the words that say so, empty when it has not.
+    #[frb(sync)]
+    pub fn bill_paid_key(&self, ticket_id: String) -> String {
+        self.inner.bill_paid_key(ticket_id)
+    }
+
+    /// Send a bill the server refused again, or its refused rounds, under the
+    /// same keys. `refused` in the answer: still not taken, and the bill's own
+    /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.
+    pub async fn send_bill_again(&self, ticket_id: String) -> Result<TicketFiredView, MadarError> {
+        self.inner
+            .send_bill_again(ticket_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Give a refused bill another table, or none, and send it again.
+    pub async fn refused_bill_table(
+        &self,
+        ticket_id: String,
+        table_id: Option<String>,
+    ) -> Result<TicketFiredView, MadarError> {
+        self.inner
+            .refused_bill_table(ticket_id, table_id)
             .await
             .map_err(MadarError::from)
     }

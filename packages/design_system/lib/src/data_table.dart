@@ -100,6 +100,7 @@ class MadarColumn<T> {
     this.cell,
     this.flex = 1,
     this.width,
+    this.minWidth,
     this.align = MadarColumnAlign.start,
     this.mono = false,
     this.emphasis = false,
@@ -120,7 +121,8 @@ class MadarColumn<T> {
     this.width,
     this.priority = 0,
     this.phone = MadarPhoneRole.auto,
-  }) : text = null,
+  }) : minWidth = null,
+       text = null,
        cell = null,
        align = MadarColumnAlign.end,
        mono = true,
@@ -138,7 +140,8 @@ class MadarColumn<T> {
     this.align = MadarColumnAlign.start,
     this.priority = 0,
     this.phone = MadarPhoneRole.auto,
-  }) : text = null,
+  }) : minWidth = null,
+       text = null,
        cell = null,
        minor = null,
        currency = '',
@@ -171,6 +174,10 @@ class MadarColumn<T> {
   /// A fixed width.
   final double? width;
 
+  /// A flex column's own floor, for a text that must not be cut: a column of
+  /// lower priority goes first. Null is [MadarTableMetrics.minFlexWidth].
+  final double? minWidth;
+
   final MadarColumnAlign align;
 
   /// Figures: Plex Mono, tabular, LTR-isolated.
@@ -187,7 +194,7 @@ class MadarColumn<T> {
 
   final MadarPhoneRole phone;
 
-  double get _minWidth => width ?? MadarTableMetrics.minFlexWidth;
+  double get _minWidth => width ?? minWidth ?? MadarTableMetrics.minFlexWidth;
 
   bool get _hasText => text != null || minor != null;
 }
@@ -742,13 +749,10 @@ class _HeaderRow<T> extends StatelessWidget {
               table: table,
               columns: columns,
               cell: (c) => MadarClippedText(
-                c.label.toUpperCase(),
+                c.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: MadarType.label.copyWith(
-                  color: colors.textMuted,
-                  letterSpacing: MadarType.tracking,
-                ),
+                style: MadarType.bodySm.copyWith(color: colors.textSecondary),
               ),
             ),
           ),
@@ -1012,6 +1016,8 @@ class _PhoneRow<T> extends StatelessWidget {
     return MadarListRow.bill(
       title: titleCol?.text?.call(row) ?? '',
       meta: meta.isEmpty ? null : meta,
+      // A narrow row wraps its second line: a time is never cut.
+      metaLines: 2,
       detail: detail.isEmpty ? null : detail,
       value: value,
       status: statusCol?.status?.call(row),

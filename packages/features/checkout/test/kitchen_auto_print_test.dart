@@ -9,6 +9,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:feature_checkout/feature_checkout.dart' show PrintState;
 import 'package:feature_checkout/src/kitchen_auto_print.dart';
+import 'package:feature_checkout/src/kitchen_papers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -54,6 +55,19 @@ class _Fake implements MadarBridge {
   final List<String> log = [];
   int askedForChits = 0;
 
+  /// The sales whose papers were written down, those papers, and the ones the
+  /// core was told came out.
+  final List<String> kept = [];
+  final List<KitchenPaperView> waiting = [];
+  final List<String> printed = [];
+
+  /// The cart's own paper was heard of; asked for what it had, by whom.
+  bool chitCameOut = false;
+
+  /// The section whose dish is on the cart's paper: its own waits for that one.
+  String? onChit;
+  final List<String> askedHere = [];
+
   /// Each `autoKitchenChits` call: the lines' keys, then `reprint` when it
   /// was the Done card's set.
   final List<String> asked = [];
@@ -80,6 +94,44 @@ class _Fake implements MadarBridge {
     if (name == #cartNote || name == #cartKitchenNote) {
       return Future<String?>.value();
     }
+    if (name == #keepSalePapers) {
+      kept.add('${args[#orderId]} ${args[#orderRef]}');
+      final lines = args[#unsent] as List<CartLineView>;
+      final papers =
+          chits ?? [for (final l in lines) _chit(l.key, host: l.key)];
+      waiting.addAll([
+        for (final (i, chit) in papers.indexed)
+          KitchenPaperView(id: '$i', chit: chit),
+      ]);
+      return Future<void>.value();
+    }
+    bool waits(KitchenPaperView p) =>
+        onChit != null && p.chit.target.stationName == onChit;
+    if (name == #cartMarkKitchenSent) {
+      chitCameOut = true;
+      waiting.removeWhere(waits);
+      return Future<void>.value();
+    }
+    if (name == #kitchenPapersPrintHere) {
+      askedHere.add(args[#act] as String);
+      final now = waiting.where(waits).toList();
+      waiting.removeWhere(waits);
+      return now;
+    }
+    if (name == #kitchenPapersToPrint) {
+      final printer = args[#hasPrinter] as bool;
+      final now = [
+        for (final p in waiting)
+          if (!waits(p) && (printer || p.chit.target.host != null)) p,
+      ];
+      waiting.removeWhere(now.contains);
+      return now;
+    }
+    if (name == #kitchenPaperPrinted) {
+      printed.add(args[#id] as String);
+      return null;
+    }
+    if (name == #renderKitchenSlip) return Uint8List(0);
     if (name == #autoKitchenChits) {
       askedForChits++;
       final lines = args[#lines] as List<CartLineView>;
@@ -115,18 +167,61 @@ class _TillPrinter extends PrinterService {
   PrinterTransport? activeTransport() => present ? _Till(log) : null;
 }
 
-class _Till implements PrinterTransport {
-  _Till(this.log);
+/// A till printer that answers when it is told to.
+class _SlowPrinter extends _TillPrinter {
+  _SlowPrinter(super.bridge, super.log);
 
-  final List<String> log;
+  final answer = Completer<void>();
 
   @override
-  Future<void> send(Uint8List bytes) async => log.add('till');
+  PrinterTransport? activeTransport() => _Till(log, answer.future);
+}
+
+class _Till implements PrinterTransport {
+  _Till(this.log, [this.answer]);
+
+  final List<String> log;
+  final Future<void>? answer;
+
+  @override
+  Future<void> send(Uint8List bytes) async {
+    await answer;
+    log.add('till');
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       fakeCanInvocation(invocation, () => null);
 }
+
+const _sale = ReceiptView(
+  deals: [],
+  localOrderId: 'order-1',
+  orderNumber: 7,
+  orderRef: 'A-12',
+  isVoided: false,
+  lines: [],
+  paymentLabel: 'Cash',
+  subtotalMinor: 15000,
+  discountMinor: 0,
+  taxMinor: 0,
+  serviceChargeMinor: 0,
+  deliveryFeeMinor: 0,
+  totalMinor: 15000,
+  tipMinor: 0,
+  amountTenderedMinor: 15000,
+  changeMinor: 0,
+  isCash: true,
+  tellerName: 'Sara',
+  isDelivery: false,
+  queuedOffline: false,
+  createdAt: '2026-09-10T17:45:00Z',
+  payments: [],
+  displayNumber: '36B-12',
+  serviceChargeWaivedMinor: 0,
+  taxInclusive: true,
+  taxRate: 0,
+);
 
 const _capture = AutoChitCapture(lines: [], dineIn: false);
 
@@ -139,17 +234,21 @@ void main() {
     final done = runAutoKitchenChits(
       bridge: bridge,
       printer: printer,
+      sale: _sale,
       capture: _capture,
       receiptJob: receipt.future,
       onFailure: (_) => fail('nothing failed'),
     );
     await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(bridge.askedForChits, 0, reason: 'the chits wait for the receipt');
+    expect(bridge.kept, [
+      'order-1 A-12',
+    ], reason: 'written down before the receipt: an app closed now loses none');
     expect(bridge.log, isEmpty);
     receipt.complete(PrintState.printed);
     final built = await done;
     expect(built, hasLength(2));
     expect(bridge.log, ['10.0.0.5', 'till']);
+    expect(bridge.printed, ['0', '1']);
   });
 
   test('a failed receipt still prints the chits', () async {
@@ -157,6 +256,7 @@ void main() {
     final built = await runAutoKitchenChits(
       bridge: bridge,
       printer: _TillPrinter(bridge, bridge.log),
+      sale: _sale,
       capture: _capture,
       receiptJob: Future.value(PrintState.failed),
       onFailure: (_) => fail('nothing failed'),
@@ -170,6 +270,7 @@ void main() {
     final built = await runAutoKitchenChits(
       bridge: bridge,
       printer: _TillPrinter(bridge, bridge.log),
+      sale: _sale,
       capture: _capture,
       onFailure: (_) => fail('nothing failed'),
     );
@@ -177,7 +278,7 @@ void main() {
     expect(bridge.log, ['till']);
   });
 
-  test('each failure is said once, naming its station or the till', () async {
+  test('each failure is said once, naming its station', () async {
     final bridge = _Fake()
       ..chits = [
         _chit('Grill', host: '10.0.0.5'),
@@ -190,16 +291,20 @@ void main() {
       bridge: bridge,
       // No till printer: the till chit fails too.
       printer: _TillPrinter(bridge, bridge.log, present: false),
+      sale: _sale,
       capture: _capture,
       receiptJob: Future.value(PrintState.printed),
       onFailure: said.add,
     );
     expect(built, hasLength(3), reason: 'the Done card can resend them');
     expect(bridge.log, ['10.0.0.6'], reason: 'the Bar still printed');
-    expect(said, [
-      "The chit for Grill didn't print",
-      "The kitchen chit didn't print",
-    ]);
+    expect(said, ["The chit for Grill didn't print"]);
+    expect(bridge.printed, ['1']);
+    expect(
+      bridge.waiting,
+      hasLength(1),
+      reason: 'the till one waits: the notice names it',
+    );
   });
 
   test('a rule that is off prints nothing and says nothing', () async {
@@ -207,12 +312,12 @@ void main() {
     final built = await runAutoKitchenChits(
       bridge: bridge,
       printer: _TillPrinter(bridge, bridge.log),
+      sale: _sale,
       capture: _capture,
       receiptJob: Future.value(PrintState.printed),
       onFailure: (_) => fail('nothing to fail'),
     );
     expect(built, isEmpty);
-    expect(bridge.askedForChits, 2, reason: 'the chits, then the reprint set');
     expect(bridge.log, isEmpty);
   });
 
@@ -234,12 +339,13 @@ void main() {
       final reprint = await runAutoKitchenChits(
         bridge: bridge,
         printer: _TillPrinter(bridge, bridge.log),
+        sale: _sale,
         capture: capture,
         receiptJob: Future.value(PrintState.printed),
         onFailure: (_) => fail('nothing failed'),
       );
       expect(bridge.log, ['10.0.0.6'], reason: 'only the line not sent prints');
-      expect(bridge.asked, ['10.0.0.6', '10.0.0.5 10.0.0.6 reprint']);
+      expect(bridge.asked, ['10.0.0.5 10.0.0.6 reprint']);
       expect(
         [for (final c in reprint) c.target.host],
         ['10.0.0.5', '10.0.0.6'],
@@ -266,6 +372,7 @@ void main() {
       final reprint = await runAutoKitchenChits(
         bridge: bridge,
         printer: _TillPrinter(bridge, bridge.log),
+        sale: _sale,
         capture: AutoChitCapture(
           lines: [burger],
           unsent: const [],
@@ -274,7 +381,7 @@ void main() {
         onFailure: (_) => fail('nothing failed'),
       );
       expect(bridge.log, isEmpty, reason: 'the kitchen had it all');
-      expect(bridge.asked, ['', '10.0.0.5 reprint']);
+      expect(bridge.asked, ['10.0.0.5 reprint']);
       expect(reprint, hasLength(1), reason: 'the Kitchen reprint is offered');
     },
   );
@@ -304,6 +411,51 @@ void main() {
       reason: 'never sent: the unsent lines are all of them',
     );
   });
+
+  // Charged while the cart's own paper was still at the printer: a dish added
+  // since goes to its section's printer at once.
+  for (final comesOut in [true, false]) {
+    test('a sale waits for its cart’s paper: comes out $comesOut', () async {
+      final bridge = _Fake()
+        ..onChit = 'Grill'
+        ..chits = [
+          _chit('Grill', host: '10.0.0.5'),
+          _chit('Bar', host: '10.0.0.6'),
+        ];
+      final slow = _SlowPrinter(bridge, bridge.log);
+      final chit = CartKitchenChit(
+        slip: const KitchenSlip(at: '10:00', topNotes: [], items: []),
+        bytes: Uint8List.fromList(const [9]),
+        preview: const [],
+      );
+      final paper = printCartToKitchen(bridge, slow, () async => chit);
+      final done = runAutoKitchenChits(
+        bridge: bridge,
+        printer: _TillPrinter(bridge, bridge.log),
+        sale: _sale,
+        capture: _capture,
+        receiptJob: Future.value(PrintState.printed),
+        onFailure: (_) => fail('nothing failed'),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(bridge.log, ['10.0.0.6'], reason: 'the grill’s waits');
+      if (comesOut) {
+        slow.answer.complete();
+      } else {
+        slow.answer.completeError(StateError('no paper'));
+      }
+      expect(await paper, comesOut ? PrintState.printed : PrintState.failed);
+      await done;
+      expect(bridge.chitCameOut, comesOut);
+      expect(bridge.log, ['10.0.0.6', if (comesOut) 'till' else '10.0.0.5']);
+      expect(bridge.askedHere, [if (comesOut) kUnsentChit else kFailedChit]);
+      // Said once: the next order is no reprint.
+      bridge.waiting.add(KitchenPaperView(id: '9', chit: _chit(null)));
+      await printOwnKitchenPapers(bridge, _TillPrinter(bridge, bridge.log));
+      expect(bridge.askedHere.last, kUnsentChit);
+      expect(bridge.printed.last, '9');
+    });
+  }
 
   test('this till set to Never captures nothing', () async {
     final bridge = _Fake()..tillOverride = 'never';

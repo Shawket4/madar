@@ -238,9 +238,11 @@ pub struct LoyaltyTrackAward {
 pub fn award_outcome(locale: &str, r: &madar_api::models::AwardResult) -> LoyaltyAwardOutcome {
     let member = member_view(&r.member, locale);
     let points = r.points_awarded as i64;
+    // `points_awarded` is track 1's; the sale may have earned on another.
+    let tracks = track_awards(r, locale);
     let headline = if r.already_awarded {
         crate::i18n::tr(locale, "loyalty.already_collected")
-    } else if points == 0 {
+    } else if points == 0 && tracks.iter().all(|t| t.awarded == 0) {
         // The sale is linked to the card either way — the server records who it
         // earned for even at zero — so this is "no points", not "no".
         crate::i18n::tr(locale, "loyalty.no_points")
@@ -258,7 +260,7 @@ pub fn award_outcome(locale: &str, r: &madar_api::models::AwardResult) -> Loyalt
         points_awarded: points,
         headline,
         detail,
-        tracks: track_awards(r, locale),
+        tracks,
     }
 }
 
@@ -516,7 +518,7 @@ pub struct LoyaltyProgrammeView {
     /// been scanned. Until now the mode was known only from a member, which is
     /// exactly too late to label the control that finds one.
     pub mode: String,
-    /// What the shop calls it ("Rue Rewards"), in the till's language.
+    /// What the shop calls it ("Corner Rewards"), in the till's language.
     pub program_name: String,
     /// The customer's word for what it collects — "points" / "orders".
     pub balance_label: String,
@@ -1683,6 +1685,7 @@ mod tests {
     ];
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn each_award_refusal_code_has_words_in_both_languages() {
         for (code, en) in EXPECTED_EN {
             let body = format!(r#"{{"error":"Conflict: whatever","code":"{code}"}}"#);
@@ -1747,16 +1750,17 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_programme_names_itself_in_the_tills_language() {
         let s = madar_api::models::LoyaltySettings {
             enabled: true,
             mode: "visits".into(),
-            program_name: "Rue Rewards".into(),
-            program_name_ar: Some(Some("مكافآت رو".into())),
+            program_name: "Corner Rewards".into(),
+            program_name_ar: Some(Some("مكافآت ركن".into())),
             ..Default::default()
         };
-        assert_eq!(programme_view(&s, "ar").program_name, "مكافآت رو");
-        assert_eq!(programme_view(&s, "en").program_name, "Rue Rewards");
+        assert_eq!(programme_view(&s, "ar").program_name, "مكافآت ركن");
+        assert_eq!(programme_view(&s, "en").program_name, "Corner Rewards");
         // A stamp card counts orders, and says so before anyone is scanned.
         assert_eq!(programme_view(&s, "en").balance_label, "orders");
     }
@@ -1764,13 +1768,13 @@ mod tests {
     #[test]
     fn an_untranslated_name_still_shows_in_arabic() {
         let s = madar_api::models::LoyaltySettings {
-            program_name: "Rue Rewards".into(),
+            program_name: "Corner Rewards".into(),
             program_name_ar: Some(None),
             ..Default::default()
         };
         assert_eq!(
             programme_view(&s, "ar").program_name,
-            "Rue Rewards",
+            "Corner Rewards",
             "a blank translation must not render as an empty title"
         );
     }
@@ -1984,6 +1988,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn two_rewards_that_outrun_the_balance_keep_the_first() {
         let lines = [line("latte", 1, 5_000), line("latte", 1, 5_000)];
         let b = reward_board(
@@ -2160,6 +2165,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_member_shows_each_track_in_the_tills_language() {
         let en = three_tracks("en", None);
         let names: Vec<_> = en.member.tracks.iter().map(|t| t.name.as_str()).collect();
@@ -2231,6 +2237,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_mixed_basket_spends_each_tracks_own_balance() {
         let s = three_tracks("en", None);
         let picks = [
@@ -2355,6 +2362,11 @@ mod tests {
             "the detail stays track 1's"
         );
         assert!(award_outcome("en", &result(1, false)).tracks.is_empty());
+        // Nothing on track 1 and stamps on track 2 is not "no points".
+        r.points_awarded = 0;
+        assert_eq!(award_outcome("en", &r).headline, "Points added");
+        r.tracks = None;
+        assert_eq!(award_outcome("en", &r).headline, "No points for this sale");
     }
 
     /// madar-loyalty's track vectors (the planner the server judges a sale

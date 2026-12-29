@@ -169,6 +169,34 @@ void main() {
     expect(saveButton, findsNothing);
   });
 
+  testWidgets('a title changed while the save runs stays, still to be saved', (
+    tester,
+  ) async {
+    final m = setupMockServer();
+    final h = await pumpLinks(
+      tester,
+      tab: 'menu',
+      backend: m,
+      overrides: [freePlan],
+    );
+    final title = _keyStarting('menu-display-title-en-');
+    await h.enterText(title, 'Winter');
+    final gate = h.server.hold('PUT', LinksRoutes.menuDisplay);
+    await h.tap(saveButton);
+    await h.enterText(title, 'Winter menu');
+    gate.release();
+    await h.settle();
+    await h.flushTimers();
+    await h.tap(saveButton);
+    await h.settle();
+    expect(
+      lastBody(h, 'PUT', LinksRoutes.menuDisplay)['title_en'],
+      'Winter menu',
+    );
+    await h.flushTimers();
+    expect(saveButton, findsNothing);
+  });
+
   testWidgets('a title over 60 does not type past the limit', (tester) async {
     final h = await pumpLinks(tester, tab: 'menu', overrides: [freePlan]);
     await h.enterText(_keyStarting('menu-display-title-en-'), 'x' * 70);

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 RSVG = os.environ.get('RSVG_CONVERT', 'rsvg-convert')
 # What the build writes; it survives a new staging, so a second build is quick.
-KEEP = ['build/', '.dart_tool/', 'target/', 'Pods/', 'ephemeral/', '.gradle/', 'Podfile.lock', 'pubspec.lock',
+KEEP = ['build/', '.dart_tool/', 'target/', 'node_modules/', 'Pods/', 'ephemeral/', '.gradle/', 'Podfile.lock', 'pubspec.lock',
         'Generated.xcconfig', 'flutter_export_environment.sh', 'local.properties', 'GeneratedPluginRegistrant.*',
         '.flutter-plugins*', '.symlinks/', 'Package.resolved']
 # Shared modules keep their own names for what the edition does not have, on code it does not call
@@ -32,7 +32,7 @@ KEEP = ['build/', '.dart_tool/', 'target/', 'Pods/', 'ephemeral/', '.gradle/', '
 # ordinary tests pass on such a tree (cargo nextest run -p tapp-core in it). None of them crosses the wire: the edition's API holds none.
 NAMES = {
     'madar': 'tapp', 'basira': 'extbq', 'sufrix': 'oldtill', 'shawket': 'owner', 'dawam': 'extaa', 'loyalty': 'extab', 'reward': 'extac', 'winback': 'extad',
-    'kitchen': 'extae', 'recipe': 'extaf', 'ingredient': 'extag', 'inventory': 'extah', 'warehouse': 'extai', 'supplier': 'extaj',
+    'recipe': 'extaf', 'ingredient': 'extag', 'inventory': 'extah', 'warehouse': 'extai', 'supplier': 'extaj',
     'purchase_order': 'extak', 'purchasing': 'extal', 'stocktake': 'extam', 'goods_receipt': 'extan', 'branch_stock': 'extao',
     'production_order': 'extap', 'accounting': 'extaq', 'journal_entry': 'extar', 'chart_of_accounts': 'extas', 'payable': 'extat',
     'payroll': 'extau', 'attendance': 'extav', 'payslip': 'extaw', 'geofence': 'extax', 'staff_drink': 'extay', 'staff_pool': 'extaz',
@@ -41,7 +41,11 @@ NAMES = {
     'gift_card': 'extbm', 'menu_engineering': 'extbn', 'order_now': 'extbo', 'superadmin': 'extbp', 'tayar': 'extbr',
 }
 # Both sides compute these from the same bytes, so the bytes stay.
-SAME_BYTES = ['madar_' + 'kitchen_ns', 'madar_flow__unit', 'madar_flow_track', 'madar-authz-snapshot-v1', 'madar/offline-pin/v2']
+SAME_BYTES = ['madar_' + 'kitchen_ns', 'madar_flow__unit', 'madar_flow_track', 'madar-authz-snapshot-v1', 'madar/offline-pin/v2',
+              # A device's key, and its branch's list of devices: one side signs, the other checks.
+              'madar-device-key-enroll-v1', 'madar-device-list-v1',
+              # Numbers in the hub's rules, for ids both sides make; their bytes spell these.
+              'madar_hub_quest1', 'madar_hub_act_ke', 'madar_hub_after_']
 # Said first: the service name the edition's core browses for, and words a person could read.
 FIRST = [('_madar._tcp', '_till._tcp'), ('madar-n-', 'till-n-'), ('Only Madar', 'Only support'),
          ('LucideIcons.warehouse', 'LucideIcons.store')]
@@ -142,6 +146,21 @@ def native(tree, b):
         (r'\n    private fun addDiagnosticsShortcut\(\) \{.*?\n    \}\n', ''))
 
 
+# What the edition's server never sends, by the type it is missing from (test_answers.py holds the list to the server).
+ABSENT = {
+    'Branch': ['org_id', 'kind'], 'Category': ['org_id'], 'Device': ['org_id'], 'Discount': ['org_id'], 'FloorSection': ['org_id'],
+    'FloorTable': ['org_id'], 'KitchenStation': ['org_id'], 'OfflineAuthBundle': ['org_id'], 'Order': ['delivery_fee'], 'OrderFull': ['delivery_fee'],
+    'OrderItemFull': ['cost_missing'], 'OrgPaymentMethod': ['org_id', 'visible_in_integrations'], 'RefundLine': ['restock'], 'ServeShare': ['delivery_fee'],
+}
+
+
+def absent(tree):
+    """It is read as empty; anything else missing is still an error."""
+    for model, names in ABSENT.items():
+        path = tree / 'rust-core/crates/madar-api/src/models' / (re.sub(r'\B([A-Z])', r'_\1', model).lower() + '.rs')
+        sub(path, *((rf'#\[serde\(rename = "{n}"\)\]', f'#[serde(rename = "{n}", default)]') for n in names))
+
+
 def trim(tree):
     """The parts of the workspace the app is not made of."""
     pubspec = tree / 'pubspec.yaml'
@@ -151,11 +170,7 @@ def trim(tree):
         (r'\n  sentry_flutter:[^\n]*', ''), (r'\n  assets:\n    - assets/brand/', ''))
     sub(tree / 'packages/features/checkout/pubspec.yaml', (r'\n  mobile_scanner:[^\n]*', ''),
         (r'\n  assets:\n    - assets/receipt-chit.png', ''))
-    # What the edition's server never sends is read as empty; anything else missing is still an error.
-    models = tree / 'rust-core/crates/madar-api/src/models'
-    for model, names in (('order', ['delivery_fee']), ('order_full', ['delivery_fee']), ('order_item_full', ['cost_missing']),
-                         ('branch', ['org_id', 'kind'])):
-        sub(models / f'{model}.rs', *((rf'#\[serde\(rename = "{n}"\)\]', f'#[serde(rename = "{n}", default)]') for n in names))
+    absent(tree)
     for stub in (HERE / 'overlay').rglob('*.dart'):
         real = tree / stub.relative_to(HERE / 'overlay')
         if not real.exists():
@@ -177,25 +192,27 @@ def added(tree):
             path.write_text(path.read_text() + line)
 
 
+def centred(svg, png, share, more=''):
+    """The brand's drawing over the picture that is there, at its size, `share` of it wide."""
+    box = re.search(r'viewBox="([\d.\s-]+)"', svg.read_text()).group(1).split()
+    x, y, w, h = map(float, box)
+    side = max(w, h) / share
+    body = re.sub(r'<svg\b[^>]*>', f'<svg xmlns="http://www.w3.org/2000/svg" {more}viewBox="{x - (side - w) / 2} {y - (side - h) / 2} {side} {side}">',
+                  svg.read_text(), count=1)
+    width = png_width(png)
+    subprocess.run([RSVG, '-w', str(width), '-h', str(width), '-o', png], input=body.encode(), check=True)
+
+
 def pictures(tree, folder):
     """Every picture of the brand, at the size the old one had."""
     app = tree / 'apps/madar'
     kit = tree / 'packages/design_system/assets/brand'
 
-    def centred(svg, png, share, more=''):
-        box = re.search(r'viewBox="([\d.\s-]+)"', (folder / svg).read_text()).group(1).split()
-        x, y, w, h = map(float, box)
-        side = max(w, h) / share
-        body = re.sub(r'<svg\b[^>]*>', f'<svg xmlns="http://www.w3.org/2000/svg" {more}viewBox="{x - (side - w) / 2} {y - (side - h) / 2} {side} {side}">',
-                      (folder / svg).read_text(), count=1)
-        width = png_width(png)
-        subprocess.run([RSVG, '-w', str(width), '-h', str(width), '-o', png], input=body.encode(), check=True)
-
     for png in kit.glob('*.png'):
         keep = {'symbol_primary.png': 'mark.svg', 'lockup_latin.png': 'mark.svg', 'lockup_arabic.png': 'mark.svg'}
         if png.name.replace('_reversed', '').replace('symbol.png', 'symbol_primary.png') in keep:
             write_blank(png, 512)
-            centred('mark-reversed.svg' if 'reversed' in png.name else 'mark.svg', png, 1.0)
+            centred(folder / ('mark-reversed.svg' if 'reversed' in png.name else 'mark.svg'), png, 1.0)
         else:
             png.unlink()
     dark = lambda p: 'night' in str(p) or 'dark' in p.name.lower()
@@ -205,18 +222,18 @@ def pictures(tree, folder):
         if 'background' in n:
             continue
         if n.startswith('AppIcon') or n.startswith('app_icon') or n in ('ic_launcher.png', 'ic_launcher_round.png'):
-            centred('icon.svg', png, 1.0)
+            centred(folder / 'icon.svg', png, 1.0)
         elif n.startswith('ic_launcher_'):
-            centred('mark.svg', png, 0.5)
+            centred(folder / 'mark.svg', png, 0.5)
         else:
-            centred('mark-reversed.svg' if dark(png) or n.startswith('ic_stat') else 'mark.svg', png, 0.6)
+            centred(folder / ('mark-reversed.svg' if dark(png) or n.startswith('ic_stat') else 'mark.svg'), png, 0.6)
     # Windows keeps every size in one file: a table, then the pictures, each with an alpha channel
     # (the drawing program leaves it out of a picture that is wholly opaque).
     sizes, one = (16, 24, 32, 48, 64, 256), app / 'windows/runner/resources/one.png'
     table, body = b'\0\0\1\0' + len(sizes).to_bytes(2, 'little'), b''
     for n in sizes:
         write_blank(one, n)
-        centred('icon.svg', one, 1.0, 'opacity="0.996" ')
+        centred(folder / 'icon.svg', one, 1.0, 'opacity="0.996" ')
         data = one.read_bytes()
         table += bytes([n % 256, n % 256, 0, 0, 1, 0, 32, 0]) + len(data).to_bytes(4, 'little') + (6 + 16 * len(sizes) + len(body)).to_bytes(4, 'little')
         body += data
@@ -235,21 +252,23 @@ def png_width(png):
     return int.from_bytes(png.read_bytes()[16:20], 'big')
 
 
-def write_blank(png, size):
+def write_blank(png, size, colour='none'):
     subprocess.run([RSVG, '-w', str(size), '-h', str(size), '-o', png],
-                   input=b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>', check=True)
+                   input=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="{colour}"/></svg>'.encode(), check=True)
 
 
-def shared(tree):
-    """The rule crates, beside the code that uses them, so that their names change with it."""
+def shared(tree, *locks):
+    """The rule crates, beside the code that uses them, so that their names change with it.
+    `locks`: the other lock files in the tree that name them."""
     meta = json.loads(subprocess.run(['cargo', 'metadata', '--format-version', '1', '--manifest-path', ROOT / 'rust-core/Cargo.toml'],
                                      capture_output=True, check=True).stdout)
     till = next(p for p in meta['packages'] if p['name'] == 'madar-till')
     crates = Path(till['manifest_path']).parents[1]
     shutil.copytree(crates.parent, tree / 'rust-core/shared', ignore=shutil.ignore_patterns('.git', 'node', 'target'))
     for toml in (tree / 'rust-core/crates').glob('*/Cargo.toml'):
-        toml.write_text(re.sub(r'(?m)^([\w-]+) = \{ git = "[^"]*/madar-shared", tag = "[^"]*"', r'\1 = { path = "../../shared/crates/\1"', toml.read_text()))
-    sub(tree / 'rust-core/Cargo.lock', (r'\nsource = "git\+[^"\n]*/madar-shared[^"\n]*"', ''))
+        toml.write_text(re.sub(r'(?m)^([\w-]+) = \{ git = "[^"]*/madar-shared", (?:tag|rev) = "[^"]*"', r'\1 = { path = "../../shared/crates/\1"', toml.read_text()))
+    for lock in ('rust-core/Cargo.lock', *locks):
+        sub(tree / lock, (r'\nsource = "git\+[^"\n]*/madar-shared[^"\n]*"', ''))
     sub(tree / 'rust-core/Cargo.toml', (r'\[workspace\]\n', '[workspace]\nexclude = ["shared"]\n'))
     # What each right is called on the dashboard's screens; a till never shows it.
     sub(tree / 'rust-core/shared/crates/madar-authz/src/generated.rs', (r'\b(en|ar): "(?:\\.|[^"\\\n])*"', r'\1: ""'),
@@ -270,6 +289,26 @@ def rename(tree):
             path.rename(path.with_name(word(path.name)))
 
 
+def copy(tree, *what):
+    """This checkout's files, without its tests and papers."""
+    files = subprocess.run(['git', 'ls-files', '-coz', '--exclude-standard', *what], cwd=ROOT, capture_output=True, check=True).stdout
+    wanted = (os.fsdecode(f) for f in files.split(b'\0') if f and b'/features/dawam_' not in f and not re.match(
+        rb'(apps|packages)/.*?/(test|qa_test|release_notes)/|.*\.md$', f) and (ROOT / os.fsdecode(f)).exists())
+    for f in wanted:
+        (tree / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / f, tree / f)
+
+
+def settle(tree, stage):
+    """The finished tree to where it is built; what the last build wrote there stays."""
+    if os.name == 'nt':
+        # No rsync there: a build starts from nothing.
+        shutil.rmtree(stage)
+        shutil.copytree(tree, stage)
+    else:
+        subprocess.run(['rsync', '-rlpc', '--delete', *(f'--exclude={k}' for k in KEEP), f'{tree}/', f'{stage}/'], check=True)
+
+
 def main():
     folder, stage = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     b = brand(folder)
@@ -277,17 +316,11 @@ def main():
     with tempfile.TemporaryDirectory(dir=stage.parent) as tmp:
         tree = Path(tmp) / 'tree'
         tree.mkdir()
-        files = subprocess.run(['git', 'ls-files', '-coz', '--exclude-standard', 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml',
-                                'apps/madar', 'packages/app_core', 'packages/app_update', 'packages/design_system', 'packages/rust_bridge',
-                                'packages/features', 'rust-core',
-                                'tool/linux/build-appimage.sh',
-                                # Read by the core's own tests.
-                                'docs/design/format_fixtures.json', 'tool/old_client_api_check'], cwd=ROOT, capture_output=True, check=True).stdout
-        wanted = (os.fsdecode(f) for f in files.split(b'\0') if f and b'/features/dawam_' not in f and not re.match(
-            rb'(apps|packages)/.*?/(test|qa_test|release_notes)/|.*\.md$', f) and (ROOT / os.fsdecode(f)).exists())
-        for f in wanted:
-            (tree / f).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / f, tree / f)
+        copy(tree, 'pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml',
+             'apps/madar', 'packages/app_core', 'packages/app_update', 'packages/design_system', 'packages/rust_bridge',
+             'packages/features', 'rust-core', 'tool/linux/build-appimage.sh',
+             # Read by the core's own tests.
+             'docs/design/format_fixtures.json', 'tool/old_client_api_check')
         native(tree, b)
         desktop(tree, b)
         trim(tree)
@@ -295,12 +328,7 @@ def main():
         pictures(tree, folder)
         shared(tree)
         rename(tree)
-        if os.name == 'nt':
-            # No rsync there: a build starts from nothing.
-            shutil.rmtree(stage)
-            shutil.copytree(tree, stage)
-        else:
-            subprocess.run(['rsync', '-rlpc', '--delete', *(f'--exclude={k}' for k in KEEP), f'{tree}/', f'{stage}/'], check=True)
+        settle(tree, stage)
         # The versions are this checkout's, every time.
         shutil.copy(tree / 'pubspec.lock', stage / 'pubspec.lock')
 

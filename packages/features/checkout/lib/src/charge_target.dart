@@ -203,3 +203,19 @@ class ChargeOutcome {
     kitchenChitsJob: kitchenChitsJob ?? this.kitchenChitsJob,
   );
 }
+
+/// "Added after payment" (or "after the bill was voided"), on a bill opened by
+/// a round that came after its own bill was closed. Null on every other bill. With no table of its own (another
+/// party has theirs by now), it says which table the round was for.
+String? afterPaymentWord(
+  MadarBridge bridge,
+  TicketView t, {
+  required bool atTable,
+}) {
+  final from = t.addedAfterPayment;
+  if (from == null) return null;
+  final word = bridge.tr(
+    key: t.addedAfterVoid ?? false ? 'bill.after_void' : 'bill.after_payment',
+  );
+  return atTable || from.isEmpty ? word : '$word · $from';
+}

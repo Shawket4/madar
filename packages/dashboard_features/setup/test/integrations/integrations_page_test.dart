@@ -123,7 +123,7 @@ void main() {
       expect(pageText('No integrations yet'), findsNothing);
       gate.release();
       await h.settle();
-      expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
+      expect(inTable(find.text('Corner — Riverside')), findsOneWidget);
     });
 
     testWidgets('SET-INT-006 Label (name + username), Branch, Last used '
@@ -132,8 +132,8 @@ void main() {
       for (final header in ['LABEL', 'BRANCH', 'LAST USED', 'STATUS']) {
         expect(inTable(find.text(header)), findsOneWidget, reason: header);
       }
-      expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
-      expect(inTable(find.text('rue-one-ninety-k7m2xq')), findsOneWidget);
+      expect(inTable(find.text('Corner — Riverside')), findsOneWidget);
+      expect(inTable(find.text('corner-riverside-k7m2xq')), findsOneWidget);
       expect(inTable(find.text('Zamalek')), findsOneWidget);
       expect(inTable(find.text('Heliopolis')), findsOneWidget);
       // Used two hours before the mock's now (2026-10-08 10:00 Cairo).
@@ -144,10 +144,10 @@ void main() {
       expect(inTable(find.text('Never')), findsOneWidget);
       expect(inTable(find.text('Active')), findsNWidgets(2));
       expect(inTable(find.text('Revoked')), findsOneWidget);
-      // Newest first: Talabat (12 days), Rue (41), Cairo Analytics (96).
+      // Newest first: Talabat (12 days), Corner (41), Cairo Analytics (96).
       double y(String s) => tester.getTopLeft(inTable(find.text(s))).dy;
-      expect(y('Talabat Insights'), lessThan(y('Rue — One Ninety')));
-      expect(y('Rue — One Ninety'), lessThan(y('Cairo Analytics Co.')));
+      expect(y('Talabat Insights'), lessThan(y('Corner — Riverside')));
+      expect(y('Corner — Riverside'), lessThan(y('Cairo Analytics Co.')));
     });
 
     testWidgets('SET-INT-007 search: the label, the username and the branch, '
@@ -155,13 +155,13 @@ void main() {
       final h = await pumpIntegrations(tester);
       final search = inPage(find.byType(EditableText));
       await h.enterText(search, 'ZAMA');
-      expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
+      expect(inTable(find.text('Corner — Riverside')), findsOneWidget);
       expect(inTable(find.text('Talabat Insights')), findsNothing);
       await h.enterText(search, 'insights');
       expect(inTable(find.text('Talabat Insights')), findsOneWidget);
-      expect(inTable(find.text('Rue — One Ninety')), findsNothing);
+      expect(inTable(find.text('Corner — Riverside')), findsNothing);
       await h.enterText(search, 'k7m2xq');
-      expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
+      expect(inTable(find.text('Corner — Riverside')), findsOneWidget);
       await h.enterText(search, 'nobody');
       expect(pageText('No integrations yet'), findsNothing);
     });
@@ -197,7 +197,7 @@ void main() {
       m.server.clearFailures();
       await h.tap(inPage(find.text('Retry')));
       expect(listCalls(h), 2);
-      expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
+      expect(inTable(find.text('Corner — Riverside')), findsOneWidget);
     });
 
     testWidgets('SET-INT-009 empty: the key and "No integrations yet"', (
@@ -213,7 +213,7 @@ void main() {
     testWidgets('SET-INT-010 a platform admin gets Rotate and Revoke on live '
         'credentials only', (tester) async {
       await pumpIntegrations(tester, persona: Persona.platform);
-      for (final key in ['rue', 'talabat']) {
+      for (final key in ['corner', 'talabat']) {
         final id = IntegrationsSeed.id(key);
         expect(menuOf(id), findsOneWidget);
       }
@@ -246,8 +246,8 @@ void main() {
         persona: Persona.platform,
         size: DashSize.phone,
       );
-      expect(inTable(find.text('Rue — One Ninety')), findsOneWidget);
-      expect(inTable(find.text('rue-one-ninety-k7m2xq')), findsOneWidget);
+      expect(inTable(find.text('Corner — Riverside')), findsOneWidget);
+      expect(inTable(find.text('corner-riverside-k7m2xq')), findsOneWidget);
       expect(find.byType(IntegrationsPage), findsOneWidget);
       expect(find.byType(DashRowMenu), findsWidgets);
     });

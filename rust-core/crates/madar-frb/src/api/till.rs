@@ -4,6 +4,7 @@
 //! payment-method availability. Delegation to madar-core only.
 use flutter_rust_bridge::frb;
 
+use crate::api::approvals::ApprovalView;
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 use crate::api::orders::OrderSummaryView;
@@ -647,6 +648,19 @@ impl MadarBridge {
     ) -> Result<(), MadarError> {
         self.inner
             .force_close_till(till_id, reason)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The same with a manager's PIN, for someone who may not do it alone.
+    pub async fn force_close_till_approved(
+        &self,
+        till_id: String,
+        reason: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .force_close_till_approved(till_id, reason, approval)
             .await
             .map_err(MadarError::from)
     }

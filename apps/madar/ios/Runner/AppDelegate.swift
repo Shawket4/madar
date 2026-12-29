@@ -1,4 +1,5 @@
 import Flutter
+import Security
 import UIKit
 import UserNotifications
 
@@ -38,6 +39,9 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DiagnosticsLaunch") {
       DiagnosticsLaunch.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HubDevice") {
+      HubDevice.register(messenger: registrar.messenger())
     }
   }
 }
@@ -86,5 +90,53 @@ final class DiagnosticsLaunch: NSObject, FlutterPlugin, FlutterSceneLifeCycleDel
     channel?.invokeMethod("open", arguments: nil)
     completionHandler(true)
     return true
+  }
+}
+
+/// The branch hub's part of the system (`hub_device.dart`): the secret that
+/// opens this device's key, in the Keychain of this device only.
+/// `read` answers nil only when there is none; a Keychain that cannot be read
+/// is an error, so that Dart never makes a new secret over a good one.
+enum HubDevice {
+  private static let item: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "app") + ".hub",
+    kSecAttrAccount as String: "device-key",
+  ]
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "madar/hub_device", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "read":
+        var query = item
+        query[kSecReturnData as String] = true
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return result(nil) }
+        guard status == errSecSuccess, let data = found as? Data,
+          let text = String(data: data, encoding: .utf8)
+        else { return result(failed(status)) }
+        result(text)
+      case "write":
+        guard let text = call.arguments as? String else { return result(failed(errSecParam)) }
+        SecItemDelete(item as CFDictionary)
+        var new = item
+        new[kSecValueData as String] = Data(text.utf8)
+        new[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let status = SecItemAdd(new as CFDictionary, nil)
+        result(status == errSecSuccess ? nil : failed(status))
+      case "screenOn":
+        // An iPad counts for the hub only while it is awake in front.
+        UIApplication.shared.isIdleTimerDisabled = call.arguments as? Bool ?? false
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private static func failed(_ status: OSStatus) -> FlutterError {
+    FlutterError(code: "keychain", message: "Keychain \(status)", details: nil)
   }
 }

@@ -405,7 +405,7 @@ void main() {
     expect(_add, findsOneWidget);
   });
 
-  // Sash, 2026-12-04: a lemonade with nothing attached opened with the shop's
+  // A shop, 2026-12-04: a lemonade with nothing attached opened with the shop's
   // coffee and extras on it. The core hands the sheet no groups for such an
   // item, and the sheet draws none of its own: the shop's add-ons (an oat
   // milk here) are reached only through "Show all add-ons".
@@ -421,7 +421,7 @@ void main() {
     expect(find.text('Oat milk'), findsOneWidget);
   });
 
-  // Sash, 2026-12-04: a Pepsi whose only ingredients are its "Pepsi Type"
+  // A shop, 2026-12-04: a Pepsi whose only ingredients are its "Pepsi Type"
   // choice had no recipe button. The core says whether there are lines to
   // preview; with nothing picked yet the section says so in a word.
   for (final arabic in [false, true]) {

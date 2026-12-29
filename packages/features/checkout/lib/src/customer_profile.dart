@@ -594,13 +594,13 @@ class _StatCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
-        spacing: Space.xs,
+        spacing: 2,
         children: [
           MadarClippedText(
-            stat.label.toUpperCase(),
+            stat.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: MadarType.labelSm.copyWith(color: colors.textMuted),
+            style: MadarType.bodySm.copyWith(color: colors.textSecondary),
           ),
           _fitted(
             stat.value.isEmpty ? '—' : stat.value,
@@ -667,10 +667,10 @@ class _UsualCard extends StatelessWidget {
                 filled: true,
               ),
               Text(
-                title.toUpperCase(),
-                style: MadarType.label.copyWith(
+                title,
+                style: MadarType.bodySm.copyWith(
                   color: colors.brand,
-                  letterSpacing: 0.6,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -767,10 +767,10 @@ class CustomerBalanceCard extends ConsumerWidget {
               ),
               Expanded(
                 child: Text(
-                  bridge.tr(key: 'customers.balance_title').toUpperCase(),
-                  style: MadarType.label.copyWith(
+                  bridge.tr(key: 'customers.balance_title'),
+                  style: MadarType.bodySm.copyWith(
                     color: ink,
-                    letterSpacing: 0.6,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -1000,7 +1000,7 @@ class _PickChip extends StatelessWidget {
                 ),
               ),
               Text(
-                '${pick.strengthLabel.toUpperCase()} · '
+                '${pick.strengthLabel} · '
                 '${MadarFormat.ltr('${pick.sharePct}%')}',
                 style: MadarType.labelSm.copyWith(color: fg),
               ),
@@ -1286,11 +1286,14 @@ class _HueTag extends StatelessWidget {
           MadarGlyphIcon(g, size: IconSize.xs, color: hue.ink),
         Flexible(
           child: MadarClippedText(
-            label.toUpperCase(),
+            label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             softWrap: false,
-            style: MadarType.label.copyWith(color: hue.ink, letterSpacing: 0.3),
+            style: MadarType.label.copyWith(
+              color: hue.ink,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],

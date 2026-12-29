@@ -73,6 +73,8 @@ pub enum ErrorCode {
     ActivationCodeOtherApp,
     #[serde(rename = "ACTIVATION_CODE_USED")]
     ActivationCodeUsed,
+    #[serde(rename = "ACT_PERSON_MISMATCH")]
+    ActPersonMismatch,
     #[serde(rename = "ADDON_ON_PAID")]
     AddonOnPaid,
     #[serde(rename = "ADJUSTMENT_KIND_INVALID")]
@@ -129,6 +131,8 @@ pub enum ErrorCode {
     BillMixedSuppliers,
     #[serde(rename = "BILL_NEEDS_APPROVAL")]
     BillNeedsApproval,
+    #[serde(rename = "BILL_NOT_OPEN")]
+    BillNotOpen,
     #[serde(rename = "BILL_ON_HOLD")]
     BillOnHold,
     #[serde(rename = "BOM_CYCLE")]
@@ -141,12 +145,16 @@ pub enum ErrorCode {
     BomSelf,
     #[serde(rename = "BOM_TOO_DEEP")]
     BomTooDeep,
+    #[serde(rename = "BOOKING_BRANCH_OFFLINE")]
+    BookingBranchOffline,
     #[serde(rename = "BOOKING_LIMIT")]
     BookingLimit,
     #[serde(rename = "BOOKING_NOT_ACTIVE")]
     BookingNotActive,
     #[serde(rename = "BOOKING_NOT_CHANGEABLE")]
     BookingNotChangeable,
+    #[serde(rename = "BOOKING_NO_TABLE")]
+    BookingNoTable,
     #[serde(rename = "BOOKING_ONLINE_OFF")]
     BookingOnlineOff,
     #[serde(rename = "BOOKING_OTHER_BRANCH")]
@@ -163,6 +171,8 @@ pub enum ErrorCode {
     BookingSeatedTableTaken,
     #[serde(rename = "BOOKING_SEATED_TOO_SMALL")]
     BookingSeatedTooSmall,
+    #[serde(rename = "BOOKING_TABLE_TAKEN")]
+    BookingTableTaken,
     #[serde(rename = "BOOKING_TIME_NOT_OFFERED")]
     BookingTimeNotOffered,
     #[serde(rename = "BOOKING_TOO_FAR")]
@@ -171,6 +181,10 @@ pub enum ErrorCode {
     BookingTooSoon,
     #[serde(rename = "BRANCHES_REQUIRED")]
     BranchesRequired,
+    #[serde(rename = "BRANCH_HUB_NOT_READY")]
+    BranchHubNotReady,
+    #[serde(rename = "BRANCH_HUB_OFF")]
+    BranchHubOff,
     #[serde(rename = "BRANCH_IN_USE")]
     BranchInUse,
     #[serde(rename = "BRANCH_NOT_FOUND")]
@@ -293,6 +307,8 @@ pub enum ErrorCode {
     DeliveryTotalChanged,
     #[serde(rename = "DELIVERY_ZONE_NOT_FOUND")]
     DeliveryZoneNotFound,
+    #[serde(rename = "DEPARTMENT_HAS_PEOPLE")]
+    DepartmentHasPeople,
     #[serde(rename = "DEVICE_CODE_TAKEN")]
     DeviceCodeTaken,
     #[serde(rename = "DEVICE_CREDENTIAL_REQUIRED")]
@@ -401,6 +417,18 @@ pub enum ErrorCode {
     HandInOver,
     #[serde(rename = "HAND_IN_SHORT")]
     HandInShort,
+    #[serde(rename = "HUB_ASK_BUSY")]
+    HubAskBusy,
+    #[serde(rename = "HUB_GENERATION_TOO_HIGH")]
+    HubGenerationTooHigh,
+    #[serde(rename = "HUB_KEY_TAKEN")]
+    HubKeyTaken,
+    #[serde(rename = "HUB_MAIL_TOO_LARGE")]
+    HubMailTooLarge,
+    #[serde(rename = "HUB_NOT_AS_LISTED")]
+    HubNotAsListed,
+    #[serde(rename = "HUB_PUSH_TOO_LARGE")]
+    HubPushTooLarge,
     #[serde(rename = "IDEMPOTENCY_KEY_REUSED")]
     IdempotencyKeyReused,
     #[serde(rename = "IDENTITY_CHOICE_REQUIRED")]
@@ -409,12 +437,22 @@ pub enum ErrorCode {
     IdentityLockedAfterMerge,
     #[serde(rename = "IDENTITY_REPLACE_LIMIT")]
     IdentityReplaceLimit,
+    #[serde(rename = "INGREDIENT_CATEGORY_NAME_TAKEN")]
+    IngredientCategoryNameTaken,
     #[serde(rename = "INGREDIENT_IN_USE")]
     IngredientInUse,
     #[serde(rename = "INGREDIENT_NAME_ARCHIVED")]
     IngredientNameArchived,
+    #[serde(rename = "INGREDIENT_NAME_TAKEN")]
+    IngredientNameTaken,
+    #[serde(rename = "KEPT_FOR_REVIEW")]
+    KeptForReview,
+    #[serde(rename = "KITCHEN_CLOSED")]
+    KitchenClosed,
     #[serde(rename = "LAST_BRANCH")]
     LastBranch,
+    #[serde(rename = "LAST_OWNER")]
+    LastOwner,
     #[serde(rename = "LATER_PERIOD_APPROVED")]
     LaterPeriodApproved,
     #[serde(rename = "LATE_ARRIVAL_TIME_REQUIRED")]
@@ -513,20 +551,30 @@ pub enum ErrorCode {
     NameRequired,
     #[serde(rename = "NAME_TAKEN")]
     NameTaken,
+    #[serde(rename = "NEVER_THE_HUB")]
+    NeverTheHub,
     #[serde(rename = "NOTHING_TO_BILL")]
     NothingToBill,
     #[serde(rename = "NOTHING_TO_COMBINE")]
     NothingToCombine,
     #[serde(rename = "NOT_AN_EMPLOYEE")]
     NotAnEmployee,
+    #[serde(rename = "NOT_A_HUB_PUSH")]
+    NotAHubPush,
+    #[serde(rename = "NOT_A_QUESTION")]
+    NotAQuestion,
     #[serde(rename = "NOT_A_RUNNING_LINE")]
     NotARunningLine,
+    #[serde(rename = "NOT_BY_MAIL")]
+    NotByMail,
     #[serde(rename = "NOT_CLOCKED_IN")]
     NotClockedIn,
     #[serde(rename = "NOT_IMPLEMENTED")]
     NotImplemented,
     #[serde(rename = "NOT_ROSTERED")]
     NotRostered,
+    #[serde(rename = "NOT_THE_HUB")]
+    NotTheHub,
     #[serde(rename = "NOT_WAIVED")]
     NotWaived,
     #[serde(rename = "NOT_YOUR_BRANCH")]
@@ -557,6 +605,8 @@ pub enum ErrorCode {
     OrderFullyRefunded,
     #[serde(rename = "ORDER_REFUNDED")]
     OrderRefunded,
+    #[serde(rename = "ORDER_SENT_BILL_CLOSED")]
+    OrderSentBillClosed,
     #[serde(rename = "ORG_CURRENCY_LOCKED")]
     OrgCurrencyLocked,
     #[serde(rename = "ORG_FIELD_MADAR_ONLY")]
@@ -621,6 +671,8 @@ pub enum ErrorCode {
     PartialReceiptsOff,
     #[serde(rename = "PASSWORD_TOO_SHORT")]
     PasswordTooShort,
+    #[serde(rename = "PAYMENT_METHOD_NAME_TAKEN")]
+    PaymentMethodNameTaken,
     #[serde(rename = "PAYMENT_METHOD_UNAVAILABLE")]
     PaymentMethodUnavailable,
     #[serde(rename = "PAYMENT_NOT_DRAFT")]
@@ -673,6 +725,8 @@ pub enum ErrorCode {
     PickSomeoneElse,
     #[serde(rename = "PIN_NOT_UNIQUE")]
     PinNotUnique,
+    #[serde(rename = "PIN_TAKEN")]
+    PinTaken,
     #[serde(rename = "PIN_THROTTLED")]
     PinThrottled,
     #[serde(rename = "PIN_WRONG_BRANCH")]
@@ -683,6 +737,8 @@ pub enum ErrorCode {
     PlanNotFree,
     #[serde(rename = "PO_HAS_BILL")]
     PoHasBill,
+    #[serde(rename = "PO_HAS_RECEIPTS")]
+    PoHasReceipts,
     #[serde(rename = "PO_NEEDS_APPROVAL")]
     PoNeedsApproval,
     #[serde(rename = "PO_NOT_EDITABLE")]
@@ -755,6 +811,8 @@ pub enum ErrorCode {
     RateLimited,
     #[serde(rename = "REASON_REQUIRED")]
     ReasonRequired,
+    #[serde(rename = "RECIPE_BASE_NAME_TAKEN")]
+    RecipeBaseNameTaken,
     #[serde(rename = "RECONCILIATION_AMOUNT_REQUIRED")]
     ReconciliationAmountRequired,
     #[serde(rename = "RECONCILIATION_NOTE_REQUIRED")]
@@ -783,6 +841,8 @@ pub enum ErrorCode {
     ResolutionDoesntFit,
     #[serde(rename = "RETURN_ORDER_NOT_HERE")]
     ReturnOrderNotHere,
+    #[serde(rename = "RETURN_OVER_ON_HAND")]
+    ReturnOverOnHand,
     #[serde(rename = "RETURN_OVER_RECEIVED")]
     ReturnOverReceived,
     #[serde(rename = "REWARD_IN_COMBO")]
@@ -807,6 +867,10 @@ pub enum ErrorCode {
     RiderPageOff,
     #[serde(rename = "RIDER_SIGNED_OUT")]
     RiderSignedOut,
+    #[serde(rename = "ROLE_BUILT_IN")]
+    RoleBuiltIn,
+    #[serde(rename = "ROLE_HAS_PEOPLE")]
+    RoleHasPeople,
     #[serde(rename = "RULES_NOT_SET")]
     RulesNotSet,
     #[serde(rename = "RULE_LINE_NOT_DELETED")]
@@ -895,6 +959,8 @@ pub enum ErrorCode {
     StatusUnknown,
     #[serde(rename = "SUGGESTION_STALE")]
     SuggestionStale,
+    #[serde(rename = "SUPPLIER_CODE_TAKEN")]
+    SupplierCodeTaken,
     #[serde(rename = "SWAP_EXISTS")]
     SwapExists,
     #[serde(rename = "SWAP_OTHER_BRANCH")]
@@ -923,6 +989,12 @@ pub enum ErrorCode {
     TillBoundToOtherDevice,
     #[serde(rename = "TILL_ENTITY_REMOVED")]
     TillEntityRemoved,
+    #[serde(rename = "TILL_FIGURES_HIDDEN")]
+    TillFiguresHidden,
+    #[serde(rename = "TILL_HAS_CASH_MOVES")]
+    TillHasCashMoves,
+    #[serde(rename = "TILL_HAS_SALES")]
+    TillHasSales,
     #[serde(rename = "TILL_NOT_OPEN")]
     TillNotOpen,
     #[serde(rename = "TILL_ONLY")]
@@ -933,10 +1005,14 @@ pub enum ErrorCode {
     TillOpenElsewhere,
     #[serde(rename = "TILL_REQUIRED")]
     TillRequired,
+    #[serde(rename = "TILL_STILL_OPEN")]
+    TillStillOpen,
     #[serde(rename = "TIMES_BOTH_OR_NEITHER")]
     TimesBothOrNeither,
     #[serde(rename = "TOKEN_EXPIRED")]
     TokenExpired,
+    #[serde(rename = "TOO_LATE_TO_RESTORE")]
+    TooLateToRestore,
     #[serde(rename = "TOO_MANY_HASHES")]
     TooManyHashes,
     #[serde(rename = "TRANSFER_CANCELLED")]
@@ -1027,6 +1103,7 @@ impl std::fmt::Display for ErrorCode {
             Self::ActivationCodeInvalid => write!(f, "ACTIVATION_CODE_INVALID"),
             Self::ActivationCodeOtherApp => write!(f, "ACTIVATION_CODE_OTHER_APP"),
             Self::ActivationCodeUsed => write!(f, "ACTIVATION_CODE_USED"),
+            Self::ActPersonMismatch => write!(f, "ACT_PERSON_MISMATCH"),
             Self::AddonOnPaid => write!(f, "ADDON_ON_PAID"),
             Self::AdjustmentKindInvalid => write!(f, "ADJUSTMENT_KIND_INVALID"),
             Self::AdjustmentNotFound => write!(f, "ADJUSTMENT_NOT_FOUND"),
@@ -1055,15 +1132,18 @@ impl std::fmt::Display for ErrorCode {
             Self::BatchTooLarge => write!(f, "BATCH_TOO_LARGE"),
             Self::BillMixedSuppliers => write!(f, "BILL_MIXED_SUPPLIERS"),
             Self::BillNeedsApproval => write!(f, "BILL_NEEDS_APPROVAL"),
+            Self::BillNotOpen => write!(f, "BILL_NOT_OPEN"),
             Self::BillOnHold => write!(f, "BILL_ON_HOLD"),
             Self::BomCycle => write!(f, "BOM_CYCLE"),
             Self::BomEmpty => write!(f, "BOM_EMPTY"),
             Self::BomExists => write!(f, "BOM_EXISTS"),
             Self::BomSelf => write!(f, "BOM_SELF"),
             Self::BomTooDeep => write!(f, "BOM_TOO_DEEP"),
+            Self::BookingBranchOffline => write!(f, "BOOKING_BRANCH_OFFLINE"),
             Self::BookingLimit => write!(f, "BOOKING_LIMIT"),
             Self::BookingNotActive => write!(f, "BOOKING_NOT_ACTIVE"),
             Self::BookingNotChangeable => write!(f, "BOOKING_NOT_CHANGEABLE"),
+            Self::BookingNoTable => write!(f, "BOOKING_NO_TABLE"),
             Self::BookingOnlineOff => write!(f, "BOOKING_ONLINE_OFF"),
             Self::BookingOtherBranch => write!(f, "BOOKING_OTHER_BRANCH"),
             Self::BookingOverlap => write!(f, "BOOKING_OVERLAP"),
@@ -1072,10 +1152,13 @@ impl std::fmt::Display for ErrorCode {
             Self::BookingSeatedElsewhere => write!(f, "BOOKING_SEATED_ELSEWHERE"),
             Self::BookingSeatedTableTaken => write!(f, "BOOKING_SEATED_TABLE_TAKEN"),
             Self::BookingSeatedTooSmall => write!(f, "BOOKING_SEATED_TOO_SMALL"),
+            Self::BookingTableTaken => write!(f, "BOOKING_TABLE_TAKEN"),
             Self::BookingTimeNotOffered => write!(f, "BOOKING_TIME_NOT_OFFERED"),
             Self::BookingTooFar => write!(f, "BOOKING_TOO_FAR"),
             Self::BookingTooSoon => write!(f, "BOOKING_TOO_SOON"),
             Self::BranchesRequired => write!(f, "BRANCHES_REQUIRED"),
+            Self::BranchHubNotReady => write!(f, "BRANCH_HUB_NOT_READY"),
+            Self::BranchHubOff => write!(f, "BRANCH_HUB_OFF"),
             Self::BranchInUse => write!(f, "BRANCH_IN_USE"),
             Self::BranchNotFound => write!(f, "BRANCH_NOT_FOUND"),
             Self::BranchNoLocation => write!(f, "BRANCH_NO_LOCATION"),
@@ -1139,6 +1222,7 @@ impl std::fmt::Display for ErrorCode {
             Self::DeliveryPastPreparing => write!(f, "DELIVERY_PAST_PREPARING"),
             Self::DeliveryTotalChanged => write!(f, "DELIVERY_TOTAL_CHANGED"),
             Self::DeliveryZoneNotFound => write!(f, "DELIVERY_ZONE_NOT_FOUND"),
+            Self::DepartmentHasPeople => write!(f, "DEPARTMENT_HAS_PEOPLE"),
             Self::DeviceCodeTaken => write!(f, "DEVICE_CODE_TAKEN"),
             Self::DeviceCredentialRequired => write!(f, "DEVICE_CREDENTIAL_REQUIRED"),
             Self::DeviceHasCredential => write!(f, "DEVICE_HAS_CREDENTIAL"),
@@ -1193,13 +1277,24 @@ impl std::fmt::Display for ErrorCode {
             Self::HandInChanged => write!(f, "HAND_IN_CHANGED"),
             Self::HandInOver => write!(f, "HAND_IN_OVER"),
             Self::HandInShort => write!(f, "HAND_IN_SHORT"),
+            Self::HubAskBusy => write!(f, "HUB_ASK_BUSY"),
+            Self::HubGenerationTooHigh => write!(f, "HUB_GENERATION_TOO_HIGH"),
+            Self::HubKeyTaken => write!(f, "HUB_KEY_TAKEN"),
+            Self::HubMailTooLarge => write!(f, "HUB_MAIL_TOO_LARGE"),
+            Self::HubNotAsListed => write!(f, "HUB_NOT_AS_LISTED"),
+            Self::HubPushTooLarge => write!(f, "HUB_PUSH_TOO_LARGE"),
             Self::IdempotencyKeyReused => write!(f, "IDEMPOTENCY_KEY_REUSED"),
             Self::IdentityChoiceRequired => write!(f, "IDENTITY_CHOICE_REQUIRED"),
             Self::IdentityLockedAfterMerge => write!(f, "IDENTITY_LOCKED_AFTER_MERGE"),
             Self::IdentityReplaceLimit => write!(f, "IDENTITY_REPLACE_LIMIT"),
+            Self::IngredientCategoryNameTaken => write!(f, "INGREDIENT_CATEGORY_NAME_TAKEN"),
             Self::IngredientInUse => write!(f, "INGREDIENT_IN_USE"),
             Self::IngredientNameArchived => write!(f, "INGREDIENT_NAME_ARCHIVED"),
+            Self::IngredientNameTaken => write!(f, "INGREDIENT_NAME_TAKEN"),
+            Self::KeptForReview => write!(f, "KEPT_FOR_REVIEW"),
+            Self::KitchenClosed => write!(f, "KITCHEN_CLOSED"),
             Self::LastBranch => write!(f, "LAST_BRANCH"),
+            Self::LastOwner => write!(f, "LAST_OWNER"),
             Self::LaterPeriodApproved => write!(f, "LATER_PERIOD_APPROVED"),
             Self::LateArrivalTimeRequired => write!(f, "LATE_ARRIVAL_TIME_REQUIRED"),
             Self::LeavePayRequired => write!(f, "LEAVE_PAY_REQUIRED"),
@@ -1249,13 +1344,18 @@ impl std::fmt::Display for ErrorCode {
             Self::ModuleOff => write!(f, "MODULE_OFF"),
             Self::NameRequired => write!(f, "NAME_REQUIRED"),
             Self::NameTaken => write!(f, "NAME_TAKEN"),
+            Self::NeverTheHub => write!(f, "NEVER_THE_HUB"),
             Self::NothingToBill => write!(f, "NOTHING_TO_BILL"),
             Self::NothingToCombine => write!(f, "NOTHING_TO_COMBINE"),
             Self::NotAnEmployee => write!(f, "NOT_AN_EMPLOYEE"),
+            Self::NotAHubPush => write!(f, "NOT_A_HUB_PUSH"),
+            Self::NotAQuestion => write!(f, "NOT_A_QUESTION"),
             Self::NotARunningLine => write!(f, "NOT_A_RUNNING_LINE"),
+            Self::NotByMail => write!(f, "NOT_BY_MAIL"),
             Self::NotClockedIn => write!(f, "NOT_CLOCKED_IN"),
             Self::NotImplemented => write!(f, "NOT_IMPLEMENTED"),
             Self::NotRostered => write!(f, "NOT_ROSTERED"),
+            Self::NotTheHub => write!(f, "NOT_THE_HUB"),
             Self::NotWaived => write!(f, "NOT_WAIVED"),
             Self::NotYourBranch => write!(f, "NOT_YOUR_BRANCH"),
             Self::NoBranchYet => write!(f, "NO_BRANCH_YET"),
@@ -1271,6 +1371,7 @@ impl std::fmt::Display for ErrorCode {
             Self::OpenShiftNotFound => write!(f, "OPEN_SHIFT_NOT_FOUND"),
             Self::OrderFullyRefunded => write!(f, "ORDER_FULLY_REFUNDED"),
             Self::OrderRefunded => write!(f, "ORDER_REFUNDED"),
+            Self::OrderSentBillClosed => write!(f, "ORDER_SENT_BILL_CLOSED"),
             Self::OrgCurrencyLocked => write!(f, "ORG_CURRENCY_LOCKED"),
             Self::OrgFieldMadarOnly => write!(f, "ORG_FIELD_MADAR_ONLY"),
             Self::OrgSuspended => write!(f, "ORG_SUSPENDED"),
@@ -1303,6 +1404,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PaidByPayslips => write!(f, "PAID_BY_PAYSLIPS"),
             Self::PartialReceiptsOff => write!(f, "PARTIAL_RECEIPTS_OFF"),
             Self::PasswordTooShort => write!(f, "PASSWORD_TOO_SHORT"),
+            Self::PaymentMethodNameTaken => write!(f, "PAYMENT_METHOD_NAME_TAKEN"),
             Self::PaymentMethodUnavailable => write!(f, "PAYMENT_METHOD_UNAVAILABLE"),
             Self::PaymentNotDraft => write!(f, "PAYMENT_NOT_DRAFT"),
             Self::PaymentNotPosted => write!(f, "PAYMENT_NOT_POSTED"),
@@ -1329,11 +1431,13 @@ impl std::fmt::Display for ErrorCode {
             Self::PickAColleague => write!(f, "PICK_A_COLLEAGUE"),
             Self::PickSomeoneElse => write!(f, "PICK_SOMEONE_ELSE"),
             Self::PinNotUnique => write!(f, "PIN_NOT_UNIQUE"),
+            Self::PinTaken => write!(f, "PIN_TAKEN"),
             Self::PinThrottled => write!(f, "PIN_THROTTLED"),
             Self::PinWrongBranch => write!(f, "PIN_WRONG_BRANCH"),
             Self::PlanChanged => write!(f, "PLAN_CHANGED"),
             Self::PlanNotFree => write!(f, "PLAN_NOT_FREE"),
             Self::PoHasBill => write!(f, "PO_HAS_BILL"),
+            Self::PoHasReceipts => write!(f, "PO_HAS_RECEIPTS"),
             Self::PoNeedsApproval => write!(f, "PO_NEEDS_APPROVAL"),
             Self::PoNotEditable => write!(f, "PO_NOT_EDITABLE"),
             Self::PoNotPartial => write!(f, "PO_NOT_PARTIAL"),
@@ -1370,6 +1474,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RangeTooWide => write!(f, "RANGE_TOO_WIDE"),
             Self::RateLimited => write!(f, "RATE_LIMITED"),
             Self::ReasonRequired => write!(f, "REASON_REQUIRED"),
+            Self::RecipeBaseNameTaken => write!(f, "RECIPE_BASE_NAME_TAKEN"),
             Self::ReconciliationAmountRequired => write!(f, "RECONCILIATION_AMOUNT_REQUIRED"),
             Self::ReconciliationNoteRequired => write!(f, "RECONCILIATION_NOTE_REQUIRED"),
             Self::RecordExists => write!(f, "RECORD_EXISTS"),
@@ -1384,6 +1489,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RequestNotFound => write!(f, "REQUEST_NOT_FOUND"),
             Self::ResolutionDoesntFit => write!(f, "RESOLUTION_DOESNT_FIT"),
             Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
+            Self::ReturnOverOnHand => write!(f, "RETURN_OVER_ON_HAND"),
             Self::ReturnOverReceived => write!(f, "RETURN_OVER_RECEIVED"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
             Self::RiderAppOff => write!(f, "RIDER_APP_OFF"),
@@ -1396,6 +1502,8 @@ impl std::fmt::Display for ErrorCode {
             Self::RiderOrderMoved => write!(f, "RIDER_ORDER_MOVED"),
             Self::RiderPageOff => write!(f, "RIDER_PAGE_OFF"),
             Self::RiderSignedOut => write!(f, "RIDER_SIGNED_OUT"),
+            Self::RoleBuiltIn => write!(f, "ROLE_BUILT_IN"),
+            Self::RoleHasPeople => write!(f, "ROLE_HAS_PEOPLE"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
             Self::RuleLineOrphaned => write!(f, "RULE_LINE_ORPHANED"),
@@ -1440,6 +1548,7 @@ impl std::fmt::Display for ErrorCode {
             Self::StaffDrinkInCombo => write!(f, "STAFF_DRINK_IN_COMBO"),
             Self::StatusUnknown => write!(f, "STATUS_UNKNOWN"),
             Self::SuggestionStale => write!(f, "SUGGESTION_STALE"),
+            Self::SupplierCodeTaken => write!(f, "SUPPLIER_CODE_TAKEN"),
             Self::SwapExists => write!(f, "SWAP_EXISTS"),
             Self::SwapOtherBranch => write!(f, "SWAP_OTHER_BRANCH"),
             Self::SwapStale => write!(f, "SWAP_STALE"),
@@ -1454,13 +1563,18 @@ impl std::fmt::Display for ErrorCode {
             Self::TicketVoided => write!(f, "TICKET_VOIDED"),
             Self::TillBoundToOtherDevice => write!(f, "TILL_BOUND_TO_OTHER_DEVICE"),
             Self::TillEntityRemoved => write!(f, "TILL_ENTITY_REMOVED"),
+            Self::TillFiguresHidden => write!(f, "TILL_FIGURES_HIDDEN"),
+            Self::TillHasCashMoves => write!(f, "TILL_HAS_CASH_MOVES"),
+            Self::TillHasSales => write!(f, "TILL_HAS_SALES"),
             Self::TillNotOpen => write!(f, "TILL_NOT_OPEN"),
             Self::TillOnly => write!(f, "TILL_ONLY"),
             Self::TillOpenAtOtherBranch => write!(f, "TILL_OPEN_AT_OTHER_BRANCH"),
             Self::TillOpenElsewhere => write!(f, "TILL_OPEN_ELSEWHERE"),
             Self::TillRequired => write!(f, "TILL_REQUIRED"),
+            Self::TillStillOpen => write!(f, "TILL_STILL_OPEN"),
             Self::TimesBothOrNeither => write!(f, "TIMES_BOTH_OR_NEITHER"),
             Self::TokenExpired => write!(f, "TOKEN_EXPIRED"),
+            Self::TooLateToRestore => write!(f, "TOO_LATE_TO_RESTORE"),
             Self::TooManyHashes => write!(f, "TOO_MANY_HASHES"),
             Self::TransferCancelled => write!(f, "TRANSFER_CANCELLED"),
             Self::TransferChanged => write!(f, "TRANSFER_CHANGED"),

@@ -258,9 +258,10 @@ class AccountingApi {
     );
   }
 
-  /// Every line of every posted or reversed entry from `from` to `to`, flat,
-  /// ordered by date, entry number and line position. No row cap. With a
-  /// `branch_id`, org-level lines are excluded.
+  /// Every line of every entry from `from` to `to` that matches the journal
+  /// list's filters, flat, ordered by date, entry number and line position; with
+  /// no `status`, the posted and reversed ones. No row cap. With a `branch_id`,
+  /// org-level lines are excluded.
   ///
   /// `GET /accounting/orgs/{org_id}/export/journal` (export_journal)
   Future<List<JournalExportRow>> exportJournal({
@@ -269,6 +270,10 @@ class AccountingApi {
     required String to,
     String? branchId,
     String? accountId,
+    SourceType? sourceType,
+    EntryKind? kind,
+    EntryStatus? status,
+    String? q,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -279,6 +284,10 @@ class AccountingApi {
           'to': [queryValue(to)],
           if (branchId != null) 'branch_id': [queryValue(branchId)],
           if (accountId != null) 'account_id': [queryValue(accountId)],
+          if (sourceType != null) 'source_type': [queryValue(sourceType)],
+          if (kind != null) 'kind': [queryValue(kind)],
+          if (status != null) 'status': [queryValue(status)],
+          if (q != null) 'q': [queryValue(q)],
         },
       ),
     );

@@ -114,8 +114,7 @@ mod tests {
             is_active: true,
             created_at: now.clone(),
             updated_at: now,
-            seated_at: None,
-            party_size: None,
+            ..Default::default()
         };
         let view = FloorTableView::from(model);
         assert_eq!(view.section_id, None);

@@ -671,8 +671,10 @@ pub(crate) fn fold_bill_answer(
     if matches!((row_seq(tx, &branch, TY, &id)?, seq), (Some(have), Some(seq)) if have > seq) {
         return Ok(());
     }
+    // A round whose bill was paid before it arrived is answered with the bill it
+    // opened instead: as new here as a fire's.
     if !fold_answer_on(tx, &branch, TY, &id, answer)?
-        && matches!(op, "open_ticket" | "fire_open_ticket")
+        && (matches!(op, "open_ticket" | "fire_open_ticket") || id != bill)
         && view.status == "open"
     {
         // At seq 0, so any copy of the feed's replaces it.
@@ -750,8 +752,8 @@ pub(crate) const SYNCED_TYPES: &[&str] = if crate::EDITION {
 } else {
     madar_sync::ALL_TYPES
 };
-/// What the edition's server sends, in its order (`addon_item` and `customer`
-/// after the ones a snapshot must list).
+/// What the edition's server sends: the ones a snapshot must list, then the
+/// ones added since (an app newer than its server still completes).
 const EDITION_TYPES: &[&str] = &[
     "category",
     "menu_item",
@@ -773,6 +775,7 @@ const EDITION_TYPES: &[&str] = &[
     "refund",
     "addon_item",
     "customer",
+    "kitchen_ticket",
 ];
 #[cfg(test)]
 pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
@@ -781,7 +784,7 @@ pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
 /// is applied when a server sends it, but a server that predates it still
 /// completes — a till never waits on the customer list to open.
 pub(crate) const REQUIRED_TYPES: &[&str] = if crate::EDITION {
-    EDITION_TYPES.split_at(EDITION_TYPES.len() - 2).0
+    EDITION_TYPES.split_at(EDITION_TYPES.len() - 3).0
 } else {
     madar_sync::REQUIRED_TYPES
 };
@@ -1006,7 +1009,7 @@ fn mirror_local(
     Ok(())
 }
 
-fn put_kv(tx: &rusqlite::Connection, k: &str, v: &str) -> CoreResult<()> {
+pub(crate) fn put_kv(tx: &rusqlite::Connection, k: &str, v: &str) -> CoreResult<()> {
     tx.execute(
         "INSERT INTO kv(k,v,updated_at) VALUES(?1,?2,?3)
          ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
@@ -1481,6 +1484,20 @@ pub(crate) fn rows_of_type(store: &Store, branch: &str, ty: &str) -> Vec<serde_j
         .collect()
 }
 
+/// The row `ty`/`id` as the feed brought it, whole.
+pub(crate) fn row_of(store: &Store, branch: &str, ty: &str, id: &str) -> Option<serde_json::Value> {
+    use rusqlite::OptionalExtension;
+    let raw = store.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+            [branch, ty, id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?)
+    });
+    serde_json::from_str(&raw.ok()??).ok()
+}
+
 /// Which copy of the row `ty`/`id` this device holds: the feed's sequence, a new
 /// one with every change the server makes. `None`: it holds none.
 pub(crate) fn held_seq(store: &Store, branch: &str, ty: &str, id: &str) -> Option<i64> {
@@ -1755,6 +1772,7 @@ impl MadarCore {
             let body = self.post_pull(since, &branch, None, page).await?;
             let (resp, raw, features) = decode_pull_ex(&body)?;
             self.remember_server_features(&features);
+            self.remember_kitchen_seen(&body);
             self.remember_retention(&branch, &resp);
             if resp.resync_required.unwrap_or(false) {
                 if since.is_none() {
@@ -1784,6 +1802,7 @@ impl MadarCore {
                 paging.as_mut(),
                 &mut |_| Ok(()),
             )?;
+            self.hub_heard_from_server(&resp);
             drop(raw);
             drop(body);
             if resp.full {

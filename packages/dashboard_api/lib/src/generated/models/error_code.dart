@@ -46,6 +46,7 @@ final class ErrorCode {
     'ACTIVATION_CODE_OTHER_APP',
   );
   static const aCTIVATIONCODEUSED = ErrorCode._('ACTIVATION_CODE_USED');
+  static const aCTPERSONMISMATCH = ErrorCode._('ACT_PERSON_MISMATCH');
   static const aDDONONPAID = ErrorCode._('ADDON_ON_PAID');
   static const aDJUSTMENTKINDINVALID = ErrorCode._('ADJUSTMENT_KIND_INVALID');
   static const aDJUSTMENTNOTFOUND = ErrorCode._('ADJUSTMENT_NOT_FOUND');
@@ -78,15 +79,18 @@ final class ErrorCode {
   static const bATCHTOOLARGE = ErrorCode._('BATCH_TOO_LARGE');
   static const bILLMIXEDSUPPLIERS = ErrorCode._('BILL_MIXED_SUPPLIERS');
   static const bILLNEEDSAPPROVAL = ErrorCode._('BILL_NEEDS_APPROVAL');
+  static const bILLNOTOPEN = ErrorCode._('BILL_NOT_OPEN');
   static const bILLONHOLD = ErrorCode._('BILL_ON_HOLD');
   static const bOMCYCLE = ErrorCode._('BOM_CYCLE');
   static const bOMEMPTY = ErrorCode._('BOM_EMPTY');
   static const bOMEXISTS = ErrorCode._('BOM_EXISTS');
   static const bOMSELF = ErrorCode._('BOM_SELF');
   static const bOMTOODEEP = ErrorCode._('BOM_TOO_DEEP');
+  static const bOOKINGBRANCHOFFLINE = ErrorCode._('BOOKING_BRANCH_OFFLINE');
   static const bOOKINGLIMIT = ErrorCode._('BOOKING_LIMIT');
   static const bOOKINGNOTACTIVE = ErrorCode._('BOOKING_NOT_ACTIVE');
   static const bOOKINGNOTCHANGEABLE = ErrorCode._('BOOKING_NOT_CHANGEABLE');
+  static const bOOKINGNOTABLE = ErrorCode._('BOOKING_NO_TABLE');
   static const bOOKINGONLINEOFF = ErrorCode._('BOOKING_ONLINE_OFF');
   static const bOOKINGOTHERBRANCH = ErrorCode._('BOOKING_OTHER_BRANCH');
   static const bOOKINGOVERLAP = ErrorCode._('BOOKING_OVERLAP');
@@ -97,10 +101,13 @@ final class ErrorCode {
     'BOOKING_SEATED_TABLE_TAKEN',
   );
   static const bOOKINGSEATEDTOOSMALL = ErrorCode._('BOOKING_SEATED_TOO_SMALL');
+  static const bOOKINGTABLETAKEN = ErrorCode._('BOOKING_TABLE_TAKEN');
   static const bOOKINGTIMENOTOFFERED = ErrorCode._('BOOKING_TIME_NOT_OFFERED');
   static const bOOKINGTOOFAR = ErrorCode._('BOOKING_TOO_FAR');
   static const bOOKINGTOOSOON = ErrorCode._('BOOKING_TOO_SOON');
   static const bRANCHESREQUIRED = ErrorCode._('BRANCHES_REQUIRED');
+  static const bRANCHHUBNOTREADY = ErrorCode._('BRANCH_HUB_NOT_READY');
+  static const bRANCHHUBOFF = ErrorCode._('BRANCH_HUB_OFF');
   static const bRANCHINUSE = ErrorCode._('BRANCH_IN_USE');
   static const bRANCHNOTFOUND = ErrorCode._('BRANCH_NOT_FOUND');
   static const bRANCHNOLOCATION = ErrorCode._('BRANCH_NO_LOCATION');
@@ -180,6 +187,7 @@ final class ErrorCode {
   static const dELIVERYPASTPREPARING = ErrorCode._('DELIVERY_PAST_PREPARING');
   static const dELIVERYTOTALCHANGED = ErrorCode._('DELIVERY_TOTAL_CHANGED');
   static const dELIVERYZONENOTFOUND = ErrorCode._('DELIVERY_ZONE_NOT_FOUND');
+  static const dEPARTMENTHASPEOPLE = ErrorCode._('DEPARTMENT_HAS_PEOPLE');
   static const dEVICECODETAKEN = ErrorCode._('DEVICE_CODE_TAKEN');
   static const dEVICECREDENTIALREQUIRED = ErrorCode._(
     'DEVICE_CREDENTIAL_REQUIRED',
@@ -242,15 +250,28 @@ final class ErrorCode {
   static const hANDINCHANGED = ErrorCode._('HAND_IN_CHANGED');
   static const hANDINOVER = ErrorCode._('HAND_IN_OVER');
   static const hANDINSHORT = ErrorCode._('HAND_IN_SHORT');
+  static const hUBASKBUSY = ErrorCode._('HUB_ASK_BUSY');
+  static const hUBGENERATIONTOOHIGH = ErrorCode._('HUB_GENERATION_TOO_HIGH');
+  static const hUBKEYTAKEN = ErrorCode._('HUB_KEY_TAKEN');
+  static const hUBMAILTOOLARGE = ErrorCode._('HUB_MAIL_TOO_LARGE');
+  static const hUBNOTASLISTED = ErrorCode._('HUB_NOT_AS_LISTED');
+  static const hUBPUSHTOOLARGE = ErrorCode._('HUB_PUSH_TOO_LARGE');
   static const iDEMPOTENCYKEYREUSED = ErrorCode._('IDEMPOTENCY_KEY_REUSED');
   static const iDENTITYCHOICEREQUIRED = ErrorCode._('IDENTITY_CHOICE_REQUIRED');
   static const iDENTITYLOCKEDAFTERMERGE = ErrorCode._(
     'IDENTITY_LOCKED_AFTER_MERGE',
   );
   static const iDENTITYREPLACELIMIT = ErrorCode._('IDENTITY_REPLACE_LIMIT');
+  static const iNGREDIENTCATEGORYNAMETAKEN = ErrorCode._(
+    'INGREDIENT_CATEGORY_NAME_TAKEN',
+  );
   static const iNGREDIENTINUSE = ErrorCode._('INGREDIENT_IN_USE');
   static const iNGREDIENTNAMEARCHIVED = ErrorCode._('INGREDIENT_NAME_ARCHIVED');
+  static const iNGREDIENTNAMETAKEN = ErrorCode._('INGREDIENT_NAME_TAKEN');
+  static const kEPTFORREVIEW = ErrorCode._('KEPT_FOR_REVIEW');
+  static const kITCHENCLOSED = ErrorCode._('KITCHEN_CLOSED');
   static const lASTBRANCH = ErrorCode._('LAST_BRANCH');
+  static const lASTOWNER = ErrorCode._('LAST_OWNER');
   static const lATERPERIODAPPROVED = ErrorCode._('LATER_PERIOD_APPROVED');
   static const lATEARRIVALTIMEREQUIRED = ErrorCode._(
     'LATE_ARRIVAL_TIME_REQUIRED',
@@ -318,13 +339,18 @@ final class ErrorCode {
   static const mODULEOFF = ErrorCode._('MODULE_OFF');
   static const nAMEREQUIRED = ErrorCode._('NAME_REQUIRED');
   static const nAMETAKEN = ErrorCode._('NAME_TAKEN');
+  static const nEVERTHEHUB = ErrorCode._('NEVER_THE_HUB');
   static const nOTHINGTOBILL = ErrorCode._('NOTHING_TO_BILL');
   static const nOTHINGTOCOMBINE = ErrorCode._('NOTHING_TO_COMBINE');
   static const nOTANEMPLOYEE = ErrorCode._('NOT_AN_EMPLOYEE');
+  static const nOTAHUBPUSH = ErrorCode._('NOT_A_HUB_PUSH');
+  static const nOTAQUESTION = ErrorCode._('NOT_A_QUESTION');
   static const nOTARUNNINGLINE = ErrorCode._('NOT_A_RUNNING_LINE');
+  static const nOTBYMAIL = ErrorCode._('NOT_BY_MAIL');
   static const nOTCLOCKEDIN = ErrorCode._('NOT_CLOCKED_IN');
   static const nOTIMPLEMENTED = ErrorCode._('NOT_IMPLEMENTED');
   static const nOTROSTERED = ErrorCode._('NOT_ROSTERED');
+  static const nOTTHEHUB = ErrorCode._('NOT_THE_HUB');
   static const nOTWAIVED = ErrorCode._('NOT_WAIVED');
   static const nOTYOURBRANCH = ErrorCode._('NOT_YOUR_BRANCH');
   static const nOBRANCHYET = ErrorCode._('NO_BRANCH_YET');
@@ -340,6 +366,7 @@ final class ErrorCode {
   static const oPENSHIFTNOTFOUND = ErrorCode._('OPEN_SHIFT_NOT_FOUND');
   static const oRDERFULLYREFUNDED = ErrorCode._('ORDER_FULLY_REFUNDED');
   static const oRDERREFUNDED = ErrorCode._('ORDER_REFUNDED');
+  static const oRDERSENTBILLCLOSED = ErrorCode._('ORDER_SENT_BILL_CLOSED');
   static const oRGCURRENCYLOCKED = ErrorCode._('ORG_CURRENCY_LOCKED');
   static const oRGFIELDMADARONLY = ErrorCode._('ORG_FIELD_MADAR_ONLY');
   static const oRGSUSPENDED = ErrorCode._('ORG_SUSPENDED');
@@ -372,6 +399,9 @@ final class ErrorCode {
   static const pAIDBYPAYSLIPS = ErrorCode._('PAID_BY_PAYSLIPS');
   static const pARTIALRECEIPTSOFF = ErrorCode._('PARTIAL_RECEIPTS_OFF');
   static const pASSWORDTOOSHORT = ErrorCode._('PASSWORD_TOO_SHORT');
+  static const pAYMENTMETHODNAMETAKEN = ErrorCode._(
+    'PAYMENT_METHOD_NAME_TAKEN',
+  );
   static const pAYMENTMETHODUNAVAILABLE = ErrorCode._(
     'PAYMENT_METHOD_UNAVAILABLE',
   );
@@ -402,11 +432,13 @@ final class ErrorCode {
   static const pICKACOLLEAGUE = ErrorCode._('PICK_A_COLLEAGUE');
   static const pICKSOMEONEELSE = ErrorCode._('PICK_SOMEONE_ELSE');
   static const pINNOTUNIQUE = ErrorCode._('PIN_NOT_UNIQUE');
+  static const pINTAKEN = ErrorCode._('PIN_TAKEN');
   static const pINTHROTTLED = ErrorCode._('PIN_THROTTLED');
   static const pINWRONGBRANCH = ErrorCode._('PIN_WRONG_BRANCH');
   static const pLANCHANGED = ErrorCode._('PLAN_CHANGED');
   static const pLANNOTFREE = ErrorCode._('PLAN_NOT_FREE');
   static const pOHASBILL = ErrorCode._('PO_HAS_BILL');
+  static const pOHASRECEIPTS = ErrorCode._('PO_HAS_RECEIPTS');
   static const pONEEDSAPPROVAL = ErrorCode._('PO_NEEDS_APPROVAL');
   static const pONOTEDITABLE = ErrorCode._('PO_NOT_EDITABLE');
   static const pONOTPARTIAL = ErrorCode._('PO_NOT_PARTIAL');
@@ -445,6 +477,7 @@ final class ErrorCode {
   static const rANGETOOWIDE = ErrorCode._('RANGE_TOO_WIDE');
   static const rATELIMITED = ErrorCode._('RATE_LIMITED');
   static const rEASONREQUIRED = ErrorCode._('REASON_REQUIRED');
+  static const rECIPEBASENAMETAKEN = ErrorCode._('RECIPE_BASE_NAME_TAKEN');
   static const rECONCILIATIONAMOUNTREQUIRED = ErrorCode._(
     'RECONCILIATION_AMOUNT_REQUIRED',
   );
@@ -463,6 +496,7 @@ final class ErrorCode {
   static const rEQUESTNOTFOUND = ErrorCode._('REQUEST_NOT_FOUND');
   static const rESOLUTIONDOESNTFIT = ErrorCode._('RESOLUTION_DOESNT_FIT');
   static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
+  static const rETURNOVERONHAND = ErrorCode._('RETURN_OVER_ON_HAND');
   static const rETURNOVERRECEIVED = ErrorCode._('RETURN_OVER_RECEIVED');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
   static const rIDERAPPOFF = ErrorCode._('RIDER_APP_OFF');
@@ -475,6 +509,8 @@ final class ErrorCode {
   static const rIDERORDERMOVED = ErrorCode._('RIDER_ORDER_MOVED');
   static const rIDERPAGEOFF = ErrorCode._('RIDER_PAGE_OFF');
   static const rIDERSIGNEDOUT = ErrorCode._('RIDER_SIGNED_OUT');
+  static const rOLEBUILTIN = ErrorCode._('ROLE_BUILT_IN');
+  static const rOLEHASPEOPLE = ErrorCode._('ROLE_HAS_PEOPLE');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
   static const rULELINENOTDELETED = ErrorCode._('RULE_LINE_NOT_DELETED');
   static const rULELINEORPHANED = ErrorCode._('RULE_LINE_ORPHANED');
@@ -519,6 +555,7 @@ final class ErrorCode {
   static const sTAFFDRINKINCOMBO = ErrorCode._('STAFF_DRINK_IN_COMBO');
   static const sTATUSUNKNOWN = ErrorCode._('STATUS_UNKNOWN');
   static const sUGGESTIONSTALE = ErrorCode._('SUGGESTION_STALE');
+  static const sUPPLIERCODETAKEN = ErrorCode._('SUPPLIER_CODE_TAKEN');
   static const sWAPEXISTS = ErrorCode._('SWAP_EXISTS');
   static const sWAPOTHERBRANCH = ErrorCode._('SWAP_OTHER_BRANCH');
   static const sWAPSTALE = ErrorCode._('SWAP_STALE');
@@ -535,13 +572,18 @@ final class ErrorCode {
     'TILL_BOUND_TO_OTHER_DEVICE',
   );
   static const tILLENTITYREMOVED = ErrorCode._('TILL_ENTITY_REMOVED');
+  static const tILLFIGURESHIDDEN = ErrorCode._('TILL_FIGURES_HIDDEN');
+  static const tILLHASCASHMOVES = ErrorCode._('TILL_HAS_CASH_MOVES');
+  static const tILLHASSALES = ErrorCode._('TILL_HAS_SALES');
   static const tILLNOTOPEN = ErrorCode._('TILL_NOT_OPEN');
   static const tILLONLY = ErrorCode._('TILL_ONLY');
   static const tILLOPENATOTHERBRANCH = ErrorCode._('TILL_OPEN_AT_OTHER_BRANCH');
   static const tILLOPENELSEWHERE = ErrorCode._('TILL_OPEN_ELSEWHERE');
   static const tILLREQUIRED = ErrorCode._('TILL_REQUIRED');
+  static const tILLSTILLOPEN = ErrorCode._('TILL_STILL_OPEN');
   static const tIMESBOTHORNEITHER = ErrorCode._('TIMES_BOTH_OR_NEITHER');
   static const tOKENEXPIRED = ErrorCode._('TOKEN_EXPIRED');
+  static const tOOLATETORESTORE = ErrorCode._('TOO_LATE_TO_RESTORE');
   static const tOOMANYHASHES = ErrorCode._('TOO_MANY_HASHES');
   static const tRANSFERCANCELLED = ErrorCode._('TRANSFER_CANCELLED');
   static const tRANSFERCHANGED = ErrorCode._('TRANSFER_CHANGED');
@@ -611,6 +653,7 @@ final class ErrorCode {
     aCTIVATIONCODEINVALID,
     aCTIVATIONCODEOTHERAPP,
     aCTIVATIONCODEUSED,
+    aCTPERSONMISMATCH,
     aDDONONPAID,
     aDJUSTMENTKINDINVALID,
     aDJUSTMENTNOTFOUND,
@@ -639,15 +682,18 @@ final class ErrorCode {
     bATCHTOOLARGE,
     bILLMIXEDSUPPLIERS,
     bILLNEEDSAPPROVAL,
+    bILLNOTOPEN,
     bILLONHOLD,
     bOMCYCLE,
     bOMEMPTY,
     bOMEXISTS,
     bOMSELF,
     bOMTOODEEP,
+    bOOKINGBRANCHOFFLINE,
     bOOKINGLIMIT,
     bOOKINGNOTACTIVE,
     bOOKINGNOTCHANGEABLE,
+    bOOKINGNOTABLE,
     bOOKINGONLINEOFF,
     bOOKINGOTHERBRANCH,
     bOOKINGOVERLAP,
@@ -656,10 +702,13 @@ final class ErrorCode {
     bOOKINGSEATEDELSEWHERE,
     bOOKINGSEATEDTABLETAKEN,
     bOOKINGSEATEDTOOSMALL,
+    bOOKINGTABLETAKEN,
     bOOKINGTIMENOTOFFERED,
     bOOKINGTOOFAR,
     bOOKINGTOOSOON,
     bRANCHESREQUIRED,
+    bRANCHHUBNOTREADY,
+    bRANCHHUBOFF,
     bRANCHINUSE,
     bRANCHNOTFOUND,
     bRANCHNOLOCATION,
@@ -721,6 +770,7 @@ final class ErrorCode {
     dELIVERYPASTPREPARING,
     dELIVERYTOTALCHANGED,
     dELIVERYZONENOTFOUND,
+    dEPARTMENTHASPEOPLE,
     dEVICECODETAKEN,
     dEVICECREDENTIALREQUIRED,
     dEVICEHASCREDENTIAL,
@@ -775,13 +825,24 @@ final class ErrorCode {
     hANDINCHANGED,
     hANDINOVER,
     hANDINSHORT,
+    hUBASKBUSY,
+    hUBGENERATIONTOOHIGH,
+    hUBKEYTAKEN,
+    hUBMAILTOOLARGE,
+    hUBNOTASLISTED,
+    hUBPUSHTOOLARGE,
     iDEMPOTENCYKEYREUSED,
     iDENTITYCHOICEREQUIRED,
     iDENTITYLOCKEDAFTERMERGE,
     iDENTITYREPLACELIMIT,
+    iNGREDIENTCATEGORYNAMETAKEN,
     iNGREDIENTINUSE,
     iNGREDIENTNAMEARCHIVED,
+    iNGREDIENTNAMETAKEN,
+    kEPTFORREVIEW,
+    kITCHENCLOSED,
     lASTBRANCH,
+    lASTOWNER,
     lATERPERIODAPPROVED,
     lATEARRIVALTIMEREQUIRED,
     lEAVEPAYREQUIRED,
@@ -831,13 +892,18 @@ final class ErrorCode {
     mODULEOFF,
     nAMEREQUIRED,
     nAMETAKEN,
+    nEVERTHEHUB,
     nOTHINGTOBILL,
     nOTHINGTOCOMBINE,
     nOTANEMPLOYEE,
+    nOTAHUBPUSH,
+    nOTAQUESTION,
     nOTARUNNINGLINE,
+    nOTBYMAIL,
     nOTCLOCKEDIN,
     nOTIMPLEMENTED,
     nOTROSTERED,
+    nOTTHEHUB,
     nOTWAIVED,
     nOTYOURBRANCH,
     nOBRANCHYET,
@@ -853,6 +919,7 @@ final class ErrorCode {
     oPENSHIFTNOTFOUND,
     oRDERFULLYREFUNDED,
     oRDERREFUNDED,
+    oRDERSENTBILLCLOSED,
     oRGCURRENCYLOCKED,
     oRGFIELDMADARONLY,
     oRGSUSPENDED,
@@ -885,6 +952,7 @@ final class ErrorCode {
     pAIDBYPAYSLIPS,
     pARTIALRECEIPTSOFF,
     pASSWORDTOOSHORT,
+    pAYMENTMETHODNAMETAKEN,
     pAYMENTMETHODUNAVAILABLE,
     pAYMENTNOTDRAFT,
     pAYMENTNOTPOSTED,
@@ -911,11 +979,13 @@ final class ErrorCode {
     pICKACOLLEAGUE,
     pICKSOMEONEELSE,
     pINNOTUNIQUE,
+    pINTAKEN,
     pINTHROTTLED,
     pINWRONGBRANCH,
     pLANCHANGED,
     pLANNOTFREE,
     pOHASBILL,
+    pOHASRECEIPTS,
     pONEEDSAPPROVAL,
     pONOTEDITABLE,
     pONOTPARTIAL,
@@ -952,6 +1022,7 @@ final class ErrorCode {
     rANGETOOWIDE,
     rATELIMITED,
     rEASONREQUIRED,
+    rECIPEBASENAMETAKEN,
     rECONCILIATIONAMOUNTREQUIRED,
     rECONCILIATIONNOTEREQUIRED,
     rECORDEXISTS,
@@ -966,6 +1037,7 @@ final class ErrorCode {
     rEQUESTNOTFOUND,
     rESOLUTIONDOESNTFIT,
     rETURNORDERNOTHERE,
+    rETURNOVERONHAND,
     rETURNOVERRECEIVED,
     rEWARDINCOMBO,
     rIDERAPPOFF,
@@ -978,6 +1050,8 @@ final class ErrorCode {
     rIDERORDERMOVED,
     rIDERPAGEOFF,
     rIDERSIGNEDOUT,
+    rOLEBUILTIN,
+    rOLEHASPEOPLE,
     rULESNOTSET,
     rULELINENOTDELETED,
     rULELINEORPHANED,
@@ -1022,6 +1096,7 @@ final class ErrorCode {
     sTAFFDRINKINCOMBO,
     sTATUSUNKNOWN,
     sUGGESTIONSTALE,
+    sUPPLIERCODETAKEN,
     sWAPEXISTS,
     sWAPOTHERBRANCH,
     sWAPSTALE,
@@ -1036,13 +1111,18 @@ final class ErrorCode {
     tICKETVOIDED,
     tILLBOUNDTOOTHERDEVICE,
     tILLENTITYREMOVED,
+    tILLFIGURESHIDDEN,
+    tILLHASCASHMOVES,
+    tILLHASSALES,
     tILLNOTOPEN,
     tILLONLY,
     tILLOPENATOTHERBRANCH,
     tILLOPENELSEWHERE,
     tILLREQUIRED,
+    tILLSTILLOPEN,
     tIMESBOTHORNEITHER,
     tOKENEXPIRED,
+    tOOLATETORESTORE,
     tOOMANYHASHES,
     tRANSFERCANCELLED,
     tRANSFERCHANGED,

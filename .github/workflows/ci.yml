@@ -465,6 +465,13 @@ jobs:
         working-directory: rust-core
         run: cargo test -p madar-core --locked
 
+      # The outbox and its pump, on their own.
+      - name: Outbox crate (tests + clippy)
+        working-directory: rust-core
+        run: |
+          cargo test -p madar-outbox --features testing --locked
+          cargo clippy -p madar-outbox --all-targets --features testing --locked -- -D warnings
+
       # The USB printer backend's Windows half (usbprint.sys, COM ports, the
       # spooler) only compiles here; the Linux job covers the rest.
       - name: USB printer crate (tests + clippy)

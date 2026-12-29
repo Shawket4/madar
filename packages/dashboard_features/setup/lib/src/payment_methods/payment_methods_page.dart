@@ -192,7 +192,6 @@ class _PaymentMethodsPageState extends ConsumerState<PaymentMethodsPage>
         PmTab.values.asNameMap()[context.pageQuery['tab']] ?? PmTab.methods;
     final byBranch = tab == PmTab.availability;
     if (!byBranch) _syncDialog(list.value);
-    final q = _q.trim().toLowerCase();
 
     return DashPageScope(
       // Only the branch tab is about one branch.
@@ -243,10 +242,7 @@ class _PaymentMethodsPageState extends ConsumerState<PaymentMethodsPage>
             : _MethodsTable(
                 methods: [
                   for (final m in methods)
-                    if ('${m.name} ${labelOf(m, lang)}'.toLowerCase().contains(
-                      q,
-                    ))
-                      m,
+                    if (searchFinds(_q, ['${m.name} ${labelOf(m, lang)}'])) m,
                 ],
                 // The skeleton through the automatic retries, then the
                 // error, kept while a Retry runs: never "No results".

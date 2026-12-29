@@ -45,6 +45,10 @@ pub(crate) struct SettleTicketCommand {
     /// existed, which deserialize as `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
+    /// The card machine's own number, on a payment a manager marked by hand:
+    /// the envelope's `request.card_reference`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_reference: Option<String>,
 }
 
 /// Void a ticket (and pull its kitchen tickets off the KDS).
@@ -86,6 +90,9 @@ pub struct TicketFiredView {
     /// The server-minted human ref (`T-…`), once known (None while queued offline).
     pub ticket_ref: Option<String>,
     pub queued_offline: bool,
+    /// It does not go by itself: the server refused it, or the order it belongs
+    /// to. It stays in Sync until somebody tries it again or discards it.
+    pub refused: bool,
 }
 
 /// An open ticket for the waiter list / detail screens.
@@ -133,6 +140,13 @@ pub struct TicketView {
     pub opened_at: String,
     pub queued_offline: bool,
     pub lines: Vec<TicketLineView>,
+    /// "Added after payment": the table (or the bill's reference) of the paid
+    /// bill whose late round opened this one. `None` on every other bill.
+    pub added_after_payment: Option<String>,
+    /// `true`: that bill was voided, not paid.
+    pub added_after_void: Option<bool>,
+    /// The server refused this bill, or a round of it (`refused_bill.rs`).
+    pub refused: Option<crate::refused_bill::RefusedBillView>,
 }
 
 /// The bill as the server prices it: what is owed, and how it was arrived at.
@@ -328,6 +342,9 @@ pub(crate) fn to_view_with(
         opened_at: v.opened_at.rfc3339_own(),
         queued_offline,
         lines,
+        added_after_payment: flat(&v.added_after_payment),
+        added_after_void: v.added_after_void.filter(|v| *v),
+        refused: None,
     }
 }
 
@@ -682,6 +699,10 @@ mod tests {
     #[test]
     fn line_view_reads_frozen_json() {
         let it = models::OpenTicketItemView {
+            line_no: None,
+            void_reason: None,
+            voided_at: None,
+            voided_by: None,
             item_name: None,
             quantity: None,
             deals_amount: None,
@@ -780,6 +801,11 @@ mod tests {
         let subtotal = a + b;
         let tax = (subtotal as f64 * rate).round() as i64;
         models::OpenTicketView {
+            added_after_payment: None,
+            added_after: None,
+            added_after_void: None,
+            client_key: None,
+            rounds: None,
             id: uuid::Uuid::new_v4(),
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
@@ -819,6 +845,10 @@ mod tests {
             timezone: None,
             items: vec![
                 models::OpenTicketItemView {
+                    line_no: None,
+                    void_reason: None,
+                    voided_at: None,
+                    voided_by: None,
                     item_name: None,
                     quantity: None,
                     deals_amount: None,
@@ -833,6 +863,10 @@ mod tests {
                     voided: false,
                 },
                 models::OpenTicketItemView {
+                    line_no: None,
+                    void_reason: None,
+                    voided_at: None,
+                    voided_by: None,
                     item_name: None,
                     quantity: None,
                     deals_amount: None,
@@ -957,6 +991,11 @@ mod tests {
     #[test]
     fn to_view_flattens_double_options() {
         let v = models::OpenTicketView {
+            added_after_payment: None,
+            added_after: None,
+            added_after_void: None,
+            client_key: None,
+            rounds: None,
             id: uuid::Uuid::new_v4(),
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,

@@ -20,6 +20,14 @@ pub struct SettleOpenTicketRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub amount_tendered: Option<Option<i64>>,
+    /// The card machine's own number, for a card payment a manager marked by hand because the till that took it is gone. Kept with the payment and shown in the sale's details; the owner is told. Additive.
+    #[serde(
+        rename = "card_reference",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub card_reference: Option<Option<String>>,
     /// What the till handed back. Recorded as the drawer saw it, like a counter sale's; absent, it is derived from `amount_tendered` and the server's total.
     #[serde(
         rename = "change_given",
@@ -206,6 +214,7 @@ impl SettleOpenTicketRequest {
     pub fn new(payment_method: String, till_id: uuid::Uuid) -> SettleOpenTicketRequest {
         SettleOpenTicketRequest {
             amount_tendered: None,
+            card_reference: None,
             change_given: None,
             customer_id: None,
             discount_amount: None,

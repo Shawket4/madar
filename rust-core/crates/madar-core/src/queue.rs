@@ -437,7 +437,7 @@ impl MadarCore {
         ClosePreflightView {
             held_count: count,
             held_total_minor: held.iter().map(|h| h.total_minor).sum(),
-            title: crate::i18n::tr(&locale, "till.held_open_title")
+            title: crate::i18n::tr_count(&locale, "till.held_open_title", count)
                 .replace("{count}", &count.to_string()),
             body: crate::i18n::tr(&locale, "till.held_open_body"),
             held,

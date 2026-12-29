@@ -91,11 +91,8 @@ String supplierPath(String id) => '/inventory/suppliers/$id';
 String ingredientPath(String id) => '/inventory/ingredients/$id';
 
 /// Is what was typed in any of [texts]? Nothing typed matches everything.
-bool matchesText(String typed, Iterable<String?> texts) {
-  final wanted = typed.trim().toLowerCase();
-  return wanted.isEmpty ||
-      texts.any((t) => t != null && t.toLowerCase().contains(wanted));
-}
+bool matchesText(String typed, Iterable<String?> texts) =>
+    searchFinds(typed, texts);
 
 /// The top bar's period as calendar days (`YYYY-MM-DD`), for the reads that
 /// take dates; `asOf` is its last day, never later than today.

@@ -46,7 +46,10 @@ enum SyncGlyphState {
 /// a tiny "all caught up" moment).
 class SyncGlyph extends StatefulWidget {
   /// Creates the glyph for [state].
-  const SyncGlyph({required this.state, this.size = 28, super.key});
+  const SyncGlyph({required this.state, this.size = 28, this.color, super.key});
+
+  /// The mark's colour; the primary text by default.
+  final Color? color;
 
   /// Which connectivity state to render.
   final SyncGlyphState state;
@@ -141,8 +144,7 @@ class _SyncGlyphState extends State<SyncGlyph> with TickerProviderStateMixin {
             t: Curves.easeOut.transform(_trans.value),
             spin: _spin.value,
             breathe: Curves.easeInOut.transform(_breathe.value),
-            // It lives on the ink chrome, where the accent is ink too.
-            accent: colors.onChrome,
+            accent: widget.color ?? colors.textPrimary,
             warning: colors.warning,
           ),
         ),

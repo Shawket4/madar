@@ -6,6 +6,7 @@ part of '../models.dart';
 class SettleOpenTicketRequest {
   const SettleOpenTicketRequest({
     this.amountTendered,
+    this.cardReference,
     this.changeGiven,
     this.customerId,
     this.discountAmount,
@@ -39,6 +40,10 @@ class SettleOpenTicketRequest {
         amountTendered: decIntN(
           json['amount_tendered'],
           'SettleOpenTicketRequest.amount_tendered',
+        ),
+        cardReference: decStringN(
+          json['card_reference'],
+          'SettleOpenTicketRequest.card_reference',
         ),
         changeGiven: decIntN(
           json['change_given'],
@@ -150,6 +155,11 @@ class SettleOpenTicketRequest {
       );
 
   final int? amountTendered;
+
+  /// The card machine's own number, for a card payment a manager marked by
+  /// hand because the till that took it is gone. Kept with the payment and
+  /// shown in the sale's details; the owner is told. Additive.
+  final String? cardReference;
 
   /// What the till handed back. Recorded as the drawer saw it, like a
   /// counter sale's; absent, it is derived from `amount_tendered` and the
@@ -263,6 +273,8 @@ class SettleOpenTicketRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (amountTendered != null || explicitNulls.contains('amount_tendered'))
       'amount_tendered': amountTendered,
+    if (cardReference != null || explicitNulls.contains('card_reference'))
+      'card_reference': cardReference,
     if (changeGiven != null || explicitNulls.contains('change_given'))
       'change_given': changeGiven,
     if (customerId != null || explicitNulls.contains('customer_id'))

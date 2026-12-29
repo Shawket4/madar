@@ -9,12 +9,16 @@ class OpenTicketItemView {
     required this.id,
     this.itemName,
     required this.line,
+    this.lineNo,
     required this.lineTotal,
     this.menuItemId,
     this.quantity,
     required this.roundFiredAt,
     required this.roundNumber,
+    this.voidReason,
     required this.voided,
+    this.voidedAt,
+    this.voidedBy,
     this.explicitNulls = const {},
   });
 
@@ -27,6 +31,7 @@ class OpenTicketItemView {
         id: decString(json['id'], 'OpenTicketItemView.id'),
         itemName: decStringN(json['item_name'], 'OpenTicketItemView.item_name'),
         line: json['line'],
+        lineNo: decIntN(json['line_no'], 'OpenTicketItemView.line_no'),
         lineTotal: decInt(json['line_total'], 'OpenTicketItemView.line_total'),
         menuItemId: decStringN(
           json['menu_item_id'],
@@ -41,7 +46,16 @@ class OpenTicketItemView {
           json['round_number'],
           'OpenTicketItemView.round_number',
         ),
+        voidReason: decStringN(
+          json['void_reason'],
+          'OpenTicketItemView.void_reason',
+        ),
         voided: decBool(json['voided'], 'OpenTicketItemView.voided'),
+        voidedAt: decDateTimeN(
+          json['voided_at'],
+          'OpenTicketItemView.voided_at',
+        ),
+        voidedBy: decStringN(json['voided_by'], 'OpenTicketItemView.voided_by'),
       );
 
   /// This line's part of [`TicketBill::deals_amount`]; `line_total` is before
@@ -57,6 +71,10 @@ class OpenTicketItemView {
   /// The frozen priced SnapshotLine (name, size, addons, totals).
   final Object? line;
 
+  /// The line's place in its round, from 0. Only in a branch whose hub is on:
+  /// its devices name a line by its round and this.
+  final int? lineNo;
+
   final int lineTotal;
 
   final String? menuItemId;
@@ -71,7 +89,15 @@ class OpenTicketItemView {
 
   final int roundNumber;
 
+  final String? voidReason;
+
   final bool voided;
+
+  /// When, by whom and why the line was taken off. Only in a branch whose hub
+  /// is on: what is done on the dashboard goes into the shop's own log.
+  final DateTime? voidedAt;
+
+  final String? voidedBy;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -84,6 +110,7 @@ class OpenTicketItemView {
     if (itemName != null || explicitNulls.contains('item_name'))
       'item_name': itemName,
     'line': line,
+    if (lineNo != null || explicitNulls.contains('line_no')) 'line_no': lineNo,
     'line_total': lineTotal,
     if (menuItemId != null || explicitNulls.contains('menu_item_id'))
       'menu_item_id': menuItemId,
@@ -91,7 +118,13 @@ class OpenTicketItemView {
       'quantity': quantity,
     'round_fired_at': encDateTime(roundFiredAt),
     'round_number': roundNumber,
+    if (voidReason != null || explicitNulls.contains('void_reason'))
+      'void_reason': voidReason,
     'voided': voided,
+    if (voidedAt != null || explicitNulls.contains('voided_at'))
+      'voided_at': encDateTimeN(voidedAt),
+    if (voidedBy != null || explicitNulls.contains('voided_by'))
+      'voided_by': voidedBy,
   };
 
   @override

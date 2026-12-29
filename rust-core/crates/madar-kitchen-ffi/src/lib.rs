@@ -7,7 +7,8 @@
 //! `DeviceConfig` grows those fields.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use madar_core::error::CoreError;
 use madar_core::realtime::{EventListener, RealtimeEvent, RealtimePlayer};
@@ -147,6 +148,9 @@ pub struct Ticket {
     /// When it was fired, on the branch's wall clock (`2026-12-28T19:05:00`,
     /// no zone): the time a card shows. `created_at` is for ages only.
     pub fired_at_wall: Option<String>,
+    /// "Ordered at 2:05 PM", for a card older than 15 minutes; only where the
+    /// branch has a main device.
+    pub ordered_at: Option<String>,
     pub items: Vec<Line>,
     /// When the kitchen finished it (its last line bumped), for a ticket the
     /// board keeps a while after that: the Expo's Ready lane and Recall (sweep
@@ -227,6 +231,23 @@ fn read_binding(path: &PathBuf) -> Option<Binding> {
 pub struct KitchenCore {
     core: Arc<MadarCore>,
     binding_path: PathBuf,
+    /// When this screen last asked for the branch's people.
+    people_asked: Arc<Mutex<Option<Instant>>>,
+}
+
+/// How long a changed PIN or a new manager may take to reach a kitchen screen
+/// that checks PINs by itself.
+const PEOPLE_EVERY: Duration = Duration::from_secs(600);
+
+/// Is it time to ask for the branch's people again? Asking counts at once, so
+/// two refreshes together ask once.
+fn due(asked: &Mutex<Option<Instant>>, now: Instant) -> bool {
+    let mut last = asked.lock().unwrap_or_else(|e| e.into_inner());
+    if last.is_some_and(|t| now.duration_since(t) < PEOPLE_EVERY) {
+        return false;
+    }
+    *last = Some(now);
+    true
 }
 
 /// Runs `f` on the core's runtime and awaits it from whatever executor the host uses.
@@ -269,6 +290,7 @@ impl KitchenCore {
         Ok(Arc::new(Self {
             core,
             binding_path: dir.join("kitchen-device.json"),
+            people_asked: Arc::default(),
         }))
     }
 
@@ -304,6 +326,16 @@ impl KitchenCore {
         }
     }
 
+    /// "Does this screen stay in the shop?", asked while it is set up and sent
+    /// with its code. One that stays checks a manager's PIN by itself, and may
+    /// take over when the shop's main device is off. A manager can change the
+    /// answer later, on the device's page.
+    pub fn set_stays_in_shop(&self, stays: bool) -> Result<(), KitchenError> {
+        self.core
+            .set_stays_in_shop(stays)
+            .map_err(|e| human(&self.core, &e))
+    }
+
     /// Device setup (DV-1), the only sign-in a kitchen ever does: the
     /// activation code a manager made for this screen in the dashboard's
     /// branch plan. It binds the branch, keeps the screen's own credential,
@@ -333,8 +365,12 @@ impl KitchenCore {
     pub async fn ensure_session(&self) -> Result<(), KitchenError> {
         let core = self.core.clone();
         let path = self.binding_path.clone();
+        let asked = self.people_asked.clone();
         on_rt(async move {
             if !core.device_session_due() {
+                if due(&asked, Instant::now()) {
+                    core.refresh_people().await;
+                }
                 return Ok(());
             }
             core.device_sign_in().await.map(|_| ()).map_err(|e| {
@@ -451,6 +487,7 @@ impl KitchenCore {
                             &t.source_type,
                         ),
                         fired_at_wall: core.branch_wall_time(t.created_at.clone()),
+                        ordered_at: core.kitchen_ordered_at(&t.created_at),
                         id: t.id,
                         kitchen_ref: t.kitchen_ref,
                         table_label: t.table_label,
@@ -556,6 +593,57 @@ impl KitchenCore {
         }
     }
 
+    // ── The branch hub (phase A2) ───────────────────────────────────────────
+
+    /// What the screen must do for the branch's hub; all false where the branch
+    /// has none.
+    pub fn hub_setup(&self) -> HubSetup {
+        let s = self.core.hub_setup();
+        HubSetup {
+            asked: s.asked,
+            on: s.is_on,
+            needs_secret: s.needs_secret,
+            // A kitchen screen has only its screen to keep it running.
+            screen_on: s.screen_on || s.keep_awake,
+            links: s.links,
+        }
+    }
+
+    /// A new secret for the system's key storage: store it, read it back, give
+    /// what was read to [`Self::hub_unlock`]. Never log it.
+    pub fn hub_new_secret(&self) -> Result<String, KitchenError> {
+        self.core
+            .hub_new_secret()
+            .map_err(|e| human(&self.core, &e))
+    }
+
+    /// Open this screen's key with the secret the system's storage gave.
+    pub async fn hub_unlock(&self, secret: String) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move { core.hub_unlock(secret).await.map_err(|e| human(&core, &e)) }).await?
+    }
+
+    /// The same on Windows and Linux, where the core keeps the secret.
+    pub async fn hub_unlock_desktop(&self) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move {
+            core.hub_unlock_desktop()
+                .await
+                .map_err(|e| human(&core, &e))
+        })
+        .await?
+    }
+
+    /// The app went behind another one (`false`) or came back.
+    pub async fn hub_in_front(&self, front: bool) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move {
+            core.hub_in_front(front).await;
+            Ok(())
+        })
+        .await?
+    }
+
     /// What to advertise over the system's Bonjour (`_madar._tcp`); `None`
     /// while the relay is down. iOS blocks the core's own multicast discovery
     /// without a restricted entitlement, so the host advertises and browses.
@@ -626,6 +714,17 @@ impl KitchenCore {
     }
 }
 
+/// What the screen must do for the branch's hub (`madar_core::branch_hub`).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct HubSetup {
+    pub asked: bool,
+    pub on: bool,
+    pub needs_secret: bool,
+    /// Keep the screen on: the shop counts on this screen being there.
+    pub screen_on: bool,
+    pub links: u32,
+}
+
 #[derive(uniffi::Record)]
 pub struct LanStatus {
     pub running: bool,
@@ -657,6 +756,16 @@ mod tests {
             app_version: None,
         })
         .expect("core")
+    }
+
+    #[test]
+    fn a_screen_asks_for_its_people_every_ten_minutes_not_every_refresh() {
+        let (asked, start) = (Mutex::new(None), Instant::now());
+        let at = |s: u64| due(&asked, start + Duration::from_secs(s));
+        assert!(at(0));
+        assert!(!at(0) && !at(599));
+        assert!(at(600));
+        assert!(!at(601));
     }
 
     fn said(core: &MadarCore, e: CoreError) -> String {

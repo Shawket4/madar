@@ -124,6 +124,8 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
         // A table got reserved / a booked party is due: the floor's new work.
         "booking.created" => "notif.new_booking",
         "booking.arriving" => "notif.booking_arriving",
+        // Past their time and still on the way.
+        "booking.late" => "notif.booking_late",
         _ => return None,
     };
     let v: serde_json::Value = serde_json::from_str(data).ok()?;
@@ -132,6 +134,13 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
             .find_map(|k| v.get(k).and_then(|x| x.as_str()))
             .map(|s| s.to_string())
             .filter(|s| !s.is_empty())
+    };
+    let paid_table = opened_after_payment(event_type, &v);
+    let voided = v.get("added_after_void").and_then(|x| x.as_bool()) == Some(true);
+    let key = match &paid_table {
+        Some(_) if voided => "notif.after_void",
+        Some(_) => "notif.after_payment",
+        None => key,
     };
     if event_type.starts_with("booking.") {
         // "Ahmed · 4 · 07:30 PM · T12" — who, how many, when (branch zone), where.
@@ -224,7 +233,7 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
         ])
     });
     let who = pick(&["customer_name", "table_label", "name"]);
-    let body = [reff, who]
+    let body = [reff, paid_table, who]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
@@ -234,6 +243,15 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
         body,
         tag: alert_tag(event_type, &id),
     })
+}
+
+/// The table a round's bill was paid at, when the round came too late for it
+/// and opened this new one. The cashier has to know: that party may be leaving.
+fn opened_after_payment(event_type: &str, v: &serde_json::Value) -> Option<String> {
+    if event_type != "ticket.fired" {
+        return None;
+    }
+    Some(v.get("added_after_payment")?.as_str()?.to_string()).filter(|s| !s.is_empty())
 }
 
 /// Who caused an event — the backend's `origin` block on `ticket.fired`,
@@ -511,8 +529,11 @@ impl EventListener for AlertingListener {
             return;
         }
         // A teller both fires rounds and settles them, so the role alone would
-        // ping the till at every round its own teller just sent.
-        if is_own_event(&event.data, &self.device_id) || self.is_old_news(&event) {
+        // ping the till at every round its own teller just sent. But that one
+        // came too late for its bill is news to the till that sent it too.
+        let too_late = serde_json::from_str::<serde_json::Value>(&event.data)
+            .is_ok_and(|v| opened_after_payment(&event.event_type, &v).is_some());
+        if (is_own_event(&event.data, &self.device_id) && !too_late) || self.is_old_news(&event) {
             return;
         }
         let locale = self.locale.read().map(|g| g.clone()).unwrap_or_default();
@@ -1121,6 +1142,13 @@ mod tests {
         .is_some());
         // A plain change (edit / cancel / seated) refreshes the board silently.
         assert!(alert_for("booking.changed", r#"{"id":"b1"}"#, "en", "Africa/Cairo").is_none());
+        let a = alert_for(
+            "booking.late",
+            r#"{"id":"b1","guest_name":"A"}"#,
+            "en",
+            "Africa/Cairo",
+        );
+        assert_eq!(a.unwrap().tag, "booking.late:b1");
         // Waiters hear bookings; the kitchen never does.
         assert!(role_wants_alert("booking.created", "waiter"));
         assert!(role_wants_alert("booking.arriving", "teller"));
@@ -1719,6 +1747,34 @@ mod tests {
         assert_eq!(pings(&player), 2, "and so does the one after it");
         l.on_event(ev(round_added("srv-t", Some("dev-B"), "round-4", 4)));
         assert_eq!(pings(&player), 2, "a re-delivered round pings once");
+    }
+
+    /// A round whose bill was paid before it arrived opens a new bill: every
+    /// till is told at which table, the one that sent it too. The next round of
+    /// that bill is an ordinary round.
+    #[test]
+    fn a_bill_added_after_payment_is_told_on_every_till() {
+        let late = r#"{"id":"b2","ticket_ref":"T-9","added_after_payment":"T7",
+            "origin":{"device_id":"dev-A","round_idempotency_key":"r9"}}"#;
+        let a = alert_for("ticket.fired", late, "en", "Africa/Cairo").unwrap();
+        assert_eq!(a.title, "Added after payment. A new bill is open");
+        assert_eq!(a.body, "T-9 · T7");
+        for device in ["dev-A", "dev-B"] {
+            let (l, _, player) = till(device);
+            l.on_event(RealtimeEvent {
+                event_type: "ticket.fired".into(),
+                data: late.into(),
+            });
+            assert_eq!(pings(&player), 1, "{device}");
+        }
+        let voided = late.replacen('{', r#"{"added_after_void":true,"#, 1);
+        let a = alert_for("ticket.fired", &voided, "en", "Africa/Cairo").unwrap();
+        assert_eq!(
+            a.title,
+            "Added after the bill was voided. A new bill is open"
+        );
+        let next = alert_for("ticket.round_added", late, "en", "Africa/Cairo").unwrap();
+        assert_eq!(next.title, "New round fired");
     }
 
     /// A round queued offline and replayed hours later still names the device

@@ -25,6 +25,12 @@ abstract final class MadarFormat {
   /// U+2069 POP DIRECTIONAL ISOLATE.
   static const String pdi = '\u2069';
 
+  /// Whether [s] holds any Arabic. The PDF engine joins and orders Arabic
+  /// letters only in a text whose own direction is right to left, whatever
+  /// the page's language: a typed name or note takes its direction from this.
+  static bool hasArabic(String s) => _arabic.hasMatch(s);
+  static final RegExp _arabic = RegExp('[\u0600-\u06FF]');
+
   /// [s] wrapped in an LTR isolate — a figure, a ref, a phone number dropped
   /// into a sentence that may be Arabic. The isolate keeps the figure's own
   /// order AND stops it from reordering the words around it (the
@@ -174,21 +180,65 @@ abstract final class MadarFormat {
 }
 
 // Written as code points: vowel marks do not read in a source file.
-// U+064B..U+065F and U+0670 are the marks, U+0640 the tatweel; U+0623,
+// U+0610..U+061A, U+064B..U+065F, U+0670 and U+06D6..U+06ED are the marks
+// (U+0300..U+036F the Latin ones), U+0640 the tatweel; U+0623,
 // U+0625, U+0622 and U+0671 are the alef forms, folded to U+0627; U+0629
-// (taa marbuta) to U+0647 (haa); U+0649 (alef maqsura) to U+064A (yaa).
-final RegExp _marks = RegExp('[\u064B-\u065F\u0670\u0640]');
+// (taa marbuta) to U+0647 (haa); U+0649 (alef maqsura) to U+064A (yaa);
+// U+0624 and U+0626 to U+0648 (waw) and U+064A, the seat without its hamza.
+final RegExp _marks = RegExp(
+  '[\u0300-\u036F\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]',
+);
 final RegExp _alefs = RegExp('[\u0623\u0625\u0622\u0671]');
+final RegExp _digits = RegExp('[\u0660-\u0669\u06F0-\u06F9]');
+final RegExp _accented = RegExp('[\u00E0-\u00FF]');
 final RegExp _spaces = RegExp(r'\s+');
 
-/// [s] as every search compares it, never as it is shown: lower case, and
-/// Arabic as people type it: no vowel marks or tatweel, one alef for
-/// every alef, haa for taa marbuta, yaa for alef maqsura.
+// The Latin letters a menu uses; Dart has no Unicode normaliser of its own.
+const Map<String, String> _plainLatin = {
+  'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', //
+  'ç': 'c', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', //
+  'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ñ': 'n', //
+  'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', //
+  'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ý': 'y', 'ÿ': 'y',
+};
+
+/// [s] as every search compares it, never as it is shown: lower case, no
+/// accents, and Arabic as people type it: no vowel marks or tatweel, one alef
+/// for every alef, haa for taa marbuta, yaa for alef maqsura, a hamza left off
+/// its seat, digits as 0-9. The web's `normalize`, the till core and the
+/// server's `search::folded` hold the same rule.
 String foldForSearch(String s) => s
     .toLowerCase()
     .replaceAll(_marks, '')
     .replaceAll(_alefs, '\u0627')
     .replaceAll('\u0629', '\u0647')
-    .replaceAll('\u0649', '\u064A')
+    .replaceAll(RegExp('[\u0649\u0626]'), '\u064A')
+    .replaceAll('\u0624', '\u0648')
+    .replaceAllMapped(
+      _digits,
+      (m) => '${(m[0]!.codeUnitAt(0) - 0x0660) % 0x90}',
+    )
+    .replaceAllMapped(_accented, (m) => _plainLatin[m[0]] ?? m[0]!)
     .replaceAll(_spaces, ' ')
     .trim();
+
+/// [text] as a label standing on its own: its first letter raised.
+///
+/// The core writes some words for the middle of a line ("2 queued", "needs
+/// you"); a tag, a heading or a figure's name starts with them. A name that
+/// means its small letter ("iPad") and any script without cases are left alone.
+String labelCase(String text) {
+  if (text.isEmpty) return text;
+  final first = text[0];
+  final raised = first.toUpperCase();
+  if (raised == first || raised.length != 1) return text;
+  if (text.length > 1 && text[1] != text[1].toLowerCase()) return text;
+  return raised + text.substring(1);
+}
+
+/// Is what was typed in any of [texts]? Nothing typed matches everything.
+bool searchFinds(String typed, Iterable<String?> texts) {
+  final wanted = foldForSearch(typed);
+  return wanted.isEmpty ||
+      texts.any((t) => t != null && foldForSearch(t).contains(wanted));
+}

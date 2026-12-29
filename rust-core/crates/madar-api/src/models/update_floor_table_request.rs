@@ -27,6 +27,14 @@ pub struct UpdateFloorTableRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub is_active: Option<Option<bool>>,
+    /// Every table this one can be pushed together with (replaces the list; each named table lists this one back). Empty: none.
+    #[serde(
+        rename = "joins_with",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub joins_with: Option<Option<Vec<uuid::Uuid>>>,
     #[serde(
         rename = "label",
         default,
@@ -90,6 +98,7 @@ impl UpdateFloorTableRequest {
         UpdateFloorTableRequest {
             height: None,
             is_active: None,
+            joins_with: None,
             label: None,
             pos_x: None,
             pos_y: None,

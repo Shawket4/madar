@@ -382,6 +382,33 @@ void main() {
     await h.expectToast('Booking confirmed');
   });
 
+  // Booking over the rules is its own permission (`bookings.force`, owners and
+  // managers by default): a cashier books without the switch.
+  testWidgets('without bookings.force: no switch, and nothing saved forces', (
+    tester,
+  ) async {
+    final h = await pumpBookings(
+      tester,
+      persona: Persona.voider,
+      branchId: SeedIds.zamalek,
+    );
+    await h.tap(find.byKey(const ValueKey('bookings-new')));
+    expect(_switch('Book even if no table fits'), findsNothing);
+    await h.enterText(_k('booking-party'), '20');
+    await h.tap(_k('slot-$_six'));
+    expect(
+      inDialog(find.text('No table fits this party then. Pick another time.')),
+      findsOneWidget,
+    );
+    await h.enterText(_k('booking-party'), '2');
+    await h.tap(_k('slot-$_six'));
+    await _guest(h);
+    await h.tap(dialogButton('Confirm booking'));
+    final call = h.server.callsTo('/bookings', method: 'POST').single;
+    expect((call.body! as Map)['force'], isFalse);
+    await h.expectToast('Booking confirmed');
+  });
+
   testWidgets('SELL-BKG-056 Save an edit: the PATCH body, "" notes, a toast', (
     tester,
   ) async {

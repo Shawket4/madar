@@ -163,6 +163,10 @@ class MainActivity : FlutterActivity() {
         // system permission dialog (see UsbPrinter).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UsbPrinter.CHANNEL)
             .setMethodCallHandler { call, result -> usbPrinter.handle(call, result) }
+        // The branch hub: this device's secret, and staying reachable.
+        val hub = HubDevice(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HubDevice.CHANNEL)
+            .setMethodCallHandler { call, result -> hub.handle(call, result) }
         diagnostics = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DIAGNOSTICS_CHANNEL)
             .apply {
                 setMethodCallHandler { call, result ->

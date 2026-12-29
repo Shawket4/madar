@@ -68,6 +68,7 @@ class CreateBookingRequest {
   final int? durationMinutes;
 
   /// Create even when no table fits (the booking shows as "needs a table").
+  /// Only for `bookings.force`; from anyone else it counts as not sent.
   final bool? force;
 
   final String guestName;

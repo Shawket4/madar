@@ -52,6 +52,10 @@ class _TillPunchSheetState extends ConsumerState<TillPunchSheet> {
     } on MadarError catch (e) {
       MadarHaptics.warning();
       if (mounted) {
+        // The till's own sign-in ended, whoever's PIN this was.
+        if (e is MadarError_Unauthenticated) {
+          ref.read(reauthRequestProvider.notifier).request();
+        }
         setState(() {
           _busy = false;
           _error = e is MadarError_Offline

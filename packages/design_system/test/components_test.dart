@@ -167,11 +167,11 @@ void main() {
 
         final bare = await titleRect(_page(pushed: false));
         final withSubtitle = await titleRect(
-          _page(pushed: false, subtitle: 'Rue Zamalek · 12 shifts'),
+          _page(pushed: false, subtitle: 'Zamalek St. · 12 shifts'),
         );
         final pushed = await titleRect(_page(pushed: true));
         final pushedSubtitle = await titleRect(
-          _page(pushed: true, subtitle: 'Rue Zamalek · 12 shifts'),
+          _page(pushed: true, subtitle: 'Zamalek St. · 12 shifts'),
         );
         final withActions = await titleRect(
           _page(
@@ -244,7 +244,7 @@ void main() {
       await tester.pump();
       expect(find.byType(SkeletonBlock), findsWidgets);
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text('TIME'), findsOneWidget, reason: 'header stands');
+      expect(find.text('Time'), findsOneWidget, reason: 'header stands');
     });
 
     testWidgets('empty data shows the empty content', (tester) async {
@@ -297,7 +297,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('TOTAL'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
       expect(find.text('EGP 1,234.50'), findsOneWidget);
       expect(find.text('−EGP 50.00'), findsOneWidget);
       expect(find.text('Refunded'), findsOneWidget);
@@ -325,7 +325,7 @@ void main() {
           ),
         ),
       );
-      final header = tester.getRect(find.text('TYPE'));
+      final header = tester.getRect(find.text('Type'));
       final cell = tester.getRect(find.text('Dine-in'));
       expect(cell.left, header.left);
     });
@@ -342,8 +342,8 @@ void main() {
         ),
       );
       // 512 wide: type (priority 2) goes first, status (1) survives.
-      expect(find.text('TYPE'), findsNothing);
-      expect(find.text('STATUS'), findsOneWidget);
+      expect(find.text('Type'), findsNothing);
+      expect(find.text('Status'), findsOneWidget);
     });
 
     testWidgets('a phone collapses to two-line rows with no header', (
@@ -357,7 +357,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('TIME'), findsNothing);
+      expect(find.text('Time'), findsNothing);
       expect(find.byType(MadarListRow), findsNWidgets(3));
       expect(find.text('1042'), findsOneWidget, reason: 'title');
       expect(
@@ -648,6 +648,60 @@ void main() {
       expect(find.text('EGP 1,234.50'), findsOneWidget);
       expect(find.text('\u221290.00'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('large letters on a narrow phone never cut an amount', (
+      tester,
+    ) async {
+      _size(tester, const Size(320, 640));
+      Widget lines(double scale) => _app(
+        MediaQuery.withClampedTextScaling(
+          minScaleFactor: scale,
+          child: const Material(
+            child: Column(
+              children: [
+                MadarSummaryLine(
+                  label: 'Net',
+                  minor: 895000,
+                  currency: 'EGP',
+                  emphasis: true,
+                ),
+                MadarListRow.bill(
+                  title: 'Salary',
+                  meta: '26 Aug – 25 Sep',
+                  minor: 895000,
+                  currency: 'EGP',
+                  status: MadarStatus('Paid'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final figure = find.text('EGP 8,950.00');
+
+      await tester.pumpWidget(lines(2));
+      expect(tester.takeException(), isNull);
+      expect(figure, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        expect(tester.getRect(figure.at(i)).left, greaterThanOrEqualTo(0));
+        expect(tester.getRect(figure.at(i)).right, lessThanOrEqualTo(320));
+      }
+      expect(
+        tester.getRect(figure.first).top,
+        greaterThanOrEqualTo(tester.getRect(find.text('Net')).bottom),
+        reason: 'under its label',
+      );
+
+      await tester.pumpWidget(lines(1));
+      expect(
+        tester.getRect(figure.first).center.dy,
+        moreOrLessEquals(
+          tester.getRect(find.text('Net')).center.dy,
+          epsilon: 2,
+        ),
+        reason: 'beside its label at the usual size',
+      );
     });
 
     testWidgets('an empty page that has more still offers Load more', (

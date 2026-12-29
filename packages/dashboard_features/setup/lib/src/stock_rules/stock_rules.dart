@@ -4,11 +4,15 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show dashWhole;
 import 'package:flutter/foundation.dart' show mapEquals;
 
 /// Percent on screen, basis points on the wire.
-double bpToPct(int bp) => bp / 100;
-int pctToBp(double pct) => (pct * 100).round();
+double bpToPct(num bp) => bp / 100;
+num pctToBp(double pct) => dashWhole(pct * 100)!;
+
+// The drafts below hold a number its box could not read as NaN, and Save is
+// refused while there is one (`readable`).
 
 class CountRules {
   const CountRules({
@@ -46,12 +50,17 @@ class CountRules {
   final bool partialReceive;
   final bool differenceReview;
   final TransferPricing pricing;
-  final int markupBp;
-  final int overdueHours;
+  final num markupBp;
+  final num overdueHours;
 
   /// Sending place to its own markup; a place that isn't here uses the
   /// business's.
-  final Map<String, int> markups;
+  final Map<String, num> markups;
+
+  bool get markupsReadable =>
+      markupBp.isFinite && markups.values.every((bp) => bp.isFinite);
+  bool get readable =>
+      tolerancePct.isFinite && overdueHours.isFinite && markupsReadable;
 
   CountRules copyWith({
     double? tolerancePct,
@@ -60,9 +69,9 @@ class CountRules {
     bool? partialReceive,
     bool? differenceReview,
     TransferPricing? pricing,
-    int? markupBp,
-    int? overdueHours,
-    Map<String, int>? markups,
+    num? markupBp,
+    num? overdueHours,
+    Map<String, num>? markups,
   }) => CountRules(
     tolerancePct: tolerancePct ?? this.tolerancePct,
     rule: rule ?? this.rule,
@@ -77,7 +86,7 @@ class CountRules {
 }
 
 /// The changed fields plus the count tolerance, which the PUT always asks for;
-/// null = nothing changed. [places] = every sending place: their markups go
+/// null = nothing changed. [next] is [CountRules.readable]. [places] = every sending place: their markups go
 /// together.
 UpdateInventorySettingsRequest? countPatch(
   CountRules saved,
@@ -95,15 +104,18 @@ UpdateInventorySettingsRequest? countPatch(
       next.differenceReview,
     ),
     transferPricing: changed(saved.pricing, next.pricing),
-    transferMarkupBp: changed(saved.markupBp, next.markupBp),
-    transferOverdueHours: changed(saved.overdueHours, next.overdueHours),
+    transferMarkupBp: changed(saved.markupBp, next.markupBp)?.toInt(),
+    transferOverdueHours: changed(
+      saved.overdueHours,
+      next.overdueHours,
+    )?.toInt(),
     transferLocationMarkups: mapEquals(saved.markups, next.markups)
         ? null
         : [
             for (final id in places)
               LocationMarkupInput(
                 branchId: id,
-                markupBp: next.markups[id],
+                markupBp: next.markups[id]?.toInt(),
                 explicitNulls: {if (next.markups[id] == null) 'markup_bp'},
               ),
           ],
@@ -136,13 +148,13 @@ class PurchasingRules {
   /// Piastres; null = no limit.
   final int? approveOver;
   final BillControl billControl;
-  final int toleranceBp;
+  final num toleranceBp;
   final bool matchBlocks;
 
   PurchasingRules copyWith({
     int? Function()? approveOver,
     BillControl? billControl,
-    int? toleranceBp,
+    num? toleranceBp,
     bool? matchBlocks,
   }) => PurchasingRules(
     approveOver: approveOver == null ? this.approveOver : approveOver(),
@@ -154,7 +166,7 @@ class PurchasingRules {
   UpdatePurchasingSettings toBody() => UpdatePurchasingSettings(
     poApproveOver: approveOver,
     billControl: billControl,
-    billPriceToleranceBp: toleranceBp,
+    billPriceToleranceBp: toleranceBp.toInt(),
     billMatchBlocks: matchBlocks,
     explicitNulls: {if (approveOver == null) 'po_approve_over'},
   );
@@ -193,19 +205,19 @@ class TermLineDraft {
   );
 
   final TermLineKind kind;
-  final int? percentBp;
+  final num? percentBp;
   final int? amount;
   final DueMode mode;
-  final int days;
-  final int dayOfMonth;
+  final num days;
+  final num dayOfMonth;
 
   TermLineDraft copyWith({
     TermLineKind? kind,
-    int? Function()? percentBp,
+    num? Function()? percentBp,
     int? Function()? amount,
     DueMode? mode,
-    int? days,
-    int? dayOfMonth,
+    num? days,
+    num? dayOfMonth,
   }) => TermLineDraft(
     kind: kind ?? this.kind,
     percentBp: percentBp == null ? this.percentBp : percentBp(),
@@ -216,8 +228,13 @@ class TermLineDraft {
   );
 
   /// It says how much. The last line never needs to: it takes the rest.
-  bool get hasShare =>
-      kind == TermLineKind.percent ? percentBp != null : (amount ?? 0) > 0;
+  bool get hasShare => kind == TermLineKind.percent
+      ? percentBp?.isFinite ?? false
+      : (amount ?? 0) > 0;
+
+  /// It says when it falls due.
+  bool get hasDue =>
+      (mode == DueMode.dayOfNextMonth ? dayOfMonth : days).isFinite;
 }
 
 /// The wire lines of the form. The last one takes the rest: a percent line
@@ -226,7 +243,7 @@ List<PaymentTermLineInput> termLines(List<TermLineDraft> lines) {
   final others = lines
       .take(lines.length - 1)
       .where((l) => l.kind == TermLineKind.percent)
-      .fold(0, (sum, l) => sum + (l.percentBp ?? 0));
+      .fold(0, (sum, l) => sum + (l.percentBp ?? 0).toInt());
   final rest = others > 10000 ? 0 : 10000 - others;
   return [
     for (final (i, l) in lines.indexed)
@@ -235,14 +252,16 @@ List<PaymentTermLineInput> termLines(List<TermLineDraft> lines) {
         percentBp: i == lines.length - 1
             ? rest
             : l.kind == TermLineKind.percent
-            ? l.percentBp
+            ? l.percentBp?.toInt()
             : null,
         amount: i == lines.length - 1 || l.kind == TermLineKind.percent
             ? null
             : l.amount,
         dueMode: l.mode,
-        days: l.mode == DueMode.dayOfNextMonth ? 0 : l.days,
-        dayOfMonth: l.mode == DueMode.dayOfNextMonth ? l.dayOfMonth : null,
+        days: l.mode == DueMode.dayOfNextMonth ? 0 : l.days.toInt(),
+        dayOfMonth: l.mode == DueMode.dayOfNextMonth
+            ? l.dayOfMonth.toInt()
+            : null,
       ),
   ];
 }

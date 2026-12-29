@@ -275,6 +275,8 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       return;
     }
     setState(() => _saving = true);
+    // As they were at the press: one changed since stays, to be saved.
+    final sent = _stops;
     final api = ref.read(apiProvider).menu;
     // Taken before the writes: the refresh and the toast happen even if the
     // page closes meanwhile (the shell's navigator outlives it).
@@ -287,10 +289,12 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
           level: StopsLevel.branch,
           ownerId: branchId!,
           groupId: g.groupId,
-          draft: _stops[g.groupId]!,
+          draft: sent[g.groupId]!,
         );
         invalidate.paths(const [MenuPaths.branchDoseStops]);
-        if (mounted) setState(() => _stops = {..._stops}..remove(g.groupId));
+        if (mounted && identical(_stops[g.groupId], sent[g.groupId])) {
+          setState(() => _stops = {..._stops}..remove(g.groupId));
+        }
       } on Object catch (e) {
         // What was typed stays, for another try.
         if (mounted) setState(() => _saving = false);

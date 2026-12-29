@@ -54,8 +54,9 @@ class _BooksTabState extends ConsumerState<BooksTab> {
 
   _Books get _books => _draft ?? _saved;
 
+  // While a save runs, back to what was there before it is a change too.
   void _set(_Books next) =>
-      setState(() => _draft = next == _saved ? null : next);
+      setState(() => _draft = !_busy && next == _saved ? null : next);
 
   Future<void> _save() async {
     final t = ref.read(tProvider);
@@ -93,7 +94,8 @@ class _BooksTabState extends ConsumerState<BooksTab> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _draft = null;
+      // One changed while the save ran stays, still to be saved.
+      if (_books == now) _draft = null;
     });
     DashToast.success(
       context,

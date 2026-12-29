@@ -9,6 +9,8 @@ class SlotAvailability {
     required this.endsAt,
     required this.startsAt,
     required this.tableIds,
+    this.tablesUnconfirmed,
+    this.explicitNulls = const {},
   });
 
   factory SlotAvailability.fromJson(Map<String, Object?> json) =>
@@ -20,6 +22,10 @@ class SlotAvailability {
           json['table_ids'],
           'SlotAvailability.table_ids',
           (e) => decString(e, 'SlotAvailability.table_ids[]'),
+        ),
+        tablesUnconfirmed: decBoolN(
+          json['tables_unconfirmed'],
+          'SlotAvailability.tables_unconfirmed',
         ),
       );
 
@@ -33,11 +39,22 @@ class SlotAvailability {
   /// unavailable).
   final List<String> tableIds;
 
+  /// The pick is two tables the branch has not said can be pushed together
+  /// (it lists none on its floor plan): look before promising it.
+  final bool? tablesUnconfirmed;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'available': available,
     'ends_at': encDateTime(endsAt),
     'starts_at': encDateTime(startsAt),
     'table_ids': tableIds,
+    if (tablesUnconfirmed != null ||
+        explicitNulls.contains('tables_unconfirmed'))
+      'tables_unconfirmed': tablesUnconfirmed,
   };
 
   @override

@@ -82,6 +82,24 @@ void main() {
     });
   }
 
+  test('an English payslip prints an Arabic name in joined letters', () async {
+    // The joined forms are glyphs of their own in the PDF's font map.
+    Future<bool> joined(String person) async =>
+        RegExp('<F[BE][0-9A-Fa-f]{2}>').hasMatch(
+          latin1.decode(
+            await payslipPdf(
+              slip: slip,
+              person: person,
+              business: 'Cafe',
+              arabic: false,
+              compress: false,
+            ),
+          ),
+        );
+    expect(await joined('عبد الرحمن'), isTrue);
+    expect(await joined('Amal'), isFalse);
+  });
+
   test('an unpaid payslip says approved, in the asked language', () async {
     final asked = <String>[];
     wordsIn = (lang, key) {

@@ -14,6 +14,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
@@ -558,13 +559,20 @@ class _Actions extends ConsumerWidget {
             : null);
     // Refund shares Void's three states, and adds one: a sale already given
     // back in full has nothing left to refund.
-    final refundBlocked =
+    final nothingLeft =
         _voidBlocked(bridge, o) ??
         switch (refunds) {
           final r? when r.orderId == o.id && r.refundableRemainingMinor <= 0 =>
             t('history.refund_all'),
           _ => null,
         };
+    // Unless another till was paid for this bill too: that money is still in
+    // its drawer, also when the sale is voided or given back.
+    final otherPaid =
+        nothingLeft != null &&
+        bridge.hubStatus().isOn &&
+        bridge.hubPayments(orderId: o.id).any((p) => !p.isSale);
+    final refundBlocked = otherPaid ? null : nothingLeft;
     final blocked = {?voidBlocked, ?refundBlocked}.join(' ');
 
     return Padding(
@@ -573,6 +581,13 @@ class _Actions extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.sm,
         children: [
+          if (bridge.hubStatus().isOn)
+            if (bridge.hubSaleWarning(orderId: o.id) case final warning?)
+              NoticeBanner(
+                key: const ValueKey('sale.given_back_twice'),
+                text: warning,
+                icon: 'exclamationmark.circle',
+              ),
           if (canPreview || canAward)
             Row(
               spacing: Space.sm,
@@ -891,6 +906,10 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
         restoreInventory: true,
         approval: approval,
       );
+      // A kitchen that works from paper is told on paper.
+      unawaited(
+        printOwnKitchenPapers(bridge, ref.read(printerServiceProvider)),
+      );
       ref.read(shellProvider.notifier).refresh();
       ref.read(drawerTickProvider.notifier).bump();
       return true;
@@ -901,6 +920,7 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       }
       if (_alive) {
         state = state.copyWith(busy: false, error: UiText.error(e));
+        ref.read(hubAskNowProvider.notifier).on(e);
       }
       return false;
     }
@@ -1005,7 +1025,65 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   /// The cashier typed an amount: what is left no longer replaces it.
   bool _typed = false;
 
-  int get _cap => _remainingMinor ?? widget.order.totalMinor;
+  /// The payments of a bill two tills were paid for, and the one the money of
+  /// is given back. Empty for every other sale.
+  List<HubPaymentView> _payments = const [];
+  HubPaymentView? _payment;
+
+  /// Only the sale's own payment has items: what the other till took is money.
+  bool get _moneyOnly => _payment != null && !_payment!.isSale;
+
+  int get _cap {
+    final left = _remainingMinor ?? widget.order.totalMinor;
+    final payment = _payment;
+    if (payment == null) return left;
+    return payment.isSale
+        ? math.min(left, payment.leftMinor)
+        : payment.leftMinor;
+  }
+
+  void _loadPayments() {
+    final bridge = ref.read(bridgeProvider);
+    if (!bridge.hubStatus().isOn) return;
+    _payments = bridge.hubPayments(orderId: widget.order.id);
+    final id = _payment?.paymentId;
+    _payment = _payments.length == 1
+        ? _payments.single
+        : _payments.where((p) => p.paymentId == id).firstOrNull;
+  }
+
+  void _pickPayment(HubPaymentView payment) => setState(() {
+    _payment = payment;
+    if (_moneyOnly) _picked.clear();
+    _typed = false;
+    _amountMinor = _picked.isEmpty
+        ? _cap
+        : refundAmountForPicks(
+            lines: _lines,
+            picked: _picked,
+            cap: _cap,
+            deliveryMinor: widget.deliveryMinor,
+          );
+    _planFor(payment);
+    _error = null;
+  });
+
+  /// How the money can go back, by how it was paid: the sale's own method, or
+  /// that of the payment the person picked.
+  void _planFor(HubPaymentView? payment) {
+    final paid = payment?.method ?? '';
+    try {
+      _plan = ref
+          .read(bridgeProvider)
+          .refundMethodPlan(
+            orderPaymentMethod: paid.isEmpty ? widget.order.paymentLabel : paid,
+            orderCreatedAt: widget.order.createdAt,
+          );
+      _method = _plan?.defaultCode;
+    } on MadarError catch (_) {
+      _plan = null;
+    }
+  }
 
   /// The sale's lines (null while loading or when they cannot be read — the
   /// refund then goes without lines) and how many units of each are picked.
@@ -1070,23 +1148,14 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   @override
   void initState() {
     super.initState();
-    try {
-      _plan = ref
-          .read(bridgeProvider)
-          .refundMethodPlan(
-            orderPaymentMethod: widget.order.paymentLabel,
-            orderCreatedAt: widget.order.createdAt,
-          );
-      _method = _plan?.defaultCode;
-    } on MadarError catch (_) {
-      _plan = null;
-    }
+    _loadPayments();
+    _planFor(_payment);
     // The panel usually has this already; pressed before it does, the sheet
     // asks for itself.
     final prior = ref.read(historyProvider).refunds;
     if (prior != null && prior.orderId == widget.order.id) {
       _remainingMinor = prior.refundableRemainingMinor;
-      _amountMinor = prior.refundableRemainingMinor;
+      _amountMinor = _cap;
     } else {
       _checking = true;
       unawaited(_loadRemaining());
@@ -1104,6 +1173,10 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     final bridge = ref.read(bridgeProvider);
     final minor = _amountMinor;
     if (_checking || minor <= 0) return;
+    if (_payments.isNotEmpty && _payment == null) {
+      setState(() => _error = const UiText.key('hub.pick_payment'));
+      return;
+    }
     final reason = _reason;
     if (reason == null) {
       setState(() => _error = const UiText.key('history.reason_required'));
@@ -1159,6 +1232,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
         method: method,
         reason: reason,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        paymentId: _payment?.paymentId,
       );
       ref.read(shellProvider.notifier).refresh();
       ref.read(drawerTickProvider.notifier).bump();
@@ -1172,7 +1246,10 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
         setState(() {
           _busy = false;
           _error = UiText.error(e);
+          // The other till's payment was heard of while this sheet was up.
+          _loadPayments();
         });
+        ref.read(hubAskNowProvider.notifier).on(e);
       }
     }
   }
@@ -1232,7 +1309,45 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                       color: colors.textSecondary,
                     ),
                   ),
-                  if (_lines case final lines? when lines.isNotEmpty) ...[
+                  if (_payments.isNotEmpty) ...[
+                    MadarSectionHeader(text: t('hub.pick_payment')),
+                    Text(
+                      t('hub.pick_payment_hint'),
+                      style: MadarType.bodySm.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    Wrap(
+                      spacing: Space.sm,
+                      runSpacing: Space.sm,
+                      children: [
+                        for (final p in _payments)
+                          MadarChip(
+                            key: ValueKey('refund.payment.${p.paymentId}'),
+                            label: [
+                              p.device,
+                              p.time,
+                              money(p.leftMinor),
+                            ].join(' · '),
+                            selected: _payment?.paymentId == p.paymentId,
+                            enabled: !_busy,
+                            onTap: () => _pickPayment(p),
+                          ),
+                      ],
+                    ),
+                    if (_payment case final picked?)
+                      Text(
+                        t(
+                          'hub.leaves_drawer',
+                        ).replaceAll('{device}', picked.drawer),
+                        key: const ValueKey('refund.drawer'),
+                        style: MadarType.bodySm.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                  ],
+                  if (_lines case final lines?
+                      when lines.isNotEmpty && !_moneyOnly) ...[
                     MadarSectionHeader(text: t('history.refund_items')),
                     Text(
                       t('history.refund_items_hint'),
@@ -1276,7 +1391,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                     }),
                     currencyCode: currency,
                   ),
-                  if (!_checking && _remainingMinor == null)
+                  if (!_checking && _remainingMinor == null && !_moneyOnly)
                     NoticeBanner(
                       text: t('history.refund_unchecked'),
                       icon: 'exclamationmark.triangle',

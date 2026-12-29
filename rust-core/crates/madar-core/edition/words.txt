@@ -12,8 +12,6 @@ drop deal
 drop delivery
 drop staff_pool
 drop waste
-drop kds
-drop kitchen
 drop tap
 drop update
 drop diag
@@ -30,13 +28,7 @@ part stamps
 part gift
 part points
 part balance
-part kitchen
-part station
-part stations
-part routing
-part kds
 part recipe
-part chit
 part delivery
 part waste
 part dawam
@@ -76,8 +68,6 @@ never ingredient
 never inventory
 never warehouse
 never supplier
-never kitchen
-never المطبخ
 never deliver
 never التوصيل
 never combo
@@ -90,6 +80,8 @@ never المندوب
 never tayar
 never طيار
 say err.activation_code_for_till | This code is for another kind of device. | هذا الرمز لنوع آخر من الأجهزة.
+say err.activation_code_for_kitchen | This code is for a kitchen screen. Type it in the kitchen app. | هذا الرمز لشاشة مطبخ. اكتبه في تطبيق المطبخ.
+say kitchen.use_app_desc | Kitchen screens run on the kitchen app. Sign out to use a till account here. | شاشات المطبخ تعمل على تطبيق المطبخ. سجّل الخروج لاستخدام حساب كاشير هنا.
 say login.production_only | This account can't sign in on a till. | هذا الحساب لا يمكنه تسجيل الدخول على نقطة بيع.
 say cash.payout_type.stock_purchase | Buying supplies | شراء مستلزمات
 say tables.booking_seated | Party seated. Take their order. | تم إجلاس المجموعة. خذ طلبهم.
@@ -97,8 +89,6 @@ say waiter.fire | Send | إرسال
 say sell.fire | Send | إرسال
 say notif.new_ticket | New bill | حساب جديد
 say notif.new_round | New round | جولة جديدة
-say order.sent_hint | Sent. | أُرسل.
-say waiter.fired | Sent | أُرسل
 say notif.channel | Alerts | التنبيهات
 say settings.printer_usb_needs_permission | The app needs your permission to use this printer. | يحتاج التطبيق إلى إذنك لاستخدام هذه الطابعة.
 say settings.printer_usb_linux_fix | This computer doesn't let the app use the printer yet. Run this command, then sign out of the computer and back in: | هذا الحاسوب لا يسمح للتطبيق باستخدام الطابعة بعد. نفّذ هذا الأمر ثم سجّل الخروج من الحاسوب وأعد الدخول:
@@ -106,8 +96,6 @@ say settings.printer_usb_linux_rule | This computer doesn't let the app use the 
 say err.blocked_upstream | Something on this network is blocking the server. Try another connection, or ask whoever runs the shop's internet. | شيء ما على هذه الشبكة يحجب الخادم. جرّب اتصالًا آخر، أو اسأل المسؤول عن إنترنت المحل.
 say login.owner_needs_update | Owners sign in on this tablet after updating the app. | يسجّل المالك الدخول على هذا الجهاز بعد تحديث التطبيق.
 say sell.note_hint | A note for the whole order | ملاحظة على الطلب كله
-say queue.empty_bills_hint | Bills appear here when a table's first round is sent. | تظهر الفواتير هنا عندما تُرسل أول جولة لطاولة.
-say sell.item_note_hint | Note (optional) | ملاحظة (اختياري)
 say history.refund_items_hint | Refunded items were served. Pick none for a money-only refund. | الأصناف المستردة قُدّمت بالفعل. لا تختر شيئًا لاسترداد المال فقط.
 say customers.tier_loyal | Regular | دائم
 say customers.empty_message | Customers added at the till or online show here. | يظهر هنا العملاء المضافون من نقطة البيع أو عبر الإنترنت.

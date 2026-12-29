@@ -67,6 +67,9 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
   final _phoneFocus = FocusNode();
   final _phone = TextEditingController();
   bool _phoneMode = false;
+
+  /// What was looked up is not a phone number; said until it is typed again.
+  bool _notAPhone = false;
   MobileScannerController? _camera;
 
   /// Set when the camera could not be opened at all: the scan area then says
@@ -181,6 +184,8 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
         await _hand(token: parsed.value);
       case 'phone' when complete:
         await _hand(phone: parsed.value);
+      case _ when complete && _phoneMode && raw.trim().isNotEmpty:
+        setState(() => _notAPhone = true);
       default:
         return; // still mid-scan, or not a card — keep collecting
     }
@@ -188,6 +193,7 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
 
   Future<void> _hand({String? token, String? phone}) async {
     _inFlight = true;
+    if (_notAPhone) setState(() => _notAPhone = false);
     try {
       await widget.onCaptured(token: token, phone: phone);
     } finally {
@@ -316,6 +322,9 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
                           color: colors.textMuted,
                         ),
                       ),
+                      onChanged: (_) {
+                        if (_notAPhone) setState(() => _notAPhone = false);
+                      },
                       onSubmitted: (v) => unawaited(_offer(v, complete: true)),
                     ),
                   ),
@@ -437,9 +446,11 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
             ),
           ),
 
-        if (widget.error case final error?)
+        if (_notAPhone || widget.error != null)
           Text(
-            error.of(ref.bridge),
+            _notAPhone
+                ? t('customers.phone_invalid')
+                : widget.error!.of(ref.bridge),
             textAlign: TextAlign.center,
             style: MadarType.bodySm.copyWith(color: colors.danger),
           ),
@@ -457,7 +468,10 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
             variant: MadarButtonVariant.ghost,
             size: MadarButtonSize.compact,
             onTap: () {
-              setState(() => _phoneMode = !_phoneMode);
+              setState(() {
+                _phoneMode = !_phoneMode;
+                _notAPhone = false;
+              });
               // Never raw `autofocus: true` on iPad — it races the sheet's
               // entrance and wedges the text-input connection, after which
               // every later tap on any field does nothing (see

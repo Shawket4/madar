@@ -277,7 +277,11 @@ class _BridgeBackend implements DawamBackend {
         human: bridge.humanMessage,
       );
       if (e is MadarError_Unauthenticated) throw DawamSignedOut(text, text);
-      throw DawamError(text, text);
+      throw DawamError(
+        text,
+        text,
+        code: e is MadarError_Server ? e.code : null,
+      );
     }
   }
 
@@ -326,13 +330,15 @@ class _BridgeBackend implements DawamBackend {
   @override
   Future<String> sync() => _wrap(bridge.dawamSync);
 
+  final _askLocation = SharedAsk(Geolocator.requestPermission);
+
   @override
   Future<DawamFix?> locate() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
       var p = await Geolocator.checkPermission();
       if (p == LocationPermission.denied) {
-        p = await Geolocator.requestPermission();
+        p = await _askLocation();
       }
       if (p == LocationPermission.denied ||
           p == LocationPermission.deniedForever) {
@@ -374,26 +380,22 @@ class _BridgeBackend implements DawamBackend {
   @override
   Future<bool> alwaysLocation() async {
     try {
-      if (Platform.isIOS) {
-        // geolocator never asks iOS for "Always" once "While Using" is set:
-        // the upgrade is the host's ask, once per install (AlwaysLocation).
-        return await AlwaysLocation(
-          check: Geolocator.checkPermission,
-          request: Geolocator.requestPermission,
-          askAlways: () => host.requestAlways().timeout(
-            const Duration(seconds: 30),
-            onTimeout: () => null,
-          ),
-          asked: () => prefs.getBool(_askedAlways) ?? false,
-          markAsked: () => prefs.setBool(_askedAlways, true),
-        )();
-      }
-      var p = await Geolocator.checkPermission();
-      if (p == LocationPermission.denied ||
-          p == LocationPermission.whileInUse) {
-        p = await Geolocator.requestPermission();
-      }
-      return p == LocationPermission.always;
+      // geolocator never gets "Always" once "While Using" is set: it doesn't
+      // ask iOS, and on Android 11 and later it asks for the background and
+      // the foreground permission together, which Android refuses without
+      // showing anything. The upgrade is the host's own ask, once per install
+      // (AlwaysLocation). Android opens its Settings page for it, so the
+      // answer may take a while.
+      return await AlwaysLocation(
+        check: Geolocator.checkPermission,
+        request: _askLocation.call,
+        askAlways: () => host.requestAlways().timeout(
+          Duration(seconds: Platform.isAndroid ? 120 : 30),
+          onTimeout: () => null,
+        ),
+        asked: () => prefs.getBool(_askedAlways) ?? false,
+        markAsked: () => prefs.setBool(_askedAlways, true),
+      )();
     } on Object {
       return false;
     }

@@ -31,7 +31,8 @@ export 'src/charge_target.dart'
         CartChargeTarget,
         ChargeOutcome,
         ChargeTarget,
-        OnlineChargeTarget;
+        OnlineChargeTarget,
+        afterPaymentWord;
 export 'src/checkout_provider.dart'
     show
         ChargeBlock,
@@ -61,6 +62,9 @@ export 'src/delivery_printing.dart' show printDeliveryPaper;
 export 'src/discount_sheet.dart' show cartDiscountLabel, showCartDiscountSheet;
 export 'src/done_card.dart'
     show DoneCard, DoneCardResult, DonePage, showDoneCard, showDonePage;
+export 'src/hub_questions.dart'
+    show HubAskNow, HubQuestionHost, hubAskNowProvider;
+export 'src/hub_way_on.dart' show HubWay, HubWayOn, hubCodeOf;
 export 'src/kitchen_chit_sheet.dart'
     show
         CartChitPreviewNotifier,
@@ -73,6 +77,8 @@ export 'src/kitchen_chit_sheet.dart'
         cartChitPreviewProvider,
         chitPreviewProvider,
         sayChitPrint;
+export 'src/kitchen_papers.dart'
+    show KitchenPapersHost, printCartToKitchen, printOwnKitchenPapers;
 export 'src/loyalty_award_sheet.dart' show LoyaltyAwardSheet;
 export 'src/loyalty_scan_sheet.dart' show LoyaltyScanSheet;
 export 'src/loyalty_words.dart' show loyaltyTrackProgress, loyaltyUnit;
@@ -99,7 +105,6 @@ export 'src/receipt_printing.dart'
         kPrintTimeout,
         kReceiptChars,
         openCashDrawer,
-        printCartKitchenChit,
         printCartLineChit,
         printReceiptView,
         printerBrandOf,
@@ -111,6 +116,13 @@ export 'src/receipt_sheet.dart'
         ReceiptPreviewState,
         ReceiptSheet,
         receiptPreviewProvider;
+export 'src/refused_bill.dart'
+    show
+        PickBillTable,
+        RefusedBillNotice,
+        refusedBillKey,
+        refusedBillWord,
+        resendBeforeCharge;
 export 'src/riders.dart'
     show
         RiderPane,

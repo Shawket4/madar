@@ -310,12 +310,13 @@ class OpenOrdersTab extends ConsumerWidget {
           t('payables.reports.remaining'),
           (r) => r.remaining,
           type: ExcelColumnType.quantity,
-          text: (r) => '${f.fmtNumber(r.remaining)} ${r.purchaseUnit}',
+          text: (r) =>
+              '${f.fmtNumber(r.remaining)} ${f.fmtUnit(r.purchaseUnit)}',
         ),
         ReportColumn(
           'unit',
           t('inventory.catalog.unit'),
-          (r) => r.purchaseUnit,
+          (r) => f.fmtUnit(r.purchaseUnit),
           fileOnly: true,
         ),
         ReportColumn(
@@ -468,8 +469,8 @@ String warningWords(
       },
     ),
     MatchWarningDuplicateNumber() => t(
-      'payables.match.duplicate',
-      args: {'number': '', 'supplier': supplier, 'ref': w.otherRef},
+      'payables.match.duplicateNumber',
+      args: {'supplier': supplier, 'ref': w.otherRef},
     ),
     // A newer server's word this build doesn't know.
     _ => '',

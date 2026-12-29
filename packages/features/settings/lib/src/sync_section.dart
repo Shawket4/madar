@@ -138,98 +138,125 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
     final heldRows = widget.waiterOnly ? const <OutboxItemView>[] : state.held;
     final blocked = widget.waiterOnly ? 0 : state.blocked;
     final clear = waitingRows.isEmpty && stuckRows.isEmpty && blocked == 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
-      children: [
-        _HealthCard(
-          pendingCount: waitingRows.length,
-          clear: clear,
-          compact: widget.compact,
-        ),
-        if (stuckRows.isNotEmpty) ...[
-          MadarSectionHeader(
-            text:
-                '${bridge.tr(key: 'sync.stuck')} · '
-                '${bridge.tr(key: 'sync.needs_you')}',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.md,
-              children: [
-                SyncFigure('${stuckRows.length}'),
-                MadarButton(
-                  label: bridge.tr(key: 'sync.retry_all'),
-                  variant: MadarButtonVariant.ghost,
-                  size: MadarButtonSize.compact,
-                  glyph: MadarGlyph.refresh,
-                  onTap: () =>
-                      unawaited(ref.read(syncProvider.notifier).retryAll()),
-                ),
-              ],
-            ),
-          ),
-          MadarCard(
-            flush: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, item) in stuckRows.indexed) ...[
-                  if (index > 0) const MadarHairline.row(),
-                  _StuckItem(item: item),
-                ],
-              ],
-            ),
-          ),
-        ],
-        if (blocked > 0) ...[
-          MadarSectionHeader(
-            text: bridge.tr(key: 'sync.blocked'),
-            trailing: SyncFigure('$blocked'),
-          ),
-          if (heldRows.isNotEmpty)
-            MadarCard(
-              flush: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (index, item) in heldRows.indexed) ...[
-                    if (index > 0) const MadarHairline.row(),
-                    _WaitingItem(item: item),
-                  ],
-                ],
+    _HealthCard card({required bool saysClear}) => _HealthCard(
+      pendingCount: waitingRows.length,
+      clear: saysClear,
+      compact: widget.compact,
+    );
+    final health = card(saysClear: clear);
+    final queue = <Widget>[
+      if (stuckRows.isNotEmpty) ...[
+        MadarSectionHeader(
+          text:
+              '${bridge.tr(key: 'sync.stuck')} · '
+              '${bridge.tr(key: 'sync.needs_you')}',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: Space.md,
+            children: [
+              SyncFigure('${stuckRows.length}'),
+              MadarButton(
+                label: bridge.tr(key: 'sync.retry_all'),
+                variant: MadarButtonVariant.ghost,
+                size: MadarButtonSize.compact,
+                glyph: MadarGlyph.refresh,
+                onTap: () =>
+                    unawaited(ref.read(syncProvider.notifier).retryAll()),
               ),
-            ),
-          const _BlockedCard(),
-        ],
-        if (waitingRows.isNotEmpty) ...[
-          MadarSectionHeader(
-            text: bridge.tr(key: 'sync.waiting'),
-            trailing: SyncFigure('${waitingRows.length}'),
+            ],
           ),
+        ),
+        MadarCard(
+          flush: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, item) in stuckRows.indexed) ...[
+                if (index > 0) const MadarHairline.row(),
+                _StuckItem(item: item),
+              ],
+            ],
+          ),
+        ),
+      ],
+      if (blocked > 0) ...[
+        MadarSectionHeader(
+          text: bridge.tr(key: 'sync.blocked'),
+          trailing: SyncFigure('$blocked'),
+        ),
+        if (heldRows.isNotEmpty)
           MadarCard(
             flush: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (index, item) in shown.indexed) ...[
+                for (final (index, item) in heldRows.indexed) ...[
                   if (index > 0) const MadarHairline.row(),
                   _WaitingItem(item: item),
                 ],
-                if (capped) ...[
-                  const MadarHairline.row(),
-                  MadarListRow.nav(
-                    title: bridge.tr(key: 'sync.more'),
-                    valueText: MadarFormat.ltr(
-                      '${waitingRows.length - _compactWaitingCap}',
-                    ),
-                    onTap: widget.onSeeAll,
-                  ),
-                ],
               ],
             ),
           ),
-        ],
+        const _BlockedCard(),
       ],
+      if (waitingRows.isNotEmpty) ...[
+        MadarSectionHeader(
+          text: bridge.tr(key: 'sync.waiting'),
+          trailing: SyncFigure('${waitingRows.length}'),
+        ),
+        MadarCard(
+          flush: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, item) in shown.indexed) ...[
+                if (index > 0) const MadarHairline.row(),
+                _WaitingItem(item: item),
+              ],
+              if (capped) ...[
+                const MadarHairline.row(),
+                MadarListRow.nav(
+                  title: bridge.tr(key: 'sync.more'),
+                  valueText: MadarFormat.ltr(
+                    '${waitingRows.length - _compactWaitingCap}',
+                  ),
+                  onTap: widget.onSeeAll,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ];
+    // Inside Settings and Me it is one block among others; the Sync screen has
+    // the room to put the queue beside the connection.
+    if (widget.compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.lg,
+        children: [health, ...queue],
+      );
+    }
+    return MadarSplit(
+      main: queue.isEmpty ? [const _NothingWaiting()] : queue,
+      // The pane beside it already says there is nothing waiting.
+      side: [card(saysClear: false)],
+      narrow: [health, ...queue],
+    );
+  }
+}
+
+/// The queue's pane with nothing in it: the good answer, said plainly.
+class _NothingWaiting extends ConsumerWidget {
+  const _NothingWaiting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MadarCard(
+      child: EmptyState(
+        icon: 'checkmark.circle',
+        title: ref.bridge.tr(key: 'sync.empty'),
+      ),
     );
   }
 }
@@ -300,15 +327,14 @@ class _HealthCard extends ConsumerWidget {
           MadarRow(
             title: healthTitle,
             subtitle: clear ? bridge.tr(key: 'sync.empty') : null,
-            leading: MadarGlyphIcon(
+            leading: MadarIconTile(
               server == ServerReach.offline
                   ? MadarGlyph.wifiOff
                   : MadarGlyph.wifi,
-              size: IconSize.xl,
-              color: switch (server) {
-                ServerReach.online => colors.success,
-                ServerReach.offline => colors.warning,
-                ServerReach.unknown => colors.textSecondary,
+              tone: switch (server) {
+                ServerReach.online => MadarTone.success,
+                ServerReach.offline => MadarTone.warning,
+                ServerReach.unknown => MadarTone.neutral,
               },
             ),
             trailing: lanPeers > 0

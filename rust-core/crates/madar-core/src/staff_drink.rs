@@ -1145,6 +1145,7 @@ mod staff_pool_tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff drinks")]
     fn the_same_drink_from_lan_and_from_the_cloud_is_counted_once() {
         // A peer publishes it now and the feed brings it back an hour later.
         // One client-minted id, one row, one drink off the allowance.
@@ -1183,6 +1184,7 @@ mod staff_pool_tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no staff drinks")]
     fn the_servers_version_lands_once_nothing_holds_the_row() {
         let s = Store::open("").unwrap();
         s.with_conn(|c| {

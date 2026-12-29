@@ -38,7 +38,8 @@ class ErrorBody {
   /// Human-readable error message.
   final String error;
 
-  /// A plan refusal's message in Arabic; `error` is the English one.
+  /// The message in Arabic, for a plan refusal and for the few codes that
+  /// bring both languages (`TILL_FIGURES_HIDDEN`); `error` is the English one.
   final String? errorAr;
 
   /// A plan refusal's feature (`inventory`, `loyalty`, `online`, `bookings`,

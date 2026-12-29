@@ -108,7 +108,7 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
         tableLabel: tableId == null ? null : labels[tableId],
       ),
     );
-    if (outcome == null || !mounted) return;
+    if (!mounted || (outcome == null && ticket.refused == null)) return;
     await ref.read(incomingProvider.notifier).loadOpenTickets();
     ref.read(shellProvider.notifier).refresh();
   }
@@ -143,12 +143,31 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
               : (b.ticketRef ?? bridge.trOr(QueueKeys.noTable)));
     }
 
+    // Being paid somewhere in the shop (hubBillsProvider): a sentence with a
+    // device's name in it, so it gets its own room, and only while there is one.
+    final paying = ref.watch(hubBillsProvider);
+    final somePaying = bills.any((b) => paying.containsKey(b.id));
     MadarStatus statusOf(TicketView b) {
+      if (refusedBillWord(bridge, b) case final word?) {
+        return MadarStatus(
+          word,
+          tone: MadarTone.danger,
+          glyph: MadarGlyph.alertCircle,
+        );
+      }
       if (b.queuedOffline) {
         return MadarStatus(
           t('waiter.queued'),
           tone: MadarTone.warning,
           glyph: MadarGlyph.wifiOff,
+        );
+      }
+      final late = afterPaymentWord(bridge, b, atTable: b.tableId != null);
+      if (late != null) {
+        return MadarStatus(
+          late,
+          tone: MadarTone.warning,
+          glyph: MadarGlyph.receipt,
         );
       }
       return MadarStatus(
@@ -218,6 +237,22 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           status: statusOf,
           width: 150,
         ),
+        if (somePaying)
+          MadarColumn(
+            id: 'paying',
+            label: '',
+            text: (b) => paying[b.id]?.words ?? '',
+            cell: (context, b) => MadarClippedText(
+              paying[b.id]?.words ?? '',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: MadarType.bodySm.copyWith(
+                color: context.madarColors.textPrimary,
+              ),
+            ),
+            flex: 3,
+            phone: MadarPhoneRole.detail,
+          ),
         MadarColumn(
           id: 'waiter',
           label: t('order.waiter'),
@@ -257,8 +292,11 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           phone: MadarPhoneRole.hidden,
         ),
       ],
-      rail: (b) =>
-          b.queuedOffline ? MadarTone.warning : ticketTone(ticketStatusOf(b)),
+      rail: (b) => b.refused != null
+          ? MadarTone.danger
+          : b.queuedOffline
+          ? MadarTone.warning
+          : ticketTone(ticketStatusOf(b)),
       selected: split ? (b) => b.id == selected?.id : null,
       onTap: (b) => split
           ? setState(() => _selectedId = b.id)

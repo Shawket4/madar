@@ -1,0 +1,45 @@
+name: Tayar from main
+
+# A new "version" of apps/tayar on main is a release: this tags it tayar-vX.Y.Z
+# and starts tayar-release.yml on the tag (GitHub Release + TestFlight). A push
+# that leaves the version alone finds its tag there and does nothing.
+#
+# Started by hand it does the same, for the version main has now.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/tayar/pubspec.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # the tag
+  actions: write # start tayar-release.yml
+
+concurrency:
+  group: tayar-from-main
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag a new version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' apps/tayar/pubspec.yaml)
+          [ -n "$v" ] || { echo "::error::no version in apps/tayar/pubspec.yaml"; exit 1; }
+          tag="tayar-v$v"
+          if [ -n "$(git ls-remote origin "refs/tags/$tag")" ]; then
+            echo "$tag is already released: nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
+          # A tag made with this token starts no workflow by itself.
+          gh workflow run tayar-release.yml --ref "$tag"
+          echo "Tagged $tag and started its release." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -833,6 +833,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
         label: t('orders.tax'),
         numeric: true,
         text: (o) => fmt.fmtMoney(o.taxAmount),
+        figure: (o) => fmt.fmtMoney(o.taxAmount),
         cell: (context, o) => Text(
           fmt.fmtMoney(o.taxAmount),
           maxLines: 1,
@@ -846,6 +847,7 @@ class _AllOrdersState extends ConsumerState<AllOrders>
         label: t('common.total'),
         numeric: true,
         text: (o) => fmt.fmtMoney(o.totalAmount),
+        figure: (o) => fmt.fmtMoney(o.totalAmount),
         cell: (context, o) => Text(
           fmt.fmtMoney(o.totalAmount),
           maxLines: 1,

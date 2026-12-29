@@ -23,8 +23,19 @@ pub struct FloorTable {
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
     pub is_active: bool,
+    /// The tables this one can be pushed together with for a big party. Until some table of the branch lists one, any two in one section are.
+    #[serde(rename = "joins_with", skip_serializing_if = "Option::is_none")]
+    pub joins_with: Option<Vec<uuid::Uuid>>,
     #[serde(rename = "label")]
     pub label: String,
+    /// Their newest round. The tills are not sent it: they have the bills.
+    #[serde(
+        rename = "last_order_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_order_at: Option<Option<String>>,
     /// The next active booking claiming this table (today's service, or the one in progress). The floor renders \"held\" from `held_from` by its own clock; nothing here is written to `status`. Only the list endpoint fills it — single-row writes return `null`.
     #[serde(
         rename = "next_booking",
@@ -35,6 +46,14 @@ pub struct FloorTable {
     pub next_booking: Option<Option<Box<models::TableBookingHint>>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
+    /// The party at this table; the same on every table joined for them, and wherever they move.
+    #[serde(
+        rename = "party_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub party_id: Option<Option<uuid::Uuid>>,
     /// How many sat down (covers) on the live occupancy, when the host counted them or the bill carries a guest count. `null` when free or unknown.
     #[serde(
         rename = "party_size",
@@ -68,6 +87,28 @@ pub struct FloorTable {
     pub section_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "shape")]
     pub shape: String,
+    /// The end staff set (\"Staying longer\"), when they set it and which change it was. With `seated_at` and `last_order_at`, what `madar_stay::outlook` calculates the free time from; that time itself is never stored.
+    #[serde(
+        rename = "staff_end_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub staff_end_at: Option<Option<String>>,
+    #[serde(
+        rename = "staff_end_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub staff_end_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "staff_end_set_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub staff_end_set_at: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "updated_at")]
@@ -100,9 +141,12 @@ impl FloorTable {
             height,
             id,
             is_active,
+            joins_with: None,
             label,
+            last_order_at: None,
             next_booking: None,
             org_id,
+            party_id: None,
             party_size: None,
             pos_x,
             pos_y,
@@ -111,6 +155,9 @@ impl FloorTable {
             seats,
             section_id: None,
             shape,
+            staff_end_at: None,
+            staff_end_id: None,
+            staff_end_set_at: None,
             status,
             updated_at,
             width,

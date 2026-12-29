@@ -55,6 +55,7 @@ docs/ApproverRequest.md
 docs/ApproverResponse.md
 docs/ArchiveFilter.md
 docs/ArchiveIngredientRequest.md
+docs/ArrivedRequest.md
 docs/AskSwap.md
 docs/AssetBundleRef.md
 docs/AssetGroupRef.md
@@ -87,6 +88,7 @@ docs/AwardResult.md
 docs/BalanceSheet.md
 docs/BillControl.md
 docs/BillFromOrders.md
+docs/BillPayment.md
 docs/BilledNotReceived.md
 docs/BirthdayGiftView.md
 docs/BirthdayPreview.md
@@ -107,6 +109,7 @@ docs/BranchComparison.md
 docs/BranchDeliverySettings.md
 docs/BranchDoseStops.md
 docs/BranchFairness.md
+docs/BranchHub.md
 docs/BranchKind.md
 docs/BranchMenuOverride.md
 docs/BranchMenuOverrideInput.md
@@ -494,6 +497,11 @@ docs/HoldTableRequest.md
 docs/HolidayDecision.md
 docs/HolidayView.md
 docs/HoursEntry.md
+docs/HubDevice.md
+docs/HubList.md
+docs/HubSession.md
+docs/HubState.md
+docs/HubWait.md
 docs/InTransitReport.md
 docs/InTransitRow.md
 docs/IngredientBranchStock.md
@@ -656,6 +664,7 @@ docs/OpenRequest.md
 docs/OpenShift.md
 docs/OpenShiftRequest.md
 docs/OpenTicketItemView.md
+docs/OpenTicketRoundView.md
 docs/OpenTicketView.md
 docs/OpenTicketsApi.md
 docs/OpenTillRequest.md
@@ -935,12 +944,14 @@ docs/PutAccountMapping.md
 docs/PutAllocations.md
 docs/PutAllowedAddonsRequest.md
 docs/PutAttendanceSettingsRequest.md
+docs/PutBranchHubRequest.md
 docs/PutCardDesign.md
 docs/PutCardEndorsement.md
 docs/PutCoverage.md
 docs/PutDayRequest.md
 docs/PutEarningItems.md
 docs/PutEmployeeRequest.md
+docs/PutHubKeyRequest.md
 docs/PutItemOptionsRequest.md
 docs/PutMappingRow.md
 docs/PutModifierGroupsRequest.md
@@ -1228,6 +1239,7 @@ docs/SupplierPriceLine.md
 docs/SupplierSpendRow.md
 docs/SupplierStatement.md
 docs/Swap.md
+docs/SwapParty.md
 docs/SwapTablesRequest.md
 docs/SyncApi.md
 docs/SyncIngredient.md
@@ -1241,6 +1253,7 @@ docs/TableHistory.md
 docs/TableOrderRequest.md
 docs/TablePosition.md
 docs/TableSitting.md
+docs/TableStayRequest.md
 docs/TapAnswer.md
 docs/TapLinkInput.md
 docs/TapLinkResult.md
@@ -1305,6 +1318,7 @@ docs/TrialBalanceTotals.md
 docs/TypeChecksum.md
 docs/UnpostedDocument.md
 docs/UnregisterPushDevice.md
+docs/UnseatBookingRequest.md
 docs/UnsettledPeriod.md
 docs/Untouched.md
 docs/UpdateAccount.md
@@ -1513,6 +1527,7 @@ src/models/approver_request.rs
 src/models/approver_response.rs
 src/models/archive_filter.rs
 src/models/archive_ingredient_request.rs
+src/models/arrived_request.rs
 src/models/ask_swap.rs
 src/models/asset_bundle_ref.rs
 src/models/asset_group_ref.rs
@@ -1542,6 +1557,7 @@ src/models/award_result.rs
 src/models/balance_sheet.rs
 src/models/bill_control.rs
 src/models/bill_from_orders.rs
+src/models/bill_payment.rs
 src/models/billed_not_received.rs
 src/models/birthday_gift_view.rs
 src/models/birthday_preview.rs
@@ -1560,6 +1576,7 @@ src/models/branch_comparison.rs
 src/models/branch_delivery_settings.rs
 src/models/branch_dose_stops.rs
 src/models/branch_fairness.rs
+src/models/branch_hub.rs
 src/models/branch_kind.rs
 src/models/branch_menu_override.rs
 src/models/branch_menu_override_input.rs
@@ -1935,6 +1952,11 @@ src/models/hold_table_request.rs
 src/models/holiday_decision.rs
 src/models/holiday_view.rs
 src/models/hours_entry.rs
+src/models/hub_device.rs
+src/models/hub_list.rs
+src/models/hub_session.rs
+src/models/hub_state.rs
+src/models/hub_wait.rs
 src/models/in_transit_report.rs
 src/models/in_transit_row.rs
 src/models/ingredient_branch_stock.rs
@@ -2090,6 +2112,7 @@ src/models/open_request.rs
 src/models/open_shift.rs
 src/models/open_shift_request.rs
 src/models/open_ticket_item_view.rs
+src/models/open_ticket_round_view.rs
 src/models/open_ticket_view.rs
 src/models/open_till_request.rs
 src/models/option_price.rs
@@ -2355,12 +2378,14 @@ src/models/put_account_mapping.rs
 src/models/put_allocations.rs
 src/models/put_allowed_addons_request.rs
 src/models/put_attendance_settings_request.rs
+src/models/put_branch_hub_request.rs
 src/models/put_card_design.rs
 src/models/put_card_endorsement.rs
 src/models/put_coverage.rs
 src/models/put_day_request.rs
 src/models/put_earning_items.rs
 src/models/put_employee_request.rs
+src/models/put_hub_key_request.rs
 src/models/put_item_options_request.rs
 src/models/put_mapping_row.rs
 src/models/put_modifier_groups_request.rs
@@ -2633,6 +2658,7 @@ src/models/supplier_price_line.rs
 src/models/supplier_spend_row.rs
 src/models/supplier_statement.rs
 src/models/swap.rs
+src/models/swap_party.rs
 src/models/swap_tables_request.rs
 src/models/sync_ingredient.rs
 src/models/sync_item.rs
@@ -2645,6 +2671,7 @@ src/models/table_history.rs
 src/models/table_order_request.rs
 src/models/table_position.rs
 src/models/table_sitting.rs
+src/models/table_stay_request.rs
 src/models/tap_answer.rs
 src/models/tap_link_input.rs
 src/models/tap_link_result.rs
@@ -2708,6 +2735,7 @@ src/models/trial_balance_totals.rs
 src/models/type_checksum.rs
 src/models/unposted_document.rs
 src/models/unregister_push_device.rs
+src/models/unseat_booking_request.rs
 src/models/unsettled_period.rs
 src/models/untouched.rs
 src/models/update_account.rs

@@ -23,6 +23,30 @@ pub struct SwapTablesRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub id: Option<Option<uuid::Uuid>>,
+    /// When the move was made, by the till's corrected clock. With it, only the parties named by `on_a` and `on_b` are moved: a move sent late never moves whoever sat down since. Additive: absent, whoever sits there now is moved, as before.
+    #[serde(
+        rename = "moved_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub moved_at: Option<Option<String>>,
+    /// Who the till saw at `table_a`; absent when nobody sat there.
+    #[serde(
+        rename = "on_a",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub on_a: Option<Option<Box<models::SwapParty>>>,
+    /// Who the till saw at `table_b`; absent when nobody sat there.
+    #[serde(
+        rename = "on_b",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub on_b: Option<Option<Box<models::SwapParty>>>,
     #[serde(rename = "table_a")]
     pub table_a: uuid::Uuid,
     #[serde(rename = "table_b")]
@@ -38,6 +62,9 @@ impl SwapTablesRequest {
         SwapTablesRequest {
             branch_id,
             id: None,
+            moved_at: None,
+            on_a: None,
+            on_b: None,
             table_a,
             table_b,
         }

@@ -75,9 +75,9 @@ Invariants (pinned by `components_test.dart` at all four size classes, LTR and R
 
 | Mode | Cap (tablet/desktop) | Screens |
 |---|---|---|
-| `MadarContentWidth.full` | none | Sell, Floor, Orders (split), Queue, Till, Close shift |
-| `MadarContentWidth.reading` | 880 | Past shifts, Settings, Me, Sync, Bills |
-| `MadarContentWidth.form` | 560 | Cash in/out, Open shift (embedded) |
+| `MadarContentWidth.full` | none | Sell, Floor, Orders (split), Queue, Till, Open till (split), Close shift, Past shifts, Bills, and the split pages: Cash in/out, Record waste, Sync, Settings, Me |
+| `MadarContentWidth.reading` | 880 | Metrics |
+| `MadarContentWidth.form` | 560 | a form with nothing to sit beside it (customer, manager actions, the sale pane) |
 
 - **Leading edge = the header's leading edge = gutter.** Content is never centred in the
   leftover width. The header is capped at the same width, so trailing actions line up with
@@ -85,8 +85,9 @@ Invariants (pinned by `components_test.dart` at all four size classes, LTR and R
 - Phone: every mode runs full width.
 - iPad split views (Orders + sale detail): master = `MadarDataTable` at flex, detail pane
   560 on the trailing side, both inside `full`, detail laid with `MadarContentFrame(gutter: false)`.
-- Desktop ≥ 1100: Settings / Me may lay two reading-width columns side by side, still
-  leading-aligned.
+- **Two panes are `MadarSplit`**: the page's own work at flex 3, what is glanced at beside it
+  at flex 2, leading-aligned, capped at 1160. Under 840 of room it is one column. No screen
+  writes its own.
 - A body that runs edge to edge (a floor canvas) passes `bodyInset: false`.
 
 ## 4. Typography
@@ -99,14 +100,20 @@ Invariants (pinned by `components_test.dart` at all four size classes, LTR and R
 | Row title | `title` 16/600 | |
 | Body | `body` 15/500 | table text cells |
 | Meta | `bodySm` 13/500, `textSecondary` | second lines, subtitles |
-| Section / column label | `label` 12/700, uppercase, tracking 0.8 | `textSecondary` (section), `textMuted` (column) |
+| Section heading | `title` 16/600, sentence case | `textPrimary` |
+| Column label | `bodySm` 13/500, sentence case | `textSecondary` |
+| Button | 16/600 | |
 | Figures in rows / cells | `numMd` / `money` 15 mono | tabular |
-| Card figure | `moneyMd` 20 / `numXl` 30 mono | stat cards |
+| Card figure | 26/600 mono, tracking −0.65 | stat cards |
 | Hero figure | `moneyDisplay` 30 / `moneyHero` 44 | Charge, shift takings |
 
 Figures (money, times, refs, counts) are IBM Plex Mono with tabular figures; Plex Sans
 Arabic is the mono styles' fallback so a figure string carrying an Arabic word renders.
 Western digits in both languages.
+
+**Sentence case everywhere**, as on the dashboard: no uppercase labels and no tracked-out ones (a
+printed receipt keeps its own). A tag, a section heading and a stat's name raise their first
+letter themselves (`labelCase`), since the core writes some words for the middle of a line.
 
 ## 5. Spacing and shape
 
@@ -115,21 +122,32 @@ insets. Radii: 10 small tiles, 12 controls, 16 cards, 20 sheets, pill for pills.
 44 small/tiles/chips, 48 header row / segments, 52 fields, 56 buttons, 64 rows,
 72 amount field. No other numbers in feature code.
 
+**One look with the dashboard.** Ink on paper:
+- The top bar is paper with a hairline under it; only the rail, the bottom tabs and the system's
+  own status strip are ink.
+- A quiet control (secondary button, glyph tile, chip that is off, choice tile) is **white with a
+  hairline**, never a grey fill. Grey (`surfaceAlt`) is for what cannot be pressed: a disabled
+  button, a total's band, an icon tile, the track under a segmented control.
+- The chosen one is ink: `MadarSegmented` is an ink pill on a sunk 48 track. Its quieter `track` style
+  (Pickup / Dine in, beside the ink Charge button) keeps a white pill.
+- A row's or a card's glyph sits in a `MadarIconTile` (36, radius 10; 48 at the head of a card),
+  toned only when it reports a state.
+
 ## 6. Cards
 
 - `MadarCard`: surface fill, 1px `borderLight`, radius 16, inset 20, no shadow.
   A card holding rows is `flush` (rows own their insets, hairlines reach the edge).
 - A card has **either** a section header above it (preferred) **or** an `h3` title inside —
   never both, never a label-styled title inside.
-- `MadarStatCard`: tracked label (+ optional glyph, optional pill), one mono figure
+- `MadarStatCard`: 13/500 label (+ optional glyph, optional pill), one mono figure
   (`minor` for money, `value` for anything else), optional meta. Rows of 2–4 on tablet
   (`Row` of `Expanded`, 16 apart), stacked on phone (`compact: true` for 4-up).
 
 ## 7. Section headers and list rows
 
-**Section header** (`MadarSectionHeader`): 12/700 uppercase tracked label, optional glyph,
+**Section header** (`MadarSectionHeader`): 16/600 sentence-case heading, optional glyph,
 optional trailing (a count in mono, or a ghost compact "See all"). It never repeats the page
-title ("BILLS" under "Bills" is wrong). 12 above its content.
+title ("Bills" under "Bills" is wrong). 12 above its content.
 
 **List rows** (`MadarListRow`) — 64 min height, inset 20, hairline between siblings, flush
 in a card:
@@ -159,7 +177,7 @@ longer stands.
   `status` (`.status`) / `cell`; `flex` or fixed `width`; `align` start/end; `mono`,
   `emphasis`, `muted`; `priority` (0 never hides, higher hides first when narrow);
   `phone` role (auto/title/meta/value/status/hidden).
-- **Header** 44, surface, column labels 12/700 tracked muted, full hairline under it,
+- **Header** 44, surface, column labels 13/500 sentence case, full hairline under it,
   **sticky** when the table scrolls. Header, rows and skeleton rows are laid by one grid, so
   columns cannot misalign (the old Past-shifts bug); the trailing action and chevron slots
   are reserved in the header whenever rows have them.
@@ -211,8 +229,8 @@ language.
 `MadarStatusPill(MadarStatus(label, tone, glyph?))`: 26 tall, pill radius, tone wash,
 glyph 14 + 13/600 label, sentence case. **Never colour alone**: a status without a glyph
 takes its tone's (neutral ◯ hollow, accent ◐ half, success ✓ checkCircle, warning ⚠
-alertTriangle, danger ⊗ xCircle). `MadarTag` (uppercase, 8 radius) remains for transient
-card states ("NEW", "READY"). The core decides the state; Dart only maps it to a status.
+alertTriangle, danger ⊗ xCircle). `MadarTag` (a sentence-case pill) remains for transient
+card states ("New", "Ready"). The core decides the state; Dart only maps it to a status.
 
 ## 11. Empty, loading, error
 
@@ -323,16 +341,16 @@ one tap), close shift (a full screen with a count and a Close button).
 | Orders | full split | subtitle scope · search + scope segments in `below` | `MadarDataTable` (#, Time, Type, Payment, Total, Status) + 560 sale detail pane; phone: collapsed rows → pushed detail |
 | Sale detail (sheet/pane) | form | `MadarHeader` (collapse) | ledger rows for lines/payments, Void / Refund as visible buttons |
 | Queue | full | segments in `below` | `.bill` rows |
-| Bills | reading | — | `.bill` rows, section header only when grouped |
+| Bills | full | — | `.bill` rows, section header only when grouped |
 | Till | full | subtitle open-since | `MadarStatCard` row, `.nav` links, `.ledger` recent movements |
 | Close shift | full (pushed) | back · subtitle | ledger arithmetic card, count form, post-close Z print |
-| Cash in/out | form (pushed) | back | segmented in/out, amount field, reason picks, `.ledger` list |
-| Past shifts | reading (pushed) | back · branch subtitle · date action | `MadarDataTable` (Teller, Opened, Length, Declared, Δ, Status; print action; expand → nested orders table) |
+| Cash in/out | full split (pushed) | back | segmented in/out, amount field, reason picks; `.ledger` list beside it |
+| Past shifts | full (pushed) | back · branch subtitle · date action | `MadarDataTable` (Teller, Opened, Length, Declared, Δ, Status; print action; expand → nested orders table) |
 | Z / X report sheet | sheet | `MadarHeader` | stat cards + `MadarDataTable(framed:false)` for methods and movements |
-| Open shift (embedded) | form | no brand panel | amount field + primary button |
-| Settings | reading (pushed) | back | profile card, `.pick` rows (language, printer, till), `.nav` rows |
-| Me | reading | — | profile card, `.bill` my bills, `.nav` version / diagnostics / legal |
-| Sync | reading (pushed) | back · status subtitle | `.ledger`-style op rows with pill + retry action |
+| Open till | full split | no brand panel | ≥ 840 of room: count card (title, amount field, last close, primary) at flex 3; person card with Switch teller, bills left open, sync, drawers at flex 2; capped 1160. Narrower: one column, person first |
+| Settings | full split (pushed) | back | look and layout; beside it the profile card, `.pick` rows (language, printer, till), `.nav` rows |
+| Me | full split | — | `.bill` my bills; beside it the profile card, sync, `.nav` version / diagnostics / legal |
+| Sync | full split (pushed) | back · status subtitle | `.ledger`-style op rows with pill + retry action; the connection card beside them |
 | Table history sheet | sheet | `MadarHeader` | `MadarDataTable(framed:false, scrollable:false)` |
 | Sign-in / setup / station picker | form, no shell | none (split auth layout) | fields, `.pick` rows; skeleton while stations load |
 | KDS | full | own board | tickets (existing) |

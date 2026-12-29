@@ -77,6 +77,7 @@ class OrderFull {
     this.voidedBy,
     this.waiterId,
     this.waiterName,
+    this.billPayments,
     this.deals,
     this.delivery,
     required this.items,
@@ -248,6 +249,11 @@ class OrderFull {
     voidedBy: decStringN(json['voided_by'], 'OrderFull.voided_by'),
     waiterId: decStringN(json['waiter_id'], 'OrderFull.waiter_id'),
     waiterName: decStringN(json['waiter_name'], 'OrderFull.waiter_name'),
+    billPayments: decListN<BillPayment>(
+      json['bill_payments'],
+      'OrderFull.bill_payments',
+      (e) => decObject(e, 'OrderFull.bill_payments[]', BillPayment.fromJson),
+    ),
     deals: decListN<OrderDeal>(
       json['deals'],
       'OrderFull.deals',
@@ -528,6 +534,10 @@ class OrderFull {
 
   final String? waiterName;
 
+  /// Each payment of the bill, where the till names them (a branch with a
+  /// hub). On the single-order detail only; absent when there is none.
+  final List<BillPayment>? billPayments;
+
   /// The deals applied to this sale (combos module). Additive.
   final List<OrderDeal>? deals;
 
@@ -690,6 +700,8 @@ class OrderFull {
       'waiter_id': waiterId,
     if (waiterName != null || explicitNulls.contains('waiter_name'))
       'waiter_name': waiterName,
+    if (billPayments != null || explicitNulls.contains('bill_payments'))
+      'bill_payments': billPayments?.map((e) => e.toJson()).toList(),
     if (deals != null || explicitNulls.contains('deals'))
       'deals': deals?.map((e) => e.toJson()).toList(),
     if (delivery != null || explicitNulls.contains('delivery'))

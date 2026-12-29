@@ -53,6 +53,19 @@ pub(crate) fn pending_refunds(
         if cmd.request.order_id.to_string() != order_id {
             continue;
         }
+        // A second payment of the bill, given back: the sale's money is all here.
+        if crate::hub_run::is_payment_extra(&item.payload) {
+            continue;
+        }
+        // Booked as cash already, more than the sale had left: this copy of it
+        // has yet to hear so.
+        if crate::hub_run::payment_of(&item.payload).is_some() {
+            let key = &item.idempotency_key;
+            let cash = store.with_conn(|c| crate::ledger::stored(c, crate::ledger::T_CASH, key))?;
+            if cash.is_some() {
+                continue;
+            }
+        }
         out.push(RefundView {
             id: item.id.clone(),
             order_id: order_id.to_string(),

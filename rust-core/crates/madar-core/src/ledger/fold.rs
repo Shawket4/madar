@@ -80,6 +80,55 @@ fn merged(base: Option<&Value>, body: &Value) -> Value {
     out
 }
 
+/// The figures the server leaves out of a closed till for a person the shop
+/// hides them from (`till_close_report`, owner 2026-12-29).
+const HIDDEN_FIGURES: [&str; 4] = [
+    "closing_cash_system",
+    "cash_discrepancy",
+    "reconciliation_status",
+    "disagreement_count",
+];
+
+/// A closed till's row without its expected cash: every close books it, so the
+/// server kept it from whoever asked (or never knew it, on a very old till).
+pub(crate) fn figures_missing(till: &Value) -> bool {
+    s(till, "status").is_some_and(|st| st != "open")
+        && till
+            .get("closing_cash_system")
+            .map(Value::is_null)
+            .unwrap_or(true)
+}
+
+/// `row` with the closed till's figures `from` holds.
+pub(crate) fn with_figures(mut row: Value, from: &Value) -> Value {
+    for k in HIDDEN_FIGURES {
+        if let Some(v) = from.get(k) {
+            row[k] = v.clone();
+        }
+    }
+    row
+}
+
+/// The server's till over the one held here. Figures it kept from the person
+/// who sent the op are no news about the till: the ones the feed already
+/// brought stay, for whoever at this device may see them.
+fn merged_till(prev: Option<&super::Stored>, body: &Value) -> Value {
+    let row = merged(prev.map(|p| &p.raw), body);
+    if !figures_missing(&row) {
+        return row;
+    }
+    let held = prev.and_then(|p| {
+        [p.srv_raw.as_ref(), Some(&p.raw)]
+            .into_iter()
+            .flatten()
+            .find(|v| s(v, "status").is_some_and(|st| st != "open") && !figures_missing(v))
+    });
+    match held {
+        Some(h) => with_figures(row, h),
+        None => row,
+    }
+}
+
 /// A sale's full record, kept for detail and reprint.
 pub(crate) fn put_order_detail(conn: &Connection, order_id: &str, full: &Value) -> CoreResult<()> {
     conn.execute(
@@ -193,6 +242,28 @@ pub(crate) fn fold(
             }
             touched.extend([c::REFUNDS, c::ORDERS, c::TILLS]);
         }
+        // Not a refund of the sale: it named a payment and was more than the
+        // sale had left. Cash given is a cash movement, which the feed brings.
+        ("refund_order", Some(b))
+            if b["ok"] == true
+                && ty == T_REFUND
+                && crate::hub_run::payment_of(&item.payload).is_some() =>
+        {
+            let key = key.unwrap_or_default();
+            if let Some(refund) = stored(conn, T_REFUND, &key)? {
+                if refund.raw["is_cash"] == true && stored(conn, T_CASH, &key)?.is_none() {
+                    let r = &refund.raw;
+                    let row = json!({
+                        "id": key, "client_ref": key, "till_id": r["till_id"],
+                        "amount": -super::i(r, "amount"), "kind": "pay_out", "note": r["note"],
+                        "moved_by_name": r["issued_by_name"], "created_at": r["issued_at"],
+                    });
+                    write_row(conn, T_CASH, &key, &row, Origin::Ack, None)?;
+                }
+                super::cash_took_refunds_place(conn, &key)?;
+            }
+            touched.extend([c::REFUNDS, c::CASH_MOVEMENTS, c::ORDERS, c::TILLS]);
+        }
         ("attach_customer", Some(b)) if b.get("customer_id").is_some() => {
             // The server answered with who the sale is for now. The sale's row
             // says so at once, rather than showing the settle's own customer
@@ -222,7 +293,7 @@ pub(crate) fn fold(
         ("open_till" | "open_shift", Some(b)) if s(b, "id").is_some() => {
             let id = s(b, "id").unwrap().to_string();
             let prev = stored(conn, T_TILL, &id)?;
-            let mut row = merged(prev.as_ref().map(|p| &p.raw), b);
+            let mut row = merged_till(prev.as_ref(), b);
             // An old server answers `open_shift` with the legacy shape.
             if row.get("verification").map(Value::is_null).unwrap_or(true) {
                 if let Some(v) = prev
@@ -243,7 +314,7 @@ pub(crate) fn fold(
             if let Some(t) = till.filter(|t| s(t, "id").is_some()) {
                 let id = s(&t, "id").unwrap().to_string();
                 let prev = stored(conn, T_TILL, &id)?;
-                let row = merged(prev.as_ref().map(|p| &p.raw), &t);
+                let row = merged_till(prev.as_ref(), &t);
                 write_row(conn, T_TILL, &id, &row, Origin::Ack, None)?;
             }
             touched.push(c::TILLS);

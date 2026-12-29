@@ -122,6 +122,13 @@ enum Act {
     reason: false,
     refusedEn: 'Only Madar can do this.',
     refusedAr: 'مدار وحدها تستطيع القيام بذلك.',
+  ),
+  platformBranchHubSwitch(
+    key: 'platform.branch_hub.switch',
+    ownerOnly: false,
+    reason: true,
+    refusedEn: 'Only Madar switches a branch\'s hub on or off.',
+    refusedAr: 'فريق مدار وحده يشغّل الجهاز الرئيسي للفرع أو يوقفه.',
   );
 
   const Act({
@@ -133,7 +140,7 @@ enum Act {
   });
 
   static const int specVersion = 1;
-  static const String specHash = 'fbfbfaad8bba2564';
+  static const String specHash = 'c2c4d30a714f9ddb';
 
   final String key;
   final bool ownerOnly;

@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **duration_minutes** | Option<**i32**> |  | [optional]
-**force** | Option<**bool**> | Keep the booking when no table fits after a move (default true). | [optional]
+**force** | Option<**bool**> | Keep the booking when no table fits after a move (default true, for older dashboards). Sent `true` without `bookings.force`, it counts as `false`. | [optional]
 **guest_name** | Option<**String**> |  | [optional]
 **guest_phone** | Option<**String**> |  | [optional]
 **notes** | Option<**String**> |  | [optional]

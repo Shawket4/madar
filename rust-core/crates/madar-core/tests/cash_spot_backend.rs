@@ -321,7 +321,7 @@ async fn a_blind_close_without_the_grant_flags_its_discrepancy() {
     assert!(after.expected_cash_minor > 0, "it carries its figures");
     let paper = core.render_till_report(
         after.clone(),
-        "Rue Zamalek".into(),
+        "Zamalek St.".into(),
         "EGP".into(),
         32,
         madar_core::receipt::PrinterBrand::Epson,

@@ -801,7 +801,7 @@ void main() {
         final hintLeft = para.localToGlobal(Offset(glyphs.first.left, 0)).dx;
         final field = tester.getRect(find.byType(TextField));
         expect(hintLeft, moreOrLessEquals(field.left, epsilon: 1));
-        await tester.enterText(find.byType(TextField), 'sara@drops.eg');
+        await tester.enterText(find.byType(TextField), 'sara@amber.eg');
         await tester.pump();
         final typed = tester
             .state<EditableTextState>(find.byType(EditableText))

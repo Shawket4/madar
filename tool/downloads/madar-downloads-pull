@@ -27,7 +27,8 @@ Each run:
      size, SHA-256 and URL. It never signs anything: CI signs with
      UPDATE_SIGNING_KEY and the apps check that signature;
   5. runs madar-downloads-rebuild (manifest, latest links, update channels)
-     under the same lock the SSH gate's rebuild takes.
+     under the same lock the SSH gate's rebuild takes. One that failed is run
+     again by the next run, until it succeeds.
 
 Files move in with an atomic rename from a staging folder on the same
 filesystem, so the page never lists a half file. Idempotent: run it again and it
@@ -54,6 +55,9 @@ DOWNLOADS = "https://downloads.madar-pos.cloud"
 PRODUCTS = [("dash-v", "dashboard", "Madar-Dashboard"), ("staff-v", "dawam", "Dawam"),
             ("kitchen-v", "kitchen", "Madar-Kitchen"), ("tayar-v", "tayar", "Tayar"),
             ("v", "pos", "Madar-POS")]
+# In the state folder from before a release's files move in until a rebuild has succeeded,
+# so a rebuild that failed or never ran (a restart) is run by the next run.
+REBUILD_OWED = "rebuild-owed"
 OTA_OK = ("passed", "skipped-pre-ota")  # tool/ota/gate.ps1: the verdicts that publish the update
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$")
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
@@ -306,6 +310,7 @@ class Puller:
             # Everything checked: move it in, under the lock the SSH gate's rebuild takes.
             placed = []
             with locked(self.a.lock):
+                self.write_state(REBUILD_OWED, tag)
                 missing, d = [], target
                 while not os.path.isdir(d):
                     missing.append(d)
@@ -349,7 +354,9 @@ class Puller:
         rels, new_etag = self.releases(etag)
         if rels is None:
             self.log("no new releases (GitHub list unchanged)", event=False)
-            return 0
+            if not os.path.exists(self.state(REBUILD_OWED)):
+                return 0
+            rels = []
         seen = 0
         for rel in rels:
             tag = rel.get("tag_name", "")
@@ -387,9 +394,11 @@ class Puller:
                 self.log(f"{tag}: ERROR (retried next run): {e}")
         if self.a.tag and seen == 0:
             self.log(f"none of {', '.join(self.a.tag)} has downloads.json in the newest {self.a.per_page} releases")
-        if self.changed and not self.a.no_rebuild:
+        if os.path.exists(self.state(REBUILD_OWED)) and not self.a.no_rebuild and not self.a.dry_run:
             with locked(self.a.lock):
                 r = subprocess.run([self.a.rebuild, self.a.root], capture_output=True, text=True)
+                if r.returncode == 0:
+                    os.unlink(self.state(REBUILD_OWED))
             out = (r.stdout + r.stderr).strip()
             if r.returncode != 0:
                 self.errors += 1

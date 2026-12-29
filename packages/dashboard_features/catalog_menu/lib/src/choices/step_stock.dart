@@ -127,6 +127,7 @@ class StepStock extends ConsumerWidget {
                 child: AmountBox(
                   key: ValueKey('$keyPrefix-qty-$i'),
                   value: l.quantity,
+                  decimals: 3,
                   semanticLabel: t('choices.stock.quantity'),
                   onChanged: (v) => onChanged([
                     for (final (j, y) in lines.indexed)
@@ -150,7 +151,11 @@ class StepStock extends ConsumerWidget {
                     value: l.sizeLabel ?? '',
                     options: [
                       DashOption(value: '', label: t('choices.stock.allSizes')),
-                      for (final z in sizes) DashOption(value: z, label: z),
+                      for (final z in sizes)
+                        DashOption(
+                          value: z,
+                          label: sizeLabelText(z, t('recipes.oneSize')),
+                        ),
                     ],
                     onChanged: (v) => onChanged([
                       for (final (j, y) in lines.indexed)

@@ -42,8 +42,8 @@ final RegExp _nonSlug = RegExp('[^a-z0-9]+');
 final RegExp _edgeDashes = RegExp(r'^-+|-+$');
 
 /// `raw.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-")
-/// .replace(/^-+|-+$/g, "").slice(0, 40)`: `"Rue — One Ninety"` →
-/// `"rue-one-ninety"`, `"Café Rouge"` → `"cafe-rouge"`, Arabic → `""`.
+/// .replace(/^-+|-+$/g, "").slice(0, 40)`: `"Corner — Riverside"` →
+/// `"corner-riverside"`, `"Café Rouge"` → `"cafe-rouge"`, Arabic → `""`.
 ///
 /// Dart has no Unicode normalisation; [nfkdSlugFold] carries the NFKD of
 /// every character whose decomposition keeps a letter or digit, which is
@@ -105,7 +105,7 @@ String randomUsernameSuffix([RandomBytes? randomBytes]) {
   ]);
 }
 
-/// `("Rue — One Ninety", "k7m2xq")` → `"rue-one-ninety-k7m2xq"`; `partner`
+/// `("Corner — Riverside", "k7m2xq")` → `"corner-riverside-k7m2xq"`; `partner`
 /// when the label has no Latin letters or digits.
 String buildUsername(String label, String suffix) {
   final base = credentialSlug(label);

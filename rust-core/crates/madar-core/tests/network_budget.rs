@@ -160,6 +160,7 @@ async fn walk_screens(core: &MadarCore) {
     if let Ok(floor) = core.floor_layout() {
         for t in &floor.tables {
             let _ = core.walk_in_check(t.id.clone());
+            let _ = core.seating_check(t.id.clone(), Some(2), None);
         }
     }
     let _ = core.refresh_floor().await;

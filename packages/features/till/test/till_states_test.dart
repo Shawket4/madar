@@ -3,6 +3,7 @@
 
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
+import 'package:feature_checkout/feature_checkout.dart' show HubWay;
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +77,9 @@ class _Bridge implements MadarBridge {
 
   /// How many times the open-till action reached the core.
   int opens = 0;
+
+  /// The till is closed here, and the shop's main device says this to a new one.
+  MadarError? hubSaysNo;
   final List<String> reportsFor = [];
   final List<Symbol> statsReads = [];
 
@@ -143,13 +147,18 @@ class _Bridge implements MadarBridge {
     // Nobody here may fix a pay-out (an older server says nothing).
     if (name == #refreshPayoutFixes) return Future<bool>.value(false);
     if (name == #tr) return args[#key];
-    if (name == #appRoute) return AppRoute.order;
+    if (name == #appRoute) {
+      return hubSaysNo == null ? AppRoute.order : AppRoute.openTill;
+    }
     if (name == #currentSession) return null;
     if (name == #deviceConfig) {
       return const DeviceConfigView(reconfiguring: false, configured: true);
     }
     // The one owner's sync read: this person's OWN open till, or none.
-    if (name == #ownOpenTill) return _till;
+    if (name == #ownOpenTill) return hubSaysNo == null ? _till : null;
+    if (hubSaysNo != null && (name == #currentTill || name == #refreshTill)) {
+      return Future<TillView?>.value();
+    }
     if (name == #currentTill || name == #refreshTill) {
       return Future<TillView?>.value(_till);
     }
@@ -206,6 +215,7 @@ class _Bridge implements MadarBridge {
     if (name == #refreshConnectivity) return Future<bool>.value(true);
     if (name == #openTill) {
       opens += 1;
+      if (hubSaysNo case final no?) return Future<OpenTillOutcome>.error(no);
       return Future<OpenTillOutcome>.value(
         const OpenTillOutcome(
           till: _till,
@@ -264,6 +274,27 @@ void main() {
       expect(bridge.opens, 0, reason: 'nothing to open over an open till');
       expect(said, 1, reason: 'the chrome words "already open"');
     });
+  });
+
+  // A dead end once: "You already have a till open", with nothing to do about it.
+  test('a refusal of the main device is kept with its way on, until the next '
+      'try', () async {
+    bridge.hubSaysNo = const MadarError.forbidden(
+      resource: 'HUB_TILL_OPEN',
+      action: 'You already have a till open',
+    );
+    container.listen(openTillProvider, (_, _) {});
+    await _settle();
+    final form = container.read(openTillProvider.notifier);
+    await form.submit(reason: 'why');
+    expect(bridge.opens, 1);
+    final said = container.read(openTillProvider).hubCode;
+    expect(said, 'HUB_TILL_OPEN');
+    expect(HubWay.of(said), HubWay.closeOtherTill);
+    // Any other refusal has no button of this kind.
+    bridge.hubSaysNo = const MadarError.offline(detail: 'x');
+    await form.submit(reason: 'why');
+    expect(container.read(openTillProvider).hubCode, isNull);
   });
 
   group('close shift', () {

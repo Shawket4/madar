@@ -73,6 +73,10 @@ fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
         ("open_ticket" | "fire_open_ticket", "BOOKING_NOT_ACTIVE") => {
             Some("sync.err_fire_booking_not_active")
         }
+        // A booked party seated at a table somebody else has.
+        ("seat_booking", "TABLE_HELD" | "TABLE_OCCUPIED" | "TABLE_DIRTY") => {
+            Some("sync.err_seat_table_busy")
+        }
         _ => None,
     }
 }
@@ -96,6 +100,39 @@ mod tests {
             refusal("ar", "create_order", 422, body),
             tr("ar", "err.payment_method_unavailable")
         );
+    }
+
+    #[test]
+    fn what_a_main_device_is_refused_has_words_in_both_languages() {
+        for code in [
+            "ACT_PERSON_MISMATCH",
+            "BILL_NOT_OPEN",
+            "BRANCH_HUB_NOT_READY",
+            "BRANCH_HUB_OFF",
+            "HUB_ASK_BUSY",
+            "HUB_GENERATION_TOO_HIGH",
+            "HUB_KEY_TAKEN",
+            "HUB_MAIL_TOO_LARGE",
+            "HUB_NOT_AS_LISTED",
+            "HUB_PUSH_TOO_LARGE",
+            "KEPT_FOR_REVIEW",
+            "NEVER_THE_HUB",
+            "NOT_A_HUB_PUSH",
+            "NOT_A_QUESTION",
+            "NOT_BY_MAIL",
+            "NOT_THE_HUB",
+            "TOO_LATE_TO_RESTORE",
+        ] {
+            let key = format!("sync.err_{}", code.to_lowercase());
+            let body = format!(r#"{{"error":"The server's English","code":"{code}"}}"#);
+            let said = ["en", "ar"].map(|locale| {
+                assert_ne!(tr(locale, &key), key, "{code} in {locale}");
+                let said = refusal(locale, "move_ticket_round", 409, &body);
+                assert_eq!(said, tr(locale, &key), "{code} in {locale}");
+                said
+            });
+            assert_ne!(said[0], said[1], "{code} has no Arabic");
+        }
     }
 
     #[test]
@@ -138,6 +175,7 @@ mod tests {
     /// Every loyalty award code is worded for a stuck row, in both languages,
     /// from the same keys the teller who pressed the button was shown.
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_stuck_award_says_why_in_both_languages() {
         for (code, key) in crate::loyalty::AWARD_REFUSAL_CODES {
             let body = format!(r#"{{"error":"Conflict: x","code":"{code}"}}"#);
@@ -162,6 +200,7 @@ mod tests {
     /// The birthday-gift and stamp-track refusals a sale can meet are worded
     /// in both languages (the server's 409 codes).
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_gift_or_track_refusal_says_why_in_both_languages() {
         for code in [
             "LOYALTY_GIFT_NONE",
@@ -228,6 +267,14 @@ mod tests {
                 "seat_booking",
                 "BOOKING_SEATED_ELSEWHERE",
                 "sync.err_booking_seated_elsewhere",
+            ),
+            ("seat_booking", "TABLE_HELD", "sync.err_seat_table_busy"),
+            ("seat_booking", "TABLE_OCCUPIED", "sync.err_seat_table_busy"),
+            ("seat_booking", "TABLE_DIRTY", "sync.err_seat_table_busy"),
+            (
+                "booking_arrived",
+                "BOOKING_NOT_ACTIVE",
+                "sync.err_booking_not_active",
             ),
             (
                 "no_show_booking",

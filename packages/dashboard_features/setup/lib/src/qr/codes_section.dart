@@ -308,15 +308,12 @@ class _QrKindCardState extends ConsumerState<QrKindCard> {
     final (icon, title, description) = qrKindWords(_kind, t);
     final o = ref.watch(qrOutputProvider(widget.orgId));
     final requested = _requested;
+    final code = _code(_submitted);
     final live = _hold.view(
       requested
-          ? ref.watch(
-              qrCodeProvider((
-                code: _code(_submitted),
-                params: qrRenderParams(o),
-              )),
-            )
+          ? ref.watch(qrCodeProvider((code: code, params: qrRenderParams(o))))
           : null,
+      code: code,
     );
     final result = live.data;
     final error = live.error;
@@ -368,7 +365,7 @@ class _QrKindCardState extends ConsumerState<QrKindCard> {
               context,
               orgId: widget.orgId,
               title: title,
-              watch: qrLiveWatch(_code(_submitted)),
+              watch: qrLiveWatch(code),
             ),
           );
 

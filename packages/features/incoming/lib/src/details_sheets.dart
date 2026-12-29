@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show LinkedCustomerRow;
+import 'package:feature_checkout/feature_checkout.dart'
+    show LinkedCustomerRow, RefusedBillNotice, afterPaymentWord;
+import 'package:feature_incoming/src/incoming_provider.dart'
+    show incomingProvider;
 import 'package:feature_incoming/src/online_segment.dart'
     show onlinePaysLabel, wasWithLabel;
 import 'package:feature_incoming/src/widgets.dart'
@@ -68,7 +73,10 @@ class TicketDetailsSheet extends ConsumerWidget {
       if (ticket.customerName case final name? when name.isNotEmpty)
         ('person.fill', name),
       if (tableLabel case final table? when table.isNotEmpty)
-        ('square.grid.2x2', '${tr('order.table')} $table'),
+        (
+          'square.grid.2x2',
+          '${tr('order.table')} ${MadarFormat.isolate(table)}',
+        ),
       if (ticket.guestCount case final covers? when covers > 0)
         ('person.2.fill', '$covers ${tr('waiter.covers')}'),
     ];
@@ -86,6 +94,19 @@ class TicketDetailsSheet extends ConsumerWidget {
                 tone: ticketTone(ticketStatusOf(ticket)),
               ),
             ),
+            if (afterPaymentWord(
+                  bridge,
+                  ticket,
+                  atTable: ticket.tableId != null,
+                )
+                case final late?)
+              MadarStatusPill(
+                MadarStatus(
+                  late,
+                  tone: MadarTone.warning,
+                  glyph: MadarGlyph.receipt,
+                ),
+              ),
             if (ticket.queuedOffline)
               StatusChip(
                 label: tr('waiter.queued'),
@@ -94,6 +115,13 @@ class TicketDetailsSheet extends ConsumerWidget {
               ),
           ],
         ),
+        if (ticket.refused != null)
+          RefusedBillNotice(
+            ticket: ticket,
+            onChanged: (_) => unawaited(
+              ref.read(incomingProvider.notifier).loadOpenTickets(),
+            ),
+          ),
         // Context chips — waiter / customer / table / covers, when present.
         if (ctx.isNotEmpty)
           Wrap(
@@ -523,11 +551,8 @@ class OrderLinesCard extends StatelessWidget {
         spacing: Space.md,
         children: [
           Text(
-            tr('order.items').toUpperCase(),
-            style: MadarType.label.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.textMuted,
-            ),
+            tr('queue.col_items'),
+            style: MadarType.title.copyWith(color: colors.textPrimary),
           ),
           if (lines.isEmpty)
             Text(

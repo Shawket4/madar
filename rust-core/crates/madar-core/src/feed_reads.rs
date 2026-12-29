@@ -8,11 +8,21 @@
 //! boards show what rows exist (this device's own queued work, at least) and
 //! the sync status says the branch is still downloading (`freshness`).
 
+use std::collections::BTreeMap;
+
 use madar_time::ext::*;
 use serde_json::{json, Value};
 
 use crate::error::CoreError;
 use crate::{bookings, delivery, kds, sync_pull, tickets, MadarCore};
+
+/// The kitchen board as [`MadarCore::kds_read`] reads it: the open tickets, the
+/// ones finished a moment ago, and the amounts changed lines asked for before.
+type KdsRead = (
+    Vec<kds::KdsTicketView>,
+    Vec<kds::KdsBoardTicket>,
+    BTreeMap<String, i32>,
+);
 
 /// Open bills from the synced rows, oldest first.
 pub(crate) fn open_ticket_rows(
@@ -54,6 +64,20 @@ pub(crate) fn delivery_rows(
         .collect()
 }
 
+/// A queued "They're here", among [`MadarCore::queued_booking_answers`].
+const HERE: &str = "here";
+
+/// How a booking stands: its row, with what this till said last on top. "They're
+/// here" brings back a no-show, and changes nothing for a party seated since.
+pub(crate) fn status_now<'a>(row: &'a str, said: Option<&&'static str>) -> &'a str {
+    match said {
+        Some(&HERE) if row == "no_show" => "confirmed",
+        Some(&HERE) => row,
+        Some(&said) => said,
+        None => row,
+    }
+}
+
 impl MadarCore {
     pub(crate) fn signed_in_branch(&self) -> Result<String, CoreError> {
         self.session_branch_id()
@@ -74,7 +98,17 @@ impl MadarCore {
         &self,
         server: &[madar_api::models::OpenTicketView],
     ) -> Result<Vec<tickets::TicketView>, CoreError> {
-        let pending = self.store.pending()?;
+        // What the server refused is still the shop's (`refused_bill.rs`): it is
+        // laid over the read as what waits is, and marked at the end.
+        let refused = self.refused_rows()?;
+        let mut pending = self.store.pending()?;
+        pending.extend(refused.iter().map(|r| r.row.clone()));
+        pending.sort_by_key(|i| i.seq);
+        let refused_fires: Vec<&str> = refused
+            .iter()
+            .filter(|r| r.whole())
+            .map(|r| r.bill.as_str())
+            .collect();
         let mut line_voids = tickets::pending_line_voids(&self.store)?;
         // A peer's queued line voids take the plate off here too.
         for env in pending
@@ -121,6 +155,11 @@ impl MadarCore {
                         v.get("ticket_id")
                             .and_then(|t| t.as_str())
                             .map(String::from)
+                    })
+                    // Paid, and the bill it pays was refused: nobody has the
+                    // money's sale yet, so the bill is still to be looked at.
+                    .filter(|t| {
+                        i.op_type != "settle_open_ticket" || !refused_fires.contains(&t.as_str())
                     })
             })
             .chain(
@@ -211,15 +250,41 @@ impl MadarCore {
             ));
         }
         self.overlay_rounds(server, &pending, &mut out);
+        self.overlay_late_bills(&pending, &mut out);
         self.overlay_moves(&pending, &mut out);
+        self.mark_refused(&refused, &mut out)?;
         Ok(self.with_ticket_customers(out))
     }
 
     /// Moves still on their way: the bills each one carried, on the table it
     /// gave them. Laid over the read and never written into the synced rows, so
     /// a move the server refuses leaves every bill where the server has it.
+    /// A party that left without paying ("They've left"), or was never there
+    /// ("Not here yet"), keeps its bill, at no table.
     fn overlay_moves(&self, pending: &[crate::store::OutboxItem], out: &mut [tickets::TicketView]) {
-        for item in pending.iter().filter(|i| i.op_type == "swap_tables") {
+        for item in pending {
+            let gone = match item.op_type.as_str() {
+                "seat_booking" => {
+                    serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                        .map(|c| c.gone_bills)
+                }
+                "unseat_booking" => {
+                    serde_json::from_str::<bookings::UnseatBookingCommand>(&item.payload)
+                        .map(|c| c.gone_bills)
+                }
+                _ => Ok(Vec::new()),
+            };
+            if let Ok(gone) = gone {
+                for bill in gone {
+                    let landed = self.server_ticket_id(&bill);
+                    if let Some(t) = out.iter_mut().find(|t| t.id == bill || t.id == landed) {
+                        t.table_id = None;
+                    }
+                }
+            }
+            if item.op_type != "swap_tables" {
+                continue;
+            }
             let Ok(cmd) = serde_json::from_str::<crate::held::SwapCommand>(&item.payload) else {
                 continue;
             };
@@ -294,33 +359,7 @@ impl MadarCore {
         pending: &[crate::store::OutboxItem],
         out: &mut [tickets::TicketView],
     ) {
-        let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> =
-            Vec::new();
-        for item in pending {
-            let round = match item.op_type.as_str() {
-                "ticket_add_round" => {
-                    serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
-                        .ok()
-                        .map(|c| (c.ticket_id, c.round_id, c.request))
-                }
-                "lan_mirror" => serde_json::from_str::<Value>(&item.payload)
-                    .ok()
-                    .filter(|e| e.get("op").and_then(Value::as_str) == Some("add_ticket_round"))
-                    .and_then(|e| {
-                        let ticket = e.get("ticket_id")?.as_str()?.to_string();
-                        let req: madar_api::models::AddRoundRequest =
-                            serde_json::from_value(e.get("request")?.clone()).ok()?;
-                        let id = req.idempotency_key.flatten()?.to_string();
-                        Some((ticket, id, req))
-                    }),
-                _ => None,
-            };
-            if let Some((ticket, id, req)) = round {
-                if !rounds.iter().any(|r| r.1 == id) {
-                    rounds.push((ticket, id, req, item.event_at.clone()));
-                }
-            }
-        }
+        let rounds = pending_rounds(pending);
         if rounds.is_empty() {
             return;
         }
@@ -406,6 +445,59 @@ impl MadarCore {
         }
     }
 
+    /// Where the branch has a hub: a round that came after its bill was paid or
+    /// voided is on a bill of its own (`madar_sync::late`), and the cashier has
+    /// to charge it before the party leaves, with no internet too. Drawn from
+    /// the shop's log until the server's row is here.
+    fn overlay_late_bills(
+        &self,
+        pending: &[crate::store::OutboxItem],
+        out: &mut Vec<tickets::TicketView>,
+    ) {
+        let late = self.hub_late_bills();
+        if late.is_empty() {
+            return;
+        }
+        let here: Vec<_> = out.iter().map(|t| self.hub_bill_key(&t.id)).collect();
+        let rounds = pending_rounds(pending);
+        let (names, option_prices) = self.menu_names_and_option_prices();
+        let policy = self.current_session().map(|s| s.tax_policy());
+        let Ok(branch) = self.lan_branch() else {
+            return;
+        };
+        let Ok(branch) = uuid::Uuid::parse_str(&branch) else {
+            return;
+        };
+        for bill in late.into_iter().filter(|b| !here.contains(&b.key)) {
+            let mut on_it = rounds.iter().filter(|r| bill.rounds.contains(&r.1));
+            let Some((_, _, first, at)) = on_it.next() else {
+                continue;
+            };
+            let mut items = first.items.clone();
+            items.extend(on_it.flat_map(|r| r.2.items.clone()));
+            let mut request = madar_api::models::CreateOpenTicketRequest::new(branch, items);
+            // Another party may have the table by now.
+            let free = bill
+                .table
+                .as_ref()
+                .filter(|t| out.iter().all(|o| o.table_id.as_ref() != Some(*t)));
+            request.table_id = free.and_then(|t| uuid::Uuid::parse_str(t).ok()).map(Some);
+            let cmd = tickets::FireTicketCommand {
+                ticket_id: bill.key.to_string(),
+                request,
+            };
+            let mut view =
+                crate::queued_ticket_view(&cmd, at, None, &names, &option_prices, policy.as_ref());
+            view.added_after_payment = Some(
+                crate::held::table_label(&self.store, bill.table.as_deref())
+                    .or(bill.came_after)
+                    .unwrap_or_default(),
+            );
+            view.added_after_void = bill.voided.then_some(true);
+            out.push(view);
+        }
+    }
+
     /// The branch's open bills (newest first) with this device's queued fires,
     /// line voids, settles and voids applied.
     pub async fn list_open_tickets(&self) -> Result<Vec<tickets::TicketView>, CoreError> {
@@ -451,7 +543,12 @@ impl MadarCore {
         &self,
         station_id: Option<String>,
     ) -> Result<Vec<kds::KdsTicketView>, CoreError> {
-        Ok(self.kds_read(station_id)?.0)
+        let (mut open, _, was) = self.kds_read(station_id)?;
+        let locale = self.current_locale();
+        for t in &mut open {
+            kds::say_changes(t, &was, &locale);
+        }
+        Ok(open)
     }
 
     /// The kitchen screen's board (sweep APPS-W2-1): what [`Self::kds_list`]
@@ -464,7 +561,7 @@ impl MadarCore {
         &self,
         station_id: Option<String>,
     ) -> Result<Vec<kds::KdsBoardTicket>, CoreError> {
-        let (open, finished) = self.kds_read(station_id)?;
+        let (open, finished, was) = self.kds_read(station_id)?;
         let mut out: Vec<kds::KdsBoardTicket> = open
             .into_iter()
             .map(|ticket| kds::KdsBoardTicket {
@@ -473,18 +570,55 @@ impl MadarCore {
             })
             .collect();
         out.extend(finished);
+        let locale = self.current_locale();
+        for t in &mut out {
+            kds::say_changes(&mut t.ticket, &was, &locale);
+        }
         Ok(out)
     }
 
     /// The open board, and what was finished within the window. One read of
-    /// the synced rows and the LAN copies for both.
-    fn kds_read(
-        &self,
-        station_id: Option<String>,
-    ) -> Result<(Vec<kds::KdsTicketView>, Vec<kds::KdsBoardTicket>), CoreError> {
+    /// the synced rows and the LAN copies for both. And what the lines changed
+    /// since asked for before, by their ids.
+    fn kds_read(&self, station_id: Option<String>) -> Result<KdsRead, CoreError> {
         let branch = self.signed_in_branch()?;
         let now_ms = self.corrected_now_ms();
         let all = sync_pull::rows_of_type(&self.store, &branch, "kitchen_ticket");
+        let mut was: BTreeMap<String, i32> = all
+            .iter()
+            .filter_map(|v| v.get("items")?.as_array())
+            .flatten()
+            .filter_map(|l| {
+                let was = l.pointer("/line/was_qty")?.as_i64()?;
+                Some((l.get("id")?.as_str()?.to_string(), was.try_into().ok()?))
+            })
+            .collect();
+        // A cart sent again over the shop's network after the server's row: the
+        // later send is the order, until the row has it too.
+        let held = crate::lan_kds_read(&self.store);
+        let none = std::collections::HashSet::new();
+        let ahead: std::collections::HashMap<String, kds::KdsTicketView> = all
+            .iter()
+            .filter_map(|v| {
+                let id = v.get("id").and_then(Value::as_str)?;
+                let copy = held.iter().find(|t| t.id == id)?;
+                let row = crate::open_cart_row(v)?;
+                (crate::lan_row_behind(&self.store, &row, copy)
+                    && crate::lan_copy_live(&self.store, &branch, copy, now_ms, Some(&none)))
+                .then(|| (id.to_string(), row))
+            })
+            .collect();
+        for t in held.iter().filter(|t| ahead.contains_key(&t.id)) {
+            // Not the row's words on a line the copy changed again.
+            for l in &t.items {
+                was.remove(&l.id);
+            }
+        }
+        let copies = crate::lan_kds_was(&self.store);
+        was.extend(copies.into_iter().filter(|(line, _)| {
+            let on = held.iter().find(|t| t.items.iter().any(|l| l.id == *line));
+            on.is_some_and(|t| ahead.contains_key(&t.id) || !all.iter().any(|v| v["id"] == t.id))
+        }));
         // Every ticket the server knows, in ANY state: a LAN copy gives way to
         // it even when the board won't show it (closed by its last bump, voided,
         // nothing left at this station), or the stale copy came back as a ghost
@@ -498,6 +632,7 @@ impl MadarCore {
             .iter()
             .filter(|v| crate::server_row_supersedes(v))
             .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+            .filter(|id| !ahead.contains_key(id))
             .collect();
         // Which station a line counts for: its own while that station is still
         // an active one here, else the default station (sweep APPS-U3: a line on
@@ -530,6 +665,21 @@ impl MadarCore {
                     .any(|l| at_station(l.station_id.as_deref()).as_deref() == Some(st))
             })
         };
+        // What a void took off before it reached the server, until the server's
+        // row is newer than that. A cart's row never knows of its sale's void.
+        let carts: std::collections::HashSet<String> = all
+            .iter()
+            .filter(|v| v.get("source_type").and_then(Value::as_str) == Some("cart"))
+            .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        let row_seqs = self.kitchen_row_seqs(&branch);
+        let off = crate::lan_kds_called_off(&self.store);
+        let called_off = |id: &str, ticket: &str| {
+            off.get(id).is_some_and(|seq| {
+                row_seqs.get(ticket).is_none_or(|r| r <= seq)
+                    || (id == ticket && carts.contains(ticket))
+            })
+        };
         let finished_since = now_ms - kds::FINISHED_WINDOW_MS;
         let mut open: Vec<madar_api::models::KitchenTicketView> = Vec::new();
         let mut finished: Vec<kds::KdsBoardTicket> = Vec::new();
@@ -545,7 +695,8 @@ impl MadarCore {
             let Ok(t) = serde_json::from_value::<madar_api::models::KitchenTicketView>(v) else {
                 continue;
             };
-            if t.status == "voided" {
+            let id = t.id.to_string();
+            if t.status == "voided" || called_off(&id, &id) || ahead.contains_key(&id) {
                 continue;
             }
             match closed_at {
@@ -567,10 +718,16 @@ impl MadarCore {
         open.sort_by_key(|t| crate::time_compat::api_instant(&t.created_at));
         let mut out: Vec<kds::KdsTicketView> = open.iter().map(kds::ticket_view).collect();
         out.retain(|t| works_here(t, true));
-        let mut lan = crate::lan_kds_read(&self.store);
+        let mut lan = held;
         let before = lan.len();
         lan.retain(|t| crate::lan_copy_live(&self.store, &branch, t, now_ms, Some(&synced)));
-        if lan.len() != before {
+        let mut changed = lan.len() != before;
+        for t in lan.iter_mut() {
+            if let Some(row) = ahead.get(&t.id) {
+                changed |= crate::lan_kds_follow_row(&self.store, row, t);
+            }
+        }
+        if changed {
             crate::lan_kds_write(&self.store, &lan, now_ms);
         }
         // A copy with every line done is off the board, as a server ticket is
@@ -585,6 +742,19 @@ impl MadarCore {
             crate::lan_kds_write(&self.store, &lan, now_ms);
             done_at = crate::lan_kds_done_at(&self.store);
         }
+        // Called off, or the row's own age and number while the row is there.
+        lan.retain(|t| !called_off(&t.id, &t.id));
+        for t in lan.iter_mut() {
+            if let Some(row) = ahead.get(&t.id) {
+                t.created_at = row.created_at.clone();
+                t.kitchen_ref = t.kitchen_ref.take().or_else(|| row.kitchen_ref.clone());
+            }
+        }
+        let cart_copies: std::collections::HashSet<String> = lan
+            .iter()
+            .filter(|t| t.source_type == "order")
+            .map(|t| t.id.clone())
+            .collect();
         let (lan_done, lan_open): (Vec<_>, Vec<_>) =
             lan.into_iter().partition(crate::lan_copy_done);
         let lan_open: Vec<kds::KdsTicketView> = lan_open
@@ -611,24 +781,56 @@ impl MadarCore {
         // the ticket is newer than when it was heard.
         let heard = self.heard_taps();
         let mut bumps = self.pending_bumps();
-        bumps.retain(|(line, _)| !heard.contains_key(line));
-        let row_seqs = self.kitchen_row_seqs(&branch);
+        bumps.retain(|(line, _, dish)| {
+            heard
+                .get(line)
+                .is_none_or(|(_, _, other)| !self.one_tapped_dish(dish, other))
+        });
         let lay_taps = |t: &mut kds::KdsTicketView| {
             let row = row_seqs.get(&t.id);
-            let mut taps = bumps.clone();
-            taps.extend(t.items.iter().filter_map(|l| {
-                let (bumped, seq) = heard.get(&l.id)?;
-                row.is_none_or(|r| r <= seq)
-                    .then(|| (l.id.clone(), *bumped))
-            }));
+            let mut taps: Vec<(String, bool)> = Vec::new();
+            // A press may put the next line there (more than the cook made), which
+            // has its own taps.
+            let mut next = 0;
+            while let Some(l) = t.items.get(next).cloned() {
+                next += 1;
+                // Made as the screen showed it: the row may ask for more by now.
+                let mut made: Vec<i32> = Vec::new();
+                let same = |dish: &Option<kds::TapDish>| {
+                    self.one_tapped_dish(dish, &Some(kds::TapDish::of(&l)))
+                };
+                let own = bumps.iter().filter(|(id, _, d)| *id == l.id && same(d));
+                for (id, bumped, dish) in own {
+                    taps.push((id.clone(), *bumped));
+                    let showed = dish.as_ref().and_then(|d| d.qty).filter(|_| *bumped);
+                    made.extend(showed);
+                }
+                // A LAN copy took another screen's tap when it was heard.
+                if let Some((bumped, seq, dish)) = heard.get(&l.id) {
+                    if row.is_some_and(|r| r <= seq) && same(dish) {
+                        taps.push((l.id.clone(), *bumped));
+                        let showed = dish.as_ref().and_then(|d| d.qty).filter(|_| *bumped);
+                        made.extend(showed);
+                    }
+                }
+                for showed in made {
+                    kds::press_line(&mut t.items, &l.id, true, Some(showed));
+                }
+            }
             kds::overlay_pending_bumps(std::slice::from_mut(t), &taps);
         };
-        out.iter_mut().for_each(lay_taps);
+        // Not on a cart's LAN copy: it took each tap when it was made, on the dish
+        // that stood there then, and another may stand there by now.
+        out.iter_mut()
+            .filter(|t| !cart_copies.contains(&t.id))
+            .for_each(lay_taps);
         // A finished ticket a queued recall reopened is open again here.
         let mut back = Vec::new();
         let mut done = Vec::new();
         for mut f in finished {
-            lay_taps(&mut f.ticket);
+            if !cart_copies.contains(&f.ticket.id) {
+                lay_taps(&mut f.ticket);
+            }
             if f.ticket.items.iter().all(|l| l.bumped) {
                 done.push(f);
             } else {
@@ -636,8 +838,41 @@ impl MadarCore {
             }
         }
         out.extend(back);
+        // A dish taken off its bill is not cooked; one already made stays, as at
+        // the server.
+        out.retain_mut(|t| {
+            let (ticket, dishes) = (t.id.clone(), t.items.len());
+            t.items.retain(|l| l.bumped || !called_off(&l.id, &ticket));
+            if t.items.len() == dishes {
+                return true;
+            }
+            if t.items.iter().all(|l| l.bumped) {
+                t.status = "ready".into();
+            }
+            !t.items.is_empty() && works_here(t, true)
+        });
         kds::sort_feed(&mut out);
-        Ok((out, done))
+        Ok((out, done, was))
+    }
+
+    /// The dish on the line a cook taps, as the board shows it, where another
+    /// may take its place ([`kds::TapDish`]): never on a bill's round.
+    pub(crate) fn tapped_dish(&self, line: &str) -> Option<kds::TapDish> {
+        let (open, finished, _) = self.kds_read(None).ok()?;
+        open.iter()
+            .chain(finished.iter().map(|f| &f.ticket))
+            .filter(|t| t.source_type != "open_ticket")
+            .flat_map(|t| &t.items)
+            .find(|l| l.id == line)
+            .map(kds::TapDish::of)
+    }
+
+    /// One ticket as the board shows it, open or finished a moment ago.
+    pub(crate) fn board_ticket(&self, id: &str) -> Option<kds::KdsTicketView> {
+        let (open, finished, _) = self.kds_read(None).ok()?;
+        open.into_iter()
+            .chain(finished.into_iter().map(|f| f.ticket))
+            .find(|t| t.id == id)
     }
 
     /// How new the server's row of each kitchen ticket is, from the feed or
@@ -742,52 +977,61 @@ impl MadarCore {
             .collect()
     }
 
-    /// Seating a walk-in at `table_id` now: the table's next booking, when it
-    /// starts within the next 90 minutes (or the table already reads Reserved
-    /// for it). `None` when nothing is booked soon, which is most tables. A
-    /// local read on the corrected clock: never the device's clock, never the
-    /// network.
-    pub fn walk_in_check(&self, table_id: String) -> Option<bookings::WalkInWarningView> {
-        let tables = crate::held::load_tables(&self.store).ok()?;
-        let table = tables.into_iter().find(|t| t.id == table_id)?;
-        let clash = crate::held::walk_in_clash(
-            table.next_booking.as_ref(),
-            self.corrected_now(),
-            madar_time::Duration::minutes(crate::held::WALK_IN_WINDOW_MINUTES),
-        )?;
-        let loc = self.current_locale();
-        let starts_at = clash.starts_at.rfc3339();
-        let time = crate::timefmt::format(
-            &self.store,
-            &starts_at,
-            crate::timefmt::TimeStyle::Time,
-            &loc,
-        );
-        let headline = crate::i18n::tr(&loc, "tables.booked_for")
-            .replace("{time}", &time)
-            .replace("{name}", &clash.guest_name);
-        let detail = if clash.free_minutes == 0 {
-            crate::i18n::tr(&loc, "tables.due_now")
-        } else {
-            crate::i18n::tr_count(&loc, "tables.free_for", clash.free_minutes)
-                .replace("{minutes}", &clash.free_minutes.to_string())
-        };
-        let guest = self
-            .booking_guests()
-            .remove(&clash.booking_id)
-            .unwrap_or_default();
-        Some(bookings::WalkInWarningView {
-            table_id: table.id,
-            booking_id: clash.booking_id,
-            guest_name: clash.guest_name,
-            starts_at,
-            free_minutes: i32::try_from(clash.free_minutes).unwrap_or(i32::MAX),
-            reserved: clash.reserved,
-            headline,
-            detail,
-            notes: guest.notes,
-            guest_phone: guest.phone,
-        })
+    /// What this till has said of its bookings and the server has not confirmed,
+    /// folded in the order it was said: `booking id -> status`, for
+    /// [`status_now`].
+    pub(crate) fn queued_booking_answers(&self) -> BTreeMap<String, &'static str> {
+        let mut said: BTreeMap<String, &'static str> = BTreeMap::new();
+        for item in self.store.pending().unwrap_or_default() {
+            match item.op_type.as_str() {
+                "seat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    {
+                        said.insert(c.booking_id, "seated");
+                    }
+                }
+                "unseat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::UnseatBookingCommand>(&item.payload)
+                    {
+                        said.insert(c.booking_id, "confirmed");
+                    }
+                }
+                "no_show_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload)
+                    {
+                        said.insert(c.booking_id, "no_show");
+                    }
+                }
+                // Here after all: it takes back a no-show said before it.
+                crate::clash::ARRIVED_OP => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    {
+                        let now = match said.get(&c.booking_id) {
+                            None => HERE,
+                            Some(&"no_show") => "confirmed",
+                            Some(&before) => before,
+                        };
+                        said.insert(c.booking_id, now);
+                    }
+                }
+                // A bill fired for the booking seats the party.
+                "open_ticket" => {
+                    if let Some(b) =
+                        serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                            .ok()
+                            .and_then(|c| c.request.booking_id.flatten())
+                    {
+                        said.insert(b.to_string(), "seated");
+                    }
+                }
+                _ => {}
+            }
+        }
+        said
     }
 
     /// Today's active bookings (earliest first), with this device's queued seat /
@@ -799,59 +1043,163 @@ impl MadarCore {
         // The branch's day on the server-corrected clock, not the device's.
         let today = madar_time::today_in(tz, self.corrected_now());
         let (from, to) = crate::timefmt::local_day_bounds(tz, today);
+        // What newer servers add to a booking's row.
+        #[derive(serde::Deserialize, Default)]
+        struct Guest {
+            #[serde(default)]
+            table_chosen: bool,
+            #[serde(default)]
+            arrived_at: Option<String>,
+            #[serde(default)]
+            on_the_way_at: Option<String>,
+            #[serde(default)]
+            expected_at: Option<String>,
+        }
+        let loc = self.current_locale();
+        let here = self.queued_arrivals();
+        let answered = self.queued_booking_answers();
         let mut list: Vec<bookings::BookingView> =
             sync_pull::rows_of_type(&self.store, &branch, "booking")
                 .into_iter()
-                .filter_map(|v| serde_json::from_value::<madar_api::models::BookingView>(v).ok())
-                .filter(|b| {
+                .filter_map(|v| {
+                    let b = serde_json::from_value(v.clone()).ok()?;
+                    Some((b, serde_json::from_value(v).unwrap_or_default()))
+                })
+                .filter(|(b, _): &(madar_api::models::BookingView, Guest)| {
                     let at = |s: &str| crate::time_compat::api_instant(s);
                     at(&b.starts_at).is_some_and(|s| s < to)
                         && at(&b.ends_at).is_some_and(|e| e > from)
                 })
-                .map(bookings::BookingView::from)
+                .map(|(b, guest)| {
+                    let mut view = bookings::BookingView::from(b);
+                    view.status = status_now(&view.status, answered.get(&view.id)).to_string();
+                    view.chosen = guest
+                        .table_chosen
+                        .then(|| crate::i18n::tr(&loc, "bookings.chose_table"));
+                    // Brought back from a no-show: waiting since then.
+                    view.arrived_at = match here.get(&view.id) {
+                        Some(said) => said.clone(),
+                        None => guest.arrived_at,
+                    };
+                    view.on_the_way = guest.on_the_way_at.map(|_| match &guest.expected_at {
+                        Some(due) => crate::i18n::tr(&loc, "bookings.on_the_way_about")
+                            .replace("{time}", &self.wall_time(due)),
+                        None => crate::i18n::tr(&loc, "bookings.on_the_way"),
+                    });
+                    view
+                })
                 .collect();
-        for item in self.store.pending()? {
-            let (id, status) = match item.op_type.as_str() {
-                "seat_booking" => {
-                    match serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload) {
-                        Ok(c) => (c.booking_id, "seated"),
-                        Err(_) => continue,
-                    }
-                }
-                "no_show_booking" => {
-                    match serde_json::from_str::<bookings::NoShowBookingCommand>(&item.payload) {
-                        Ok(c) => (c.booking_id, "no_show"),
-                        Err(_) => continue,
-                    }
-                }
-                // A bill fired for the booking seats the party.
-                "open_ticket" => {
-                    match serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
-                        .ok()
-                        .and_then(|c| c.request.booking_id.flatten())
-                    {
-                        Some(b) => (b.to_string(), "seated"),
-                        None => continue,
-                    }
-                }
-                _ => continue,
-            };
+        // Bookings with a bill, sent or not. Their table freed means they paid.
+        let mut billed: std::collections::HashSet<String> = self
+            .bill_source()
+            .into_iter()
+            .filter_map(|t| t.booking_id.flatten())
+            .map(|b| b.to_string())
+            .collect();
+        // Where this device put a party, until the server says.
+        let put = |list: &mut Vec<bookings::BookingView>, id: &str, at: Vec<String>| {
             if let Some(b) = list.iter_mut().find(|b| b.id == id) {
-                b.status = status.to_string();
+                b.needs_table = at.is_empty();
+                b.table_labels = at
+                    .iter()
+                    .filter_map(|t| crate::held::table_label(&self.store, Some(t.as_str())))
+                    .collect();
+                b.table_ids = at;
+            }
+        };
+        for item in self.store.pending()? {
+            match item.op_type.as_str() {
+                "unseat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::UnseatBookingCommand>(&item.payload)
+                    {
+                        put(&mut list, &c.booking_id, c.back_to);
+                        // A bill rung under the mistake is not theirs.
+                        billed.remove(&c.booking_id);
+                    }
+                }
+                "seat_booking" => {
+                    if let Ok(c) =
+                        serde_json::from_str::<bookings::SeatBookingCommand>(&item.payload)
+                    {
+                        let at: Option<Vec<String>> = c
+                            .request
+                            .get("table_ids")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok());
+                        if let Some(at) = at {
+                            put(&mut list, &c.booking_id, at);
+                        }
+                    }
+                }
+                "open_ticket" => {
+                    if let Some(b) =
+                        serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                            .ok()
+                            .and_then(|c| c.request.booking_id.flatten())
+                    {
+                        billed.insert(b.to_string());
+                    }
+                }
+                _ => {}
             }
         }
-        // The edition lists only who is still to come: a seated party can no
-        // longer be a no-show.
-        list.retain(|b| {
-            b.status == "confirmed" || (!cfg!(feature = "edition") && b.status == "seated")
-        });
+        // Seated by mistake and the table freed since, with nothing ordered:
+        // still here to be given the right one.
+        if list.iter().any(|b| b.status == "seated" && !b.needs_table) {
+            let taken = self.occupied_tables()?;
+            for b in list.iter_mut().filter(|b| b.status == "seated") {
+                b.needs_table |= !b.table_ids.is_empty()
+                    && !billed.contains(&b.id)
+                    && !b.table_ids.iter().any(|t| taken.contains(t));
+            }
+        }
+        // Whoever may still come, a no-show among them; and in every edition the
+        // seated, since one seated by mistake is put back to waiting from here
+        // ("Not here yet").
+        list.retain(|b| matches!(b.status.as_str(), "confirmed" | "seated" | "no_show"));
         if !self.can("bookings.read".into()) {
             for b in list.iter_mut() {
                 b.guest_phone.clear();
                 b.notes = None;
             }
         }
-        list.sort_by(|a, b| a.starts_at.cmp(&b.starts_at));
+        // No-shows after everybody still expected.
+        list.sort_by(|a, b| {
+            let key = |b: &bookings::BookingView| (b.status == "no_show", b.starts_at.clone());
+            key(a).cmp(&key(b))
+        });
         Ok(list)
     }
+}
+
+/// Rounds still on their way, this device's own and the others' copies: the
+/// bill, the round's key, the request and when.
+fn pending_rounds(
+    pending: &[crate::store::OutboxItem],
+) -> Vec<(String, String, madar_api::models::AddRoundRequest, String)> {
+    let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> = Vec::new();
+    for item in pending {
+        let round = match item.op_type.as_str() {
+            "ticket_add_round" => serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
+                .ok()
+                .map(|c| (c.ticket_id, c.round_id, c.request)),
+            "lan_mirror" => serde_json::from_str::<Value>(&item.payload)
+                .ok()
+                .filter(|e| e.get("op").and_then(Value::as_str) == Some("add_ticket_round"))
+                .and_then(|e| {
+                    let ticket = e.get("ticket_id")?.as_str()?.to_string();
+                    let req: madar_api::models::AddRoundRequest =
+                        serde_json::from_value(e.get("request")?.clone()).ok()?;
+                    let id = req.idempotency_key.flatten()?.to_string();
+                    Some((ticket, id, req))
+                }),
+            _ => None,
+        };
+        if let Some((ticket, id, req)) = round {
+            if !rounds.iter().any(|r| r.1 == id) {
+                rounds.push((ticket, id, req, item.event_at.clone()));
+            }
+        }
+    }
+    rounds
 }

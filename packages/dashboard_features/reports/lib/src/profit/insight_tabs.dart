@@ -90,6 +90,7 @@ class FinRepricingTab extends ConsumerWidget {
         label: t('insights.repricing.suggested'),
         numeric: true,
         text: (s) => f.fmtMoney(s.suggestedPrice),
+        figure: (s) => f.fmtMoney(s.suggestedPrice),
         cell: (context, s) => fig(f.fmtMoney(s.suggestedPrice), strong: true),
       ),
       DashColumn(
@@ -97,14 +98,18 @@ class FinRepricingTab extends ConsumerWidget {
         label: t('insights.repricing.uplift'),
         numeric: true,
         text: (s) => f.fmtMoney(s.uplift),
-        cell: (context, s) => Row(
-          mainAxisSize: MainAxisSize.min,
-          textDirection: TextDirection.ltr,
-          spacing: DashMetrics.hair,
-          children: [
-            DashIcon('arrow-up-right', size: 12, color: success),
-            fig(f.fmtMoney(s.uplift), color: success),
-          ],
+        figure: (s) => f.fmtMoney(s.uplift),
+        cell: (context, s) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textDirection: TextDirection.ltr,
+            spacing: DashMetrics.hair,
+            children: [
+              DashIcon('arrow-up-right', size: 12, color: success),
+              fig(f.fmtMoney(s.uplift), color: success),
+            ],
+          ),
         ),
       ),
     ];
