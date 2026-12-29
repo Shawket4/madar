@@ -142,6 +142,21 @@ def native(tree, b):
         (r'\n    private fun addDiagnosticsShortcut\(\) \{.*?\n    \}\n', ''))
 
 
+# What the edition's server never sends, by the type it is missing from (test_answers.py holds the list to the server).
+ABSENT = {
+    'Branch': ['org_id', 'kind'], 'Category': ['org_id'], 'Device': ['org_id'], 'Discount': ['org_id'], 'FloorSection': ['org_id'],
+    'FloorTable': ['org_id'], 'KitchenStation': ['org_id'], 'OfflineAuthBundle': ['org_id'], 'Order': ['delivery_fee'], 'OrderFull': ['delivery_fee'],
+    'OrderItemFull': ['cost_missing'], 'OrgPaymentMethod': ['org_id', 'visible_in_integrations'], 'RefundLine': ['restock'], 'ServeShare': ['delivery_fee'],
+}
+
+
+def absent(tree):
+    """It is read as empty; anything else missing is still an error."""
+    for model, names in ABSENT.items():
+        path = tree / 'rust-core/crates/madar-api/src/models' / (re.sub(r'\B([A-Z])', r'_\1', model).lower() + '.rs')
+        sub(path, *((rf'#\[serde\(rename = "{n}"\)\]', f'#[serde(rename = "{n}", default)]') for n in names))
+
+
 def trim(tree):
     """The parts of the workspace the app is not made of."""
     pubspec = tree / 'pubspec.yaml'
@@ -151,11 +166,7 @@ def trim(tree):
         (r'\n  sentry_flutter:[^\n]*', ''), (r'\n  assets:\n    - assets/brand/', ''))
     sub(tree / 'packages/features/checkout/pubspec.yaml', (r'\n  mobile_scanner:[^\n]*', ''),
         (r'\n  assets:\n    - assets/receipt-chit.png', ''))
-    # What the edition's server never sends is read as empty; anything else missing is still an error.
-    models = tree / 'rust-core/crates/madar-api/src/models'
-    for model, names in (('order', ['delivery_fee']), ('order_full', ['delivery_fee']), ('order_item_full', ['cost_missing']),
-                         ('branch', ['org_id', 'kind'])):
-        sub(models / f'{model}.rs', *((rf'#\[serde\(rename = "{n}"\)\]', f'#[serde(rename = "{n}", default)]') for n in names))
+    absent(tree)
     for stub in (HERE / 'overlay').rglob('*.dart'):
         real = tree / stub.relative_to(HERE / 'overlay')
         if not real.exists():
