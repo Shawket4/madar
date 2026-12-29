@@ -233,6 +233,8 @@ class ManualEntryCell extends Notifier<ManualEntryState> {
       // A draft that was created before a later step failed stays ours, so
       // the next try updates it instead of making a second one.
       state = state.copyWith(busy: false, error: errorMessage(e, t));
+      // Saved but not posted, or moved on by a colleague: show it as it is.
+      if (state.savedId != null) bus.invalidate(accountingPathFamilies);
       return null;
     }
   }

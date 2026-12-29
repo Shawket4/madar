@@ -700,30 +700,34 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
 
   // ── Entries ───────────────────────────────────────────────────────────────
 
-  server.on('GET', '$org/entries', (req) {
-    read(req);
+  // The journal's filters, for the list and its export alike.
+  bool matches(MockRequest req, _Entry e) {
     final from = req.q('from'), to = req.q('to');
     final q = req.q('q')?.toLowerCase();
     final account = req.q('account_id');
+    return (from == null || e.date.compareTo(from) >= 0) &&
+        (to == null || e.date.compareTo(to) <= 0) &&
+        (req.q('source_type') == null ||
+            e.sourceType == req.q('source_type')) &&
+        (req.q('kind') == null || e.kind == req.q('kind')) &&
+        (req.q('status') == null || e.status == req.q('status')) &&
+        (req.q('branch_id') == null ||
+            e.branch == req.q('branch_id') ||
+            e.lines.any((l) => l.branch == req.q('branch_id'))) &&
+        (account == null ||
+            e.lines.any((l) => b.byCode(l.code).id == account)) &&
+        (q == null ||
+            '${e.ref ?? ''} ${e.memo ?? ''} ${e.sourceRef ?? ''}'
+                .toLowerCase()
+                .contains(q));
+  }
+
+  server.on('GET', '$org/entries', (req) {
+    read(req);
     final rows =
         [
           for (final e in b.entries)
-            if ((from == null || e.date.compareTo(from) >= 0) &&
-                (to == null || e.date.compareTo(to) <= 0) &&
-                (req.q('source_type') == null ||
-                    e.sourceType == req.q('source_type')) &&
-                (req.q('kind') == null || e.kind == req.q('kind')) &&
-                (req.q('status') == null || e.status == req.q('status')) &&
-                (req.q('branch_id') == null ||
-                    e.branch == req.q('branch_id') ||
-                    e.lines.any((l) => l.branch == req.q('branch_id'))) &&
-                (account == null ||
-                    e.lines.any((l) => b.byCode(l.code).id == account)) &&
-                (q == null ||
-                    '${e.ref ?? ''} ${e.memo ?? ''} ${e.sourceRef ?? ''}'
-                        .toLowerCase()
-                        .contains(q)))
-              e,
+            if (matches(req, e)) e,
         ]..sort((x, y) {
           final c = y.date.compareTo(x.date);
           return c != 0
@@ -1234,11 +1238,10 @@ void registerAccountingRoutes(MockServer server, MockDb db) {
 
   server.on('GET', '$org/export/journal', (req) {
     reports(req);
-    final from = req.q('from')!, to = req.q('to')!, br = req.q('branch_id');
+    final br = req.q('branch_id');
     final rows = <Map<String, Object?>>[];
     for (final e in b.entries.where(
-      (e) =>
-          e.counts && e.date.compareTo(from) >= 0 && e.date.compareTo(to) <= 0,
+      (e) => (e.counts || req.q('status') != null) && matches(req, e),
     )) {
       for (final l in e.lines) {
         if (br != null && l.branch != br) continue;

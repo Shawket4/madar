@@ -3283,6 +3283,8 @@
  "whatsapp.connected": "Connected",
  "whatsapp.awaitingScan": "Awaiting scan",
  "whatsapp.linked": "A number is linked and ready to send.",
+ "whatsapp.disconnected": "A number is linked, but it isn't connected right now.",
+ "whatsapp.disconnectedHint": "No message goes out until it connects again. If it stays like this, unlink it here, remove it under Linked devices on the phone, then link it again.",
  "whatsapp.notLinked": "No number is linked yet.",
  "whatsapp.startPairing": "Generate QR to link",
  "whatsapp.unlink": "Unlink number",
