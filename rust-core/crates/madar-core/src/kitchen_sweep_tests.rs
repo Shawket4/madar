@@ -3266,6 +3266,55 @@ async fn a_voided_bill_calls_off_the_food_that_was_sent_ahead_of_it() {
     }
 }
 
+/// One line taken off such a bill. Before the server has heard of the bill the
+/// till says that it cannot yet, queues nothing and leaves the food with the cook;
+/// once it has, the dish comes off every screen, and the rest is still made.
+#[tokio::test]
+async fn a_line_taken_off_a_bill_calls_off_the_food_that_was_sent_ahead_of_it() {
+    let till = kitchen_branch_core("kds", true).await;
+    let table = seat_table_5(&till);
+    for d in ["Cola", "Tea"] {
+        till.cart_add(None, uid(&d.to_lowercase()), d.into(), 1_000)
+            .unwrap();
+    }
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    let screen = kitchen_branch_core("kds", true).await;
+    let b = bridge(&screen, Arc::new(Heard::default()));
+    let bill = onto_the_bill(&till, &table, None).await;
+    lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.fired")));
+    let ok = || Some(crate::trust_tests::approval("tickets.void"));
+    let line = till.get_ticket(bill.clone()).await.unwrap().lines[0]
+        .id
+        .clone();
+    let said = till
+        .void_ticket_line(bill.clone(), line, Some("mistake".into()), ok())
+        .await;
+    assert!(matches!(said, Err(crate::CoreError::Validation { .. })));
+    let queued = till.store.pending().unwrap();
+    assert!(queued.iter().all(|o| o.op_type != "void_ticket_line"));
+    for core in [&till, &screen] {
+        assert_eq!(to_make(core).await, ["Cola", "Tea"]);
+    }
+
+    // The bill has landed: its lines have names at the server.
+    let (fired, _) = last_fire(&till);
+    let mut row = cart_row(&fired, now_ms(), "open_ticket", &[]);
+    row["source_id"] = bill.clone().into();
+    for (i, name) in ["Cola", "Tea"].into_iter().enumerate() {
+        row["items"][i]["open_ticket_item_id"] = uid(&format!("bill-{name}")).into();
+    }
+    for core in [&till, &screen] {
+        land(core, row.clone(), 9);
+    }
+    till.void_ticket_line(bill, uid("bill-Cola"), Some("mistake".into()), ok())
+        .await
+        .unwrap();
+    lan::LanInbound::lan_sync(&b, &offer(said_of_a_void(&till, false)));
+    for core in [&till, &screen] {
+        assert_eq!(to_make(core).await, ["Tea"]);
+    }
+}
+
 // ── A combo's chits after its receipt ───────────────────────────────────────
 
 /// A combo sold at the counter printed one chit, where its FIRST dish goes:
