@@ -23,12 +23,28 @@ class HubHoldPanel extends ConsumerWidget {
     final hold = ref.watch(hubHoldProvider);
     if (hold == null) return const SizedBox.shrink();
     if (hold.held) {
-      final missing = hold.missing;
-      if (missing == null) return const SizedBox.shrink();
-      return NoticeBanner(
-        key: const ValueKey('charge.hub.missing'),
-        text: missing,
-        icon: 'exclamationmark.circle',
+      final HubHold(:missing, :left) = hold;
+      if (missing == null && left == null) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.sm,
+        children: [
+          if (left != null)
+            NoticeBanner(
+              key: const ValueKey('charge.hub.left'),
+              text: chargeTr(
+                ref.bridge,
+                'hub.yours_for',
+              ).replaceAll('{seconds}', MadarFormat.ltr('$left')),
+              icon: 'clock',
+            ),
+          if (missing != null)
+            NoticeBanner(
+              key: const ValueKey('charge.hub.missing'),
+              text: missing,
+              icon: 'exclamationmark.circle',
+            ),
+        ],
       );
     }
     final bridge = ref.bridge;

@@ -101,6 +101,21 @@ impl<'a> ThroughServer<'a> {
         ThroughServer { core, left: hears }
     }
 
+    /// For a question nobody pressed for: `None` while another is on its way.
+    fn behind(core: &'a MadarCore, bill: &BillId) -> Option<ThroughServer<'a>> {
+        let mut now = lock(&core.hub_questions_asked().now);
+        if now.is_some() {
+            return None;
+        }
+        let (left, hears) = watch::channel(false);
+        *now = Some(Asked {
+            bill: bill.clone(),
+            left,
+            far: false,
+        });
+        Some(ThroughServer { core, left: hears })
+    }
+
     async fn carry(&self, question: HubQuestion) -> Option<FarAnswer> {
         if let Some(asked) = lock(&self.core.hub_questions_asked().now).as_mut() {
             if self.left.same_channel(&asked.left.subscribe()) {
@@ -197,6 +212,39 @@ impl MadarCore {
                 .hub_says_as_device("/devices/me/hub-ask/withdraw", &gone)
                 .await;
         });
+    }
+
+    /// A bill on a Charge sheet here, held through the server, is asked for
+    /// again before its time runs out. Called as time passes.
+    pub(crate) fn hub_look_at_yes(&self, hub: &Shared) {
+        if self.scheduler.manual.load(SeqCst) || hub.with(|r| r.asks_again().is_empty()) {
+            return;
+        }
+        let (Some(core), Ok(handle)) = (self.me.upgrade(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        handle.spawn(async move { core.hub_ask_again().await });
+    }
+
+    /// One try for each such bill. No answer changes nothing.
+    pub(crate) async fn hub_ask_again(&self) {
+        let Some(hub) = self.hub_running() else {
+            return;
+        };
+        for bill in hub.with(|r| r.asks_again()) {
+            let Some(who) = self.hub_asker(&hub, false) else {
+                return;
+            };
+            let Some(far) = ThroughServer::behind(self, &bill) else {
+                return;
+            };
+            let request = RequestId::new(uuid::Uuid::new_v4().to_string());
+            hub.ask_again(&who, &bill, &request, &far).await;
+            drop(far);
+            self.hub_hear();
+            self.store.emit_changes([changes::OPEN_TICKETS]);
+        }
     }
 
     // ── The main device ─────────────────────────────────────────────────────

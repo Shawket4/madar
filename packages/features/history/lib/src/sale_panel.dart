@@ -559,20 +559,20 @@ class _Actions extends ConsumerWidget {
             : null);
     // Refund shares Void's three states, and adds one: a sale already given
     // back in full has nothing left to refund.
-    final refundBlocked =
+    final nothingLeft =
         _voidBlocked(bridge, o) ??
         switch (refunds) {
-          final r?
-              when r.orderId == o.id &&
-                  r.refundableRemainingMinor <= 0 &&
-                  // Another till was paid for this bill too: that one is left.
-                  !(bridge.hubStatus().isOn &&
-                      bridge
-                          .hubPayments(orderId: o.id)
-                          .any((p) => !p.isSale)) =>
+          final r? when r.orderId == o.id && r.refundableRemainingMinor <= 0 =>
             t('history.refund_all'),
           _ => null,
         };
+    // Unless another till was paid for this bill too: that money is still in
+    // its drawer, also when the sale is voided or given back.
+    final otherPaid =
+        nothingLeft != null &&
+        bridge.hubStatus().isOn &&
+        bridge.hubPayments(orderId: o.id).any((p) => !p.isSale);
+    final refundBlocked = otherPaid ? null : nothingLeft;
     final blocked = {?voidBlocked, ?refundBlocked}.join(' ');
 
     return Padding(
@@ -1366,7 +1366,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                     }),
                     currencyCode: currency,
                   ),
-                  if (!_checking && _remainingMinor == null)
+                  if (!_checking && _remainingMinor == null && !_moneyOnly)
                     NoticeBanner(
                       text: t('history.refund_unchecked'),
                       icon: 'exclamationmark.triangle',

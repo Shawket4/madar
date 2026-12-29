@@ -462,6 +462,70 @@ async fn a_refund_names_the_payment_it_gives_back() {
     assert_eq!(left.refundable_remaining_minor, 0);
 }
 
+/// The sale is voided and the other till's money is still in its drawer: that
+/// one goes back, and the sale's own never a second time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voided_sales_other_payment_still_goes_back() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    may(&a, TELLER, &[Act::Refund]);
+    let bill = fire(&a, 5_000).await;
+    pass(&[&a], 1).await;
+    settle(&a, &bill, &t, CASH).await.unwrap();
+    pass(&[&a], 1).await;
+    let refund = |payment: Option<String>| {
+        a.refund_payment_approved(
+            bill.clone(),
+            5_000,
+            "cash".into(),
+            "customer_request".into(),
+            None,
+            Vec::new(),
+            None,
+            payment,
+        )
+    };
+    let twice = madar_hub::PaymentId::new("00000000-0000-0000-0000-0000000000f3");
+    let hub = a.hub_running().unwrap();
+    let of = BillId::new(&*bill);
+    let own = hub.with(|r| {
+        let paid = &r.node().state().bill(&of).unwrap().payments;
+        paid.keys().next().unwrap().to_string()
+    });
+    hub.with(|r| {
+        r.record(vec![OpBody::Paid {
+            payment: twice.clone(),
+            bill: of.clone(),
+            amount: 5_000,
+            claim: None,
+            covers: None,
+            reference: None,
+            till: Some(madar_hub::TillId::new(&*t)),
+        }])
+    })
+    .unwrap();
+    let okey = a.sale_key(&bill);
+    a.store
+        .with_tx(|c| {
+            use crate::ledger::{stored, write_row, Origin, T_ORDER};
+            let mut sale = stored(c, T_ORDER, &okey)?.expect("the sale").raw;
+            sale["status"] = "voided".into();
+            write_row(c, T_ORDER, &okey, &sale, Origin::Local, None)
+        })
+        .unwrap();
+    let views = a.hub_payments(bill.clone());
+    let ids: Vec<&str> = views.iter().map(|v| v.payment_id.as_str()).collect();
+    assert_eq!(ids, [twice.as_str()], "only what is still in a drawer");
+    assert!(refund(Some(own)).await.is_err(), "the void gave it back");
+    refund(None).await.unwrap();
+    let sent = queued(&a, "refund_order");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["payment_id"], twice.as_str());
+    assert_eq!(sent[0]["payment_extra"], true);
+    assert!(a.hub_payments(bill.clone()).is_empty());
+    assert!(refund(None).await.is_err(), "and once");
+}
+
 /// The manager's word is for the bill on this sheet: not once ten minutes went
 /// by, and a main device that is back is asked first.
 #[tokio::test(flavor = "multi_thread")]

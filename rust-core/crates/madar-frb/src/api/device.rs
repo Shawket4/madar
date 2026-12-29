@@ -510,6 +510,13 @@ impl MadarBridge {
         self.inner.hub_asking(ticket_id)
     }
 
+    /// Seconds left to take the money of a bill this phone was given through
+    /// the internet; it asks again by itself before that. `None` otherwise.
+    #[frb(sync)]
+    pub fn hub_yes_seconds(&self, ticket_id: String) -> Option<u32> {
+        self.inner.hub_yes_seconds(ticket_id)
+    }
+
     /// Two tills were paid for this sale's bill: its payments with money left,
     /// for the person to pick the one a refund gives back. Empty otherwise.
     #[frb(sync)]

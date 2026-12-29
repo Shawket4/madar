@@ -644,6 +644,7 @@ impl MadarCore {
         self.hub_look_at_rows(&hub);
         self.hub_look_at_mail(&hub);
         self.hub_look_at_questions(&hub);
+        self.hub_look_at_yes(&hub);
         let shown = Some((
             self.hub_status(),
             self.hub_bills(),
@@ -1468,9 +1469,11 @@ impl MadarCore {
         names.into_iter().next().unwrap_or(own)
     }
 
-    /// The payments of a sale, what is left of each, and whether it made the sale: a bill two tills were paid for has one sale, and what
-    /// the other took is money in its drawer. The server decides it for good;
-    /// the sale's own till is the best this device knows.
+    /// The payments of a sale, what is left of each, and whether it made the
+    /// sale: a bill two tills were paid for has one sale, and what the other
+    /// took is money in its drawer. The server decides it for good; the sale's
+    /// own till is the best this device knows. The void of a sale gave its own
+    /// payment back.
     fn hub_payments_of(&self, okey: &str) -> Vec<(madar_hub::PaymentLeft, bool)> {
         let Some(hub) = self.hub_running() else {
             return Vec::new();
@@ -1482,6 +1485,7 @@ impl MadarCore {
             .with_conn(|c| ledger::stored(c, ledger::T_ORDER, okey))
             .ok()
             .flatten();
+        let voided = self.hub_sale_is_voided(okey);
         let sold_on = row
             .filter(|r| r.srv_raw.is_some())
             .and_then(|r| ledger::s(&r.raw, "till_id").map(till_key));
@@ -1504,15 +1508,24 @@ impl MadarCore {
             bill.payments
                 .iter()
                 .map(|(id, view)| {
+                    let sale = made.as_ref() == Some(id);
                     let payment = madar_hub::PaymentLeft {
                         payment: id.clone(),
                         view: view.clone(),
-                        left: of(id),
+                        left: if sale && voided { 0 } else { of(id) },
                     };
-                    (payment, made.as_ref() == Some(id))
+                    (payment, sale)
                 })
                 .collect()
         })
+    }
+
+    fn hub_sale_is_voided(&self, okey: &str) -> bool {
+        self.store
+            .with_conn(|c| ledger::stored(c, ledger::T_ORDER, okey))
+            .ok()
+            .flatten()
+            .is_some_and(|r| ledger::s(&r.raw, "status") == Some("voided"))
     }
 
     /// The payment a refund of this sale gives back, and the drawer it leaves:
@@ -1544,6 +1557,11 @@ impl MadarCore {
                 None => Ok(None),
             };
         };
+        // The void gave it back already. The main device has no word for that:
+        // it knows the bill's payments, not which of them the sale was.
+        if sale && self.hub_sale_is_voided(okey) {
+            return Err(self.hub_no(&Refusal::SaleVoided));
+        }
         // One payment: the money leaves this till's drawer, as ever.
         let till = p.view.till.filter(|_| several || !sale);
         let open = |t: &TillId| {
@@ -2259,10 +2277,18 @@ impl MadarCore {
                 view.here = here;
                 view.card = card;
                 view.way_out = way(way_out);
-                view.words = if here {
-                    self.hub_words("hub.being_paid_here", "")
-                } else {
-                    self.hub_words("hub.being_paid", &self.hub_device_name(&by))
+                let name = self.hub_device_name(&by);
+                let far = self
+                    .hub_running()
+                    .and_then(|hub| hub.with(|r| r.node().gone_in_ms(&by)));
+                view.words = match far {
+                    _ if here => self.hub_words("hub.being_paid_here", ""),
+                    Some(ms) => {
+                        let minutes = ((ms + 59_999) / 60_000).max(1).to_string();
+                        let words = self.hub_words("hub.being_paid_far", &name);
+                        words.replace("{minutes}", &minutes)
+                    }
+                    None => self.hub_words("hub.being_paid", &name),
                 };
             }
             Charging::PaymentUnknown {
@@ -2584,8 +2610,20 @@ impl MadarCore {
             .then(|| self.hub_words("hub.asking_far", ""))
     }
 
+    /// The bill on an open Charge sheet was given to this phone through the
+    /// server: seconds left to take its money without asking again. It asks
+    /// again by itself before that. `None`: no clock runs, and always where the
+    /// branch has no hub.
+    pub fn hub_yes_seconds(&self, ticket_id: String) -> Option<u32> {
+        let hub = self.hub_running()?;
+        let bill = self.hub_bill_key(&ticket_id);
+        let ms = hub.with(|r| r.far_left_ms(&bill))?;
+        u32::try_from(ms / 1_000).ok()
+    }
+
     /// Two tills were paid for this sale's bill: which payment is given back?
-    /// Shown as till, time and amount. One, once the sale's own is given back.
+    /// Shown as till, time and amount. One, once the sale's own is given back or
+    /// the sale is voided: the other till's money is still in its drawer.
     /// Empty: there is nothing to pick, and always where the branch has no hub.
     pub fn hub_payments(&self, order_id: String) -> Vec<HubPaymentView> {
         if self.hub_running().is_none() {

@@ -42,6 +42,9 @@ class _Hub extends ChargeFake {
   /// What it says beside a yes: who may have more for the bill.
   String? missing;
 
+  /// Seconds left of a yes that came through the internet.
+  int? left;
+
   /// The answer comes when this does, and what is said meanwhile.
   Completer<String?>? answer;
   String? asking;
@@ -74,6 +77,8 @@ class _Hub extends ChargeFake {
         return mine;
       case #hubAsking:
         return asking;
+      case #hubYesSeconds:
+        return left;
       case #hubTookIt:
         asked.add('took it too');
         return null;
@@ -490,6 +495,73 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
       await settleCharge(tester);
       expect(_barOn(tester), isTrue);
+    });
+  });
+
+  group('a bill held through the internet', () {
+    final notice = find.byKey(const ValueKey('charge.hub.left'));
+    Future<void> second(WidgetTester tester) async {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    /// With the sheet gone no clock is left running.
+    Future<void> close(WidgetTester tester) async {
+      Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+      await settleCharge(tester);
+    }
+
+    testWidgets('shows its last 30 seconds, and not once it is given anew', (
+      tester,
+    ) async {
+      final hub = _Hub()..left = 31;
+      await _open(tester, hub);
+      expect(notice, findsNothing);
+      hub.left = 30;
+      await second(tester);
+      expect(notice, findsOneWidget);
+      expect(find.textContaining('30'), findsWidgets);
+      expect(_barOn(tester), isTrue, reason: 'the yes still stands');
+      hub.left = 12;
+      await second(tester);
+      expect(find.textContaining('12'), findsWidgets);
+      hub.left = 165;
+      await second(tester);
+      expect(notice, findsNothing);
+      expect(hub.asked, ['charge'], reason: 'the core asks again, not this');
+      await close(tester);
+    });
+
+    testWidgets('that runs out is asked for before any money', (tester) async {
+      final hub = _Hub()..left = 1;
+      await _open(tester, hub);
+      hub
+        ..left = 0
+        ..answer = Completer();
+      await second(tester);
+      expect(_barOn(tester), isFalse);
+      expect(hub.asked, ['charge', 'charge']);
+      hub.left = 160;
+      hub.answer!.complete(null);
+      await settleCharge(tester);
+      expect(_barOn(tester), isTrue);
+      await second(tester);
+      expect(hub.asked, ['charge', 'charge']);
+      await close(tester);
+    });
+
+    testWidgets('that runs out with nobody there says where to charge it', (
+      tester,
+    ) async {
+      final hub = _Hub()..left = 1;
+      await _open(tester, hub);
+      hub
+        ..left = 0
+        ..no.add(_no('HUB_PHONE', 'Charge it on Till 1'));
+      await second(tester);
+      await settleCharge(tester);
+      expect(find.text('Charge it on Till 1'), findsOneWidget);
+      expect(_barOn(tester), isFalse);
     });
   });
 

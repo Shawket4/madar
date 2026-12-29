@@ -310,3 +310,49 @@ async fn with_the_hub_off_or_no_phone_nothing_of_it_exists() {
         .any(|d| d.standing == Standing::Carried);
     assert!(!phone);
 }
+
+/// Held through the server: a till in the shop sees which phone has the bill
+/// and for how long, and the phone asks again by itself before its time is up.
+/// Nobody there to answer takes nothing away.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_asks_again_before_its_time_runs_out() {
+    let (asked, mail) = (Asked::default(), Mail::default());
+    let stub = server(&asked, &mail).await;
+    let (a, p, bill, t) = went_out(&stub).await;
+    asks(&a, &p, &bill, &t).await.unwrap();
+    let first = p.hub_yes_seconds(bill.clone()).unwrap();
+    assert!((150..=165).contains(&first), "{first}");
+    assert_eq!(a.hub_yes_seconds(bill.clone()), None);
+    let words = |core: &MadarCore| core.hub_bills()[0].words.clone();
+    assert!(words(&a).contains("in 3 min"), "{}", words(&a));
+    assert_eq!(a.hub_bills()[0].way_out, None);
+    // Early: nothing is asked.
+    p.hub_ask_again().await;
+    assert_eq!(asked.lock().unwrap().held.len(), 1);
+
+    let skew = |core: &MadarCore, by: i64| {
+        core.clock_skew_secs
+            .fetch_add(by, std::sync::atomic::Ordering::Relaxed);
+    };
+    skew(&p, 120);
+    asked.lock().unwrap().silent = true;
+    p.hub_ask_again().await;
+    let left = p.hub_yes_seconds(bill.clone()).unwrap();
+    assert!((1..=45).contains(&left), "{left}");
+    assert_eq!(claims(&p, &bill), [ClaimStatus::Held]);
+    asked.lock().unwrap().silent = false;
+    let again = p.hub_ask_again();
+    tokio::pin!(again);
+    loop {
+        tokio::select! {
+            () = &mut again => break,
+            () = async {
+                a.hub_questions_pass().await;
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            } => {}
+        }
+    }
+    let left = p.hub_yes_seconds(bill.clone()).unwrap();
+    assert!((150..=165).contains(&left), "{left}");
+    assert_eq!(claims(&a, &bill), [ClaimStatus::Held], "the same claim");
+}

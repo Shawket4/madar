@@ -14,6 +14,7 @@ class HubHold {
     required this.ticketId,
     this.held = false,
     this.missing,
+    this.left,
     this.code,
     this.words,
     this.error,
@@ -31,6 +32,10 @@ class HubHold {
   /// Held, and to be read before the money is taken: a phone out of reach may
   /// have more for this bill.
   final String? missing;
+
+  /// Held through the internet, and the time to take the money runs out:
+  /// seconds to go. It is being asked for again meanwhile.
+  final int? left;
 
   /// Why not (`HUB_…`), and in the shop's language.
   final String? code;
@@ -55,6 +60,7 @@ class HubHold {
       other.ticketId == ticketId &&
       other.held == held &&
       other.missing == missing &&
+      other.left == left &&
       other.code == code &&
       other.words == words &&
       other.error == error &&
@@ -67,6 +73,7 @@ class HubHold {
     ticketId,
     held,
     missing,
+    left,
     code,
     words,
     error,
@@ -89,6 +96,9 @@ abstract final class HubRefusal {
   static const claimEnded = 'HUB_CLAIM_ENDED';
 }
 
+/// From here on the time left is shown.
+const _lastSeconds = 30;
+
 /// What is said of a bill that anybody may charge.
 const _free = {'not_sent', 'mail_waiting', 'mail_refused', 'from_server'};
 
@@ -104,6 +114,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   bool _again = false;
   bool _checked = false;
   Timer? _clock;
+
+  /// The bill is held for a time, not for as long as the sheet is up.
+  bool _runsOut = false;
 
   /// The figures the bill was last asked for with.
   Object? _asked;
@@ -212,7 +225,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
         hubLetGoOf(bridge, target);
         return;
       }
-      _set(HubHold(ticketId: id, held: true, missing: missing));
+      _held(HubHold(ticketId: id, held: true, missing: missing));
     } on MadarError catch (e) {
       if (!_live) return;
       final coded = e is MadarError_Forbidden && e.resource.startsWith('HUB_');
@@ -238,6 +251,27 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     }
   }
 
+  /// The bill is this sheet's. Given through the internet it is so for a time:
+  /// that is said at its end, and once it is over the bill is asked for before
+  /// any money is taken.
+  void _held(HubHold now) {
+    final left = _bridge.hubYesSeconds(ticketId: now.ticketId);
+    _runsOut = left != null;
+    if (left == 0) {
+      _set(HubHold(ticketId: now.ticketId));
+      unawaited(ask());
+      return;
+    }
+    _set(
+      HubHold(
+        ticketId: now.ticketId,
+        held: true,
+        missing: now.missing,
+        left: left != null && left <= _lastSeconds ? left : null,
+      ),
+    );
+  }
+
   int? _seconds(String? code) =>
       code == HubRefusal.notReady ? _bridge.hubStartingSeconds() : null;
 
@@ -254,7 +288,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   void _set(HubHold? hold) {
     if (!_live) return;
     state = hold;
-    final waits = hold?.code == HubRefusal.notReady;
+    final waits =
+        hold?.code == HubRefusal.notReady ||
+        ((hold?.held ?? false) && _runsOut);
     if (waits && _clock == null) {
       _clock = Timer.periodic(const Duration(seconds: 1), (_) => _look());
     } else if (!waits && !(hold?.busy ?? false)) {
@@ -289,7 +325,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     if (now.held) {
       final paying = ref.read(checkoutProvider);
       if (paying.isPlacingOrder || paying.outcome != null) return;
-      if (_bridge.hubStillMine(ticketId: now.ticketId)) return;
+      if (_bridge.hubStillMine(ticketId: now.ticketId)) return _held(now);
       _set(
         HubHold(
           ticketId: now.ticketId,
@@ -411,5 +447,5 @@ bool hubBlocks(HubHold? hold) =>
 bool hubSpeaks(HubHold? hold) =>
     hold != null &&
     (hold.held
-        ? hold.missing != null
+        ? hold.missing != null || hold.left != null
         : hold.words != null || hold.error != null || hold.seconds != null);

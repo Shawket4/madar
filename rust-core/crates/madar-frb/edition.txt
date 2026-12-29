@@ -151,6 +151,7 @@ hub_took_it
 hub_unfinished
 hub_unlock
 hub_unlock_desktop
+hub_yes_seconds
 is_authenticated
 is_realtime_subscribed
 is_rtl

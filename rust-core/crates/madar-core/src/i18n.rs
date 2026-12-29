@@ -2679,6 +2679,12 @@ fn en(key: &str) -> Option<&'static str> {
             "No device here can check this PIN now. Try again in a moment."
         }
         "hub.being_paid" => "Being paid on {device}",
+        "hub.being_paid_far" => {
+            "Being paid on {device}, which is out of the shop's Wi-Fi. If nothing more is heard from it, a manager can free the bill in {minutes} min."
+        }
+        "hub.yours_for" => {
+            "{seconds} s left to take this payment. Asking the main device again."
+        }
         "hub.being_paid_here" => "Being paid here",
         "hub.payment_unknown" => {
             "{device} is gone and may have taken a card payment. Check its card machine."
@@ -2768,6 +2774,9 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.reason" => "Why?",
         "review.why_card_marked_by_hand" => "A manager marked this card payment by hand.",
         "review.why_payment_unknown" => "Nobody could say whether the card was charged.",
+        "review.why_refund_over_payment" => {
+            "More money was given back than was left of this payment."
+        }
         "review.why_till_counted_twice" => "This till was counted twice, with different figures.",
         "review.why_kept_for_review" => {
             "The server could not book this. It is kept for the owner."
@@ -5892,6 +5901,12 @@ fn ar(key: &str) -> Option<&'static str> {
             "مفيش جهاز هنا يقدر يراجع الرقم السري دلوقتي. جرّب تاني بعد لحظة."
         }
         "hub.being_paid" => "بتتدفع على {device}",
+        "hub.being_paid_far" => {
+            "بتتدفع على {device}، وهو بره واي فاي الفرع. لو ماوصلش منه حاجة تاني، المدير يقدر يفك الفاتورة بعد {minutes} د."
+        }
+        "hub.yours_for" => {
+            "باقي {seconds} ث تقبض فيهم الفاتورة دي. بيسأل الجهاز الرئيسي تاني."
+        }
         "hub.being_paid_here" => "بتتدفع هنا",
         "hub.payment_unknown" => {
             "{device} فصل، وممكن يكون أخد دفعة بالكارت. راجع ماكينة الكارت بتاعته."
@@ -5969,6 +5984,9 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.reason" => "ليه؟",
         "review.why_card_marked_by_hand" => "المدير سجّل دفعة الكارت دي بإيده.",
         "review.why_payment_unknown" => "محدش قدر يأكد إذا كان الكارت اتخصم.",
+        "review.why_refund_over_payment" => {
+            "اترجعت فلوس أكتر من اللي باقي من الدفعة دي."
+        }
         "review.why_till_counted_twice" => "الدرج ده اتعد مرتين بأرقام مختلفة.",
         "review.why_kept_for_review" => {
             "السيرفر ماقدرش يسجّل العملية دي. محفوظة لصاحب المحل."

@@ -1175,6 +1175,7 @@ void main() {
       WidgetTester tester,
       List<HubPaymentView> payments, {
       bool full = false,
+      int sale = 1042,
     }) async {
       final bridge = _FakeBridge(refundLines: true, fullyRefunded: full)
         ..payments = payments;
@@ -1184,8 +1185,8 @@ void main() {
         bridge: bridge,
         size: _ipad,
         theme: MadarTheme.light(),
-        name: 'ipad-refund-two-payments-$full',
-        then: (t) => _open(t, 1042),
+        name: 'ipad-refund-two-payments-$full-$sale',
+        then: (t) => _open(t, sale),
       );
       final refund = find.widgetWithText(MadarButton, 'Refund');
       await tester.ensureVisible(refund);
@@ -1253,6 +1254,30 @@ void main() {
       expect(amount(tester), 20000);
       await give(tester);
       expect(bridge.refundsAsked.single[#paymentId], 'p-2');
+    });
+
+    testWidgets('and once the sale is voided: only that money, no items', (
+      tester,
+    ) async {
+      final bridge = await open(tester, [other], sale: 1039);
+      expect(amount(tester), 20000);
+      expect(find.byType(MadarStepper), findsNothing);
+      await give(tester);
+      expect(bridge.refundsAsked.single[#paymentId], 'p-2');
+      expect(bridge.refundsAsked.single[#amountMinor], 20000);
+    });
+
+    testWidgets('a voided sale with nobody else paid has nothing to refund', (
+      tester,
+    ) async {
+      await open(tester, [own], sale: 1039);
+      expect(find.byType(MadarAmountField), findsNothing);
+      expect(
+        tester
+            .widget<MadarButton>(find.widgetWithText(MadarButton, 'Refund'))
+            .enabled,
+        isFalse,
+      );
     });
   });
 
