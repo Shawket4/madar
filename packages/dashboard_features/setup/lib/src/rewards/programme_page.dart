@@ -152,7 +152,10 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
             explicitNulls: const {'branch_id'},
           ),
         );
-        if (mounted) setState(() => _earning = null);
+        // A list changed while the save ran stays, still to be saved.
+        if (mounted && identical(_earning, earning)) {
+          setState(() => _earning = null);
+        }
       }
       if (rewards != null) {
         await api.putLoyaltyRewardItems(
@@ -162,7 +165,9 @@ class _ProgrammeFormState extends ConsumerState<ProgrammeForm>
             explicitNulls: const {'branch_id'},
           ),
         );
-        if (mounted) setState(() => _rewards = null);
+        if (mounted && identical(_rewards, rewards)) {
+          setState(() => _rewards = null);
+        }
       }
       if (mounted) DashToast.success(context, t('loyalty.saved'));
     } on Object catch (e) {

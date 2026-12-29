@@ -131,7 +131,7 @@ String newOptionId([Random? random]) {
 
 /// How many may be picked: `min` and an optional cap (`max` null = no cap).
 class DraftPick {
-  const DraftPick({required this.min, this.max});
+  const DraftPick({required this.min, this.max, this.typed = false});
 
   factory DraftPick.fromJson(Map<String, Object?> j) => DraftPick(
     min: _int(j['min']),
@@ -151,6 +151,13 @@ class DraftPick {
   /// NaN when its box could not read it ([ChoiceDraft.readable]).
   final num min;
   final num? max;
+
+  /// Its "Between" boxes were typed in: they stay, whatever the numbers read as
+  /// half way (1 to 1, on the way to 1 to 10).
+  final bool typed;
+
+  /// The radio to show while the rule is edited.
+  PickPreset get shown => typed ? PickPreset.between : preset;
 
   /// The radio this rule reads as.
   PickPreset get preset {
@@ -1034,17 +1041,13 @@ class ChoiceDraft {
           ),
       ],
     );
-    if (e == DraftEffect.replace && !isAmount) {
-      final p = pick ?? const DraftPick(min: 1, max: 1);
-      final single =
-          p.preset == PickPreset.exactlyOne || p.preset == PickPreset.oneAtMost;
-      if (!single) {
-        next = next.copyWith(
-          pick: p.min >= 1
-              ? const DraftPick(min: 1, max: 1)
-              : const DraftPick(min: 0, max: 1),
-        );
-      }
+    final p = pick;
+    if (e == DraftEffect.replace && !isAmount && p != null) {
+      next = next.copyWith(
+        pick: p.min >= 1
+            ? const DraftPick(min: 1, max: 1)
+            : const DraftPick(min: 0, max: 1),
+      );
     }
     return next;
   }

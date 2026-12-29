@@ -554,25 +554,33 @@ class _DealPageState extends ConsumerState<DealPage> {
         error: error,
         onRetry: () => ref.invalidate(dealsProvider),
         retrying: q.isLoading,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          spacing: Space.xl,
-          children: [
-            rule,
-            pool,
-            availability,
-            if (menu.branches.isNotEmpty) branches,
-            if (canEdit)
-              DashSaveBar(
-                dirty: dirty,
-                busy: _saving,
-                onSave: submit,
-                onDiscard: () => _discard(deal),
-                isNew: _isNew,
-                label: _isNew ? t('deals.create') : null,
-              ),
-          ],
+        // A new deal goes on to its own page once saved: nothing typed
+        // meanwhile could be kept.
+        child: ExcludeFocus(
+          excluding: _isNew && _saving,
+          child: AbsorbPointer(
+            absorbing: _isNew && _saving,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              spacing: Space.xl,
+              children: [
+                rule,
+                pool,
+                availability,
+                if (menu.branches.isNotEmpty) branches,
+                if (canEdit)
+                  DashSaveBar(
+                    dirty: dirty,
+                    busy: _saving,
+                    onSave: submit,
+                    onDiscard: () => _discard(deal),
+                    isNew: _isNew,
+                    label: _isNew ? t('deals.create') : null,
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -131,7 +131,8 @@ class _StaffRulesFormState extends ConsumerState<_StaffRulesForm> {
     final api = ref.read(apiProvider).staffPool;
     final container = ProviderScope.containerOf(context, listen: false);
     final provider = staffRulesProvider(widget.orgId);
-    final (:put, :clear) = staffRulesWrites(widget.saved, _v);
+    final sent = _v;
+    final (:put, :clear) = staffRulesWrites(widget.saved, sent);
     setState(() => _saving = true);
     Object? failure;
     try {
@@ -150,7 +151,10 @@ class _StaffRulesFormState extends ConsumerState<_StaffRulesForm> {
     }
     try {
       final now = await container.refresh(provider.future);
-      if (mounted && failure == null) _v = StaffRules.from(now);
+      // What was changed while the save ran stays, still to be saved.
+      if (mounted && failure == null && identical(_v, sent)) {
+        _v = StaffRules.from(now);
+      }
     } on Object {
       // The rows are written; the page says the read failed by itself.
     }

@@ -157,9 +157,22 @@ void main() {
     expect((d.get<String>('name'), d.get<String>('phone')), ('A2', '2'));
     d.set('name', 'B');
     expect(d.dirty, isFalse);
-    d
-      ..set('phone', '3')
-      ..saved();
+    d.set('phone', '3');
+    final sent = d.sent;
+    d.saved(sent);
     expect((d.dirty, d.get<String>('phone')), (false, '3'));
+  });
+
+  test('what is typed while a save runs is still to be saved', () {
+    final d = FormDraft({'name': 'A', 'phone': '1'})..set('name', 'B');
+    final sent = d.sent;
+    d
+      ..set('name', 'C')
+      ..set('phone', '2')
+      ..saved(sent);
+    expect((d.touched('name'), d.touched('phone')), (true, true));
+    expect((d.get<String>('name'), d.get<String>('phone')), ('C', '2'));
+    d.set('name', 'B');
+    expect(d.touched('name'), isFalse);
   });
 }

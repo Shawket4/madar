@@ -305,6 +305,27 @@ class ComboDraft {
     windows: windows ?? this.windows,
   );
 
+  /// This form after a Save of [sent] was answered with [saved]: the answer,
+  /// under every field changed since (the web's `takeFresh`).
+  ComboDraft keptOver(ComboDraft saved, {required ComboDraft sent}) =>
+      ComboDraft(
+        name: name == sent.name ? saved.name : name,
+        nameAr: nameAr == sent.nameAr ? saved.nameAr : nameAr,
+        description: description == sent.description
+            ? saved.description
+            : description,
+        descriptionAr: descriptionAr == sent.descriptionAr
+            ? saved.descriptionAr
+            : descriptionAr,
+        categoryId: categoryId == sent.categoryId
+            ? saved.categoryId
+            : categoryId,
+        isActive: isActive == sent.isActive ? saved.isActive : isActive,
+        price: price == sent.price ? saved.price : price,
+        slots: identical(slots, sent.slots) ? saved.slots : slots,
+        windows: identical(windows, sent.windows) ? saved.windows : windows,
+      );
+
   /// `toWire`: the body Save sends. Call only on a form that passed
   /// [validateCombo].
   ComboWrite toWire() => ComboWrite(

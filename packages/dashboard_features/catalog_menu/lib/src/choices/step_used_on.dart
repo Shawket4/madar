@@ -432,7 +432,7 @@ class _DrinkSettings extends ConsumerWidget {
               child: DashSelect<String>(
                 key: ValueKey('choice-drink-pick-$itemId'),
                 semanticLabel: t('choices.usedOn.howMany'),
-                value: pick == null ? 'same' : pick.preset.name,
+                value: pick == null ? 'same' : pick.shown.name,
                 options: [
                   DashOption(
                     value: 'same',
@@ -466,7 +466,7 @@ class _DrinkSettings extends ConsumerWidget {
                 ),
               ),
             ),
-            if (pick != null && pick.preset == PickPreset.between)
+            if (pick != null && pick.shown == PickPreset.between)
               Row(
                 spacing: Space.sm,
                 children: [
@@ -483,6 +483,7 @@ class _DrinkSettings extends ConsumerWidget {
                           pick: DraftPick(
                             min: dashWhole(v) ?? 0,
                             max: pick.max,
+                            typed: true,
                           ),
                         ),
                       ),
@@ -501,7 +502,11 @@ class _DrinkSettings extends ConsumerWidget {
                       semanticLabel: t('choices.options.and'),
                       onChanged: (v) => set(
                         (x) => x.copyWith(
-                          pick: DraftPick(min: pick.min, max: dashWhole(v)),
+                          pick: DraftPick(
+                            min: pick.min,
+                            max: dashWhole(v),
+                            typed: true,
+                          ),
                         ),
                       ),
                     ),
@@ -519,7 +524,7 @@ class _DrinkSettings extends ConsumerWidget {
             ),
             for (final label in sizes)
               _SizeRow(
-                label: label,
+                label: sizeLabelText(label, t('recipes.oneSize')),
                 size:
                     u.sizes.where((z) => z.label == label).firstOrNull ??
                     DraftSize(label: label),

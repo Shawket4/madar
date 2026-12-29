@@ -179,6 +179,7 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
       );
       if (!mounted) return;
     }
+    final sent = _d.sent;
     setState(() {
       _busy = true;
       _failed = null;
@@ -208,7 +209,7 @@ class _EmploymentFormState extends ConsumerState<_EmploymentForm> {
       );
       invalidatePeople(bus);
       if (!mounted) return;
-      _d.saved();
+      _d.saved(sent);
       DashToast.success(context, t('staff.employeeSaved'));
     } on Object catch (x) {
       _failed = orgErrorWords(x, t);

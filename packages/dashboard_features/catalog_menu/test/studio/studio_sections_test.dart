@@ -931,6 +931,25 @@ void main() {
       await h.flushTimers();
     });
 
+    testWidgets('"Between 1 and 10" keeps its boxes on the way', (
+      tester,
+    ) async {
+      final h = await pumpStudio(tester);
+      final most = find.descendant(
+        of: groupCard('extras'),
+        matching: find.bySemanticsLabel(h.t('choices.options.most')),
+      );
+      await pickRule(h, 'Extras', 'Between');
+      await h.enterText(most, '1');
+      await h.enterText(most, '10');
+      await tapSave(h);
+      final e = (lastBody(h, 'PUT', groupsT)['groups']! as List)
+          .cast<Map<String, Object?>>()
+          .firstWhere((g) => g['group_id'] == MenuSeedIds.group('extras'));
+      expect((e['min_override'], e['max_override']), (1, 10));
+      await h.flushTimers();
+    });
+
     testWidgets('MENU-STUDIO-082 attach: active, reusable, not attached', (
       tester,
     ) async {
