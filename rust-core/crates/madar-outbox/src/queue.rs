@@ -301,6 +301,29 @@ impl Outbox<'_> {
         Ok(rows)
     }
 
+    /// The rows queued after `seq`, sent or not, oldest first: for a reader that
+    /// follows the queue.
+    pub fn queued_after(&self, seq: i64, limit: i64) -> rusqlite::Result<Vec<OutboxItem>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {COLS} FROM outbox WHERE seq > ?1 ORDER BY seq ASC LIMIT ?2"
+        ))?;
+        let rows = stmt.query_map([seq, limit], map_item)?;
+        rows.collect()
+    }
+
+    /// Where a follower starts: before the oldest row not sent yet, else after
+    /// the newest.
+    pub fn follow_from(&self) -> rusqlite::Result<i64> {
+        self.lock().query_row(
+            "SELECT COALESCE( \
+               (SELECT MIN(seq) - 1 FROM outbox WHERE status IN ('pending','inflight','dead')), \
+               (SELECT MAX(seq) FROM outbox), 0)",
+            [],
+            |r| r.get(0),
+        )
+    }
+
     /// The same rows [`list_active`](Self::list_active) returns, narrowed to the
     /// given op types by SQL rather than by the caller.
     ///

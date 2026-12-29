@@ -236,3 +236,44 @@ async fn a_write_rings_the_pump_and_a_rolled_back_one_does_not() {
     f.q().mark_retry_no_count(seq, 5).unwrap();
     assert!(rang().await, "a retry set");
 }
+
+/// A follower of the queue sees every row once, sent or not, in order, and one
+/// that starts late starts at the oldest row that has not gone yet.
+#[test]
+fn a_follower_starts_at_the_oldest_row_that_has_not_gone() {
+    let f = File::new();
+    let q = f.q();
+    assert_eq!(q.follow_from().unwrap(), 0, "nothing was ever queued");
+    let seqs: Vec<i64> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|id| {
+            q.enqueue(&NewOutboxOp {
+                id: (*id).into(),
+                op_type: "bump_kitchen".into(),
+                idempotency_key: (*id).into(),
+                payload: "{}".into(),
+                event_at: "2026-12-29T10:00:00Z".into(),
+                ..Default::default()
+            })
+            .unwrap()
+        })
+        .collect();
+    let gone = |id: &str| {
+        let c = f.conn.lock().unwrap();
+        c.execute("UPDATE outbox SET status='acked' WHERE id=?1", [id])
+            .unwrap();
+    };
+    gone("a");
+    gone("c");
+    assert_eq!(q.follow_from().unwrap(), seqs[1] - 1);
+    let ids = |seq, n| -> Vec<String> {
+        let rows = q.queued_after(seq, n).unwrap();
+        rows.into_iter().map(|r| r.id).collect()
+    };
+    assert_eq!(ids(seqs[0], 10), ["b", "c", "d"]);
+    assert_eq!(ids(seqs[0], 1), ["b"]);
+    gone("b");
+    gone("d");
+    assert_eq!(q.follow_from().unwrap(), seqs[3], "all of it went");
+    assert!(ids(seqs[3], 10).is_empty());
+}
