@@ -23,8 +23,8 @@ jobs:
       matrix:
         include:
           - { name: main, ref: adba439517eab328a22ada01d4a805c9970f67c3, hub: "" }
-          - { name: next before the hub, ref: E6 }
-          - { name: next with the hub, ref: H8, hub: "1" }
+          - { name: next before the hub, ref: e6e424fdbc5fc45064ed218380e71a92f368af89 }
+          - { name: next with the hub, ref: 8436936be7f91788940428409d6f4119aafc6fd5, hub: "1" }
     steps:
       - uses: actions/checkout@v7
         with: { path: here }
