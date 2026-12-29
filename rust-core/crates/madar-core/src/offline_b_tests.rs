@@ -2530,6 +2530,15 @@ async fn a_till_not_held_here_is_filled_in_the_background() {
 /// A new tablet, its past tills listed by the history backfill: one closed till
 /// whose sale of 100.00 and report answer `status`.
 async fn past_till_without_its_sales(status: u16) -> (Stub, std::sync::Arc<crate::MadarCore>) {
+    past_till_answering(status, true, false).await
+}
+
+/// The same, with or without that sale, its report sent or kept back.
+async fn past_till_answering(
+    status: u16,
+    sales: bool,
+    withheld: bool,
+) -> (Stub, std::sync::Arc<crate::MadarCore>) {
     const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
     let id = |s: &str| uuid::Uuid::parse_str(s).unwrap();
     let till = madar_api::models::Till {
@@ -2547,7 +2556,7 @@ async fn past_till_without_its_sales(status: u16) -> (Stub, std::sync::Arc<crate
         total_pages: 1,
     })
     .unwrap();
-    let orders = serde_json::to_value(madar_api::models::PaginatedOrders {
+    let mut orders = serde_json::to_value(madar_api::models::PaginatedOrders {
         data: vec![madar_api::models::Order {
             id: id("00000000-0000-0000-0000-00000000fa60"),
             branch_id: id(testkit::BRANCH),
@@ -2567,6 +2576,9 @@ async fn past_till_without_its_sales(status: u16) -> (Stub, std::sync::Arc<crate
         ..Default::default()
     })
     .unwrap();
+    if !sales {
+        orders["data"] = serde_json::json!([]);
+    }
     let report = serde_json::to_value(madar_api::models::TillReportResponse {
         till: Box::new(till),
         total_payments: 10_000,
@@ -2579,6 +2591,8 @@ async fn past_till_without_its_sales(status: u16) -> (Stub, std::sync::Arc<crate
             Some(StubResponse::json(200, tills.clone()))
         } else if r.path.starts_with("/orders?") && r.path.contains(PAST) {
             answer(&orders)
+        } else if withheld && r.path.starts_with(&format!("/tills/{PAST}/report")) {
+            Some(figures_hidden())
         } else if r.path.starts_with(&format!("/tills/{PAST}/report")) {
             answer(&report)
         } else {
@@ -2621,6 +2635,157 @@ async fn a_past_till_without_its_sales_here_is_not_a_till_without_sales() {
     let (_stub, core) = past_till_without_its_sales(503).await;
     assert!(core.list_orders_for_till(PAST.into()).await.is_err());
     assert!(core.till_report_for(PAST.into()).await.is_err());
+}
+
+/// The shop hides a closed till's expected cash from the person signed in
+/// (`till_close_report`, owner 2026-12-29): the server keeps the report back.
+fn hide_till_close_report(core: &std::sync::Arc<crate::MadarCore>, on: bool) {
+    let rule = if on { "hide" } else { "show" };
+    seed_rows(
+        core,
+        &[(
+            "teller",
+            serde_json::json!({"id": testkit::TELLER, "till_close_report": rule}),
+        )],
+    );
+}
+
+fn figures_hidden() -> StubResponse {
+    StubResponse::json(
+        403,
+        serde_json::json!({"error": "kept", "error_ar": "kept", "code": "TILL_FIGURES_HIDDEN"}),
+    )
+}
+
+/// A report the server keeps from this person is asked for once, not at every
+/// read or pull, though the till's sales go on arriving; the report stored for
+/// somebody else stays, and whoever may see it still gets it.
+#[tokio::test]
+async fn a_report_kept_from_this_person_is_not_asked_for_again_and_again() {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa5a";
+    let shown = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let show = shown.clone();
+    let report = serde_json::to_value(madar_api::models::TillReportResponse {
+        till: Box::new(madar_api::models::Till {
+            id: uuid::Uuid::parse_str(PAST).unwrap(),
+            status: madar_api::models::TillStatus::Closed,
+            ..Default::default()
+        }),
+        expected_cash: 1_000,
+        ..Default::default()
+    })
+    .unwrap();
+    let stub = Stub::start(move |r| {
+        if r.path.starts_with("/orders?") {
+            Some(StubResponse::json(
+                200,
+                serde_json::to_value(madar_api::models::PaginatedOrders::default()).unwrap(),
+            ))
+        } else if r.path.contains("/report") {
+            Some(if show.load(std::sync::atomic::Ordering::SeqCst) {
+                StubResponse::json(200, report.clone())
+            } else {
+                figures_hidden()
+            })
+        } else {
+            None
+        }
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_online(true);
+    hide_till_close_report(&core, true);
+    let asked = || stub.requests("/tills/").len();
+
+    // As after a fill by a person with "show" earlier in the run: the 30
+    // seconds between fills no longer hold it back.
+    core.branch_fills.mark_till_filled(PAST, -1);
+    for _ in 0..5 {
+        core.fill_till_soon(PAST);
+        tokio::time::sleep(Duration::from_millis(60)).await;
+    }
+    assert_eq!(asked(), 1, "asked once");
+    core.parity_check_till(PAST).await;
+    assert_eq!(asked(), 2);
+
+    // Somebody who sees it asks for it.
+    shown.store(true, std::sync::atomic::Ordering::SeqCst);
+    hide_till_close_report(&core, false);
+    core.fill_till_soon(PAST);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(asked(), 3, "show: asked again");
+    let expected = |core: &crate::MadarCore| {
+        crate::ledger::views::stored_till_report(&core.store, PAST).map(|r| r.expected_cash)
+    };
+    assert_eq!(expected(&core), Some(1_000));
+
+    // Back to the first person: the stored report stays for the other.
+    shown.store(false, std::sync::atomic::Ordering::SeqCst);
+    hide_till_close_report(&core, true);
+    core.fill_till(PAST).await;
+    assert_eq!(expected(&core), Some(1_000));
+}
+
+/// Its sales came and only the report was kept back: the past till opens with
+/// its orders, and one without sales says so instead of "not here yet".
+#[tokio::test]
+async fn a_past_till_opens_without_the_report_the_server_keeps_back() {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
+    for sales in [true, false] {
+        let (stub, core) = past_till_answering(200, sales, true).await;
+        hide_till_close_report(&core, true);
+        let orders = core.list_orders_for_till(PAST.into()).await.unwrap();
+        assert_eq!(orders.len(), usize::from(sales));
+        core.list_orders_for_till(PAST.into()).await.unwrap();
+        assert_eq!(stub.requests(&format!("/tills/{PAST}/report")).len(), 1);
+    }
+}
+
+/// The history list first fetched by a person the figures are kept from does
+/// not leave them out for the next one, who sees them.
+#[tokio::test]
+async fn figures_kept_from_one_person_come_for_the_next() {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
+    let till = |system: Option<i64>| madar_api::models::PaginatedTills {
+        data: vec![madar_api::models::Till {
+            id: uuid::Uuid::parse_str(PAST).unwrap(),
+            branch_id: uuid::Uuid::parse_str(testkit::BRANCH).unwrap(),
+            status: madar_api::models::TillStatus::Closed,
+            opening_cash: 20_000,
+            closing_cash_system: system.map(Some),
+            cash_discrepancy: system.map(|_| Some(-34)),
+            ..Default::default()
+        }],
+        page: 1,
+        per_page: 50,
+        total: 1,
+        total_pages: 1,
+    };
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let n = asked.clone();
+    let stub = Stub::start(move |r| {
+        r.path.starts_with("/tills/branches/").then(|| {
+            let first = n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+            let page = till((!first).then_some(30_000));
+            StubResponse::json(200, serde_json::to_value(page).unwrap())
+        })
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_online(true);
+    let held = || {
+        crate::till::record(&core.store, PAST)
+            .unwrap()
+            .closing_cash_system
+    };
+    hide_till_close_report(&core, true);
+    core.backfill_till_history(testkit::BRANCH).await;
+    assert_eq!(held(), None);
+    // The next person's session: its own one attempt.
+    core.branch_fills.reset();
+    hide_till_close_report(&core, false);
+    core.backfill_till_history(testkit::BRANCH).await;
+    assert_eq!(held(), Some(30_000));
 }
 
 /// The reads that are online by nature (a search across tills, a points

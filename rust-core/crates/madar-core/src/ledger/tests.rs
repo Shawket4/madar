@@ -277,6 +277,63 @@ fn ack(store: &Store, id: &str, body: Option<Value>) {
         .unwrap();
 }
 
+/// The answer to a close leaves the expected cash out for a person the shop
+/// hides it from: it never blanks the figures the feed brought first, which
+/// others at this device may see, and the close itself still lands.
+#[test]
+fn a_close_answered_without_its_figures_keeps_the_ones_held() {
+    let row = |system: Value, difference: Value, status: Value| {
+        json!({"id": TILL, "branch_id": BRANCH, "status": "closed", "opening_cash": 1000,
+               "closing_cash_declared": 1450, "closed_at": "2026-09-14T09:00:00Z",
+               "closing_cash_system": system, "cash_discrepancy": difference,
+               "reconciliation_status": status, "disagreement_count": i64::from(difference.is_i64())})
+    };
+    let full = row(json!(1500), json!(-50), json!("disagreed"));
+    let bare = row(Value::Null, Value::Null, Value::Null);
+    // The feed's row lands before the answer, or after it.
+    for feed_first in [true, false] {
+        let store = Store::open("").unwrap();
+        open_till(&store, 1000);
+        let mut close = outbox_item(&store, TILL);
+        close.op_type = "close_till".into();
+        ack(&store, TILL, None);
+        let feed = || {
+            store
+                .with_tx(|tx| {
+                    write_row(tx, T_TILL, TILL, &full, Origin::Feed(5), Some(&full))?;
+                    Ok(())
+                })
+                .unwrap()
+        };
+        if feed_first {
+            feed();
+        }
+        store
+            .with_tx(|tx| {
+                fold::fold(
+                    tx,
+                    &close,
+                    Some(&json!({"till": bare, "reconciliation": []})),
+                    &[],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        if !feed_first {
+            feed();
+        }
+        let got = store
+            .with_conn(|c| Ok(stored(c, T_TILL, TILL)?.unwrap().raw))
+            .unwrap();
+        assert_eq!(got["status"], "closed");
+        assert_eq!(got["closing_cash_system"], 1500, "{feed_first}");
+        assert_eq!(got["cash_discrepancy"], -50);
+        assert_eq!(got["reconciliation_status"], "disagreed");
+        assert_eq!(got["disagreement_count"], 1);
+        assert_eq!(got["closing_cash_declared"], 1450);
+    }
+}
+
 /// The audit's double count: the server applied the sale, the response was lost
 /// (the op goes back to pending), the feed shows the sale, and the op is re-sent
 /// and acked. One row, counted once, at every step.
