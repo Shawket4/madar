@@ -227,9 +227,7 @@ class _Line extends StatelessWidget {
             child: Text(
               l.note == null
                   ? tr('staff.waived_short')
-                  : tr('staff.waived', {
-                      'note': waivedWhy(l, arabic: isAr)!,
-                    }),
+                  : tr('staff.waived', {'note': waivedWhy(l, arabic: isAr)!}),
               style: MadarType.bodySm.copyWith(
                 color: context.madarColors.textMuted,
               ),

@@ -59,10 +59,7 @@ void main() {
       coreWord('staff.waived_covered', arabic: true),
     );
     expect(waivedWhy(covered, arabic: true), contains('طلب'));
-    expect(
-      waivedWhy(covered, arabic: false),
-      coreWord('staff.waived_covered', arabic: false),
-    );
+    expect(waivedWhy(covered, arabic: false), coreWord('staff.waived_covered'));
     covered.note = 'Hospital visit';
     expect(waivedWhy(covered, arabic: true), 'Hospital visit');
   });
