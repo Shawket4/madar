@@ -49,6 +49,9 @@ use crate::{changes, checkout, i18n, session, tickets, MadarCore};
 const TICK: Duration = Duration::from_millis(250);
 /// How often the people and their rights are read again.
 const PEOPLE_EVERY_MS: i64 = 30_000;
+/// How long the bill's own copy is waited for before the cashier goes on with
+/// the figure shown.
+const READ_AGAIN_MS: i64 = 5_000;
 /// How long an approval lives, and the PIN typed for it here.
 const PIN_KEPT_MS: i64 = 10 * 60_000;
 /// The last queue row in the log.
@@ -95,6 +98,7 @@ struct Differs {
     shown: usize,
     log: usize,
     pull: Option<String>,
+    at_ms: i64,
 }
 
 /// The running hub and what is remembered around it.
@@ -1444,12 +1448,21 @@ impl MadarCore {
             let key = format!("{}{b}", crate::sync_pull::K_LAST_OK);
             self.store.kv_get(&key).ok().flatten()
         });
-        let now = Differs { shown, log, pull };
+        let now = Differs {
+            shown,
+            log,
+            pull,
+            at_ms: self.corrected_now_ms(),
+        };
         let mut differs = lock(&self.hub.running.differs);
         let online = self.current_session().is_some_and(|s| s.online);
-        let read_since = differs
-            .get(bill)
-            .is_some_and(|b| b.shown == shown && b.log == log && (!online || b.pull != now.pull));
+        // A server that is there and does not answer holds nobody up for long.
+        let long_ago =
+            |b: &Differs| !(0..READ_AGAIN_MS).contains(&now.at_ms.saturating_sub(b.at_ms));
+        let read_since = differs.get(bill).is_some_and(|b| {
+            let read = !online || b.pull != now.pull || long_ago(b);
+            b.shown == shown && b.log == log && read
+        });
         if read_since {
             return Ok(());
         }

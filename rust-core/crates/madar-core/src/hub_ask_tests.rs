@@ -223,7 +223,12 @@ async fn a_bill_that_stays_different_is_charged_as_shown_and_recorded() {
     };
     let hub = a.hub_running().unwrap();
     hub.with(|r| r.record(vec![unseen])).unwrap();
+    // The internet is there and the server never answers the read.
+    a.set_online(true);
     assert!(is_changed(charge(&a, &bill, &t).await));
+    a.set_online(true);
+    a.clock_skew_secs
+        .fetch_add(6, std::sync::atomic::Ordering::Relaxed);
     charge(&a, &bill, &t).await.unwrap();
     settle(&a, &bill, &t, CASH).await.unwrap();
     let sent = queued(&a, "settle_open_ticket");
@@ -445,6 +450,8 @@ async fn no_credential_is_not_offline() {
     }
     assert!(stub.requests("/sync/hub").is_empty());
     assert!(a.current_session().unwrap().online, "it is there");
+    let fails = &a.offline_probe_fails;
+    assert_eq!(fails.load(std::sync::atomic::Ordering::Relaxed), 0);
     assert_eq!(
         a.hub_status().problem,
         crate::i18n::tr("en", "hub.no_credential")
