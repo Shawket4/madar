@@ -18,7 +18,7 @@
     "pending_other": "{{count}} إنهاء بانتظار المزامنة"
   },
   "source": {
-    "table": "طاولة {{table}}",
+    "table": "طاولة \u2068{{table}}\u2069",
     "takeaway": "تيك أواي",
     "online": "أونلاين",
     "dineIn": "صالة"
@@ -56,8 +56,7 @@
       "cooking": "قيد التحضير",
       "done": "تم"
     },
-    "handOff": "تسليم",
-    "reprint": "إعادة طباعة البون"
+    "handOff": "تسليم"
   },
   "setup": {
     "title": "إعداد شاشة المطبخ",

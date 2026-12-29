@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useTranslation } from "react-i18next";
-import { BellRing, HandPlatter, Printer, Soup } from "lucide-react-native";
+import { BellRing, HandPlatter, Soup } from "lucide-react-native";
 
 import { useKitchen } from "@/data/store";
 import type { KitchenPart } from "@/data/types";
@@ -103,8 +103,8 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon size={16} color={c.mutedForeground} />
-        <Txt size={15} weight="semibold">{sourceLabel(t, order)}</Txt>
-        {order.waiter ? <Txt size={14} muted>· {order.waiter}</Txt> : null}
+        <Txt size={15} weight="semibold" numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{sourceLabel(t, order)}</Txt>
+        {order.waiter ? <Txt size={14} muted numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>· {order.waiter}</Txt> : null}
       </View>
 
       <View style={{ gap: 6 }}>
@@ -130,14 +130,9 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
             <BellRing size={16} color={c.success} />
             <Txt size={14} weight="medium" color={c.success}>{t("expo.ready")}</Txt>
           </View>
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            <Button size="lg" variant="success" icon={HandPlatter} grow onPress={() => handOff(order.orderId)}>{t("expo.handOff")}</Button>
-            <Button size="icon-lg" variant="outline" icon={Printer} label={t("expo.reprint")} />
-          </View>
+          <Button size="lg" variant="success" icon={HandPlatter} onPress={() => handOff(order.orderId)}>{t("expo.handOff")}</Button>
         </View>
-      ) : (
-        <Button size="default" variant="ghost" icon={Printer} style={{ alignSelf: "flex-start" }}>{t("expo.reprint")}</Button>
-      )}
+      ) : null}
     </View>
   );
 }

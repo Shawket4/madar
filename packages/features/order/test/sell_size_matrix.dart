@@ -126,6 +126,8 @@ const _sizeDevices = <_SizeDevice>[
     Size(1280, 658),
     platform: TargetPlatform.windows,
   ),
+  // The narrowest phone sold.
+  _SizeDevice('phone320', Size(320, 640)),
 ];
 
 /// One case of the matrix.

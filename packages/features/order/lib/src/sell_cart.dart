@@ -15,6 +15,7 @@
 // What it does not carry, on purpose: a discount row (that is Charge's), a tax
 // row (also Charge's), a tip card, or a table picker (the Floor does that).
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
@@ -656,20 +657,53 @@ class _CartHeader extends StatelessWidget {
             CartAnchorPad(
               child: MadarIcon('cart', tint: colors.accent, size: IconSize.lg),
             ),
-            if (parked case final strip?) ...[
-              // "Order" keeps its own width (one short word) and the chips,
-              // or the folded button, take the rest.
-              titleText,
-              ?count,
+            if (parked case final strip?)
               Expanded(
-                child: density == CartDensity.icons
-                    ? Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: strip,
-                      )
-                    : strip,
-              ),
-            ] else
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    // "Order" keeps its own width (one short word) and the
+                    // chips, or the folded button, take the rest; it gives way
+                    // only for the folded button's glyph and its figure.
+                    final button =
+                        IconSize.xs +
+                        Space.xs +
+                        Space.sm * 2 +
+                        MediaQuery.textScalerOf(
+                          context,
+                        ).scale(kParkedFigureWidth);
+                    return Row(
+                      spacing: Space.sm,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(
+                              0,
+                              box.maxWidth - button - Space.sm,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: Space.sm,
+                            children: [
+                              Flexible(child: titleText),
+                              ?count,
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: density == CartDensity.icons
+                              ? Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: strip,
+                                )
+                              : strip,
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              )
+            else
               Expanded(
                 child: Row(
                   spacing: Space.sm,
