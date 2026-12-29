@@ -28,6 +28,9 @@ class _Hub extends ChargeFake {
   ApprovalView? approval;
   String? reference;
 
+  /// What it says beside a yes: who may have more for the bill.
+  String? missing;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final a = invocation.namedArguments;
@@ -41,8 +44,8 @@ class _Hub extends ChargeFake {
       case #hubCharge:
         asked.add('charge${a[#checked] == true ? ' checked' : ''}');
         return no.isEmpty
-            ? Future<void>.value()
-            : Future<void>.error(no.removeAt(0));
+            ? Future<String?>.value(missing)
+            : Future<String?>.error(no.removeAt(0));
       case #hubCardStarted:
         asked.add('card');
         return null;
@@ -148,6 +151,17 @@ void main() {
     await settleCharge(tester);
     expect(await pending, isNull);
     expect(hub.asked, ['charge', 'let go']);
+  });
+
+  testWidgets('a phone out of reach may have more: said, and Charge works', (
+    tester,
+  ) async {
+    const words = "Offline, and may have more for this bill: Ahmed's phone";
+    final hub = _Hub()..missing = words;
+    await _open(tester, hub);
+    expect(find.text(words), findsOneWidget);
+    expect(_barOn(tester), isTrue);
+    expect(find.byKey(const ValueKey('charge.hub.act')), findsNothing);
   });
 
   testWidgets('being paid on another till: said, Charge waits, and it is '

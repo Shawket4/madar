@@ -392,7 +392,8 @@ impl MadarBridge {
 
     /// The Charge sheet opened, or its figures changed: nobody else can charge
     /// the bill until it is paid or let go. `checked`: the cashier looked,
-    /// after "may have taken payment".
+    /// after "may have taken payment". What comes back is to be read before
+    /// the money is taken.
     #[allow(clippy::too_many_arguments)]
     pub async fn hub_charge(
         &self,
@@ -403,7 +404,7 @@ impl MadarBridge {
         discount_value: Option<f64>,
         waive_service: bool,
         checked: bool,
-    ) -> Result<(), MadarError> {
+    ) -> Result<Option<String>, MadarError> {
         self.inner
             .hub_charge(
                 ticket_id,

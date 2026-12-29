@@ -21,6 +21,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
+import 'package:feature_checkout/src/hub_hold_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -432,7 +433,8 @@ class _FakeBridge implements MadarBridge {
         case #hubStartingSeconds:
           return hubSeconds;
         case #hubCharge:
-          return Future<void>.error(
+          if (bill.state == 'held') return Future<String?>.value(bill.words);
+          return Future<String?>.error(
             MadarError.forbidden(resource: bill.state, action: bill.words),
           );
         case #hubLetGo:
@@ -1260,6 +1262,7 @@ void main() {
     ),
     ('check', 'HUB_CHECK_FIRST', 'hub.check_first', null, null),
     ('starting', 'HUB_NOT_READY', 'hub.not_ready', null, 12),
+    ('missing', 'held', 'hub.may_have_more', null, null),
   ]) {
     for (final (device, size) in [('phone', _phone), ('ipad', _ipad)]) {
       for (final rtl in [false, true]) {
@@ -1295,16 +1298,14 @@ void main() {
           expect(
             find
                 .descendant(
-                  of: find.byKey(const ValueKey('charge.hub')),
+                  of: find.byType(HubHoldPanel),
                   matching: find.byType(NoticeBanner),
                 )
                 .hitTestable(),
             findsOneWidget,
           );
-          expect(
-            tester.widget<MadarMoneyBar>(find.byType(MadarMoneyBar)).enabled,
-            isFalse,
-          );
+          final bar = tester.widget<MadarMoneyBar>(find.byType(MadarMoneyBar));
+          if (code != 'held') expect(bar.enabled, isFalse);
           await _capture(tester, shot);
           Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
           await _settle(tester);

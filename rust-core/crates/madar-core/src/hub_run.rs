@@ -1298,6 +1298,8 @@ impl MadarCore {
     /// The Charge sheet opened: nobody else can charge this bill until it is
     /// paid or let go. The same figures the settle gets. `checked`: the cashier
     /// looked, after "may have taken payment". Nothing where there is no hub.
+    /// `Some`: it is theirs, and this is to be read before the money is taken (a
+    /// phone out of reach may have more for the bill).
     #[allow(clippy::too_many_arguments)]
     pub async fn hub_charge(
         &self,
@@ -1308,10 +1310,10 @@ impl MadarCore {
         discount_value: Option<f64>,
         waive_service: bool,
         checked: bool,
-    ) -> Result<(), CoreError> {
-        if self.hub_running().is_none() {
-            return Ok(());
-        }
+    ) -> Result<Option<String>, CoreError> {
+        let Some(hub) = self.hub_running() else {
+            return Ok(None);
+        };
         if self.cached_ticket(&ticket_id).is_none() {
             return Err(self.hub_bill_changed());
         }
@@ -1332,8 +1334,13 @@ impl MadarCore {
                 )
             });
         self.hub_claim(&ticket_id, &till_id, &collect, checked)
-            .await
-            .map(|_| ())
+            .await?;
+        let away = hub.may_be_missing(&self.hub_bill_key(&ticket_id));
+        if away.is_empty() {
+            return Ok(None);
+        }
+        let names: Vec<String> = away.iter().map(|d| self.hub_device_name(d)).collect();
+        Ok(Some(self.hub_words("hub.may_have_more", &names.join(" · "))))
     }
 
     /// The guest's card is going into the machine.

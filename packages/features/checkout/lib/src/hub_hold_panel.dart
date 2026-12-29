@@ -12,15 +12,24 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 /// Why this bill cannot be charged here now, and the way out of it: wait, say
 /// "I checked", free it, or look at the card machine of a till that is gone.
-/// Nothing at all while the bill is held, and where the shop has no main
-/// device.
+/// While the bill is held, only a phone out of reach that may have more for
+/// it. Nothing at all where the shop has no main device.
 class HubHoldPanel extends ConsumerWidget {
   const HubHoldPanel({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hold = ref.watch(hubHoldProvider);
-    if (hold == null || hold.held) return const SizedBox.shrink();
+    if (hold == null) return const SizedBox.shrink();
+    if (hold.held) {
+      final missing = hold.missing;
+      if (missing == null) return const SizedBox.shrink();
+      return NoticeBanner(
+        key: const ValueKey('charge.hub.missing'),
+        text: missing,
+        icon: 'exclamationmark.circle',
+      );
+    }
     final bridge = ref.bridge;
     final notifier = ref.read(hubHoldProvider.notifier);
     String tr(String key) => chargeTr(bridge, key);

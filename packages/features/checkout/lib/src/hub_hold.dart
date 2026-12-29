@@ -13,6 +13,7 @@ class HubHold {
   const HubHold({
     required this.ticketId,
     this.held = false,
+    this.missing,
     this.code,
     this.words,
     this.error,
@@ -26,6 +27,10 @@ class HubHold {
 
   /// It is this sheet's to charge: nobody else in the shop can take its money.
   final bool held;
+
+  /// Held, and to be read before the money is taken: a phone out of reach may
+  /// have more for this bill.
+  final String? missing;
 
   /// Why not (`HUB_…`), and in the shop's language.
   final String? code;
@@ -49,6 +54,7 @@ class HubHold {
       other is HubHold &&
       other.ticketId == ticketId &&
       other.held == held &&
+      other.missing == missing &&
       other.code == code &&
       other.words == words &&
       other.error == error &&
@@ -57,8 +63,17 @@ class HubHold {
       other.busy == busy;
 
   @override
-  int get hashCode =>
-      Object.hash(ticketId, held, code, words, error, seconds, wayOut, busy);
+  int get hashCode => Object.hash(
+    ticketId,
+    held,
+    missing,
+    code,
+    words,
+    error,
+    seconds,
+    wayOut,
+    busy,
+  );
 }
 
 /// The refusals of the main device this sheet does something about.
@@ -156,10 +171,17 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     final id = target.ticket.id;
     final was = state?.ticketId == id ? state : null;
     // Held already: a change of figures does not blink the bar.
-    _set(HubHold(ticketId: id, held: was?.held ?? false, busy: true));
+    _set(
+      HubHold(
+        ticketId: id,
+        held: was?.held ?? false,
+        missing: was?.missing,
+        busy: true,
+      ),
+    );
     final bridge = _bridge;
     try {
-      await bridge.hubCharge(
+      final missing = await bridge.hubCharge(
         ticketId: id,
         tillId: till,
         loyaltyRedemptions: s.rewardRedemptions,
@@ -174,7 +196,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
         hubLetGoOf(bridge, target);
         return;
       }
-      _set(HubHold(ticketId: id, held: true));
+      _set(HubHold(ticketId: id, held: true, missing: missing));
     } on MadarError catch (e) {
       if (!_live) return;
       final coded = e is MadarError_Forbidden && e.resource.startsWith('HUB_');
@@ -310,5 +332,6 @@ bool hubBlocks(HubHold? hold) =>
 /// Whether there is something to read about it on the sheet.
 bool hubSpeaks(HubHold? hold) =>
     hold != null &&
-    !hold.held &&
-    (hold.words != null || hold.error != null || hold.seconds != null);
+    (hold.held
+        ? hold.missing != null
+        : hold.words != null || hold.error != null || hold.seconds != null);

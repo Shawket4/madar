@@ -2709,6 +2709,7 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.i_checked" => "I checked, charge it",
         "hub.card_going" => "The card is in the machine",
         "hub.card_declined" => "The card was declined",
+        "hub.may_have_more" => "Offline, and may have more for this bill: {device}",
         "review.why_card_marked_by_hand" => "A manager marked this card payment by hand.",
         "review.why_payment_unknown" => "Nobody could say whether the card was charged.",
         "review.why_kept_for_review" => {
@@ -5853,6 +5854,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.i_checked" => "راجعت، اقبض",
         "hub.card_going" => "الكارت في الماكينة",
         "hub.card_declined" => "الكارت اترفض",
+        "hub.may_have_more" => "مش متصل، وممكن يكون عليه طلبات تانية للفاتورة دي: {device}",
         "review.why_card_marked_by_hand" => "المدير سجّل دفعة الكارت دي بإيده.",
         "review.why_payment_unknown" => "محدش قدر يأكد إذا كان الكارت اتخصم.",
         "review.why_kept_for_review" => {

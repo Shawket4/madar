@@ -118,6 +118,7 @@ async fn open_till(core: &MadarCore) -> String {
 async fn charge(core: &MadarCore, bill: &str, till: &str) -> Result<(), CoreError> {
     core.hub_charge(bill.into(), till.into(), vec![], None, None, false, false)
         .await
+        .map(|_| ())
 }
 
 async fn settle(core: &MadarCore, bill: &str, till: &str, method: &str) -> Result<(), CoreError> {
