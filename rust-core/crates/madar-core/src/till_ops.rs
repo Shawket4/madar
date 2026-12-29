@@ -21,15 +21,15 @@ pub(crate) const TILL_STILL_SENDING: &str =
 /// action: <the words naming it> }`, so the host can offer Sync (review S5).
 pub(crate) const TILL_STUCK: &str = "TILL_STUCK";
 
-struct SessionParts {
-    branch_id: String,
-    user_id: String,
+pub(crate) struct SessionParts {
+    pub(crate) branch_id: String,
+    pub(crate) user_id: String,
     name: String,
     online: bool,
 }
 
 impl MadarCore {
-    fn session_parts(&self) -> Result<SessionParts, CoreError> {
+    pub(crate) fn session_parts(&self) -> Result<SessionParts, CoreError> {
         let s = self
             .current_session()
             .ok_or_else(|| CoreError::Unauthenticated {

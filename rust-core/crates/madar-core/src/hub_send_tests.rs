@@ -280,3 +280,27 @@ async fn after_the_switch_off_the_log_is_brought_to_the_server() {
     assert_eq!(stub.requests("/sync/hub").len(), posts, "said once");
     assert!(b.store.kv_get("hub:after").unwrap().is_none());
 }
+
+/// Killed while a refusal is written down: that it was answered is on the disk
+/// first, so the person's next try is a new one and is sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refusal_half_written_does_not_eat_the_next_try() {
+    let refuses = Refuses::default();
+    let stub = shop_server(&refuses).await;
+    let shop = shop(&stub, 1).await;
+    let a = &*shop[0];
+    pass(&[a], 25).await;
+    open_till(a).await;
+    let no = ("cash_movement", (403, "FORBIDDEN"));
+    refuses.lock().unwrap().extend([no]);
+    a.record_cash_movement(-500, "milk".into(), None, None)
+        .await
+        .unwrap();
+    let sql = "CREATE TRIGGER cut BEFORE UPDATE OF status ON outbox WHEN NEW.status = 'dead' \
+               BEGIN SELECT RAISE(ABORT, 'cut'); END";
+    a.store.with_conn(|c| Ok(c.execute_batch(sql)?)).unwrap();
+    send(&[a], 6).await;
+    assert!(a.store.refused_ops().unwrap().is_empty());
+    let told = a.store.kv_list_prefix(crate::hub_send::K_ANSWERED).unwrap();
+    assert_eq!(told.len(), 1);
+}

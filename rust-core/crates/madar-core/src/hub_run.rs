@@ -125,6 +125,10 @@ pub(crate) struct Running {
 
 #[cfg(test)]
 impl Running {
+    pub(crate) fn pins_kept(&self) -> usize {
+        lock(&self.pins).len()
+    }
+
     /// A test sets the people itself from here on.
     pub(crate) fn stop_reading_people(&self) {
         self.people_at_ms.store(i64::MAX, Ordering::SeqCst);

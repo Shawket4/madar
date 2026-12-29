@@ -729,6 +729,14 @@ impl Store {
         Ok(self.outbox().list_active()?)
     }
 
+    pub(crate) fn queued_after(&self, seq: i64, limit: i64) -> CoreResult<Vec<OutboxItem>> {
+        Ok(self.outbox().queued_after(seq, limit)?)
+    }
+
+    pub(crate) fn follow_from(&self) -> CoreResult<i64> {
+        Ok(self.outbox().follow_from()?)
+    }
+
     pub fn list_active_of_types(&self, op_types: &[&str]) -> CoreResult<Vec<OutboxItem>> {
         Ok(self.outbox().list_active_of_types(op_types)?)
     }

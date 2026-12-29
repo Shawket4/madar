@@ -495,3 +495,18 @@ async fn a_bill_closed_while_the_hub_was_off_is_over() {
     assert!(log_bill(&a, &still).is_open());
     assert!(a.store.kv_get("hub:was_off").unwrap().is_none());
 }
+
+/// A manager's PIN typed for something the hub was never asked about is not
+/// kept longer than the approval lives.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pin_nobody_used_is_dropped() {
+    let stub = server(Arc::default()).await;
+    let (a, _) = alone(&stub).await;
+    a.hub_keep_pin("discount", "1234");
+    a.hub_tick();
+    assert_eq!(a.hub.running.pins_kept(), 1);
+    a.clock_skew_secs
+        .fetch_add(601, std::sync::atomic::Ordering::Relaxed);
+    a.hub_tick();
+    assert_eq!(a.hub.running.pins_kept(), 0);
+}
