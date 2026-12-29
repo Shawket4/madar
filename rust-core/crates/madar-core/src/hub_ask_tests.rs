@@ -626,6 +626,7 @@ async fn a_sheet_whose_claim_ended_takes_nothing_unasked() {
         amount: 5_000,
         covers: None,
         reference: None,
+        till: None,
     };
     hub.with(|r| r.record(vec![paid])).unwrap();
     let no = refusal(settle(&a, &bill, &t, CASH).await);

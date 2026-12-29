@@ -303,8 +303,9 @@ async fn with_the_hub_off_or_no_phone_nothing_of_it_exists() {
     for path in ["/devices/me/hub-ask", "/devices/me/hub-questions"] {
         assert!(stub.requests(path).is_empty(), "{path}");
     }
-    let own = a.hub_own().unwrap().directory();
+    let own = a.hub_own().unwrap();
     let phone = own
+        .directory()
         .devices()
         .iter()
         .any(|d| d.standing == Standing::Carried);

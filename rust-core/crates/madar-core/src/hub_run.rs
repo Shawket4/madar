@@ -708,7 +708,7 @@ impl MadarCore {
     /// Who asks: the person signed in here, under the session the shop's
     /// devices know. Someone who just signed in gets one written down; the one
     /// before is signed out. `new`: the one held is not good any more.
-    fn hub_asker(&self, hub: &Shared, new: bool) -> Option<Asker> {
+    pub(crate) fn hub_asker(&self, hub: &Shared, new: bool) -> Option<Asker> {
         let person = self
             .current_session()
             .map(|s| PersonId::new(s.user_id.to_lowercase()));
@@ -1855,7 +1855,8 @@ impl MadarCore {
     /// A phone with no answer says which till to use: those that are open in the
     /// shop, as far as it heard.
     fn hub_charge_elsewhere(&self) -> CoreError {
-        let list = self.hub_own().map(|o| o.directory());
+        let own = self.hub_own();
+        let list = own.as_ref().map(|o| o.directory());
         let stays = |d: &DeviceId| {
             let listed = list.as_ref().and_then(|l| l.device(d));
             listed.is_some_and(|d| {
@@ -2763,7 +2764,12 @@ impl MadarCore {
                     drawer: self.hub_device_name(&drawer),
                     payment_id: p.payment.to_string(),
                     device: self.hub_device_name(&p.view.device),
-                    time: timefmt::format(&self.store, at, timefmt::TimeStyle::Time, &locale),
+                    time: timefmt::format(
+                        &self.store,
+                        &at.rfc3339(),
+                        timefmt::TimeStyle::Time,
+                        &locale,
+                    ),
                     amount_minor: p.view.amount,
                     left_minor: p.left,
                     is_sale: sale,
