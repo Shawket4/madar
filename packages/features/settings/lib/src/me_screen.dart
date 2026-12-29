@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show refusedBillKey;
 import 'package:feature_settings/src/labels.dart';
 import 'package:feature_settings/src/settings_provider.dart';
 import 'package:feature_settings/src/settings_screen.dart'
@@ -260,7 +261,9 @@ class _Bill extends ConsumerWidget {
       ].join(' · '),
       minor: bill.subtotalMinor,
       currency: currency,
-      status: ready
+      status: bill.refused != null
+          ? MadarStatus(t(refusedBillKey(bill.refused!)), tone: MadarTone.danger)
+          : ready
           ? MadarStatus(t('notif.ready'), tone: MadarTone.success)
           : bill.queuedOffline
           ? MadarStatus(t('waiter.queued'), tone: MadarTone.warning)

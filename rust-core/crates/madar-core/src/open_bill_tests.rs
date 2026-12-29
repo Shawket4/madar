@@ -13,6 +13,10 @@ use serde_json::{json, Value};
 use crate::testkit::{self, Stub, StubResponse};
 use crate::MadarCore;
 
+/// The bills the server refused.
+#[path = "refused_bill_tests.rs"]
+mod refused;
+
 const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
@@ -29,7 +33,7 @@ type FeedRow = (i64, Option<Value>);
 
 /// What the stand-in server holds.
 #[derive(Default)]
-struct World {
+pub(crate) struct World {
     up: AtomicBool,
     seq: AtomicI64,
     /// The feed: (type, id) → (seq, row or None = deleted).
@@ -45,6 +49,14 @@ struct World {
 }
 
 impl World {
+    /// One that answers.
+    pub(crate) fn there() -> Self {
+        let world = Self::default();
+        world.up.store(true, SeqCst);
+        world.seq.store(1, SeqCst);
+        world
+    }
+
     fn put(&self, ty: &str, id: &str, row: Value) -> i64 {
         let seq = self.seq.fetch_add(1, SeqCst) + 1;
         self.feed
@@ -361,7 +373,7 @@ impl World {
         }
     }
 
-    fn handle(&self, r: &testkit::SeenRequest) -> Option<StubResponse> {
+    pub(crate) fn handle(&self, r: &testkit::SeenRequest) -> Option<StubResponse> {
         if !self.up.load(SeqCst) {
             return Some(StubResponse::hangup());
         }

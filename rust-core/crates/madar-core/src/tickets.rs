@@ -145,6 +145,8 @@ pub struct TicketView {
     pub added_after_payment: Option<String>,
     /// `true`: that bill was voided, not paid.
     pub added_after_void: Option<bool>,
+    /// The server refused this bill, or a round of it (`refused_bill.rs`).
+    pub refused: Option<crate::refused_bill::RefusedBillView>,
 }
 
 /// The bill as the server prices it: what is owed, and how it was arrived at.
@@ -342,6 +344,7 @@ pub(crate) fn to_view_with(
         lines,
         added_after_payment: flat(&v.added_after_payment),
         added_after_void: v.added_after_void.filter(|v| *v),
+        refused: None,
     }
 }
 

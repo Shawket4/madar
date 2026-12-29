@@ -1692,7 +1692,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The bill moved while the sheet was up (TILL-1): show the bill as it
       // is now, with the reason, and let the teller charge that.
       if (e is MadarError_Validation &&
-          e.field == 'bill_changed' &&
+          (e.field == 'bill_changed' || e.field == 'bill_refused') &&
           s.target is BillChargeTarget) {
         await _reopenBill(bridge, session, s.target! as BillChargeTarget, e);
         return;

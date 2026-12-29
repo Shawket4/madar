@@ -6,6 +6,7 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 use madar_core::approvals::ApprovalView;
 
+pub use madar_core::refused_bill::RefusedBillView;
 pub use madar_core::tickets::{TicketBillView, TicketFiredView, TicketLineView, TicketView};
 
 /// The slim "sent to kitchen" confirmation after a fire/round — deliberately NOT
@@ -58,6 +59,24 @@ pub struct _TicketView {
     pub added_after_payment: Option<String>,
     /// `true`: that bill was voided, not paid.
     pub added_after_void: Option<bool>,
+    /// The server refused this bill, or a round of it.
+    pub refused: Option<RefusedBillView>,
+}
+
+/// Why a bill the server refused is still on the floor, and what may be done
+/// about it (`MadarBridge::send_bill_again` and the calls beside it).
+#[frb(mirror(RefusedBillView))]
+pub struct _RefusedBillView {
+    /// The server's reason, in the till's language.
+    pub reason: String,
+    /// The bill itself was refused; `false`: only a round of it was, and the
+    /// server has the rest.
+    pub whole: bool,
+    /// The server certainly does not have it, so its payment may be taken as a
+    /// sale of its own.
+    pub sure: bool,
+    /// The guest has paid already and the payment waits for this bill.
+    pub paid: bool,
 }
 
 /// The bill as the server prices it — the figure the drawer collects, because
@@ -256,6 +275,48 @@ impl MadarBridge {
                 serve_split,
                 expected_total_minor,
             )
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Send a bill the server refused again, or its refused rounds, under the
+    /// same keys. `refused` in the answer: still not taken, and the bill's own
+    /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.
+    pub async fn send_bill_again(&self, ticket_id: String) -> Result<TicketFiredView, MadarError> {
+        self.inner
+            .send_bill_again(ticket_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// Give a refused bill another table, or none, and send it again.
+    pub async fn refused_bill_table(
+        &self,
+        ticket_id: String,
+        table_id: Option<String>,
+    ) -> Result<TicketFiredView, MadarError> {
+        self.inner
+            .refused_bill_table(ticket_id, table_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The guest pays though the server refused the bill: the next
+    /// `settle_ticket` of it is booked as a sale of its own.
+    pub fn take_refused_bill_anyway(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner
+            .take_refused_bill_anyway(ticket_id)
+            .map_err(MadarError::from)
+    }
+
+    /// Book the payment that waits for a bill the server refused, as a sale of
+    /// its own. The order's id once the server has it.
+    pub async fn record_refused_payment(
+        &self,
+        ticket_id: String,
+    ) -> Result<Option<String>, MadarError> {
+        self.inner
+            .record_refused_payment(ticket_id)
             .await
             .map_err(MadarError::from)
     }

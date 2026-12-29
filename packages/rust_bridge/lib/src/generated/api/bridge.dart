@@ -1767,6 +1767,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? advanceTo,
   });
 
+  /// Book the payment that waits for a bill the server refused, as a sale of
+  /// its own. The order's id once the server has it.
+  Future<String?> recordRefusedPayment({required String ticketId});
+
   /// Put the drink on the branch's pool (queued; works offline).
   Future<StaffDrinkRecordedView> recordStaffDrink({
     required StaffDrinkInput input,
@@ -1866,6 +1870,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The sale's lines and how many units of each may still be refunded.
   /// Refunded items were served: their stock stays deducted as waste.
   Future<List<RefundableLineView>> refundableLines({required String orderId});
+
+  /// Give a refused bill another table, or none, and send it again.
+  Future<TicketFiredView> refusedBillTable({
+    required String ticketId,
+    String? tableId,
+  });
 
   /// Give a restored draft's claim back without changes (the "never mind"
   /// path out of a resume).
@@ -2064,6 +2074,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     int? covers,
     String? bookingId,
   });
+
+  /// Send a bill the server refused again, or its refused rounds, under the
+  /// same keys. `refused` in the answer: still not taken, and the bill's own
+  /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.
+  Future<TicketFiredView> sendBillAgain({required String ticketId});
 
   /// Best-effort raw-TCP send of pre-rendered ESC/POS bytes to a network
   /// (JetDirect / port 9100) thermal printer.
@@ -2382,6 +2397,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// expense-advance tag the server refused, the pay-out itself kept (D10).
   /// Each sentence in the till's language, said once. Local; no network.
   List<String> takePayOutNotices();
+
+  /// The guest pays though the server refused the bill: the next
+  /// `settle_ticket` of it is booked as a sale of its own.
+  Future<void> takeRefusedBillAnyway({required String ticketId});
 
   /// Why marks left their lines since the last ask, each already a sentence
   /// in the till's language. Re-checks the cart first. Local; no network.

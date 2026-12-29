@@ -15,6 +15,7 @@ import 'package:feature_checkout/src/hub_hold_panel.dart';
 import 'package:feature_checkout/src/loyalty_scan_sheet.dart';
 import 'package:feature_checkout/src/loyalty_words.dart';
 import 'package:feature_checkout/src/manager_approval_sheet.dart';
+import 'package:feature_checkout/src/refused_bill.dart';
 import 'package:feature_checkout/src/serve_split_panel.dart';
 import 'package:feature_checkout/src/who_serving.dart';
 import 'package:feature_checkout/src/who_serving_provider.dart';
@@ -117,7 +118,29 @@ Future<ChargeOutcome?> showCharge(
   bool presentDoneCard = true,
   VoidCallback? onPrinterSettings,
   DoneCardCallback? onDone,
+  PickBillTable? pickTable,
+  bool refusalRead = false,
 }) async {
+  // A bill the server refused is settled with the server first: the cashier
+  // reads why before any money is asked for.
+  if (target case BillChargeTarget(
+    :final ticket,
+    :final tableLabel,
+  ) when ticket.refused != null && !refusalRead) {
+    final now = await settleRefusedBill(context, ticket, pickTable: pickTable);
+    if (now == null || !context.mounted) return null;
+    return await showCharge(
+      context,
+      ChargeTarget.bill(
+        now,
+        tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
+      ),
+      presentDoneCard: presentDoneCard,
+      onPrinterSettings: onPrinterSettings,
+      onDone: onDone,
+      refusalRead: true,
+    );
+  }
   // Hold the session for the whole presentation, not just while the sheet is
   // mounted: a sheet put away while the charge is landing (a scrim tap that
   // slipped past the lock, a drag) must still hand its outcome to the Done
@@ -197,6 +220,7 @@ Future<ChargeOutcome?> showCharge(
         presentDoneCard: presentDoneCard,
         onPrinterSettings: onPrinterSettings,
         onDone: onDone,
+        refusalRead: true,
       );
     }
     return null;
@@ -591,6 +615,23 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     final hubNote = ref.watch(hubHoldProvider.select(hubSpeaks))
         ? const HubHoldPanel()
         : null;
+    // Refused while the sheet was up, or once more: the ways on, right here.
+    final refusedNote = switch (s.target) {
+      BillChargeTarget(:final ticket, :final tableLabel)
+          when ticket.refused != null && s.error != null =>
+        RefusedBillNotice(
+          ticket: ticket,
+          onTake: (t) => unawaited(
+            notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
+          ),
+          onChanged: (t) => t == null
+              ? unawaited(Navigator.of(context).maybePop())
+              : unawaited(
+                  notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
+                ),
+        ),
+      _ => null,
+    };
     final layout = MadarLayout.of(context);
     String tr(String key) => chargeTr(bridge, key);
 
@@ -899,6 +940,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                                     ...figures,
                                     ?error,
                                     ?hubNote,
+                                    ?refusedNote,
                                     bar,
                                     ?oneMethod,
                                   ],
@@ -924,6 +966,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                                 ),
                                 ?error,
                                 ?hubNote,
+                                ?refusedNote,
                                 bar,
                                 ?oneMethod,
                               ],
@@ -950,6 +993,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           // Pinned with the bar: money is not taken for a bill another till is
           // being paid for, so it must be read without scrolling.
           if (hubNote != null) ...[gap, hubNote],
+          if (refusedNote != null) ...[gap, refusedNote],
           gap,
           bar,
           if (oneMethod != null) ...[gap, oneMethod],

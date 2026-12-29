@@ -33,6 +33,13 @@ export 'src/charge_target.dart'
         ChargeTarget,
         OnlineChargeTarget,
         afterPaymentWord;
+export 'src/refused_bill.dart'
+    show
+        PickBillTable,
+        RefusedBillNotice,
+        refusedBillKey,
+        refusedBillWord,
+        settleRefusedBill;
 export 'src/checkout_provider.dart'
     show
         ChargeBlock,

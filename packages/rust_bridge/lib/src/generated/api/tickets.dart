@@ -6,6 +6,45 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Why a bill the server refused is still on the floor, and what may be done
+/// about it (`MadarBridge::send_bill_again` and the calls beside it).
+class RefusedBillView {
+  /// The server's reason, in the till's language.
+  final String reason;
+
+  /// The bill itself was refused; `false`: only a round of it was, and the
+  /// server has the rest.
+  final bool whole;
+
+  /// The server certainly does not have it, so its payment may be taken as a
+  /// sale of its own.
+  final bool sure;
+
+  /// The guest has paid already and the payment waits for this bill.
+  final bool paid;
+
+  const RefusedBillView({
+    required this.reason,
+    required this.whole,
+    required this.sure,
+    required this.paid,
+  });
+
+  @override
+  int get hashCode =>
+      reason.hashCode ^ whole.hashCode ^ sure.hashCode ^ paid.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RefusedBillView &&
+          runtimeType == other.runtimeType &&
+          reason == other.reason &&
+          whole == other.whole &&
+          sure == other.sure &&
+          paid == other.paid;
+}
+
 /// The bill as the server prices it — the figure the drawer collects, because
 /// it is the figure the settle books.
 class TicketBillView {
@@ -230,6 +269,9 @@ class TicketView {
   /// `true`: that bill was voided, not paid.
   final bool? addedAfterVoid;
 
+  /// The server refused this bill, or a round of it.
+  final RefusedBillView? refused;
+
   const TicketView({
     required this.id,
     this.ticketRef,
@@ -249,6 +291,7 @@ class TicketView {
     required this.lines,
     this.addedAfterPayment,
     this.addedAfterVoid,
+    this.refused,
   });
 
   @override
@@ -270,7 +313,8 @@ class TicketView {
       queuedOffline.hashCode ^
       lines.hashCode ^
       addedAfterPayment.hashCode ^
-      addedAfterVoid.hashCode;
+      addedAfterVoid.hashCode ^
+      refused.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -294,5 +338,6 @@ class TicketView {
           queuedOffline == other.queuedOffline &&
           lines == other.lines &&
           addedAfterPayment == other.addedAfterPayment &&
-          addedAfterVoid == other.addedAfterVoid;
+          addedAfterVoid == other.addedAfterVoid &&
+          refused == other.refused;
 }

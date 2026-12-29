@@ -98,7 +98,17 @@ impl MadarCore {
         &self,
         server: &[madar_api::models::OpenTicketView],
     ) -> Result<Vec<tickets::TicketView>, CoreError> {
-        let pending = self.store.pending()?;
+        // What the server refused is still the shop's (`refused_bill.rs`): it is
+        // laid over the read as what waits is, and marked at the end.
+        let refused = self.refused_rows()?;
+        let mut pending = self.store.pending()?;
+        pending.extend(refused.iter().map(|r| r.row.clone()));
+        pending.sort_by_key(|i| i.seq);
+        let refused_fires: Vec<&str> = refused
+            .iter()
+            .filter(|r| r.fire)
+            .map(|r| r.bill.as_str())
+            .collect();
         let mut line_voids = tickets::pending_line_voids(&self.store)?;
         // A peer's queued line voids take the plate off here too.
         for env in pending
@@ -145,6 +155,11 @@ impl MadarCore {
                         v.get("ticket_id")
                             .and_then(|t| t.as_str())
                             .map(String::from)
+                    })
+                    // Paid, and the bill it pays was refused: nobody has the
+                    // money's sale yet, so the bill is still to be looked at.
+                    .filter(|t| {
+                        i.op_type != "settle_open_ticket" || !refused_fires.contains(&t.as_str())
                     })
             })
             .chain(
@@ -237,6 +252,7 @@ impl MadarCore {
         self.overlay_rounds(server, &pending, &mut out);
         self.overlay_late_bills(&pending, &mut out);
         self.overlay_moves(&pending, &mut out);
+        self.mark_refused(&refused, &mut out);
         Ok(self.with_ticket_customers(out))
     }
 
@@ -1158,7 +1174,7 @@ impl MadarCore {
 
 /// Rounds still on their way, this device's own and the others' copies: the
 /// bill, the round's key, the request and when.
-fn pending_rounds(
+pub(crate) fn pending_rounds(
     pending: &[crate::store::OutboxItem],
 ) -> Vec<(String, String, madar_api::models::AddRoundRequest, String)> {
     let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> = Vec::new();

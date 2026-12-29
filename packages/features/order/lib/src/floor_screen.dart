@@ -683,8 +683,16 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       ChargeTarget.bill(ticket, tableLabel: t.label),
       onDone: (_, _) => unawaited(_notifier.loadFloor()),
       onPrinterSettings: () => unawaited(showPrinterSheet(context)),
+      pickTable: (context) async => (await showTablePickerSheet(
+        context,
+        ref,
+        currentTableId: t.id,
+        allowClear: false,
+      ))?.tableId,
     );
-    if (outcome == null || !mounted) return;
+    if (!mounted) return;
+    if (ticket.refused != null) unawaited(_notifier.loadFloor());
+    if (outcome == null) return;
     await _notifier.afterBillCharged(ticket.tableId);
   }
 

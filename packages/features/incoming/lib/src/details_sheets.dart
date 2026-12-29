@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
-    show LinkedCustomerRow, afterPaymentWord;
+    show LinkedCustomerRow, RefusedBillNotice, afterPaymentWord;
+import 'package:feature_incoming/src/incoming_provider.dart'
+    show incomingProvider;
 import 'package:feature_incoming/src/online_segment.dart'
     show onlinePaysLabel, wasWithLabel;
 import 'package:feature_incoming/src/widgets.dart'
@@ -111,6 +115,13 @@ class TicketDetailsSheet extends ConsumerWidget {
               ),
           ],
         ),
+        if (ticket.refused != null)
+          RefusedBillNotice(
+            ticket: ticket,
+            onChanged: (_) => unawaited(
+              ref.read(incomingProvider.notifier).loadOpenTickets(),
+            ),
+          ),
         // Context chips — waiter / customer / table / covers, when present.
         if (ctx.isNotEmpty)
           Wrap(
