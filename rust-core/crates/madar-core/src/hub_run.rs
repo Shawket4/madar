@@ -130,6 +130,18 @@ pub struct HubBillView {
     pub words: String,
 }
 
+/// A bill made by a round that came after its own bill was paid or voided.
+pub(crate) struct LateBill {
+    pub key: BillId,
+    /// The rounds on it, by their keys.
+    pub rounds: Vec<String>,
+    pub table: Option<String>,
+    /// The closed bill's number, when the server gave it one.
+    pub came_after: Option<String>,
+    /// It was voided, not paid.
+    pub voided: bool,
+}
+
 // ── What this device brings ─────────────────────────────────────────────────
 
 struct Here(Weak<MadarCore>);
@@ -1329,6 +1341,40 @@ impl MadarCore {
         let hub = self.hub_running()?;
         let ms = hub.with(|r| r.node().starting_ms())?;
         u32::try_from(ms.saturating_add(999) / 1_000).ok()
+    }
+
+    /// The open bills made by a round that came after its own bill was closed.
+    pub(crate) fn hub_late_bills(&self) -> Vec<LateBill> {
+        let Some(hub) = self.hub_running() else {
+            return Vec::new();
+        };
+        let late = hub.with(|r| {
+            let state = r.node().state();
+            let open = state.bills.iter().filter(|(_, b)| b.is_open());
+            let mut late = Vec::new();
+            for (key, b) in open {
+                let Some(after) = &b.after else { continue };
+                late.push((
+                    LateBill {
+                        key: key.clone(),
+                        rounds: b.rounds.iter().map(ToString::to_string).collect(),
+                        table: b.table.as_ref().map(ToString::to_string),
+                        came_after: None,
+                        voided: state.bill(after).is_some_and(|b| b.void.is_some()),
+                    },
+                    after.clone(),
+                ));
+            }
+            late
+        });
+        late.into_iter()
+            .map(|(bill, after)| LateBill {
+                came_after: self
+                    .hub_ticket_row(after.as_str())
+                    .and_then(|row| row.get("ticket_ref")?.as_str().map(str::to_string)),
+                ..bill
+            })
+            .collect()
     }
 
     /// Every bill someone is charging or whose payment must be looked at, and

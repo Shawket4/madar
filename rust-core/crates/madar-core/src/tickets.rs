@@ -140,6 +140,8 @@ pub struct TicketView {
     /// "Added after payment": the table (or the bill's reference) of the paid
     /// bill whose late round opened this one. `None` on every other bill.
     pub added_after_payment: Option<String>,
+    /// `true`: that bill was voided, not paid.
+    pub added_after_void: Option<bool>,
 }
 
 /// The bill as the server prices it: what is owed, and how it was arrived at.
@@ -336,6 +338,7 @@ pub(crate) fn to_view_with(
         queued_offline,
         lines,
         added_after_payment: flat(&v.added_after_payment),
+        added_after_void: v.added_after_void.filter(|v| *v),
     }
 }
 

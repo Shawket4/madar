@@ -227,6 +227,7 @@ impl MadarCore {
             ));
         }
         self.overlay_rounds(server, &pending, &mut out);
+        self.overlay_late_bills(&pending, &mut out);
         self.overlay_moves(&pending, &mut out);
         Ok(self.with_ticket_customers(out))
     }
@@ -334,33 +335,7 @@ impl MadarCore {
         pending: &[crate::store::OutboxItem],
         out: &mut [tickets::TicketView],
     ) {
-        let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> =
-            Vec::new();
-        for item in pending {
-            let round = match item.op_type.as_str() {
-                "ticket_add_round" => {
-                    serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
-                        .ok()
-                        .map(|c| (c.ticket_id, c.round_id, c.request))
-                }
-                "lan_mirror" => serde_json::from_str::<Value>(&item.payload)
-                    .ok()
-                    .filter(|e| e.get("op").and_then(Value::as_str) == Some("add_ticket_round"))
-                    .and_then(|e| {
-                        let ticket = e.get("ticket_id")?.as_str()?.to_string();
-                        let req: madar_api::models::AddRoundRequest =
-                            serde_json::from_value(e.get("request")?.clone()).ok()?;
-                        let id = req.idempotency_key.flatten()?.to_string();
-                        Some((ticket, id, req))
-                    }),
-                _ => None,
-            };
-            if let Some((ticket, id, req)) = round {
-                if !rounds.iter().any(|r| r.1 == id) {
-                    rounds.push((ticket, id, req, item.event_at.clone()));
-                }
-            }
-        }
+        let rounds = pending_rounds(pending);
         if rounds.is_empty() {
             return;
         }
@@ -443,6 +418,59 @@ impl MadarCore {
                 ));
             }
             bill.queued_offline = true;
+        }
+    }
+
+    /// Where the branch has a hub: a round that came after its bill was paid or
+    /// voided is on a bill of its own (`madar_sync::late`), and the cashier has
+    /// to charge it before the party leaves, with no internet too. Drawn from
+    /// the shop's log until the server's row is here.
+    fn overlay_late_bills(
+        &self,
+        pending: &[crate::store::OutboxItem],
+        out: &mut Vec<tickets::TicketView>,
+    ) {
+        let late = self.hub_late_bills();
+        if late.is_empty() {
+            return;
+        }
+        let here: Vec<_> = out.iter().map(|t| self.hub_bill_key(&t.id)).collect();
+        let rounds = pending_rounds(pending);
+        let (names, option_prices) = self.menu_names_and_option_prices();
+        let policy = self.current_session().map(|s| s.tax_policy());
+        let Ok(branch) = self.lan_branch() else {
+            return;
+        };
+        let Ok(branch) = uuid::Uuid::parse_str(&branch) else {
+            return;
+        };
+        for bill in late.into_iter().filter(|b| !here.contains(&b.key)) {
+            let mut on_it = rounds.iter().filter(|r| bill.rounds.contains(&r.1));
+            let Some((_, _, first, at)) = on_it.next() else {
+                continue;
+            };
+            let mut items = first.items.clone();
+            items.extend(on_it.flat_map(|r| r.2.items.clone()));
+            let mut request = madar_api::models::CreateOpenTicketRequest::new(branch, items);
+            // Another party may have the table by now.
+            let free = bill
+                .table
+                .as_ref()
+                .filter(|t| out.iter().all(|o| o.table_id.as_ref() != Some(*t)));
+            request.table_id = free.and_then(|t| uuid::Uuid::parse_str(t).ok()).map(Some);
+            let cmd = tickets::FireTicketCommand {
+                ticket_id: bill.key.to_string(),
+                request,
+            };
+            let mut view =
+                crate::queued_ticket_view(&cmd, at, None, &names, &option_prices, policy.as_ref());
+            view.added_after_payment = Some(
+                crate::held::table_label(&self.store, bill.table.as_deref())
+                    .or(bill.came_after)
+                    .unwrap_or_default(),
+            );
+            view.added_after_void = bill.voided.then_some(true);
+            out.push(view);
         }
     }
 
@@ -975,4 +1003,36 @@ impl MadarCore {
         });
         Ok(list)
     }
+}
+
+/// Rounds still on their way, this device's own and the others' copies: the
+/// bill, the round's key, the request and when.
+fn pending_rounds(
+    pending: &[crate::store::OutboxItem],
+) -> Vec<(String, String, madar_api::models::AddRoundRequest, String)> {
+    let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> = Vec::new();
+    for item in pending {
+        let round = match item.op_type.as_str() {
+            "ticket_add_round" => serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
+                .ok()
+                .map(|c| (c.ticket_id, c.round_id, c.request)),
+            "lan_mirror" => serde_json::from_str::<Value>(&item.payload)
+                .ok()
+                .filter(|e| e.get("op").and_then(Value::as_str) == Some("add_ticket_round"))
+                .and_then(|e| {
+                    let ticket = e.get("ticket_id")?.as_str()?.to_string();
+                    let req: madar_api::models::AddRoundRequest =
+                        serde_json::from_value(e.get("request")?.clone()).ok()?;
+                    let id = req.idempotency_key.flatten()?.to_string();
+                    Some((ticket, id, req))
+                }),
+            _ => None,
+        };
+        if let Some((ticket, id, req)) = round {
+            if !rounds.iter().any(|r| r.1 == id) {
+                rounds.push((ticket, id, req, item.event_at.clone()));
+            }
+        }
+    }
+    rounds
 }

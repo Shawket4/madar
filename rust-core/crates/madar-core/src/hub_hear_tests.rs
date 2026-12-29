@@ -101,6 +101,37 @@ async fn a_round_the_main_device_does_not_have_says_so() {
     assert!(!fired.queued_offline);
 }
 
+/// A round that comes after its bill was paid, with no internet: a bill of its
+/// own, marked, on both devices, and the cashier can charge it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_after_the_payment_is_a_bill_the_till_can_charge() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    let (a, b) = (&*shop[0], &*shop[1]);
+    pass(&[a, b], 25).await;
+    let t = open_till(a).await;
+    let bill = fire(a, 5_000).await;
+    charge(a, &bill, &t).await.unwrap();
+    settle(a, &bill, &t, CASH).await.unwrap();
+    b.cart_add(None, uuid::Uuid::new_v4().to_string(), "Tea".into(), 2_000)
+        .unwrap();
+    b.add_ticket_round(None, bill.clone()).await.unwrap();
+    pass(&[a, b], 4).await;
+    let of = |c: &MadarCore| c.overlay_bills(&[]).unwrap();
+    for core in [a, b] {
+        let open = of(core);
+        assert_eq!(open.len(), 1);
+        assert_ne!(open[0].id, bill);
+        assert!(open[0].added_after_payment.is_some());
+        assert_eq!(open[0].added_after_void, None);
+    }
+    let late = of(a).remove(0);
+    charge(a, &late.id, &t).await.unwrap();
+    settle(a, &late.id, &t, CASH).await.unwrap();
+    pass(&[a, b], 3).await;
+    assert!(of(a).is_empty() && of(b).is_empty());
+}
+
 /// The latest tap on a dish stands, whichever way round the taps are heard.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_late_tap_does_not_undo_a_later_one() {

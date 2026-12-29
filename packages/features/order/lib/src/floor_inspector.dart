@@ -332,7 +332,11 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
                   if (w.ticket?.addedAfterPayment != null)
                     MadarStatusPill(
                       MadarStatus(
-                        w.word('bill.after_payment'),
+                        w.word(
+                          w.ticket!.addedAfterVoid ?? false
+                              ? 'bill.after_void'
+                              : 'bill.after_payment',
+                        ),
                         tone: MadarTone.warning,
                         glyph: MadarGlyph.receipt,
                       ),

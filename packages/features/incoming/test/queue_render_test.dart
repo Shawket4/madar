@@ -170,6 +170,7 @@ TicketView _ticket({
   int? covers,
   bool queued = false,
   String? late,
+  bool? lateVoid,
 }) => TicketView(
   id: id,
   ticketRef: ref,
@@ -183,6 +184,7 @@ TicketView _ticket({
   openedAt: at,
   queuedOffline: queued,
   addedAfterPayment: late,
+  addedAfterVoid: lateVoid,
   lines: [_line('Coke', 1, 2500), _line('Grilled chicken', 2, 9000, round: 2)],
 );
 
@@ -861,33 +863,34 @@ void main() {
 
   // A round that came once its bill was paid: whoever charges it sees why the
   // bill is there, on the row and in the bill, and for which table.
-  testWidgets('a bill added after payment says so where it is charged', (
-    tester,
-  ) async {
-    await _shoot(
-      tester,
-      size: _ipad,
-      theme: MadarTheme.light(),
-      name: 'bills-ipad-after-payment',
-      bridge: _FakeBridge(
-        tickets: [
-          _ticket(
-            id: 'tk-12',
-            ref: 'T-112',
-            status: 'open',
-            subtotal: 6000,
-            at: '2026-09-10T19:35:00Z',
-            late: 'T3',
-          ),
-        ],
-      ),
-      segment: QueueSegment.bills,
-    );
-    expect(
-      find.text('${coreWord('bill.after_payment')} · T3'),
-      findsNWidgets(2),
-    );
-  });
+  for (final (voided, word) in [
+    (false, 'bill.after_payment'),
+    (true, 'bill.after_void'),
+  ]) {
+    testWidgets('$word is said where the bill is charged', (tester) async {
+      await _shoot(
+        tester,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'bills-ipad-${voided ? 'after-void' : 'after-payment'}',
+        bridge: _FakeBridge(
+          tickets: [
+            _ticket(
+              id: 'tk-12',
+              ref: 'T-112',
+              status: 'open',
+              subtotal: 6000,
+              at: '2026-09-10T19:35:00Z',
+              late: 'T3',
+              lateVoid: voided ? true : null,
+            ),
+          ],
+        ),
+        segment: QueueSegment.bills,
+      );
+      expect(find.text('${coreWord(word)} · T3'), findsNWidgets(2));
+    });
+  }
 
   testWidgets('Online on a phone in Arabic, mirrored', (tester) async {
     await _shoot(

@@ -3995,6 +3995,7 @@ pub(crate) fn queued_ticket_view(
         queued_offline: true,
         lines,
         added_after_payment: None,
+        added_after_void: None,
     }
 }
 

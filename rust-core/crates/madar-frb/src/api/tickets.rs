@@ -53,6 +53,8 @@ pub struct _TicketView {
     /// "Added after payment": the table (or the bill's reference) of the paid
     /// bill whose late round opened this one. `None` on every other bill.
     pub added_after_payment: Option<String>,
+    /// `true`: that bill was voided, not paid.
+    pub added_after_void: Option<bool>,
 }
 
 /// The bill as the server prices it — the figure the drawer collects, because

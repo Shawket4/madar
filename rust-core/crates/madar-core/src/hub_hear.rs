@@ -192,7 +192,7 @@ impl MadarCore {
 
     /// A guest the server deleted (erased, or merged into another) is blanked in
     /// this device's copy of the shop's log as well.
-    pub(crate) fn hub_forget(&self, page: &crate::sync_pull::PullResponse) {
+    pub(crate) fn hub_forget(&self, page: &madar_api::models::PullResponse) {
         let Some(hub) = self.hub_running() else {
             return;
         };
