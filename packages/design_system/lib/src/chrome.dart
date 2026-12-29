@@ -23,6 +23,7 @@ import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/typography.dart';
 import 'package:design_system/src/touch.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// A rail tab's corner and the badge's inset from its corner.
 const double _railTabRadius = 14;
@@ -483,7 +484,7 @@ class _Who extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: (vertical ? MadarType.labelSm : MadarType.body).copyWith(
         fontWeight: FontWeight.w600,
-        color: vertical ? colors.onChromeMuted : colors.onChrome,
+        color: vertical ? colors.onChromeMuted : colors.textPrimary,
       ),
     );
     final who = vertical
@@ -671,16 +672,16 @@ class MadarOutboxPill extends StatelessWidget {
       Color glyphColor,
       MadarGlyph glyph,
     ) = switch (state) {
-      OutboxState.synced => (
-        colors.chromeRaised,
-        colors.onChromeMuted,
-        colors.onChromeMuted,
+      OutboxState.synced || OutboxState.checking => (
+        colors.surface,
+        colors.textSecondary,
+        colors.textSecondary,
         MadarGlyph.wifi,
       ),
       OutboxState.queued => (
-        colors.chromeRaised,
-        Colors.white,
-        colors.onChrome,
+        colors.surface,
+        colors.textPrimary,
+        colors.textPrimary,
         MadarGlyph.half,
       ),
       OutboxState.offline => (
@@ -695,13 +696,10 @@ class MadarOutboxPill extends StatelessWidget {
         Colors.white,
         MadarGlyph.xCircle,
       ),
-      OutboxState.checking => (
-        colors.chromeRaised,
-        colors.onChromeMuted,
-        colors.onChromeMuted,
-        MadarGlyph.wifi,
-      ),
     };
+    // Calm states are an outlined pill on the paper; the two that need
+    // somebody fill with their tone.
+    final calm = state != OutboxState.offline && state != OutboxState.stuck;
     final pill = Container(
       height: Metrics.pillHeight,
       padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.md),
@@ -709,6 +707,12 @@ class MadarOutboxPill extends StatelessWidget {
         color: fill,
         borderRadius: BorderRadius.circular(Radii.pill),
       ),
+      foregroundDecoration: calm
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(Radii.pill),
+              border: Border.all(color: colors.border),
+            )
+          : null,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: Space.sm,
@@ -718,9 +722,10 @@ class MadarOutboxPill extends StatelessWidget {
           // sweeping ring while work drains. Offline / stuck keep their
           // flat white glyphs — the amber and red fills are the message.
           switch (state) {
-            OutboxState.synced => const SyncGlyph(
+            OutboxState.synced => SyncGlyph(
               state: SyncGlyphState.online,
               size: _pillGlyph,
+              color: colors.success,
             ),
             OutboxState.queued || OutboxState.checking => const SyncGlyph(
               state: SyncGlyphState.syncing,
@@ -741,7 +746,7 @@ class MadarOutboxPill extends StatelessWidget {
             Text(
               label,
               style: MadarType.bodySm.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
                 color: fg,
               ),
             ),
@@ -749,7 +754,7 @@ class MadarOutboxPill extends StatelessWidget {
             MadarGlyphIcon(
               MadarGlyph.arrowUp,
               size: IconSize.xs,
-              color: colors.onChromeMuted,
+              color: colors.textMuted,
             ),
         ],
       ),
@@ -765,12 +770,14 @@ class MadarOutboxPill extends StatelessWidget {
   }
 }
 
-/// THE top bar: 56 of ink. Branch · till at the start, the outbox pill at
+/// THE top bar: 56 of paper over a hairline, like the dashboard's. Branch · till at the start, the outbox pill at
 /// the end. On a phone it is the status strip — person · branch · pill, the
 /// till dropped for room — and the person ([person], tappable for the More
 /// sheet) stands in for the rail foot.
 ///
-/// Paints up under the status bar; do not wrap it in a SafeArea.
+/// Paints up under the status bar; do not wrap it in a SafeArea. The strip
+/// under the system's own clock and battery stays ink, in one band with the
+/// rail, so the system's light marks read over both.
 class MadarTopBar extends StatelessWidget {
   const MadarTopBar({
     required this.title,
@@ -804,15 +811,15 @@ class MadarTopBar extends StatelessWidget {
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final layout = MadarLayout.of(context);
     final showPerson = person != null && layout.isPhone;
-    return Container(
-      color: colors.chrome,
-      padding: EdgeInsetsDirectional.only(
-        top: topInset,
-        start: layout.gutter,
-        end: layout.gutter,
+    final bar = Container(
+      decoration: BoxDecoration(
+        color: colors.bg,
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
+      padding: EdgeInsetsDirectional.symmetric(horizontal: layout.gutter),
       child: SizedBox(
-        height: Metrics.topBarHeight,
+        // The hairline is inside the bar's 56.
+        height: Metrics.topBarHeight - 1,
         child: LayoutBuilder(
           builder: (context, box) => _row(
             context,
@@ -828,6 +835,26 @@ class MadarTopBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (topInset > 0)
+          // Light marks on the ink, whatever the system's own theme is.
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: const SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: Brightness.light,
+              statusBarBrightness: Brightness.dark,
+            ),
+            child: ColoredBox(
+              color: colors.chrome,
+              child: SizedBox(height: topInset),
+            ),
+          ),
+        bar,
+      ],
     );
   }
 
@@ -868,7 +895,7 @@ class MadarTopBar extends StatelessWidget {
           ),
           Text(
             '·',
-            style: MadarType.body.copyWith(color: colors.onChromeMuted),
+            style: MadarType.body.copyWith(color: colors.textSecondary),
           ),
         ],
         // The branch takes what is left and pushes the pill to the end;
@@ -884,14 +911,14 @@ class MadarTopBar extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: MadarType.body.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: colors.onChrome,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
               if (subtitle != null && layout.isTablet) ...[
                 Text(
                   '·',
-                  style: MadarType.body.copyWith(color: colors.onChromeMuted),
+                  style: MadarType.body.copyWith(color: colors.textSecondary),
                 ),
                 // A long list of branches (an owner's) gives way rather
                 // than overflow (it overflowed an iPad bar by 524 px, E2E
@@ -902,7 +929,7 @@ class MadarTopBar extends StatelessWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: MadarType.body.copyWith(color: colors.onChromeMuted),
+                    style: MadarType.body.copyWith(color: colors.textSecondary),
                   ),
                 ),
               ],

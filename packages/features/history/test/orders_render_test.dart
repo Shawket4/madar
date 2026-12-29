@@ -1004,7 +1004,7 @@ void main() {
     // A sale rung offline against an older menu says so — on the row, and on
     // the sale with the sentence explaining what it means.
     expect(find.text('Offline price'), findsWidgets);
-    expect(find.text('REFUNDED'), findsOneWidget);
+    expect(find.text('Refunded'), findsOneWidget);
     expect(find.text('\u2212EGP 50.00'), findsOneWidget);
     expect(find.text('Left to refund'), findsOneWidget);
     expect(find.text('EGP 190.00'), findsWidgets);

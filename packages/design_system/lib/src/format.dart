@@ -192,3 +192,17 @@ String foldForSearch(String s) => s
     .replaceAll('\u0649', '\u064A')
     .replaceAll(_spaces, ' ')
     .trim();
+
+/// [text] as a label standing on its own: its first letter raised.
+///
+/// The core writes some words for the middle of a line ("2 queued", "needs
+/// you"); a tag, a heading or a figure's name starts with them. A name that
+/// means its small letter ("iPad") and any script without cases are left alone.
+String labelCase(String text) {
+  if (text.isEmpty) return text;
+  final first = text[0];
+  final raised = first.toUpperCase();
+  if (raised == first || raised.length != 1) return text;
+  if (text.length > 1 && text[1] != text[1].toLowerCase()) return text;
+  return raised + text.substring(1);
+}

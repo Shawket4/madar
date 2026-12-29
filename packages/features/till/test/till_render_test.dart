@@ -249,7 +249,7 @@ const _movements = <CashMovementView>[
     id: 'cm-1',
     kind: 'pay_out',
     amountMinor: -9000,
-    note: 'Seoudi',
+    note: 'Blue Door',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
     payoutType: 'stock_purchase',
@@ -303,14 +303,33 @@ const _drawers = <TillSummaryView>[
     openedAt: '2026-09-11T15:00:00Z',
     closedAt: '2026-09-11T23:10:00Z',
     openingCashMinor: 85000,
-    closingDeclaredMinor: 91000,
-    closingSystemMinor: 91000,
+    closingDeclaredMinor: 181140,
+    closingSystemMinor: 181140,
     discrepancyMinor: 0,
     status: 'closed',
     isOpen: false,
     verification: 'server',
     openedWhileAnotherOpen: false,
   ),
+];
+
+/// One till counted right, one short and one over.
+final List<TillSummaryView> _counted = [
+  for (final (i, d) in [0, -2500, 1000].indexed)
+    TillSummaryView(
+      id: 'counted-$i',
+      tellerName: 'Hany',
+      openedAt: '2026-09-1${i}T08:00:00Z',
+      closedAt: '2026-09-1${i}T16:00:00Z',
+      openingCashMinor: 20000,
+      closingDeclaredMinor: 111100 * (i + 1),
+      closingSystemMinor: 111100 * (i + 1) - d,
+      discrepancyMinor: d,
+      status: 'closed',
+      isOpen: false,
+      verification: 'server',
+      openedWhileAnotherOpen: false,
+    ),
 ];
 
 /// A bridge that answers what the Till asks, from fixtures. [till] null is
@@ -331,9 +350,21 @@ class _FakeBridge implements MadarBridge {
     this.dawamOn = true,
     this.byPerson = const [],
     this.branchTills = _branchTills,
+    this.carryover,
     this.closeReport = 'show',
     this.people = const [],
+    this.pastTills = _drawers,
+    this.reportRefused = false,
   });
+
+  /// The core refuses a till's report to this person.
+  final bool reportRefused;
+
+  /// The branch's tills as the device lists them.
+  final List<TillSummaryView> pastTills;
+
+  /// The day stamps are read on; null: the stamp's own day.
+  DateTime? today;
 
   /// The branch's riders, and what each still has.
   final List<RiderView> people;
@@ -370,6 +401,9 @@ class _FakeBridge implements MadarBridge {
   /// The sync opening a till started.
   /// The core's answer; a test swaps it as the core would.
   TillOpenSyncView? sync;
+
+  /// The drawer's last declared close, or null when there is none.
+  final int? carryover;
 
   final List<BranchOpenTillView> branchTills;
   final List<CloseTillMethodView> methods;
@@ -504,7 +538,7 @@ class _FakeBridge implements MadarBridge {
       final at = DateTime.parse(invocation.namedArguments[#rfc3339] as String);
       return MadarFormat.stamp(
         at,
-        DateTime(at.year, at.month, at.day),
+        today ?? DateTime(at.year, at.month, at.day),
         locale: lang,
       );
     }
@@ -568,6 +602,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #tillReportFor) {
+      if (reportRefused) return Future<TillReportView>.error(hidden);
       return Future<TillReportView>.value(
         _report(fromServer: true, expected: expectedCash, byPerson: byPerson),
       );
@@ -589,7 +624,7 @@ class _FakeBridge implements MadarBridge {
       return Future<List<CashMovementView>>.value(_movements);
     }
     if (name == #listTills) {
-      return Future<List<TillSummaryView>>.value(_drawers);
+      return Future<List<TillSummaryView>>.value(pastTills);
     }
     if (name == #syncStatus) {
       return SyncStatusView(
@@ -613,7 +648,9 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(85000);
-    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
+    if (name == #openingCashCarryoverMinor) {
+      return Future<int?>.value(carryover);
+    }
     if (name == #refreshConnectivity) return Future<bool>.value(online);
     if (name == #lanStop || name == #logout) return Future<void>.value();
     if (name == #pendingOutboxCount) return Future<int>.value(0);
@@ -848,15 +885,9 @@ void main() {
       theme: MadarTheme.light(),
       name: 'report-no-people',
     );
+    expect(find.text(coreWord('till.payment_methods')), findsOneWidget);
     expect(
-      find.text(coreWord('till.payment_methods').toUpperCase()),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        coreWord('till.z_by_person').toUpperCase(),
-        skipOffstage: false,
-      ),
+      find.text(coreWord('till.z_by_person'), skipOffstage: false),
       findsNothing,
     );
   });
@@ -890,10 +921,7 @@ void main() {
       name: 'report-by-person',
     );
     expect(
-      find.text(
-        coreWord('till.z_by_person').toUpperCase(),
-        skipOffstage: false,
-      ),
+      find.text(coreWord('till.z_by_person'), skipOffstage: false),
       findsOneWidget,
     );
     expect(find.text('Mona', skipOffstage: false), findsOneWidget);
@@ -988,7 +1016,7 @@ void main() {
     );
     expect(find.text('Hany'), findsWidgets);
     expect(find.text('Mona'), findsOneWidget);
-    expect(find.text('DRAWERS'), findsOneWidget);
+    expect(find.text('Drawers'), findsOneWidget);
   });
 
   testWidgets('a teller does not see the drawers', (tester) async {
@@ -1002,7 +1030,10 @@ void main() {
     );
     expect(find.byType(DrawersCard), findsNothing);
     // Unwired Orders row: the count is there, the chevron is not.
-    expect(find.text(_en['till.orders_this_shift']!), findsOneWidget);
+    expect(
+      find.widgetWithText(MadarListRow, _en['till.orders_this_shift']!),
+      findsOneWidget,
+    );
   });
 
   testWidgets('no shift: the Till is the open-shift card', (tester) async {
@@ -1022,6 +1053,44 @@ void main() {
     // The carry-over from the last close is the count until edited.
     final field = tester.widget<TextField>(find.byType(TextField).first);
     expect(field.controller?.text, '850');
+  });
+
+  testWidgets('opening on a tablet: the count beside the person, a changed '
+      'count goes back to the last close in one tap', (tester) async {
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: _FakeBridge(till: null, carryover: 85000),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-opening-differs',
+      then: (tester) async {
+        await tester.enterText(find.byType(TextField).first, '900');
+        await tester.pump(const Duration(milliseconds: 100));
+      },
+    );
+    final open = find.widgetWithText(MadarButton, _en['till.open_button']!);
+    final wrongPerson = find.widgetWithText(
+      MadarButton,
+      _en['till.switch_teller']!,
+    );
+    expect(wrongPerson, findsOneWidget);
+    expect(
+      tester.getRect(wrongPerson).left,
+      greaterThan(tester.getRect(open).right),
+      reason: 'two panes, not one narrow column',
+    );
+    expect(find.text(_en['till.opening_reason_hint']!), findsOneWidget);
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is MadarGlyphTile && w.glyph == MadarGlyph.undo,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller?.text, '850');
+    expect(find.text(_en['till.opening_reason_hint']!), findsNothing);
   });
 
   // Owner, 2026-12-05: "enter doesn't work for like the open till button".
@@ -1076,6 +1145,318 @@ void main() {
     );
     expect(find.byType(DrawersCard), findsOneWidget);
   });
+
+  testWidgets('beside the opening count, each drawer still says when it '
+      'opened in full', (tester) async {
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: _FakeBridge(till: null, role: 'branch_manager')
+        ..today = DateTime(2026, 12, 29),
+      // The room the till has beside its rail on a landscape tablet.
+      size: const Size(1106, 834),
+      theme: MadarTheme.light(),
+      name: 'ipad-no-shift-manager',
+    );
+    final lines = find.descendant(
+      of: find.byType(DrawersCard),
+      matching: find.textContaining(_en['till.opened_at']!),
+    );
+    expect(lines, findsWidgets);
+    for (final e in lines.evaluate()) {
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byElementPredicate((x) => x == e),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(text.didExceedMaxLines, isFalse, reason: text.text.toPlainText());
+    }
+  });
+
+  // Where the branch hides the close report from this person, no list says
+  // what the close kept back: a counted till is closed, with its count, and
+  // carries no verdict and no coloured edge. Whoever may see the report reads
+  // everything. The core answers from this device, so both hold offline.
+  for (final arabic in [false, true]) {
+    for (final online in [true, false]) {
+      for (final rule in ['hide', 'show']) {
+        for (final (list, screen, open) in [
+          ('Drawers on Open till', const TillScreen(), false),
+          ('Drawers on the Till', const TillScreen(), true),
+          ('Past tills', const TillHistoryScreen(), true),
+        ]) {
+          testWidgets('$list, report $rule, ${arabic ? 'ar' : 'en'}, '
+              '${online ? 'online' : 'offline'}', (tester) async {
+            final words = arabic ? _ar : _en;
+            await _shoot(
+              tester,
+              overrides: [
+                tillConnectionOverride(
+                  online ? kOnlineConnection : kOfflineConnection,
+                ),
+              ],
+              screen: screen,
+              bridge: _FakeBridge(
+                till: open ? _till : null,
+                role: 'branch_manager',
+                closeReport: rule,
+                arabic: arabic,
+                online: online,
+                pastTills: _counted,
+              ),
+              // Tall: every row is built.
+              size: const Size(1194, 2400),
+              theme: MadarTheme.light(),
+              name: 'verdict',
+            );
+            final shown = rule == 'show';
+            for (final verdict in ['balanced', 'short', 'over']) {
+              expect(
+                find.text(words['tills.$verdict']!),
+                shown ? findsOneWidget : findsNothing,
+                reason: verdict,
+              );
+            }
+            expect(
+              find.text(words['tills.closed']!),
+              shown ? findsNothing : findsNWidgets(3),
+            );
+            // The report, on screen or printed, goes with the verdict.
+            final report =
+                words[list == 'Past tills'
+                    ? 'till.report_title'
+                    : 'till.print_report']!;
+            expect(
+              find.byWidgetPredicate(
+                (w) => w is MadarGlyphTile && w.semanticLabel == report,
+              ),
+              shown ? findsAtLeastNWidgets(3) : findsNothing,
+            );
+            if (!shown && list != 'Past tills') {
+              await tester.tap(find.textContaining('1,111.00'));
+              await tester.pump(const Duration(seconds: 1));
+              expect(find.byType(TillReportSheet), findsNothing);
+            }
+            // The count itself is always there.
+            for (final counted in ['1,111.00', '2,222.00', '3,333.00']) {
+              expect(find.textContaining(counted), findsOneWidget);
+            }
+            // How much it was out by, which Past tills has a column for.
+            if (list == 'Past tills') {
+              for (final out in ['25.00', '10.00']) {
+                expect(
+                  find.textContaining(out),
+                  shown ? findsOneWidget : findsNothing,
+                  reason: out,
+                );
+              }
+            }
+            // The edge: the short one's and the over one's, or none.
+            final light = MadarTheme.light().extension<MadarColors>()!;
+            final edges = tester
+                .widgetList<ColoredBox>(find.byType(ColoredBox))
+                .map((b) => b.color)
+                .where((c) => c == light.danger || c == light.warning);
+            expect(edges.length, shown ? 2 : 0);
+          });
+        }
+      }
+    }
+  }
+
+  // The server leaves the figures out for a person the report is hidden from,
+  // and this device may not have heard the rule yet. A till without them is
+  // closed, with its count: never Balanced, and a refused report says why.
+  for (final arabic in [false, true]) {
+    for (final (list, screen, button) in [
+      ('Drawers', const TillScreen(), 'till.print_report'),
+      ('Past tills', const TillHistoryScreen(), 'till.report_title'),
+    ]) {
+      testWidgets('$list, figures left out while the rule still says show, '
+          '${arabic ? 'ar' : 'en'}', (tester) async {
+        final words = arabic ? _ar : _en;
+        await _shoot(
+          tester,
+          screen: screen,
+          bridge: _FakeBridge(
+            role: 'branch_manager',
+            arabic: arabic,
+            reportRefused: true,
+            pastTills: [
+              for (final s in _counted)
+                TillSummaryView(
+                  id: s.id,
+                  tellerName: s.tellerName,
+                  openedAt: s.openedAt,
+                  closedAt: s.closedAt,
+                  openingCashMinor: s.openingCashMinor,
+                  closingDeclaredMinor: s.closingDeclaredMinor,
+                  status: s.status,
+                  isOpen: s.isOpen,
+                  verification: s.verification,
+                  openedWhileAnotherOpen: s.openedWhileAnotherOpen,
+                ),
+            ],
+          ),
+          size: const Size(1194, 2400),
+          theme: MadarTheme.light(),
+          name: 'figures-left-out',
+        );
+        expect(find.text(words['tills.closed']!), findsNWidgets(3));
+        for (final verdict in ['balanced', 'short', 'over']) {
+          expect(find.text(words['tills.$verdict']!), findsNothing);
+        }
+        for (final counted in ['1,111.00', '2,222.00', '3,333.00']) {
+          expect(find.textContaining(counted), findsOneWidget);
+        }
+        final light = MadarTheme.light().extension<MadarColors>()!;
+        expect(
+          tester
+              .widgetList<ColoredBox>(find.byType(ColoredBox))
+              .where(
+                (b) => b.color == light.danger || b.color == light.warning,
+              ),
+          isEmpty,
+        );
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(screen.runtimeType)),
+        );
+        await tester.tap(
+          find
+              .byWidgetPredicate(
+                (w) => w is MadarGlyphTile && w.semanticLabel == words[button],
+              )
+              .last,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(TillReportSheet), findsNothing);
+        expect(
+          container.read(appToastProvider)?.text,
+          words['till.closed_blind_note'],
+        );
+        await tester.pump(const Duration(seconds: 5));
+      });
+    }
+
+    testWidgets('a report refused right after the close says who has it, '
+        '${arabic ? 'ar' : 'en'}', (tester) async {
+      final words = arabic ? _ar : _en;
+      await _shoot(
+        tester,
+        screen: const Scaffold(
+          body: TillReportSheet(tillId: 'sh-1', closed: true),
+        ),
+        bridge: _FakeBridge(arabic: arabic, reportRefused: true),
+        size: const Size(1040, 800),
+        theme: MadarTheme.light(),
+        name: 'report-refused',
+      );
+      expect(find.text(words['till.closed_blind_note']!), findsOneWidget);
+      expect(find.text(words['spot.blind']!), findsNothing);
+    });
+  }
+
+  // What a narrow pane, a small phone or large letters must never cut or
+  // overflow: every word named here is read whole.
+  for (final (label, screen, open, size, letters, arabic, whole) in [
+    (
+      'the order count on the Till, in Arabic',
+      const TillScreen(),
+      true,
+      const Size(1106, 834),
+      1.0,
+      true,
+      ['42'],
+    ),
+    (
+      'the open tills and the person on a small phone',
+      const TillScreen(),
+      false,
+      const Size(320, 568),
+      1.3,
+      false,
+      ['Sara', 'open since'],
+    ),
+    (
+      'what a cash movement was for, beside the form',
+      const CashMovementsScreen(),
+      true,
+      const Size(1000, 600),
+      1.0,
+      false,
+      ['Blue Door'],
+    ),
+    (
+      'when a past till opened, on a narrow tablet',
+      const TillHistoryScreen(),
+      true,
+      const Size(1000, 600),
+      1.0,
+      false,
+      ['Sep 12', 'Sep 11'],
+    ),
+    (
+      'when a past till opened, and for how long, on a phone',
+      const TillHistoryScreen(),
+      true,
+      _phone,
+      1.0,
+      false,
+      ['Sep 12', 'Sep 11'],
+    ),
+    (
+      'Till closed on a small phone, large letters',
+      const Scaffold(
+        body: TillClosedSheet(countedMinor: 123456789, till: _till),
+      ),
+      true,
+      const Size(320, 568),
+      1.6,
+      false,
+      ['Opened', 'Sep 12'],
+    ),
+    (
+      'Till closed in a short window, the largest letters, in Arabic',
+      const Scaffold(
+        body: TillClosedSheet(countedMinor: 123456789, till: _till),
+      ),
+      true,
+      const Size(1000, 600),
+      2.0,
+      true,
+      ['سبتمبر'],
+    ),
+  ]) {
+    testWidgets('whole at x$letters: $label', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _shoot(
+        tester,
+        screen: screen,
+        bridge: _FakeBridge(
+          till: open ? _till : null,
+          arabic: arabic,
+          role: 'branch_manager',
+        )..today = DateTime(2026, 12, 29),
+        size: size,
+        theme: MadarTheme.light(),
+        name: 'whole',
+      );
+      final lines = tester.renderObjectList<RenderParagraph>(
+        find.byType(RichText),
+      );
+      for (final word in whole) {
+        final said = lines.where((p) => p.text.toPlainText().contains(word));
+        expect(said, isNotEmpty, reason: '$word is on screen');
+        for (final p in said) {
+          expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
+        }
+      }
+    });
+  }
 
   testWidgets('the Till on a phone, in Arabic', (tester) async {
     await _shoot(
@@ -1162,8 +1543,8 @@ void main() {
         theme: MadarTheme.light(),
         name: 'cash-payout-type-$label',
       );
-      // The section header shows its label in capitals.
-      expect(find.text(w('cash.payout_type').toUpperCase()), findsOneWidget);
+      // The section header shows its label as written.
+      expect(find.text(w('cash.payout_type')), findsOneWidget);
       for (final t in [
         'expense',
         'stock_purchase',
@@ -1176,7 +1557,7 @@ void main() {
       // A typed pay-out in the list leads with its type and item.
       expect(
         find.textContaining(
-          '${w('cash.payout_type.stock_purchase')} · Milk · Seoudi',
+          '${w('cash.payout_type.stock_purchase')} · Milk · Blue Door',
         ),
         findsOneWidget,
       );
@@ -1315,7 +1696,14 @@ void main() {
       name: 'flow-elsewhere-teller',
     );
     expect(find.text(_en['till.open_elsewhere_title']!), findsOneWidget);
-    expect(find.textContaining('Terrace iPad'), findsOneWidget);
+    // In the sentence, and named with since when under it.
+    expect(
+      find.descendant(
+        of: find.byType(TillElsewherePanel),
+        matching: find.textContaining('Terrace iPad'),
+      ),
+      findsNWidgets(2),
+    );
     // Opening here is off, and a teller gets no force close.
     final open = tester.widget<MadarButton>(
       find.widgetWithText(MadarButton, _en['till.open_button']!),
@@ -1763,6 +2151,48 @@ void main() {
       }
     }
   });
+
+  // What a tablet shows once the till is closed: the count alone on a blind
+  // branch, the report with its drawer in view on the others.
+  for (final arabic in [false, true]) {
+    for (final rule in ['hide', 'show']) {
+      final lang = arabic ? 'ar' : 'en';
+      testWidgets('till closed on a tablet: $rule, $lang', (tester) async {
+        final words = arabic ? _ar : _en;
+        await _shoot(
+          tester,
+          screen: const CloseTillScreen(),
+          bridge: _FakeBridge(
+            methods: [_methods.first],
+            closeReport: rule,
+            arabic: arabic,
+          ),
+          size: _ipad,
+          theme: arabic ? MadarTheme.dark() : MadarTheme.light(),
+          name: 'closed-$rule-$lang',
+          then: (tester) async {
+            await tester.enterText(find.byType(TextField).first, '2380');
+            await tester.pump(const Duration(milliseconds: 100));
+            await tapButton(tester, words['till.close_title']!);
+            await tester.pump(const Duration(milliseconds: 600));
+            expect(
+              find.text(
+                words[rule == 'hide'
+                    ? 'till.closed_blind_title'
+                    : 'till.closed_report_title']!,
+              ),
+              findsOneWidget,
+            );
+            // The drawer is read without scrolling, not under every table.
+            if (rule == 'show') {
+              final drawer = find.text(words['till.opening_cash']!).last;
+              expect(tester.getBottomLeft(drawer).dy, lessThan(_ipad.height));
+            }
+          },
+        );
+      });
+    }
+  }
 
   testWidgets('close_till_show_opens_the_z_report_as_before', (tester) async {
     final bridge = _FakeBridge(methods: [_methods.first]);

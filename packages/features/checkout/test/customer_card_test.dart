@@ -163,7 +163,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const ValueKey('profile.balance')), findsOneWidget);
-    expect(find.text('LOYALTY BALANCE'), findsOneWidget);
+    expect(find.text('Loyalty balance'), findsOneWidget);
     expect(find.textContaining('6 stamps'), findsOneWidget);
     expect(find.textContaining('2 more to a reward'), findsOneWidget);
     expect(find.text('Cakes'), findsOneWidget);
@@ -237,7 +237,7 @@ void main() {
     // Without `customers.view` the core sends only the hint; the card shows
     // what it was given and never anything more.
     expect(find.textContaining('•••• 4567'), findsOneWidget);
-    expect(find.text('MEMBER'), findsOneWidget);
+    expect(find.text('Member'), findsOneWidget);
     expect(find.textContaining('120 points'), findsOneWidget);
     expect(find.text('Home · 7 orders'), findsOneWidget);
     expect(find.text('Tower B · 12 · 3 · 12 Brazil St'), findsOneWidget);
@@ -272,7 +272,7 @@ void main() {
     final bridge = _Fake(mayViewAddresses: false, addresses: const []);
     await _pump(tester, bridge, const CustomerCardSheet(customer: _mona));
     expect(bridge.asked, isEmpty);
-    expect(find.text('SAVED ADDRESSES'), findsNothing);
+    expect(find.text('Saved addresses'), findsNothing);
     expect(find.text('No saved addresses'), findsNothing);
     expect(find.text('Mona Adel'), findsOneWidget);
   });
@@ -290,7 +290,7 @@ void main() {
     await _pump(tester, bridge, const CustomerCardSheet(customer: fresh));
     expect(bridge.asked, isEmpty);
     expect(find.text('No phone'), findsOneWidget);
-    expect(find.text('NOT SYNCED YET'), findsOneWidget);
+    expect(find.text('Not synced yet'), findsOneWidget);
   });
 
   group('the linked customer on an order', () {
@@ -302,7 +302,7 @@ void main() {
         const LinkedCustomerRow(customerId: 'c-mona'),
       );
       expect(find.text('Mona Adel'), findsOneWidget);
-      expect(find.text('MEMBER'), findsOneWidget);
+      expect(find.text('Member'), findsOneWidget);
     });
 
     testWidgets('an order placed for someone else says by whom, for whom', (

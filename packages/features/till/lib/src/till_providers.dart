@@ -14,6 +14,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
 import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
+import 'package:feature_till/src/figures_hidden.dart' show figuresHiddenKey;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Family TYPE annotations moved to the misc library in Riverpod 3.
@@ -270,7 +271,13 @@ class TillNotifier extends Notifier<TillState> {
       final blind = e is MadarError_Forbidden;
       state = state.copyWith(drawerReportLoadingId: null);
       _toasts.show(
-        _bridge.tr(key: blind ? 'spot.blind' : 'err.generic'),
+        _bridge.tr(
+          key: blind
+              ? figuresHiddenKey(
+                  closed: state.drawers.any((d) => d.id == tillId && !d.isOpen),
+                )
+              : 'err.generic',
+        ),
         tone: blind ? ChipTone.warning : ChipTone.danger,
         icon: blind ? 'lock' : 'xmark.circle',
       );
@@ -1055,6 +1062,9 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
     // THE till being closed, from its one owner, captured before the close
     // clears it — the Z report after the close is this till's.
     final tillId = ref.read(shellProvider).till?.id;
+    // Taken now: the shell can hear the till is gone before the core answers,
+    // and leave this page. A close that went through is still one.
+    final carts = ref.read(cartsClearedTickProvider.notifier);
     state = state.copyWith(busy: true, error: null, attempted: true);
     try {
       final trimmed = note.trim();
@@ -1077,7 +1087,7 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
         leaveHeldOpen: leaveHeldOpen,
       );
       // The core emptied this person's carts with the till; screens re-read.
-      ref.read(cartsClearedTickProvider.notifier).bump();
+      carts.bump();
       if (!_disposed) {
         state = state.copyWith(busy: false, closedTillId: tillId);
       }
@@ -1595,12 +1605,18 @@ class TillHistoryNotifier extends Notifier<TillHistoryState> {
       return report;
     } on Exception catch (e) {
       if (_disposed) return null;
-      // A still-OPEN till's figures without `till.cash_spot_check` are not a
-      // failure: say they are hidden, in the core's words.
+      // A report kept from this person is not a failure: say it is hidden, in
+      // the core's words.
       final blind = e is MadarError_Forbidden;
       state = state.copyWith(reportLoadingId: null);
       _toasts.show(
-        _bridge.tr(key: blind ? 'spot.blind' : 'till.report_load_failed'),
+        _bridge.tr(
+          key: blind
+              ? figuresHiddenKey(
+                  closed: state.tills.any((s) => s.id == tillId && !s.isOpen),
+                )
+              : 'till.report_load_failed',
+        ),
         tone: blind ? ChipTone.warning : ChipTone.danger,
         icon: blind ? 'lock' : 'xmark.circle',
       );

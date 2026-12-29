@@ -174,7 +174,7 @@ void _menuHeadingsMain() {
       // The first blocks are on screen: Food, then Hot, in the manager's
       // order, each under its own name.
       expect(_headingsShown(tester).take(2), ['Food', 'Hot']);
-      expect(find.text('FOOD'), findsOneWidget, reason: 'the section label');
+      expect(find.text('Food'), findsNWidgets(2), reason: 'chip and label');
       _expectBlock(
         tester,
         'food',

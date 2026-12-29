@@ -63,6 +63,7 @@ Future<void> openCashSpot(BuildContext context, WidgetRef ref) async {
   await showMadarSheet<void>(
     context,
     size: SheetSize.large,
+    maxWidth: TillReportSheet.width,
     builder: (_) => TillReportSheet(
       report: view.report,
       titleKey: 'spot.title',

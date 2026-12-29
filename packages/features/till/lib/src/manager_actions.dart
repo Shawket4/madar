@@ -74,7 +74,10 @@ managerActionsProvider =
 /// empty — this is a real problem or it is not there at all.
 class ManagerActionsBanner extends ConsumerWidget {
   /// Creates the banner.
-  const ManagerActionsBanner({super.key});
+  const ManagerActionsBanner({this.gapBelow = 0, super.key});
+
+  /// Room under the banner, taken only while it shows.
+  final double gapBelow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -85,7 +88,10 @@ class ManagerActionsBanner extends ConsumerWidget {
       onTap: () => unawaited(
         MadarPages.push<void>(context, (_) => const ManagerActionsScreen()),
       ),
-      child: NoticeBanner(text: view.headline),
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(bottom: gapBelow),
+        child: NoticeBanner(text: view.headline),
+      ),
     );
   }
 }

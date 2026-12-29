@@ -1,6 +1,6 @@
-/// Cash in / out as its own page — pushed from the Till, on the spec's form
-/// width (docs/design/SPEC.md §3): the record form and the till's ledger
-/// ([CashInOutPanel]), leading-aligned under the header, the amount focused.
+/// Cash in / out as its own page — pushed from the Till (docs/design/SPEC.md
+/// §3): the record form with the till's ledger beside it, under it where there
+/// is no room ([CashInOutPanel]), the amount focused.
 library;
 
 import 'dart:async';
@@ -47,7 +47,7 @@ class CashMovementsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return MadarPageScaffold(
       title: ref.bridge.tr(key: 'cash.title'),
-      width: MadarContentWidth.form,
+      width: MadarContentWidth.full,
       // The drawer on its own (TILL-4): change for a float, a note swapped,
       // a drawer that did not pop for a sale. Every cash movement recorded
       // here opens it too.

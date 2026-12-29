@@ -523,11 +523,8 @@ class OrderLinesCard extends StatelessWidget {
         spacing: Space.md,
         children: [
           Text(
-            tr('order.items').toUpperCase(),
-            style: MadarType.label.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.textMuted,
-            ),
+            tr('queue.col_items'),
+            style: MadarType.title.copyWith(color: colors.textPrimary),
           ),
           if (lines.isEmpty)
             Text(

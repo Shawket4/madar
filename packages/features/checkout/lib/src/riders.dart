@@ -786,7 +786,7 @@ class _Tile extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? colors.accentBg : colors.surfaceAlt,
+        color: selected ? colors.accentBg : colors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Radii.control),
           side: BorderSide(

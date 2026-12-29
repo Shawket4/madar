@@ -1012,7 +1012,7 @@ class _NoteTile extends StatelessWidget {
       glyph: glyph,
       size: MadarButtonSize.tool,
       tint: set ? colors.accent : colors.textSecondary,
-      background: set ? colors.accentBg : colors.surfaceAlt,
+      background: set ? colors.accentBg : null,
       semanticLabel: set ? '$label: $text' : label,
       tooltip: label,
       onTap: onTap,

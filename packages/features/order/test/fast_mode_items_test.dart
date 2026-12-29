@@ -250,10 +250,7 @@ void main() {
   testWidgets('Standard still sells the item', (tester) async {
     await _open(tester, SellLayout.standard, ['Hot'], _menu);
     expect(await _reachedByTapping(tester), _menu.keys.toSet());
-    expect(
-      find.text(coreWord('sell.other_items').toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(coreWord('sell.other_items')), findsOneWidget);
   });
 
   testWidgets('Fast mode sells the items of a live category', (tester) async {

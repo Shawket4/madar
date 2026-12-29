@@ -109,32 +109,35 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
     // The close needs a typed count, so there is always one to show.
     final hide = bridge.tillCloseReport() == 'hide';
     final counted = ref.read(closeTillProvider).countedMinor;
+    final till = ref.read(shellProvider).till;
+    // The close changes the core's till row, and the shell may hear of it, and
+    // take this page away, before the close has answered. What the teller is
+    // owed after it is shown over the app, so it does not need the page.
+    final app = Navigator.of(context, rootNavigator: true);
     final ok = await notifier.close(note: _note.text, leaveHeldOpen: true);
-    if (!ok || !mounted) return;
-    final closedId = ref.read(closeTillProvider).closedTillId;
+    if (!ok || !app.mounted) return;
     if (hide && counted != null) {
       // Blind: "Till closed" and the teller's own count, never the expected
       // cash or the difference. The manager reads the full report on the
       // dashboard, and the till history is unchanged.
       await showMadarSheet<void>(
-        context,
+        app.context,
         size: SheetSize.hug,
-        maxWidth: 420,
-        builder: (_) => TillClosedSheet(countedMinor: counted),
+        maxWidth: 480,
+        builder: (_) => TillClosedSheet(countedMinor: counted, till: till),
       );
-      if (!mounted) return;
-    } else if (closedId != null) {
+    } else if (till != null) {
       // The Z report is the close's paper trail: offer it — print or read —
       // before the page goes, from the CLOSED till's own report.
       await showMadarSheet<void>(
-        context,
+        app.context,
         size: SheetSize.large,
-        builder: (_) => TillReportSheet(tillId: closedId, closed: true),
+        maxWidth: TillReportSheet.width,
+        builder: (_) => TillReportSheet(tillId: till.id, closed: true),
       );
-      if (!mounted) return;
     }
     // Dismiss the page first, then let the shell re-read `app_route()`.
-    await Navigator.of(context).maybePop();
+    if (mounted) await Navigator.of(context).maybePop();
     shell.refresh();
   }
 

@@ -897,7 +897,7 @@ class _Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          title.toUpperCase(),
+          title,
           style: MadarType.label.copyWith(
             color: colors.textMuted,
             letterSpacing: MadarType.tracking,

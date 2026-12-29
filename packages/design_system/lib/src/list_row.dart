@@ -43,7 +43,7 @@ const double kMadarRailWidth = 4;
 const double _pressScale = 0.985;
 
 /// Diameter of a ledger row's sign disc.
-const double _signDisc = 32;
+const double _signDisc = MadarIconTile.side;
 
 class MadarListRow extends StatelessWidget {
   /// A row that navigates.
@@ -80,11 +80,11 @@ class MadarListRow extends StatelessWidget {
     this.meta,
     this.onTap,
     this.trailing,
+    this.titleLines = 1,
+    this.metaLines = 1,
     this.struck = false,
     super.key,
   }) : variant = MadarListRowVariant.ledger,
-       titleLines = 1,
-       metaLines = 1,
        chevron = true,
        glyph = null,
        valueText = null,
@@ -156,7 +156,7 @@ class MadarListRow extends StatelessWidget {
   /// Localised; one line, ellipsised (a bill may allow [titleLines]).
   final String title;
 
-  /// Bill and nav: the lines the title may wrap to before it is ellipsised —
+  /// Bill, nav and ledger: the lines the title may wrap to before it is ellipsised —
   /// a record read in full (the staff app's inbox notice, the Payroll
   /// banner naming a month not fully paid). One elsewhere.
   final int titleLines;
@@ -165,7 +165,7 @@ class MadarListRow extends StatelessWidget {
   /// `' · '` between facts; isolate figures with `MadarFormat.ltr`.
   final String? meta;
 
-  /// Bill and nav: the lines [meta] may wrap to before it is ellipsised — a
+  /// Bill, nav and ledger: the lines [meta] may wrap to before it is ellipsised — a
   /// line that must be read in full (why a request was declined, how much a
   /// month still owes). One elsewhere.
   final int metaLines;
@@ -232,11 +232,7 @@ class MadarListRow extends StatelessWidget {
       case MadarListRowVariant.nav:
       case MadarListRowVariant.pick:
         if (glyph != null) {
-          leading = MadarGlyphIcon(
-            glyph!,
-            size: IconSize.xl,
-            color: colors.textSecondary,
-          );
+          leading = MadarIconTile(glyph!);
         }
       case MadarListRowVariant.ledger:
         final m = minor ?? 0;
@@ -329,7 +325,7 @@ class MadarListRow extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: Space.card),
-          if (leading != null) ...[leading, const SizedBox(width: Space.lg)],
+          if (leading != null) ...[leading, const SizedBox(width: Space.md)],
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.symmetric(

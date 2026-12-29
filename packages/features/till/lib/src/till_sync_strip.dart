@@ -108,7 +108,17 @@ bool tillSyncShowsInHeader(TillOpenSyncView? view, DateTime now) {
 /// screen shows it whenever the core has something to say.
 class TillSyncStrip extends ConsumerWidget {
   /// Creates the strip.
-  const TillSyncStrip({super.key, this.headerOnly = false, this.now});
+  const TillSyncStrip({
+    super.key,
+    this.headerOnly = false,
+    this.asCard = false,
+    this.now,
+  });
+
+  /// A card of its own beside the opening form, instead of a line in a
+  /// header. It always has something to say there: before the core reports a
+  /// sync, whether this till reaches the server.
+  final bool asCard;
 
   /// Hide once finished for [tillSyncHeaderLinger].
   final bool headerOnly;
@@ -125,7 +135,9 @@ class TillSyncStrip extends ConsumerWidget {
     final retrying = ref.watch(tillSyncProvider.select((s) => s.retrying));
     final pending = ref.watch(tillConnectionProvider.select((c) => c.pending));
     final refused = ref.watch(tillConnectionProvider.select((c) => c.dead));
-    if (view == null) return const SizedBox.shrink();
+    if (view == null) {
+      return asCard ? const _ReachCard() : const SizedBox.shrink();
+    }
     if (headerOnly &&
         !tillSyncShowsInHeader(view, (now ?? DateTime.now).call())) {
       return const SizedBox.shrink();
@@ -169,6 +181,32 @@ class TillSyncStrip extends ConsumerWidget {
       tone = MadarTone.success;
     }
 
+    // Retry runs the outbox pump and a pull (`syncNow`). It cannot bring back
+    // what the server refused: that line points to Sync.
+    final retry = stale && view.staleReason != 'refused'
+        ? MadarButton(
+            label: t('sync.retry'),
+            variant: asCard
+                ? MadarButtonVariant.secondary
+                : MadarButtonVariant.ghost,
+            size: MadarButtonSize.compact,
+            onTap: () => unawaited(ref.read(tillSyncProvider.notifier).retry()),
+          )
+        : null;
+    if (asCard) {
+      return Semantics(
+        liveRegion: true,
+        label: text,
+        child: _SyncCard(
+          glyph: running ? null : MadarStatus.glyphFor(tone),
+          tone: tone,
+          text: text,
+          pending: pending,
+          trailing: retry,
+        ),
+      );
+    }
+
     return Semantics(
       liveRegion: true,
       label: text,
@@ -201,18 +239,91 @@ class TillSyncStrip extends ConsumerWidget {
                 maxLines: 1,
                 style: MadarType.bodySm.copyWith(color: colors.textMuted),
               ),
-            // Retry runs the outbox pump and a pull (`syncNow`). It cannot
-            // bring back what the server refused: that line points to Sync.
-            if (stale && view.staleReason != 'refused')
-              MadarButton(
-                label: t('sync.retry'),
-                variant: MadarButtonVariant.ghost,
-                size: MadarButtonSize.compact,
-                onTap: () =>
-                    unawaited(ref.read(tillSyncProvider.notifier).retry()),
-              ),
+            ?retry,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Whether this till reaches the server, before any sync has been reported.
+class _ReachCard extends ConsumerWidget {
+  const _ReachCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    final server = ref.watch(tillConnectionProvider.select((c) => c.server));
+    final pending = ref.watch(tillConnectionProvider.select((c) => c.pending));
+    if (server == ServerReach.unknown) return const SizedBox.shrink();
+    final online = server == ServerReach.online;
+    return _SyncCard(
+      glyph: online ? MadarGlyph.wifi : MadarGlyph.wifiOff,
+      tone: online ? MadarTone.success : MadarTone.warning,
+      text: bridge.tr(key: online ? 'chrome.online' : 'chrome.offline'),
+      pending: pending,
+    );
+  }
+}
+
+/// The strip's words as a card: a toned tile, what the sync did, and what is
+/// still waiting to go.
+class _SyncCard extends ConsumerWidget {
+  const _SyncCard({
+    required this.glyph,
+    required this.tone,
+    required this.text,
+    required this.pending,
+    this.trailing,
+  });
+
+  /// Null while it is working: a spinner takes the tile's place.
+  final MadarGlyph? glyph;
+  final MadarTone tone;
+  final String text;
+  final int pending;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.madarColors;
+    return MadarCard(
+      child: Row(
+        spacing: Space.md,
+        children: [
+          if (glyph case final glyph?)
+            MadarIconTile(glyph, tone: tone)
+          else
+            SizedBox.square(
+              dimension: MadarIconTile.side,
+              child: Center(child: MadarSpinner(color: tone.color(colors))),
+            ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Two lines: what went wrong is worth reading whole.
+                MadarClippedText(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: MadarType.title.copyWith(color: colors.textPrimary),
+                ),
+                if (pending > 0)
+                  Text(
+                    ref.bridge
+                        .tr(key: 'sync.pending_count')
+                        .replaceAll('{count}', MadarFormat.ltr('$pending')),
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }

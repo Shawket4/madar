@@ -362,7 +362,7 @@ class _LineRowState extends State<_LineRow> {
                     Padding(
                       padding: const EdgeInsetsDirectional.only(top: 2),
                       child: Text(
-                        station.toUpperCase(),
+                        station,
                         style: MadarType.labelSm.copyWith(
                           color: colors.textMuted,
                         ),
