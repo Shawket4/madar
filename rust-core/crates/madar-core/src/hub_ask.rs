@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use madar_hub::{AskAct, Refusal};
+use madar_hub::{AskAct, PersonId, Refusal};
 use madar_hub_run::intent::{Going, Intent};
 use madar_hub_run::said::Facts;
 use madar_hub_run::{sqlite, Shared};
@@ -30,7 +30,7 @@ use serde_json::Value;
 
 use crate::approvals::ApprovalView;
 use crate::error::{CoreError, CoreResult};
-use crate::hub_run::{store_error, K_FACTS};
+use crate::hub_run::{store_error, HubUnfinishedView, K_FACTS};
 use crate::store::{enqueue_on, NewOutboxOp};
 use crate::{changes, ledger, till, MadarCore};
 
@@ -77,6 +77,9 @@ pub(crate) enum What {
     MarkedPayment,
 }
 
+/// How the key of an asked opening begins; the person follows.
+pub(crate) const OPEN_TILL_KEY: &str = "open-till:";
+
 /// What an earlier press of the same thing came to.
 pub(crate) enum Before {
     /// There was none, or it is over.
@@ -100,10 +103,14 @@ pub(crate) enum Gate {
 pub(crate) struct Asking {
     /// One at a time: setting out for something, and finishing what was left.
     one: Mutex<()>,
-    /// Asked here with no answer the person could read, by its key; `true`:
-    /// queued since.
-    unheard: Mutex<BTreeMap<String, bool>>,
+    /// Asked here with no answer the person could read, by its key, and when it
+    /// was queued since.
+    unheard: Mutex<BTreeMap<String, Option<i64>>>,
 }
+
+/// How long a press of the same thing is still the one that was not answered.
+/// Later it is a new one: the person saw what became of the first.
+const SAME_PRESS_MS: i64 = 60_000;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -152,9 +159,16 @@ impl MadarCore {
         };
         self.hub_finish_due();
         let mut unheard = lock(&self.hub.running.asking.unheard);
-        if unheard.get(key) == Some(&true) {
+        if let Some(&Some(at)) = unheard.get(key) {
             unheard.remove(key);
-            return Before::Done;
+            let now = self.corrected_now_ms();
+            let just = now >= at && now - at < SAME_PRESS_MS;
+            // A till that was opened and closed since is over: this is the next.
+            let still = !key.starts_with(OPEN_TILL_KEY)
+                || matches!(till::current(&self.store), Ok(Some(t)) if t.is_open);
+            if just && still {
+                return Before::Done;
+            }
         }
         drop(unheard);
         match hub.with(|r| r.intended(key).map(|i| i.act.clone())) {
@@ -206,7 +220,7 @@ impl MadarCore {
             said if if_known && unknown(&said) => {}
             Err(why) => {
                 if hub.with(|r| r.intended(key).is_some()) {
-                    unheard.insert(key.to_string(), false);
+                    unheard.insert(key.to_string(), None);
                 }
                 return Err(self.hub_no(&why));
             }
@@ -221,7 +235,7 @@ impl MadarCore {
         // whoever pressed again meanwhile finds it done.
         if let Err(e) = self.hub_write(asked, going.as_ref().map(Going::key)) {
             if let Some(going) = &going {
-                lock(&self.hub.running.asking.unheard).insert(going.key().to_string(), false);
+                lock(&self.hub.running.asking.unheard).insert(going.key().to_string(), None);
             }
             return Err(e);
         }
@@ -315,12 +329,114 @@ impl MadarCore {
             }
             hub.with(|r| r.intent_done(&intent.key));
             if let Some(done) = lock(&self.hub.running.asking.unheard).get_mut(&intent.key) {
-                *done = true;
+                *done = Some(self.corrected_now_ms());
             }
             if let Err(e) = self.hub_finished(&asked, bill.as_ref()) {
                 self.push_diag("warn", format!("hub: {} after it: {e}", intent.key));
             }
         }
+        // Opened by nobody's leave but the shop's, and closed since from another
+        // device: the server hears of the opening, and no till is open here.
+        for intent in hub.with(|r| r.closed_since()) {
+            let queued = serde_json::from_value::<Asked>(intent.keep.clone()).map(|asked| {
+                self.store.with_tx_touch(|tx, touched| {
+                    enqueue_on(tx, &asked.op)?;
+                    sqlite::drop_intent(tx, &intent.key).map_err(store_error)?;
+                    touched.extend(changes::tables_for_op(&asked.op.op_type));
+                    Ok(())
+                })
+            });
+            match queued {
+                Ok(Ok(())) => hub.with(|r| r.intent_done(&intent.key)),
+                Ok(Err(_)) => {}
+                Err(_) => hub.with(|r| r.drop_intent(&intent.key)),
+            }
+        }
+    }
+
+    /// Money the main device allowed to go back and nobody here heard of: only
+    /// the person knows whether they gave it.
+    pub(crate) fn hub_questions(&self) -> Vec<HubUnfinishedView> {
+        let Some(hub) = self.hub_running() else {
+            return Vec::new();
+        };
+        let left = hub.with(|r| {
+            let state = r.node().state();
+            let total = |i: &Intent| match &i.act {
+                AskAct::Refund { amount, .. } | AskAct::RefundSale { amount, .. } => *amount,
+                AskAct::VoidSale { sale, .. } => {
+                    state.kitchen.sales.get(sale).map_or(0, |s| s.total)
+                }
+                _ => 0,
+            };
+            let all = r.unfinished();
+            all.into_iter()
+                .map(|i| (total(&i), i))
+                .collect::<Vec<(i64, Intent)>>()
+        });
+        left.into_iter()
+            .filter_map(|(amount, intent)| {
+                let asked: Asked = serde_json::from_value(intent.keep).ok()?;
+                let (order_id, words) = match &asked.what {
+                    What::Refund { row } => {
+                        (row["order_id"].as_str()?.to_string(), "hub.refund_given")
+                    }
+                    What::VoidSale { order_id, .. } => (order_id.clone(), "hub.void_given"),
+                    _ => return None,
+                };
+                Some(HubUnfinishedView {
+                    key: intent.key,
+                    order_id,
+                    amount_minor: amount,
+                    words: self.hub_words(words, ""),
+                })
+            })
+            .collect()
+    }
+
+    /// Another refund or void of a sale waits for the answer about the first.
+    pub(crate) fn hub_question_first(&self, okey: &str) -> Result<(), CoreError> {
+        let Some(hub) = self.hub_running() else {
+            return Ok(());
+        };
+        let sale = okey.to_lowercase();
+        let bill = self.hub_bill_key(okey);
+        let waits = hub.with(|r| {
+            r.unfinished().iter().any(|i| match &i.act {
+                AskAct::Refund { bill: of, .. } => *of == bill,
+                AskAct::RefundSale { sale: of, .. } | AskAct::VoidSale { sale: of, .. } => {
+                    of.as_str() == sale
+                }
+                _ => false,
+            })
+        });
+        if waits {
+            return Err(self.hub_error("FINISH_FIRST", "hub.finish_first", ""));
+        }
+        Ok(())
+    }
+
+    /// See [`MadarCore::hub_finish`]. Answered already: nothing.
+    pub(crate) fn hub_answer_question(&self, key: &str, gave: bool) -> Result<(), CoreError> {
+        let Some(hub) = self.hub_or_wait()? else {
+            return Ok(());
+        };
+        let _one = lock(&self.hub.running.asking.one);
+        let all = hub.with(|r| r.unfinished());
+        let Some(intent) = all.into_iter().find(|i| i.key == key) else {
+            return Ok(());
+        };
+        if !gave {
+            let by = PersonId::new(self.session_parts()?.user_id.to_lowercase());
+            hub.with(|r| r.not_done(key, &by))
+                .map_err(|why| self.hub_no(&why))?;
+            self.store.emit_changes([changes::ORDERS, changes::REFUNDS]);
+            return Ok(());
+        }
+        let asked: Asked = serde_json::from_value(intent.keep)?;
+        self.hub_write(&asked, Some(key))?;
+        hub.with(|r| r.intent_done(key));
+        self.hub_finished(&asked, None)
     }
 
     /// What the screens and the kitchen do after an act, when nobody was

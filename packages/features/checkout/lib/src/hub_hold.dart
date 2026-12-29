@@ -83,7 +83,14 @@ abstract final class HubRefusal {
   static const paymentUnknown = 'HUB_PAYMENT_UNKNOWN';
   static const checkFirst = 'HUB_CHECK_FIRST';
   static const cardStarted = 'HUB_CARD_STARTED';
+  static const paidElsewhere = 'HUB_PAID_ELSEWHERE';
+
+  /// Said by this sheet itself: its claim ended while it was up.
+  static const claimEnded = 'HUB_CLAIM_ENDED';
 }
+
+/// What is said of a bill that anybody may charge.
+const _free = {'not_sent', 'mail_waiting', 'mail_refused', 'from_server'};
 
 /// Holds the bill on the Charge sheet for this device while the sheet is up,
 /// where the shop has a main device. `null` everywhere else, and for a counter
@@ -91,9 +98,6 @@ abstract final class HubRefusal {
 ///
 /// The lock is the core's settle, which asks by itself; this asks EARLIER, so
 /// that nobody takes money for a bill another till is being paid for.
-/// What is said of a bill that anybody may charge.
-const _free = {'not_sent', 'mail_waiting', 'mail_refused', 'from_server'};
-
 class HubHoldNotifier extends Notifier<HubHold?> {
   bool _live = false;
   bool _asking = false;
@@ -248,10 +252,25 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   }
 
   /// Something moved while the bill was refused: ask again once it could be
-  /// had, and keep the words and the countdown true until then.
+  /// had, and keep the words and the countdown true until then. While it is
+  /// held: a manager can let it go, or another till close it. Then it is said,
+  /// and nothing is taken here before it was asked for again.
   void _look() {
     final now = state;
-    if (!_live || now == null || now.held || now.busy) return;
+    if (!_live || now == null || now.busy) return;
+    if (now.held) {
+      final paying = ref.read(checkoutProvider);
+      if (paying.isPlacingOrder || paying.outcome != null) return;
+      if (_bridge.hubStillMine(ticketId: now.ticketId)) return;
+      _set(
+        HubHold(
+          ticketId: now.ticketId,
+          code: HubRefusal.claimEnded,
+          words: _bridge.tr(key: 'hub.claim_ended'),
+        ),
+      );
+      return;
+    }
     final bill = _of(now.ticketId);
     final waits = now.code == HubRefusal.notReady;
     final seconds = _seconds(now.code);
@@ -299,6 +318,19 @@ class HubHoldNotifier extends Notifier<HubHold?> {
       return;
     }
     unawaited(ask());
+  }
+
+  /// "Did you take this guest's money too?" Yes: the settle books it as a
+  /// second payment.
+  void tookItToo() {
+    final hold = state;
+    if (hold == null) return;
+    try {
+      _bridge.hubTookIt(ticketId: hold.ticketId);
+      _set(HubHold(ticketId: hold.ticketId, held: true));
+    } on MadarError catch (e) {
+      _set(HubHold(ticketId: hold.ticketId, error: UiText.error(e)));
+    }
   }
 
   /// A manager lets the bill go, or says what the card machine took. Rethrows

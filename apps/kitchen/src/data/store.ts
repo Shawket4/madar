@@ -195,6 +195,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
       if (!backend().mock) set(require("@/lib/prefs-file").loadPrefs());
       backend().setLocale(get().lang);
       readState();
+      void backend().hubInFront(true).then(() => backend().hubEnsure());
       const { route } = get().device;
       if (route === "board") await startLive();
       else if (route === "sections") {
@@ -216,6 +217,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
         lastSessionCheck = Date.now();
         // Offline this fails quietly: the board reads local rows meanwhile.
         void backend().ensureSession().catch(() => {});
+        void backend().hubEnsure();
       }
       const lan = backend().lanStatus();
       set({ lan });
@@ -232,6 +234,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
 
     pause() {
       backend().stopRealtime();
+      void backend().hubInFront(false);
       // iOS withdraws a suspended app's Bonjour advert; drop ours so the next
       // boot publishes it again instead of believing it is still out there.
       bonjour?.stop();

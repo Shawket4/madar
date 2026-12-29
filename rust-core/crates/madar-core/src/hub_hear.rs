@@ -74,6 +74,10 @@ impl MadarCore {
     }
 
     fn hub_show_said(&self, bridge: &LanBridge, said: HubSaid) {
+        if said.topic == madar_hub::cloud::MAIL {
+            // Between the main devices and the server: no screen's.
+            return;
+        }
         bridge.take(&lan_sync::LogEntry {
             key: said.key,
             topic: said.topic,

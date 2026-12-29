@@ -603,7 +603,8 @@ impl KitchenCore {
             asked: s.asked,
             on: s.is_on,
             needs_secret: s.needs_secret,
-            screen_on: s.screen_on,
+            // A kitchen screen has only its screen to keep it running.
+            screen_on: s.screen_on || s.keep_awake,
             links: s.links,
         }
     }
@@ -719,7 +720,7 @@ pub struct HubSetup {
     pub asked: bool,
     pub on: bool,
     pub needs_secret: bool,
-    /// Keep the screen on: this screen counts only while it is in front.
+    /// Keep the screen on: the shop counts on this screen being there.
     pub screen_on: bool,
     pub links: u32,
 }

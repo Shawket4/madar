@@ -2739,6 +2739,18 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.charge_here_hint" => {
             "Another till may have taken this money. A manager's PIN and a reason are needed, and it is recorded."
         }
+        "hub.paid_elsewhere" => {
+            "This bill was closed on {device}. Did you take this guest's money too?"
+        }
+        "hub.took_it_too" => "Yes, I took it too",
+        "hub.claim_ended" => "This bill is no longer held here. Ask again before you take money.",
+        "hub.refund_given" => "This refund was allowed. Did you give the money back?",
+        "hub.void_given" => "Voiding this sale was allowed. Did you give the money back?",
+        "hub.gave_it" => "Yes, I gave it back",
+        "hub.gave_nothing" => "No, I gave nothing",
+        "hub.finish_first" => {
+            "An earlier refund of this sale is not finished. Say first if the money was given back."
+        }
         "hub.let_in" => "Let them work here",
         "hub.let_in_hint" => {
             "A manager's PIN lets them work on this device. It is recorded."
@@ -5922,6 +5934,18 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.charge_here" => "اقبض هنا برضه",
         "hub.charge_here_hint" => {
             "ممكن يكون كاشير تاني أخد الفلوس دي. محتاج رقم المدير السري وسبب، وبيتسجل."
+        }
+        "hub.paid_elsewhere" => {
+            "الفاتورة دي اتقفلت على {device}. إنت كمان أخدت فلوسها من الضيف؟"
+        }
+        "hub.took_it_too" => "أيوه، أخدتها كمان",
+        "hub.claim_ended" => "الفاتورة مابقتش محجوزة هنا. اطلبها تاني قبل ما تقبض.",
+        "hub.refund_given" => "الاسترجاع ده اتسمح بيه. رجّعت الفلوس للضيف؟",
+        "hub.void_given" => "إلغاء البيعة دي اتسمح بيه. رجّعت الفلوس للضيف؟",
+        "hub.gave_it" => "أيوه، رجّعتها",
+        "hub.gave_nothing" => "لأ، مارجّعتش حاجة",
+        "hub.finish_first" => {
+            "فيه استرجاع قبل كده للبيعة دي لسه ماخلصش. قول الأول الفلوس رجعت ولا لأ."
         }
         "hub.let_in" => "اسمح له يشتغل هنا",
         "hub.let_in_hint" => "رقم المدير السري يخليه يشتغل على الجهاز ده. وبيتسجل.",

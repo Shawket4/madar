@@ -313,6 +313,16 @@ fn kitchen_lan_stop(k: State<'_, Kitchen>) {
     k.core.lan_stop();
 }
 
+/// This screen's key for the branch hub, when the branch asks for one.
+#[tauri::command]
+async fn kitchen_hub_ensure(k: State<'_, Kitchen>) -> Answer<()> {
+    let setup = k.core.hub_setup();
+    if setup.asked && setup.needs_secret {
+        k.core.hub_unlock_desktop().await?;
+    }
+    Ok(())
+}
+
 /// The screen's settings (theme, language, chime): a failure only costs the defaults.
 #[tauri::command]
 fn kitchen_save_prefs(k: State<'_, Kitchen>, json: String) {
@@ -390,6 +400,7 @@ pub fn run() {
             kitchen_set_locale,
             kitchen_lan_start,
             kitchen_lan_stop,
+            kitchen_hub_ensure,
             kitchen_save_prefs,
         ])
         .run(tauri::generate_context!())

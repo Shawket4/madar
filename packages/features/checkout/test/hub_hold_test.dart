@@ -34,6 +34,9 @@ class _Hub extends ChargeFake {
   /// Whether a main device is ready to answer.
   bool? ready;
 
+  /// The claim of the sheet still stands.
+  bool mine = true;
+
   /// What it says beside a yes: who may have more for the bill.
   String? missing;
 
@@ -61,6 +64,11 @@ class _Hub extends ChargeFake {
       case #forceCloseTillApproved:
         wentOn.add('close ${a[#tillId]}: ${a[#reason]}');
         return Future<void>.value();
+      case #hubStillMine:
+        return mine;
+      case #hubTookIt:
+        asked.add('took it too');
+        return null;
       case #hubBills:
         return bills;
       case #hubStartingSeconds:
@@ -386,5 +394,43 @@ void main() {
       Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
       await settleCharge(tester);
     }
+  });
+
+  testWidgets('a claim that ends while the sheet is up is said, and asked for '
+      'again before anything is taken', (tester) async {
+    final hub = _Hub();
+    final (_, container) = await _open(tester, hub);
+    expect(_barOn(tester), isTrue);
+    hub.mine = false;
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(find.text(coreWord('hub.claim_ended')), findsOneWidget);
+    expect(_barOn(tester), isFalse);
+    expect(hub.asked, ['charge'], reason: 'nobody takes it back unasked');
+    hub.mine = true;
+    await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'charge']);
+    expect(_barOn(tester), isTrue);
+  });
+
+  testWidgets('closed on another till meanwhile: only the cashier knows if the '
+      'money was taken here too', (tester) async {
+    final hub = _Hub();
+    final (_, container) = await _open(tester, hub);
+    hub
+      ..mine = false
+      ..no.add(_no('HUB_PAID_ELSEWHERE', 'Closed on Till 2. Yours too?'));
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
+    await settleCharge(tester);
+    expect(find.text('Closed on Till 2. Yours too?'), findsOneWidget);
+    expect(_barOn(tester), isFalse);
+    hub.mine = true;
+    await tester.tap(find.text(coreWord('hub.took_it_too')));
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'charge', 'took it too']);
+    expect(_barOn(tester), isTrue);
   });
 }

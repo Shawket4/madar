@@ -49,6 +49,7 @@
     },
     "plugins": [
       "expo-font",
+      ["expo-secure-store", { "faceIDPermission": false }],
       "./plugins/with-scene-lifecycle",
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",

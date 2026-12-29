@@ -133,6 +133,7 @@ hub_bills
 hub_card_started
 hub_charge
 hub_charge_alone
+hub_finish
 hub_in_front
 hub_let_go
 hub_let_me_in
@@ -143,6 +144,9 @@ hub_resolve_payment
 hub_setup
 hub_starting_seconds
 hub_status
+hub_still_mine
+hub_took_it
+hub_unfinished
 hub_unlock
 hub_unlock_desktop
 is_authenticated

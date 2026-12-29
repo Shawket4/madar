@@ -2980,6 +2980,12 @@ impl MadarCore {
                 envelope["past_hub"] = past.clone();
             }
         }
+        // The money of a settle by its own id, the same.
+        if item.op_type == "settle_open_ticket" {
+            if let Some(payment) = hub_run::payment_of(&item.payload) {
+                envelope["payment_id"] = payment.into();
+            }
+        }
         Ok((envelope, idem))
     }
 
@@ -13635,7 +13641,7 @@ impl MadarCore {
             approval: approval.as_ref().map(approvals::approval_wire),
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
-        let op_id = format!("{ticket_id}:void");
+        let op_id = self.hub_void_again(&ticket_id, format!("{ticket_id}:void"));
         // The bill as it stood: once the void is queued it reads as gone.
         let bill = self.cached_ticket(&ticket_id).map(|(_, bill)| bill);
         let asked = hub_ask::Asked {
@@ -14123,6 +14129,13 @@ impl MadarCore {
         // Money taken under this device's own claim is booked at what was
         // taken, whatever became of the bill meanwhile; the server flags it.
         let taken = self.hub_taken(&ticket_id, expected_total_minor);
+        if taken.is_none() && self.store.live_seq_of(&paying)?.is_none() {
+            // Closed on another device while it was on this sheet: nothing is
+            // taken before the cashier says whether they had this money.
+            if let Some(ended) = self.hub_paid_elsewhere(&ticket_id) {
+                return Err(ended);
+            }
+        }
         if taken.is_none()
             && self.cached_ticket(&ticket_id).is_none()
             && !self.store.pending()?.iter().any(|i| i.id == paying)
@@ -14334,6 +14347,16 @@ impl MadarCore {
 
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{ticket_id}:settle");
+        // Which money this is: two tills can both take it for one bill. A row
+        // that was refused and is sent again is the same money.
+        let payment = match (&claim, self.hub_on()) {
+            (Some(claim), _) => Some(madar_hub::PaymentId::of(claim).to_string()),
+            (None, true) => Some(
+                self.hub_payment_of_row(&op_id)
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+            ),
+            (None, false) => None,
+        };
         self.hub_note(&op_id, || madar_hub_run::said::Facts {
             claim,
             amount: Some(settle_bill.total_minor),
@@ -14343,9 +14366,10 @@ impl MadarCore {
             id: op_id.clone(),
             op_type: "settle_open_ticket".into(),
             idempotency_key: op_id.clone(),
-            payload: hub_run::with_past_hub(
-                serde_json::to_string(&cmd)?,
-                self.hub_past_of(&ticket_id),
+            payload: hub_run::beside(
+                hub_run::with_past_hub(serde_json::to_string(&cmd)?, self.hub_past_of(&ticket_id)),
+                "payment_id",
+                payment.map(serde_json::Value::String),
             ),
             event_at: self.corrected_now().rfc3339(),
             // Settle has TWO prerequisites: the ticket's fire must have landed (else

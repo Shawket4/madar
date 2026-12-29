@@ -192,6 +192,10 @@ async fn where_there_is_no_hub_nothing_of_it_exists() {
     core.hub_let_go(bill.clone(), false).unwrap();
     assert_eq!(core.hub_status(), Default::default());
     assert!(core.hub_bills().is_empty());
+    assert!(core.hub_unfinished().is_empty());
+    core.hub_finish("refund:1".into(), true).unwrap();
+    assert!(core.hub_still_mine(bill.clone()));
+    core.hub_took_it(bill.clone()).unwrap();
     assert_eq!(core.hub_starting_seconds(), None);
     settle(&core, &bill, &t, CASH).await.unwrap();
     let paid = queued(&core, "settle_open_ticket");
@@ -200,7 +204,7 @@ async fn where_there_is_no_hub_nothing_of_it_exists() {
     core.close_till(5_700, None, vec![]).await.unwrap();
     for op in ["open_till", "settle_open_ticket", "close_till"] {
         for sent in queued(&core, op) {
-            for new in ["act", "past_hub"] {
+            for new in ["act", "past_hub", "payment_id"] {
                 assert!(sent.get(new).is_none(), "{op}: {new}");
             }
         }

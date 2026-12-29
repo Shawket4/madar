@@ -298,6 +298,7 @@ Future<ProviderContainer> mountCharge(
   WidgetTester tester,
   ChargeFake bridge, {
   PrinterService Function(MadarBridge)? printer,
+  Widget Function(Widget child)? wrap,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1194, 834);
@@ -313,7 +314,10 @@ Future<ProviderContainer> mountCharge(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(theme: MadarTheme.light(), home: const ChargeHost()),
+      child: MaterialApp(
+        theme: MadarTheme.light(),
+        home: wrap?.call(const ChargeHost()) ?? const ChargeHost(),
+      ),
     ),
   );
   return container;

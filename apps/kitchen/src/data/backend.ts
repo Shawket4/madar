@@ -32,6 +32,9 @@ export interface Backend extends LanBackend {
   startRealtime(l: { onChange(): void; onConnection(connected: boolean): void; onPing(): void }): Promise<void>;
   stopRealtime(): void;
   setLocale(locale: string): void;
+  /** This screen's part in the branch hub; nothing where the branch has none. */
+  hubEnsure(): Promise<void>;
+  hubInFront(front: boolean): Promise<void>;
 }
 
 export interface LanAdvert {

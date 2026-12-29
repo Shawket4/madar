@@ -351,6 +351,204 @@ async fn a_fixed_till_charges_alone_on_a_managers_word() {
     assert_eq!(past["reason"], "guest is leaving");
     assert_eq!(past["approved_by"], MANAGER);
     assert!(uuid::Uuid::parse_str(past["id"].as_str().unwrap()).is_ok());
+    // The money by its own id, never another till's.
+    let paid = sent[0]["payment_id"].as_str().unwrap();
+    assert!(uuid::Uuid::parse_str(paid).is_ok());
+}
+
+/// Two tills with no main device both take the money of one bill, each on a
+/// manager's word: two payments and two acts, in the queue and in the log.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_tills_that_both_took_the_money_are_two_payments() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    let (a, b) = (&shop[0], &shop[1]);
+    pass(&[a, b], 25).await;
+    let bill = fire(a, 5_000).await;
+    pass(&[a, b], 3).await;
+    let mut seen = Vec::new();
+    for core in [a, b] {
+        core.hub_run_drop();
+        core.hub_pull_past(10);
+        let by = Some(approval("till.force_close"));
+        core.hub_charge_alone(bill.clone(), "guest".into(), by)
+            .unwrap();
+        let t = open_till(core).await;
+        settle(core, &bill, &t, CASH).await.unwrap();
+        let rows = core.store.queued_after(0, 1_000).unwrap();
+        let row = rows.iter().find(|r| r.op_type == "settle_open_ticket");
+        let row = row.unwrap();
+        let (mut sent, _) = core.replay_envelope(row).ok().unwrap();
+        core.hub_name_act(row, &mut sent);
+        seen.push((
+            sent["payment_id"].as_str().unwrap().to_string(),
+            sent["act"].as_str().unwrap().to_string(),
+        ));
+    }
+    assert_ne!(seen[0].0, seen[1].0, "two payments");
+    assert_ne!(seen[0].1, seen[1].1, "two acts");
+}
+
+/// The manager's word is for the bill on this sheet: not once ten minutes went
+/// by, and a main device that is back is asked first.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_managers_word_does_not_stand_for_ever() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    pass(&[&a], 1).await;
+    let word = || {
+        a.hub_run_drop();
+        a.hub_pull_past(10);
+        let by = Some(approval("till.force_close"));
+        a.hub_charge_alone(bill.clone(), "guest".into(), by)
+            .unwrap();
+    };
+    word();
+    charge(&a, &bill, &t).await.unwrap();
+    let skew = &a.clock_skew_secs;
+    skew.fetch_add(11 * 60, std::sync::atomic::Ordering::Relaxed);
+    assert!(charge(&a, &bill, &t).await.is_err(), "the word is over");
+
+    word();
+    killed(&a).await;
+    charge(&a, &bill, &t).await.unwrap();
+    let hub = a.hub_running().unwrap();
+    let (claim, _, _) = hub.held(&BillId::new(bill.clone())).expect("it asked");
+    settle(&a, &bill, &t, CASH).await.unwrap();
+    let sent = queued(&a, "settle_open_ticket");
+    let paid = madar_hub::PaymentId::of(&claim);
+    assert_eq!(sent[0]["payment_id"], paid.as_str());
+}
+
+/// A bill's customer is changed, and changed back, while each choice is in the
+/// shop's log already: all three are said, and the last stands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_customer_changed_back_is_changed_back() {
+    let stub = server(Arc::default()).await;
+    let (a, _) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    assert!(a.hub_follow());
+    let (one, two) = (
+        "00000000-0000-0000-0000-0000000000d1".to_string(),
+        "00000000-0000-0000-0000-0000000000d2".to_string(),
+    );
+    for who in [Some(&one), Some(&two), Some(&one), None, Some(&one)] {
+        a.set_ticket_customer(bill.clone(), who.cloned()).unwrap();
+        assert!(a.hub_follow());
+        let now = a.hub_running().unwrap().with(|r| {
+            let state = r.node().state();
+            let of = state.customers.get(&bill).cloned().flatten();
+            of.map(|c| c.to_string())
+        });
+        assert_eq!(now.as_ref(), who);
+    }
+    let acts = a.hub_running().unwrap().with(|r| {
+        let acts = r.node().ledger().ops();
+        acts.filter_map(|op| madar_hub::cloud::HubAct::of(&op.body))
+            .filter(|x| x.envelope["op"] == "set_ticket_customer")
+            .count()
+    });
+    assert_eq!(acts, 5);
+    // The queue still holds one of them: the last.
+    assert_eq!(queued(&a, "set_ticket_customer").len(), 1);
+}
+
+/// A Charge sheet whose claim was let go by somebody else hears it, and asks
+/// again before it takes anything. Closed on another till meanwhile, only the
+/// cashier knows if this guest's money was taken too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sheet_whose_claim_ended_takes_nothing_unasked() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    let bill = fire(&a, 5_000).await;
+    charge(&a, &bill, &t).await.unwrap();
+    assert!(a.hub_still_mine(bill.clone()));
+    let hub = a.hub_running().unwrap();
+    let id = BillId::new(bill.clone());
+    let (claim, _, _) = hub.held(&id).unwrap();
+    let let_go = OpBody::ClaimReleased {
+        claim: claim.clone(),
+        bill: id.clone(),
+        reason: madar_hub::ReleaseReason::Manager,
+    };
+    hub.with(|r| r.record(vec![let_go])).unwrap();
+    assert!(!a.hub_still_mine(bill.clone()));
+    assert!(a.hub_taken(&bill, None).is_none());
+
+    // Another till took the whole of it.
+    let paid = OpBody::Paid {
+        payment: madar_hub::PaymentId::new("other"),
+        bill: id.clone(),
+        claim: None,
+        amount: 5_000,
+        covers: None,
+        reference: None,
+    };
+    hub.with(|r| r.record(vec![paid])).unwrap();
+    let no = refusal(settle(&a, &bill, &t, CASH).await);
+    assert_eq!(no.0, "HUB_PAID_ELSEWHERE");
+    assert!(queued(&a, "settle_open_ticket").is_empty());
+    // "Yes, I took it too."
+    a.hub_took_it(bill.clone()).unwrap();
+    assert!(a.hub_still_mine(bill.clone()));
+    settle(&a, &bill, &t, CASH).await.unwrap();
+    let sent = queued(&a, "settle_open_ticket");
+    assert_eq!(sent.len(), 1);
+    let paid = madar_hub::PaymentId::of(&claim);
+    assert_eq!(sent[0]["payment_id"], paid.as_str());
+}
+
+/// A refund the shop allowed and nobody here heard of: asked about, never
+/// booked by itself; another of that sale waits for the answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refund_nobody_heard_of_is_a_question() {
+    for gave in [true, false] {
+        let stub = server(Arc::default()).await;
+        let (a, t) = alone(&stub).await;
+        may(&a, TELLER, &[Act::Refund]);
+        let sale = "00000000-0000-0000-0000-0000000000e1".to_string();
+        let made = OpBody::SaleMade {
+            sale: madar_hub::SaleId::new(sale.clone()),
+            cart: None,
+            lines: vec![],
+            total: 5_000,
+            papers: vec![],
+            at: 1,
+        };
+        let hub = a.hub_running().unwrap();
+        hub.with(|r| r.record(vec![made])).unwrap();
+        let refund = || async {
+            a.refund_order(
+                sale.clone(),
+                1_000,
+                "cash".into(),
+                "customer_request".into(),
+                None,
+            )
+            .await
+        };
+        full(&a, true);
+        assert!(refund().await.is_err(), "allowed, and not written here");
+        full(&a, false);
+        killed(&a).await;
+        assert!(
+            queued(&a, "refund_order").is_empty(),
+            "nobody said it was given"
+        );
+        let asks = a.hub_unfinished();
+        assert_eq!((asks.len(), asks[0].amount_minor), (1, 1_000));
+        assert_eq!(asks[0].order_id, sale);
+        assert_eq!(refusal(refund().await).0, "HUB_FINISH_FIRST");
+        a.hub_finish(asks[0].key.clone(), gave).unwrap();
+        a.hub_finish(asks[0].key.clone(), gave).unwrap();
+        assert!(a.hub_unfinished().is_empty());
+        assert_eq!(queued(&a, "refund_order").len(), usize::from(gave));
+        // The very same again, for real this time.
+        refund().await.unwrap();
+        assert_eq!(queued(&a, "refund_order").len(), 1 + usize::from(gave));
+        let _ = &t;
+    }
 }
 
 /// A phone leaves the shop: it never charges a shared bill alone, and says

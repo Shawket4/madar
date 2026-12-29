@@ -5,7 +5,7 @@
 use std::sync::{Arc, Mutex};
 
 use madar_hub::cloud::{
-    CollectAnswer, CollectRequest, HubMailAnswer, HubMailRequest, MailItem, MailState, MailStatus,
+    CollectAnswer, CollectRequest, DeviceHeard, HubMailAnswer, HubMailRequest, MailItem, MailState, MailStatus,
 };
 use madar_hub::line::Standing;
 use serde_json::json;
@@ -24,6 +24,8 @@ use crate::MadarCore;
 struct Office {
     held: Vec<(MailItem, MailState)>,
     says_no: Option<(u16, &'static str)>,
+    /// How long ago it heard the other devices.
+    others: Option<Vec<DeviceHeard>>,
 }
 
 type Mail = Arc<Mutex<Office>>;
@@ -48,7 +50,10 @@ impl Office {
             }
             let waits = self.held.iter().filter(|h| h.1 == MailState::Waiting);
             let items = waits.map(|h| h.0.clone()).collect();
-            return ok(&CollectAnswer { items });
+            return ok(&CollectAnswer {
+                items,
+                others: self.others.clone(),
+            });
         }
         assert_eq!(req.header("authorization"), None, "a device, not a person");
         let from = req.header("x-madar-device").unwrap();

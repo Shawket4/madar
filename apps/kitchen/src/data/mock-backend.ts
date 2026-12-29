@@ -211,6 +211,8 @@ export function mockBackend(): Backend & { tools: MockTools } {
       ar = locale.startsWith("ar");
     },
     // The mock's network switch stands in for the LAN: "LAN only" has a peer.
+    async hubEnsure() {},
+    async hubInFront() {},
     async lanStart() {},
     lanStop() {},
     lanStatus: () => ({ running: !!binding, peerCount: tools.net === "lan" ? 1 : 0 }),

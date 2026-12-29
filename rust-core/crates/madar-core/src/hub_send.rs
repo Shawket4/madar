@@ -30,7 +30,6 @@ use madar_hub::cloud::{
 };
 use madar_hub::{BillId, Generation, Node, Op};
 use madar_hub_run::after::After;
-use madar_hub_run::desk::act_of;
 use madar_hub_run::mail::{Collecting, Letters};
 use madar_hub_run::post::{heard, Failed, Fate, Post, Then};
 use madar_hub_run::{sqlite, Change, Shared};
@@ -223,7 +222,7 @@ impl MadarCore {
             return None;
         }
         let (envelope, _) = self.replay_envelope(row).ok()?;
-        act_of(&row.idempotency_key, &envelope).map(|act| act.to_string())
+        self.hub_act_id(row, &envelope)
     }
 
     /// Let go of a row the server has, or say why it will not have it.
@@ -445,7 +444,7 @@ impl MadarCore {
         Some(match said {
             Ok(answer) => {
                 // Written down here before the server is told that it was.
-                let dealt = hub.with(|r| r.mail_came(&answer.items));
+                let dealt = hub.with(|r| r.mail_came(&answer));
                 lock(&self.hub_sending().collecting).answered(now, dealt);
                 self.hub_hear();
                 Ok(())
@@ -511,6 +510,11 @@ impl MadarCore {
         }
     }
 
+    /// The hub was switched off here and the log is still brought to the server.
+    pub(crate) fn hub_was_on_lately(&self) -> bool {
+        matches!(self.store.kv_get(K_AFTER), Ok(Some(_)))
+    }
+
     /// Read once: where the branch never had a hub there is nothing, for good.
     fn hub_leftover(&self) -> Leftover {
         let raw = self.store.kv_get(K_AFTER).ok().flatten();
@@ -529,6 +533,16 @@ impl MadarCore {
 
     async fn hub_post_after(&self) {
         if self.hub_on() {
+            return;
+        }
+        // The log is of the branch it was made in. A device that moved keeps it
+        // to itself: another shop's server must not get it.
+        let of = self.store.kv_get(crate::hub_run::K_BRANCH).ok().flatten();
+        let Some(of) = of else { return };
+        if !self
+            .bound_branch()
+            .is_some_and(|b| b.eq_ignore_ascii_case(&of))
+        {
             return;
         }
         for _ in 0..POSTS_A_PASS {

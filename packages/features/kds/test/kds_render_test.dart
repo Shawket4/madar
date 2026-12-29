@@ -257,12 +257,13 @@ class _FakeBridge implements MadarBridge {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
-    final can = fakeCanInvocation(invocation, () => currentSession()?.role);
-    if (can != null) return can;
     final name = invocation.memberName;
+    // Before the shared answers, which are those of a shop with no hub.
     if (name == #hubStatus) {
       return HubStatusView(isOn: hub, here: false, ready: hub, problem: '');
     }
+    final can = fakeCanInvocation(invocation, () => currentSession()?.role);
+    if (can != null) return can;
     if (name == #formatTime) return '2:05 PM';
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
@@ -697,7 +698,6 @@ void main() {
   ) async {
     KdsTicketView aged(String id, int minutes) => KdsTicketView(
       id: id,
-      kitchenRef: null,
       tableLabel: id,
       roundNumber: 1,
       sourceType: 'open_ticket',
@@ -712,17 +712,20 @@ void main() {
       bridge: _FakeBridge(tickets: both, hub: true),
     );
     expect(find.text('Ordered at 2:05 PM'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
     await _mount(
       tester,
       size: _ipad,
       bridge: _FakeBridge(tickets: both, hub: true, rtl: true),
     );
     expect(find.text('اتطلب الساعة 2:05 PM'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
     await _mount(
       tester,
       size: _ipad,
       bridge: _FakeBridge(tickets: both),
     );
+    expect(find.text('T-old'), findsOneWidget);
     expect(find.textContaining('Ordered at'), findsNothing);
   });
 

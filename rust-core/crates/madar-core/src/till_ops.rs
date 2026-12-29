@@ -441,7 +441,7 @@ impl MadarCore {
 
         // Asked before with no answer: the same till again, or the shop would
         // know of one nobody has.
-        let hub_key = format!("open-till:{}", sp.user_id);
+        let hub_key = format!("{}{}", hub_ask::OPEN_TILL_KEY, sp.user_id);
         let earlier = match self.hub_before(&hub_key) {
             hub_ask::Before::Asked(madar_hub::AskAct::OpenTill { till }) => {
                 uuid::Uuid::parse_str(till.as_str()).ok()

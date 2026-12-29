@@ -905,6 +905,7 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       }
       if (_alive) {
         state = state.copyWith(busy: false, error: UiText.error(e));
+        ref.read(hubAskNowProvider.notifier).on(e);
       }
       return false;
     }
@@ -1177,6 +1178,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
           _busy = false;
           _error = UiText.error(e);
         });
+        ref.read(hubAskNowProvider.notifier).on(e);
       }
     }
   }

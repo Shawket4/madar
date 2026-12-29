@@ -12,7 +12,7 @@ use crate::api::till::HeldLeftOpenView;
 
 pub use madar_core::branch_hub::HubSetupView;
 pub use madar_core::device::DeviceConfigView;
-pub use madar_core::hub_run::{HubBillView, HubStatusView};
+pub use madar_core::hub_run::{HubBillView, HubStatusView, HubUnfinishedView};
 pub use madar_core::lan::{LanAdvertView, LanStatusView};
 pub use madar_core::reconfigure::{ReconfigureBlockerView, ReconfigureReadinessView};
 pub use madar_core::session::BranchView;
@@ -83,6 +83,14 @@ pub struct _HubBillView {
     pub here: bool,
     pub card: bool,
     pub way_out: Option<String>,
+    pub words: String,
+}
+
+#[frb(mirror(HubUnfinishedView))]
+pub struct _HubUnfinishedView {
+    pub key: String,
+    pub order_id: String,
+    pub amount_minor: i64,
     pub words: String,
 }
 
@@ -476,6 +484,32 @@ impl MadarBridge {
         self.inner
             .hub_charge_alone(ticket_id, reason, approval)
             .map_err(MadarError::from)
+    }
+
+    /// The bill on an open Charge sheet is still this device's to charge.
+    /// `false`: its claim ended, and the sheet asks again.
+    #[frb(sync)]
+    pub fn hub_still_mine(&self, ticket_id: String) -> bool {
+        self.inner.hub_still_mine(ticket_id)
+    }
+
+    /// `HUB_PAID_ELSEWHERE`, and the cashier did take this money too: it is
+    /// booked as a second payment, and flagged.
+    #[frb(sync)]
+    pub fn hub_took_it(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner.hub_took_it(ticket_id).map_err(MadarError::from)
+    }
+
+    /// Money the main device allowed to go back, with nobody here to hear it.
+    #[frb(sync)]
+    pub fn hub_unfinished(&self) -> Vec<HubUnfinishedView> {
+        self.inner.hub_unfinished()
+    }
+
+    /// The answer to one of `hub_unfinished`: the money went back, or never did.
+    #[frb(sync)]
+    pub fn hub_finish(&self, key: String, gave: bool) -> Result<(), MadarError> {
+        self.inner.hub_finish(key, gave).map_err(MadarError::from)
     }
 
     /// The till the shop knows the signed-in person to have open somewhere.

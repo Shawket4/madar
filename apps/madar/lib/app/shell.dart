@@ -132,7 +132,7 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
     // What the kitchen did not get on paper is said to whoever is signed in.
     final told = switch (route) {
       AppRoute.deviceSetup || AppRoute.login => surface,
-      _ => KitchenPapersHost(child: surface),
+      _ => KitchenPapersHost(child: HubQuestionHost(child: surface)),
     };
     return kEdition ? told : TapQuestionHost(child: told);
   }

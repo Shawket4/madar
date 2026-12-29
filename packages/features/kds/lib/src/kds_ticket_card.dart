@@ -86,7 +86,10 @@ class KdsTicketCard extends ConsumerWidget {
                     .tr(key: 'kitchen.ordered_at')
                     .replaceAll(
                       '{time}',
-                      bridge.formatTime(rfc3339: ticket.createdAt),
+                      bridge.formatTime(
+                        rfc3339: ticket.createdAt,
+                        style: TimeStyle.time,
+                      ),
                     ),
                 style: MadarType.label.copyWith(
                   color: context.madarColors.textPrimary,

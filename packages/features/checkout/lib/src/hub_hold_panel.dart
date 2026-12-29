@@ -52,6 +52,10 @@ class HubHoldPanel extends ConsumerWidget {
         'hub.i_checked',
         () => unawaited(notifier.ask(checked: true)),
       ),
+      HubHold(code: HubRefusal.paidElsewhere) => (
+        'hub.took_it_too',
+        notifier.tookItToo,
+      ),
       HubHold(code: HubRefusal.cardStarted) => (
         'hub.card_declined',
         notifier.declined,
