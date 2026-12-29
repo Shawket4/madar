@@ -287,8 +287,16 @@ void main() {
                   'name': 'Sales',
                   'amount': 1000000,
                   'by_branch': [
-                    {'branch_id': 'b2', 'amount': 400000},
-                    {'branch_id': 'b1', 'amount': 600000},
+                    {
+                      'branch_id': 'b2',
+                      'branch_name': 'Zamalek',
+                      'amount': 400000,
+                    },
+                    {
+                      'branch_id': 'b1',
+                      'branch_name': 'Maadi',
+                      'amount': 600000,
+                    },
                   ],
                 },
               ],
