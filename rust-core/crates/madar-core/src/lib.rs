@@ -4019,9 +4019,7 @@ pub(crate) fn queued_ticket_view(
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
 /// The most a round's "Sent to kitchen" waits for its send.
-const K_ROUND_SENT_WAIT: std::time::Duration =
-    // A busy build machine answers late; the tests ask what is said, not how soon.
-    std::time::Duration::from_millis(if cfg!(test) { 15_000 } else { 1_500 });
+const K_ROUND_SENT_WAIT: std::time::Duration = std::time::Duration::from_millis(1_500);
 const K_MAX_RETRIES: i64 = 8;
 /// ... and how long an op must have kept failing at the server (5xx, timeout)
 /// before it dead-letters, whatever the count (owner, 2026-12-19): a server

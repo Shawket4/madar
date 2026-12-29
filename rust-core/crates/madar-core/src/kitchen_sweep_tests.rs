@@ -380,18 +380,23 @@ async fn a_refused_fire_is_withdrawn_from_every_kitchen_board() {
 }
 
 /// The waiter's screen says "Sent to kitchen" or "Not sent yet" by this: with
-/// internet the round has gone by the time it answers, without it waits.
+/// internet the round has gone by the time it answers, without it waits. The
+/// server takes a moment here: an answer that did not wait for it fails.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_round_says_whether_it_has_gone() {
     let stub = Stub::start(|req| {
-        req.path
-            .starts_with("/sync/replay")
-            .then(|| StubResponse::json(200, serde_json::json!({ "id": uuid::Uuid::new_v4() })))
+        req.path.starts_with("/sync/replay").then(|| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            StubResponse::json(200, serde_json::json!({ "id": uuid::Uuid::new_v4() }))
+        })
     })
     .await;
     for online in [true, false] {
         let waiter = if online {
-            testkit::online_core(&stub.base, "").await
+            let core = testkit::online_core(&stub.base, "").await;
+            // It signed in with no server: online is what the till believes.
+            core.set_online(true);
+            core
         } else {
             testkit::offline_core("http://127.0.0.1:1", "").await
         };
@@ -412,6 +417,7 @@ async fn a_round_says_whether_it_has_gone() {
 async fn a_round_the_server_refuses_says_so() {
     let stub = Stub::start(|req| {
         req.path.starts_with("/sync/replay").then(|| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
             StubResponse::json(
                 409,
                 serde_json::json!({ "error": "Conflict: Ticket is voided", "code": "TICKET_VOIDED" }),
@@ -420,6 +426,7 @@ async fn a_round_the_server_refuses_says_so() {
     })
     .await;
     let waiter = testkit::online_core(&stub.base, "").await;
+    waiter.set_online(true);
     let burger = || {
         waiter
             .cart_add(None, uid("burger"), "Burger".into(), 5_000)
