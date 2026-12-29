@@ -239,6 +239,7 @@ class _Fake implements MadarBridge {
         return v;
       });
     }
+    if (name == #kitchenPapersPrintHere) return <KitchenPaperView>[];
     if (name == #kitchenPapersToPrint) {
       papersAskedAfter.add(fired);
       return <KitchenPaperView>[];

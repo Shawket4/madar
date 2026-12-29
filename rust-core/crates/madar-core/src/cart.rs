@@ -242,6 +242,13 @@ pub(crate) fn table_on_paper(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<S
         .and_then(|mut t| t.remove("")))
 }
 
+/// The table the chit made of this cart names, the one nobody has heard of yet.
+pub(crate) fn table_on_chit(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<String>> {
+    let built = store.kv_get(&key_for(ctx, K_KITCHEN_BUILT))?;
+    let built = built.and_then(|v| serde_json::from_str::<Built>(&v).ok());
+    Ok(built.and_then(|b| b.table))
+}
+
 fn chits_printed(store: &Store) -> CoreResult<Vec<String>> {
     Ok(store
         .kv_get(K_KITCHEN_PRINTED)?

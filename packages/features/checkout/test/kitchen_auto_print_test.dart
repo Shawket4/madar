@@ -63,6 +63,9 @@ class _Fake implements MadarBridge {
 
   /// The cart's own paper was heard of; asked for what it had, by whom.
   bool chitCameOut = false;
+
+  /// The section whose dish is on the cart's paper: its own waits for that one.
+  String? onChit;
   final List<String> askedHere = [];
 
   /// Each `autoKitchenChits` call: the lines' keys, then `reprint` when it
@@ -102,22 +105,24 @@ class _Fake implements MadarBridge {
       ]);
       return Future<void>.value();
     }
+    bool waits(KitchenPaperView p) =>
+        onChit != null && p.chit.target.stationName == onChit;
     if (name == #cartMarkKitchenSent) {
       chitCameOut = true;
-      waiting.clear();
+      waiting.removeWhere(waits);
       return Future<void>.value();
     }
     if (name == #kitchenPapersPrintHere) {
       askedHere.add(args[#act] as String);
-      final now = [...waiting];
-      waiting.clear();
+      final now = waiting.where(waits).toList();
+      waiting.removeWhere(waits);
       return now;
     }
     if (name == #kitchenPapersToPrint) {
       final printer = args[#hasPrinter] as bool;
       final now = [
         for (final p in waiting)
-          if (printer || p.chit.target.host != null) p,
+          if (!waits(p) && (printer || p.chit.target.host != null)) p,
       ];
       waiting.removeWhere(now.contains);
       return now;
@@ -407,10 +412,16 @@ void main() {
     );
   });
 
-  // Charged while the cart's own paper was still at the printer.
+  // Charged while the cart's own paper was still at the printer: a dish added
+  // since goes to its section's printer at once.
   for (final comesOut in [true, false]) {
     test('a sale waits for its cart’s paper: comes out $comesOut', () async {
-      final bridge = _Fake()..chits = [_chit('Grill', host: '10.0.0.5')];
+      final bridge = _Fake()
+        ..onChit = 'Grill'
+        ..chits = [
+          _chit('Grill', host: '10.0.0.5'),
+          _chit('Bar', host: '10.0.0.6'),
+        ];
       final slow = _SlowPrinter(bridge, bridge.log);
       final chit = CartKitchenChit(
         slip: const KitchenSlip(at: '10:00', topNotes: [], items: []),
@@ -427,7 +438,7 @@ void main() {
         onFailure: (_) => fail('nothing failed'),
       );
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(bridge.log, isEmpty, reason: 'nothing prints beside it');
+      expect(bridge.log, ['10.0.0.6'], reason: 'the grill’s waits');
       if (comesOut) {
         slow.answer.complete();
       } else {
@@ -436,12 +447,12 @@ void main() {
       expect(await paper, comesOut ? PrintState.printed : PrintState.failed);
       await done;
       expect(bridge.chitCameOut, comesOut);
-      expect(bridge.log, comesOut ? ['till'] : ['10.0.0.5']);
-      expect(bridge.askedHere, comesOut ? isEmpty : [kFailedChit]);
+      expect(bridge.log, ['10.0.0.6', if (comesOut) 'till' else '10.0.0.5']);
+      expect(bridge.askedHere, [if (comesOut) kUnsentChit else kFailedChit]);
       // Said once: the next order is no reprint.
       bridge.waiting.add(KitchenPaperView(id: '9', chit: _chit(null)));
       await printOwnKitchenPapers(bridge, _TillPrinter(bridge, bridge.log));
-      expect(bridge.askedHere, hasLength(comesOut ? 0 : 1));
+      expect(bridge.askedHere.last, kUnsentChit);
       expect(bridge.printed.last, '9');
     });
   }

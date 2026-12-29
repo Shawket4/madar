@@ -778,7 +778,8 @@ async fn a_line_sent_in_two_goes_is_called_off_whole() {
 }
 
 /// A section that only prints has had no paper of a cart sent to the screens:
-/// the bill's round prints there. Nothing on paper, so nothing "moved".
+/// the bill's round prints there, and says that a screen may have shown it.
+/// Nothing on paper, so nothing "moved".
 #[tokio::test]
 async fn a_section_that_only_prints_gets_the_dish_the_screens_had() {
     let core = device("both").await;
@@ -786,7 +787,92 @@ async fn a_section_that_only_prints_gets_the_dish_the_screens_had() {
     sale(&core, &["burger", "cola"]);
     cart::mark_kitchen_sent(&core.store, None).unwrap();
     onto_a_bill(&core, &table).await;
-    assert_eq!(now(&core, true), [("burger".into(), some(GRILL), None)]);
+    let papers = now(&core, true);
+    assert_eq!(papers.len(), 1);
+    assert_eq!((&*papers[0].0, &papers[0].1), ("burger", &some(GRILL)));
+    let mark = papers[0].2.as_deref().unwrap();
+    assert!(mark.starts_with("MAY BE A COPY "), "{mark}");
+}
+
+/// The same cart sold: the section that only prints hears of it, once.
+#[tokio::test]
+async fn a_section_that_only_prints_gets_a_sold_dish_the_screens_had() {
+    for on_paper in [false, true] {
+        let core = device("both").await;
+        let lines = sale(&core, &["burger", "cola"]);
+        cart::mark_kitchen_sent(&core.store, None).unwrap();
+        if on_paper {
+            chit(&core);
+            core.cart_mark_kitchen_sent(None).unwrap();
+        }
+        core.note_owed_by_sale(None, "sale-1");
+        cart::clear(&core.store, None).unwrap();
+        core.keep_sale_papers(
+            "sale-1".into(),
+            None,
+            lines,
+            vec![],
+            None,
+            false,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let papers = now(&core, true);
+        if on_paper {
+            assert_eq!(papers, []);
+            continue;
+        }
+        assert_eq!(papers.len(), 1);
+        assert_eq!((&*papers[0].0, &papers[0].1), ("burger", &some(GRILL)));
+        let mark = papers[0].2.as_deref().unwrap();
+        assert!(mark.starts_with("MAY BE A COPY "), "{mark}");
+    }
+}
+
+/// Put on table 5's bill while its paper, which names no table, is at the
+/// printer. It comes out: one slip says where the food goes. It fails: the
+/// dishes print and name the table themselves, and nothing says "not new".
+#[tokio::test]
+async fn a_cart_put_on_a_bill_while_its_paper_prints_names_its_table() {
+    for came_out in [true, false] {
+        let core = device("till").await;
+        let table = seat_table_5(&core);
+        sale(&core, &["cola", "tea"]);
+        chit(&core);
+        onto_a_bill(&core, &table).await;
+        assert_eq!(now(&core, true), [], "they wait for the chit");
+        if came_out {
+            core.cart_mark_kitchen_sent(None).unwrap();
+            let slips = now(&core, true);
+            let moved = some("NOT NEW · NOW TABLE 5");
+            assert_eq!(slips, [("cola+tea".into(), None, moved)]);
+        } else {
+            let here = core.kitchen_papers_print_here(FAILED_CHIT.into(), 42, EPSON, true);
+            assert_eq!(here.len(), 2);
+            for p in &here {
+                let slip = &p.chit.chit;
+                assert_eq!(slip.table_label.as_deref(), Some("5"));
+                assert!(slip.mark.as_deref().unwrap().starts_with("REPRINT "));
+            }
+        }
+        assert_eq!(now(&core, true), []);
+    }
+}
+
+/// No printer was asked for the chit (this device has none): the dishes print at
+/// their sections as food nobody has had.
+#[tokio::test]
+async fn a_chit_no_printer_was_asked_for_leaves_no_reprint() {
+    let core = device("till").await;
+    sale(&core, &["burger"]);
+    chit(&core);
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let here = core.kitchen_papers_print_here(UNSENT_CHIT.into(), 42, EPSON, false);
+    assert_eq!(said(&here), [("burger".into(), some(GRILL), None)]);
 }
 
 /// Sold, or put on a bill, while its paper is at the printer. It comes out:

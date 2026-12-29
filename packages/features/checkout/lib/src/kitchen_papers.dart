@@ -15,6 +15,9 @@ bool hasOwnPrinter(PrinterService printer) => printer.activeTransport() != null;
 /// in the core's `kitchen_papers.rs`).
 const kFailedChit = 'failed-chit';
 
+/// The same when no printer was asked for it (`UNSENT_CHIT` there).
+const kUnsentChit = 'unsent-chit';
+
 /// The whole-cart chits at the printer now, and whether the last one failed.
 final Set<Future<PrintState>> _chits = {};
 bool _chitFailed = false;
@@ -52,36 +55,49 @@ Future<PrintState> printCartToKitchen(
 /// Print what this device sent to the kitchen and has not printed yet: a
 /// round, a sale's dishes, a cancelled slip. The core hands each paper out
 /// once, so calling this twice prints nothing twice. A whole-cart chit still at
-/// the printer comes first: what is on it prints here only when it fails, and
-/// says REPRINT. Returns the ones that did not come out. Never throws: printing
+/// this device's printer comes first there: what is on it prints here only when
+/// it fails, and says REPRINT. A section's own printer does not wait for it with
+/// anything else. Returns the ones that did not come out. Never throws: printing
 /// never gates anything.
 Future<List<KitchenPaperView>> printOwnKitchenPapers(
   MadarBridge bridge,
   PrinterService printer,
 ) async {
   try {
-    while (_chits.isNotEmpty) {
-      await Future.wait(_chits.toList());
-    }
     final brand = printerBrandOf(bridge.deviceConfig().printerBrand);
+    List<KitchenPaperView> toPrint({required bool hasPrinter}) =>
+        bridge.kitchenPapersToPrint(
+          width: kReceiptChars,
+          tillBrand: brand,
+          hasPrinter: hasPrinter,
+        );
+    final lost = <KitchenPaperView>[];
+    if (_chits.isNotEmpty) {
+      // A printer on a cable may take a minute and a half to say it is stuck.
+      final sections = printKitchenPapers(
+        bridge,
+        printer,
+        toPrint(hasPrinter: false),
+      );
+      while (_chits.isNotEmpty) {
+        await Future.wait(_chits.toList());
+      }
+      lost.addAll(await sections);
+    }
     final hasPrinter = hasOwnPrinter(printer);
-    final again = _chitFailed
-        ? bridge.kitchenPapersPrintHere(
-            act: kFailedChit,
-            width: kReceiptChars,
-            tillBrand: brand,
-            hasPrinter: hasPrinter,
-          )
-        : const <KitchenPaperView>[];
-    if (again.isNotEmpty) _chitFailed = false;
-    return await printKitchenPapers(bridge, printer, [
-      ...again,
-      ...bridge.kitchenPapersToPrint(
-        width: kReceiptChars,
-        tillBrand: brand,
-        hasPrinter: hasPrinter,
-      ),
-    ]);
+    final waited = bridge.kitchenPapersPrintHere(
+      act: _chitFailed ? kFailedChit : kUnsentChit,
+      width: kReceiptChars,
+      tillBrand: brand,
+      hasPrinter: hasPrinter,
+    );
+    if (waited.isNotEmpty) _chitFailed = false;
+    return lost..addAll(
+      await printKitchenPapers(bridge, printer, [
+        ...waited,
+        ...toPrint(hasPrinter: hasPrinter),
+      ]),
+    );
     // Any failure: printing never gates the sale.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
