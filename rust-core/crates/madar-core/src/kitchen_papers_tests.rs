@@ -455,6 +455,11 @@ async fn a_round_no_kitchen_screen_can_see_is_said_and_can_be_printed() {
     let (minute, day) = (60_000, 86_400_000);
     assert_eq!(sight(-day, 900, minute, minute), Sight::Fine, "it asked");
     assert_eq!(
+        sight(-day, -900, SCREEN_ASKS_MS, SCREEN_ASKS_MS),
+        Sight::Fine,
+        "the clocks agree to the second only"
+    );
+    assert_eq!(
         sight(100, -day, minute, minute),
         Sight::Fine,
         "by the network"

@@ -60,6 +60,10 @@ const K_SCREEN_SEEN: &str = "kitchen:screen-seen";
 const SCREEN_ASKS_MS: i64 = 75_000;
 /// And one with nothing to do asks within three minutes all the same.
 const SCREEN_IS_QUIET_MS: i64 = 240_000;
+/// This device's idea of the server's clock is known to the second only, and a
+/// screen asks half a second after the round: one that asked just "before" it
+/// has it.
+const CLOCK_SLACK_MS: i64 = 2_000;
 /// How soon the server's word is looked for again.
 const ASK_AGAIN_MS: i64 = 10_000;
 
@@ -104,7 +108,7 @@ impl Screens {
         let wait = match self.server {
             _ if waits => WAIT_MS,
             None => return Sight::Fine,
-            Some(s) if s.seen >= p.made => return Sight::Fine,
+            Some(s) if s.seen >= p.made - CLOCK_SLACK_MS => return Sight::Fine,
             Some(s) if p.made - s.seen > SCREEN_IS_QUIET_MS => WAIT_MS,
             Some(_) => SCREEN_ASKS_MS,
         };
