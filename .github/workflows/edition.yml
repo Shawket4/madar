@@ -94,7 +94,9 @@ jobs:
       # catch-up and what a peer may hand over, built as the edition builds them.
       - name: Edition tests of the shop's network
         working-directory: rust-core
-        run: cargo test -p madar-core --locked --features edition --lib lan
+        # "lan" is also in "language": Dawam's words are not in the edition.
+        run: |
+          cargo test -p madar-core --locked --features edition --lib lan -- --skip dawam::
 
       - name: Build and check
         run: |
