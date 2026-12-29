@@ -94,7 +94,8 @@ class _ComboPageState extends ConsumerState<ComboPage> {
     });
   }
 
-  bool get _canEdit => ref.read(authzProvider).can(Cap.menuCombosEdit);
+  bool get _canEdit =>
+      ref.read(authzProvider).canEverywhere(Cap.menuCombosEdit);
 
   /// Nothing typed and no image picked since the form was seeded.
   bool get _untouched =>
@@ -253,12 +254,14 @@ class _ComboPageState extends ConsumerState<ComboPage> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuCombosEdit)),
     );
     // A combo is deleted as a menu item.
     final canDelete =
         canEdit &&
-        ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsDelete)));
+        ref.watch(
+          authzProvider.select((a) => a.canEverywhere(Cap.menuItemsDelete)),
+        );
     final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
     final menu = ref.watch(menuOptionsProvider);
 
