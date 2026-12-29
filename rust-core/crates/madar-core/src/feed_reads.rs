@@ -525,6 +525,21 @@ impl MadarCore {
         let branch = self.signed_in_branch()?;
         let now_ms = self.corrected_now_ms();
         let all = sync_pull::rows_of_type(&self.store, &branch, "kitchen_ticket");
+        // A cart sent again over the shop's network after the server's row: the
+        // later send is the order, until the row has it too.
+        let held = crate::lan_kds_read(&self.store);
+        let none = std::collections::HashSet::new();
+        let ahead: std::collections::HashMap<String, kds::KdsTicketView> = all
+            .iter()
+            .filter_map(|v| {
+                let id = v.get("id").and_then(Value::as_str)?;
+                let copy = held.iter().find(|t| t.id == id)?;
+                let row = crate::open_cart_row(v)?;
+                (crate::lan_row_behind(&self.store, &row, copy)
+                    && crate::lan_copy_live(&self.store, &branch, copy, now_ms, Some(&none)))
+                .then(|| (id.to_string(), row))
+            })
+            .collect();
         // Every ticket the server knows, in ANY state: a LAN copy gives way to
         // it even when the board won't show it (closed by its last bump, voided,
         // nothing left at this station), or the stale copy came back as a ghost
@@ -538,6 +553,7 @@ impl MadarCore {
             .iter()
             .filter(|v| crate::server_row_supersedes(v))
             .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+            .filter(|id| !ahead.contains_key(id))
             .collect();
         // Which station a line counts for: its own while that station is still
         // an active one here, else the default station (sweep APPS-U3: a line on
@@ -571,12 +587,19 @@ impl MadarCore {
             })
         };
         // What a void took off before it reached the server, until the server's
-        // row is newer than that.
+        // row is newer than that. A cart's row never knows of its sale's void.
+        let carts: std::collections::HashSet<String> = all
+            .iter()
+            .filter(|v| v.get("source_type").and_then(Value::as_str) == Some("cart"))
+            .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+            .collect();
         let row_seqs = self.kitchen_row_seqs(&branch);
         let off = crate::lan_kds_called_off(&self.store);
         let called_off = |id: &str, ticket: &str| {
-            off.get(id)
-                .is_some_and(|seq| row_seqs.get(ticket).is_none_or(|r| r <= seq))
+            off.get(id).is_some_and(|seq| {
+                row_seqs.get(ticket).is_none_or(|r| r <= seq)
+                    || (id == ticket && carts.contains(ticket))
+            })
         };
         let finished_since = now_ms - kds::FINISHED_WINDOW_MS;
         let mut open: Vec<madar_api::models::KitchenTicketView> = Vec::new();
@@ -594,7 +617,7 @@ impl MadarCore {
                 continue;
             };
             let id = t.id.to_string();
-            if t.status == "voided" || called_off(&id, &id) {
+            if t.status == "voided" || called_off(&id, &id) || ahead.contains_key(&id) {
                 continue;
             }
             match closed_at {
@@ -616,10 +639,16 @@ impl MadarCore {
         open.sort_by_key(|t| crate::time_compat::api_instant(&t.created_at));
         let mut out: Vec<kds::KdsTicketView> = open.iter().map(kds::ticket_view).collect();
         out.retain(|t| works_here(t, true));
-        let mut lan = crate::lan_kds_read(&self.store);
+        let mut lan = held;
         let before = lan.len();
         lan.retain(|t| crate::lan_copy_live(&self.store, &branch, t, now_ms, Some(&synced)));
-        if lan.len() != before {
+        let mut changed = lan.len() != before;
+        for t in lan.iter_mut() {
+            if let Some(row) = ahead.get(&t.id) {
+                changed |= crate::lan_kds_follow_row(&self.store, row, t);
+            }
+        }
+        if changed {
             crate::lan_kds_write(&self.store, &lan, now_ms);
         }
         // A copy with every line done is off the board, as a server ticket is
@@ -634,6 +663,19 @@ impl MadarCore {
             crate::lan_kds_write(&self.store, &lan, now_ms);
             done_at = crate::lan_kds_done_at(&self.store);
         }
+        // Called off, or the row's own age and number while the row is there.
+        lan.retain(|t| !called_off(&t.id, &t.id));
+        for t in lan.iter_mut() {
+            if let Some(row) = ahead.get(&t.id) {
+                t.created_at = row.created_at.clone();
+                t.kitchen_ref = t.kitchen_ref.take().or_else(|| row.kitchen_ref.clone());
+            }
+        }
+        let cart_copies: std::collections::HashSet<String> = lan
+            .iter()
+            .filter(|t| t.source_type == "order")
+            .map(|t| t.id.clone())
+            .collect();
         let (lan_done, lan_open): (Vec<_>, Vec<_>) =
             lan.into_iter().partition(crate::lan_copy_done);
         let lan_open: Vec<kds::KdsTicketView> = lan_open
@@ -683,12 +725,18 @@ impl MadarCore {
             }
             kds::overlay_pending_bumps(std::slice::from_mut(t), &taps);
         };
-        out.iter_mut().for_each(lay_taps);
+        // Not on a cart's LAN copy: it took each tap when it was made, on the dish
+        // that stood there then, and another may stand there by now.
+        out.iter_mut()
+            .filter(|t| !cart_copies.contains(&t.id))
+            .for_each(lay_taps);
         // A finished ticket a queued recall reopened is open again here.
         let mut back = Vec::new();
         let mut done = Vec::new();
         for mut f in finished {
-            lay_taps(&mut f.ticket);
+            if !cart_copies.contains(&f.ticket.id) {
+                lay_taps(&mut f.ticket);
+            }
             if f.ticket.items.iter().all(|l| l.bumped) {
                 done.push(f);
             } else {
@@ -723,6 +771,14 @@ impl MadarCore {
             .flat_map(|t| &t.items)
             .find(|l| l.id == line)
             .map(kds::TapDish::of)
+    }
+
+    /// One ticket as the board shows it, open or finished a moment ago.
+    pub(crate) fn board_ticket(&self, id: &str) -> Option<kds::KdsTicketView> {
+        let (open, finished) = self.kds_read(None).ok()?;
+        open.into_iter()
+            .chain(finished.into_iter().map(|f| f.ticket))
+            .find(|t| t.id == id)
     }
 
     /// How new the server's row of each kitchen ticket is, from the feed or

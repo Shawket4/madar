@@ -2311,6 +2311,340 @@ async fn a_finished_dish_stays_finished_and_no_other_when_a_sent_cart_changes() 
     }
 }
 
+// ── A cart changed over the shop's network, after the server had it ─────────
+
+/// A send of the cart `the-cart`: its dishes as (name, amount, option).
+fn cart_sent(at: i64, dishes: &[(&str, i32, &str)]) -> kds::KdsTicketView {
+    let kt = kds::derive_kitchen_ticket_id(&uid("the-cart")).unwrap();
+    let items = dishes.iter().enumerate().map(|(i, (name, qty, option))| {
+        let mut l = line(&kds::derive_kitchen_item_id(&kt, i), false);
+        l.name = name.to_string();
+        l.qty = *qty;
+        l.modifiers = [*option]
+            .iter()
+            .filter(|o| !o.is_empty())
+            .map(|o| o.to_string())
+            .collect();
+        l
+    });
+    let mut t = lan_ticket(&kt, at, items.collect());
+    t.source_type = "order".into();
+    t
+}
+
+/// The server's row of that cart as `sent` left it, first sent at `first`, with
+/// the dishes at `made` finished. `source`: `cart`, or `order` once it is sold.
+fn cart_row(
+    sent: &kds::KdsTicketView,
+    first: i64,
+    source: &str,
+    made: &[usize],
+) -> serde_json::Value {
+    let items = sent.items.iter().enumerate().map(|(i, l)| {
+        serde_json::json!({ "id": l.id, "qty": l.qty, "bumped": made.contains(&i),
+            "line": { "name": l.name, "qty": l.qty, "modifiers": l.modifiers } })
+    });
+    serde_json::json!({ "id": sent.id, "branch_id": testkit::BRANCH, "status": "firing", "source_type": source,
+        "source_id": uid("the-cart"), "round_number": 1, "created_at": rfc(first), "items": items.collect::<Vec<_>>() })
+}
+
+/// The feed brings the row, at a later place than any before.
+fn land(core: &MadarCore, row: serde_json::Value, seq: i64) {
+    seed_rows(core, &[("kitchen_ticket", row)]);
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE sync_rows SET seq=?1 WHERE type='kitchen_ticket'",
+                [seq],
+            )?)
+        })
+        .unwrap();
+}
+
+/// The board's dishes: name, amount, option, finished.
+async fn plates(core: &MadarCore) -> Vec<(String, i32, String, bool)> {
+    let tickets = core.kds_board(None).await.unwrap();
+    assert!(tickets.len() <= 1, "one order is one ticket");
+    let dishes = tickets.into_iter().flat_map(|t| t.ticket.items);
+    dishes
+        .map(|l| (l.name, l.qty, l.modifiers.join(","), l.bumped))
+        .collect()
+}
+
+fn dish(name: &str, qty: i32, option: &str, made: bool) -> (String, i32, String, bool) {
+    (name.into(), qty, option.into(), made)
+}
+
+/// A screen that has the server's copy of a cart, the internet then down.
+async fn screen_with(row: serde_json::Value) -> (Arc<MadarCore>, Arc<Heard>, crate::LanBridge) {
+    let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+    land(&screen, row, 5);
+    let heard = Arc::new(Heard::default());
+    let b = bridge(&screen, heard.clone());
+    (screen, heard, b)
+}
+
+fn rung(heard: &Heard) -> usize {
+    let events = heard.0.lock().unwrap();
+    events.iter().filter(|e| *e == "kitchen.fired").count()
+}
+
+/// The internet drops after the server's copy of a sent cart is on the screen,
+/// and the cart is changed and sent again over the shop's network: the change
+/// shows, whether or not the screen heard the first send, also when a press
+/// made the server's row newer without the change. The first send arriving late
+/// changes nothing and rings nothing; the row that has the change takes over.
+#[tokio::test]
+async fn a_cart_changed_offline_shows_changed_over_the_servers_older_copy() {
+    let before = [("Cola", 1, ""), ("Latte", 1, "Oat"), ("Latte", 1, "")];
+    let changes: [&[(&str, i32, &str)]; 4] = [
+        // A dish added, one taken off, an amount, one of two alike taken off.
+        &[
+            ("Cola", 1, ""),
+            ("Latte", 1, "Oat"),
+            ("Latte", 1, ""),
+            ("Tea", 1, ""),
+        ],
+        &[("Latte", 1, "Oat"), ("Latte", 1, "")],
+        &[("Cola", 3, ""), ("Latte", 1, "Oat"), ("Latte", 1, "")],
+        &[("Cola", 1, ""), ("Latte", 1, "")],
+    ];
+    let t0 = now_ms() - 60_000;
+    for after in changes {
+        for heard_first in [false, true] {
+            let (one, two) = (cart_sent(t0, &before), cart_sent(t0 + 20_000, after));
+            // The oat latte is made, as the server knows.
+            let (screen, heard, b) = screen_with(cart_row(&one, t0, "cart", &[1])).await;
+            if heard_first {
+                lan::LanInbound::lan_sync(&b, &offer(vec![fired_entry("m-1", &one, t0)]));
+                assert_eq!(rung(&heard), 0, "on the board already");
+            }
+            lan::LanInbound::lan_sync(&b, &offer(vec![fired_entry("m-2", &two, t0 + 20_000)]));
+            let now: Vec<_> = after
+                .iter()
+                .map(|(n, q, o)| dish(n, *q, o, *o == "Oat"))
+                .collect();
+            assert_eq!(plates(&screen).await, now, "heard first: {heard_first}");
+            assert_eq!(rung(&heard), 1);
+
+            // Someone finishes the plain latte on a screen that has internet.
+            land(&screen, cart_row(&one, t0, "cart", &[1, 2]), 8);
+            let pressed: Vec<_> = after
+                .iter()
+                .map(|(n, q, o)| dish(n, *q, o, *n == "Latte"))
+                .collect();
+            assert_eq!(
+                plates(&screen).await,
+                pressed,
+                "a newer row, an older order"
+            );
+
+            if !heard_first {
+                lan::LanInbound::lan_sync(&b, &offer(vec![fired_entry("m-1", &one, t0)]));
+                assert_eq!(plates(&screen).await, pressed, "the first send, late");
+            }
+            let made: Vec<usize> = (0..after.len())
+                .filter(|i| after[*i].0 == "Latte")
+                .collect();
+            land(&screen, cart_row(&two, t0, "cart", &made), 9);
+            assert_eq!(plates(&screen).await, pressed, "the row with the change");
+            assert!(crate::lan_kds_read(&screen.store).is_empty(), "alone again");
+            assert_eq!(rung(&heard), 1, "and nothing rang twice");
+        }
+    }
+}
+
+/// A row with dishes no send heard here asked for is the server's news; and a
+/// send heard late, that the row already has, is not laid over it.
+#[tokio::test]
+async fn the_servers_row_wins_over_a_send_it_already_has() {
+    let t0 = now_ms() - 60_000;
+    let one = cart_sent(t0, &[("Cola", 1, "")]);
+    let two = cart_sent(t0 + 10_000, &[("Tea", 1, "")]);
+    let three = cart_sent(t0 + 20_000, &[("Juice", 1, "")]);
+    let (screen, heard, b) = screen_with(cart_row(&two, t0, "cart", &[])).await;
+    lan::LanInbound::lan_sync(&b, &offer(vec![fired_entry("m-1", &one, t0)]));
+    assert_eq!(plates(&screen).await, [dish("Tea", 1, "", false)]);
+    assert_eq!(rung(&heard), 0);
+
+    let (screen, _, b) = screen_with(cart_row(&one, t0, "cart", &[])).await;
+    lan::LanInbound::lan_sync(&b, &offer(vec![fired_entry("m-2", &two, t0 + 10_000)]));
+    assert_eq!(plates(&screen).await, [dish("Tea", 1, "", false)]);
+    land(&screen, cart_row(&three, t0, "cart", &[]), 9);
+    assert_eq!(plates(&screen).await, [dish("Juice", 1, "", false)]);
+}
+
+/// Of two alike, the one a cook finished is the one that stays finished: here,
+/// and pressed on an older screen, which names no dish and shows the server's
+/// copy, so its places are that copy's.
+#[tokio::test]
+async fn a_press_is_for_the_dish_the_cook_saw_when_a_cart_changes() {
+    let t0 = now_ms() - 60_000;
+    let one = cart_sent(
+        t0,
+        &[("Latte", 1, "Oat"), ("Latte", 1, ""), ("Cola", 1, "")],
+    );
+    let two = cart_sent(
+        t0 + 20_000,
+        &[("Latte", 1, ""), ("Cola", 1, ""), ("Tea", 1, "")],
+    );
+    let again = |b: &crate::LanBridge| {
+        lan::LanInbound::lan_sync(b, &offer(vec![fired_entry("m-2", &two, t0 + 20_000)]));
+    };
+    let left = |cola: bool| {
+        [
+            dish("Latte", 1, "", false),
+            dish("Cola", 1, "", cola),
+            dish("Tea", 1, "", false),
+        ]
+    };
+
+    // The oat latte finished here, then taken off the order.
+    let (screen, _, b) = screen_with(cart_row(&one, t0, "cart", &[])).await;
+    screen.kds_bump(one.items[0].id.clone()).await.unwrap();
+    again(&b);
+    assert_eq!(plates(&screen).await, left(false));
+    // A press after the change, and one taken back.
+    screen.kds_bump(two.items[1].id.clone()).await.unwrap();
+    assert_eq!(plates(&screen).await, left(true));
+    screen.kds_unbump(two.items[1].id.clone()).await.unwrap();
+    assert_eq!(plates(&screen).await, left(false));
+
+    // The same with the server's copy never here.
+    let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&screen, Arc::new(Heard::default()));
+    lan::LanInbound::lan_sync(&b, &offer(vec![fired_entry("m-1", &one, t0)]));
+    screen.kds_bump(one.items[0].id.clone()).await.unwrap();
+    again(&b);
+    assert_eq!(plates(&screen).await, left(false));
+
+    // An older screen: its third place is the cola, not the tea.
+    for press_first in [false, true] {
+        let (screen, _, b) = screen_with(cart_row(&one, t0, "cart", &[])).await;
+        let press = pass_tap(&one.items[2].id, true, now_ms());
+        if press_first {
+            lan::LanInbound::lan_sync(&b, &press);
+        }
+        again(&b);
+        if !press_first {
+            lan::LanInbound::lan_sync(&b, &press);
+        }
+        assert_eq!(plates(&screen).await, left(true), "first: {press_first}");
+    }
+
+    // Taken back on a screen that has internet.
+    let (screen, _, b) = screen_with(cart_row(&one, t0, "cart", &[2])).await;
+    again(&b);
+    assert_eq!(plates(&screen).await, left(true));
+    land(&screen, cart_row(&one, t0, "cart", &[]), 9);
+    assert_eq!(plates(&screen).await, left(false));
+}
+
+/// An order that is sold, finished or voided never comes back, or rings,
+/// because of a send that arrives late; and a sale rung offline shows as sold
+/// over the server's copy of its cart.
+#[tokio::test]
+async fn a_late_send_brings_back_no_order_that_is_over() {
+    let t0 = now_ms() - 60_000;
+    let one = cart_sent(t0, &[("Cola", 1, "")]);
+    let two = cart_sent(t0 + 20_000, &[("Cola", 1, ""), ("Tea", 1, "")]);
+    let late = || {
+        offer(vec![
+            fired_entry("m-2", &two, t0 + 20_000),
+            fired_entry("m-1", &one, t0),
+        ])
+    };
+    let mut finished = cart_row(&one, t0, "order", &[0]);
+    finished["status"] = "ready".into();
+    finished["closed_at"] = rfc(now_ms() - 3 * H).into();
+    finished["close_reason"] = "bumped".into();
+    let mut voided = cart_row(&one, t0, "order", &[]);
+    voided["status"] = "voided".into();
+    voided["closed_at"] = rfc(t0).into();
+    voided["close_reason"] = "voided".into();
+    for (row, left) in [
+        (cart_row(&one, t0, "order", &[]), vec!["Cola".to_string()]),
+        (finished, vec![]),
+        (voided, vec![]),
+    ] {
+        let (screen, heard, b) = screen_with(row).await;
+        lan::LanInbound::lan_sync(&b, &late());
+        assert_eq!(to_make(&screen).await, left);
+        assert_eq!(rung(&heard), 0);
+    }
+
+    // Voided offline, by an old till too: before the late sends or after them,
+    // and still when a press moves the server's row of the cart.
+    let op = serde_json::json!({ "op": "void_order", "teller_id": testkit::TELLER, "order_id": uid("the-cart") });
+    let void = || {
+        let op = op.to_string();
+        offer(vec![lan_sync::LogEntry {
+            key: lan_sync::event_key("m-void", Some(&op)),
+            topic: "orders".into(),
+            event_type: "order.voided".into(),
+            data: "{}".into(),
+            replay_op: Some(op),
+            origin: "pos-1".into(),
+            sent_at_ms: t0 + 30_000,
+        }])
+    };
+    for void_first in [false, true] {
+        let (screen, heard, b) = screen_with(cart_row(&one, t0, "cart", &[])).await;
+        let mut words = vec![late(), void()];
+        if void_first {
+            words.reverse();
+        }
+        for w in &words {
+            lan::LanInbound::lan_sync(&b, w);
+        }
+        assert!(to_make(&screen).await.is_empty(), "first: {void_first}");
+        assert_eq!(rung(&heard), usize::from(!void_first));
+        land(&screen, cart_row(&one, t0, "cart", &[]), 9);
+        assert!(to_make(&screen).await.is_empty(), "the row moved");
+    }
+}
+
+/// The till's side: a later send is never stamped before the one it changes,
+/// even with the clock put back between them; its own board shows the change;
+/// and no till has a second paper for dishes the kitchen has.
+#[tokio::test]
+async fn a_till_that_sends_a_cart_again_says_it_is_later_and_prints_nothing_twice() {
+    let till = kitchen_branch_core("both", true).await;
+    till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    let fire = |n: usize| -> kds::KdsTicketView {
+        serde_json::from_str(&logged(&till, "kitchen.fired")[n].data).unwrap()
+    };
+    // The clock was an hour fast for the first send.
+    let mut first = fire(0);
+    let at = kds::sent_ms(&first) + H;
+    first.created_at = rfc(at);
+    till.store
+        .kv_put(
+            &format!("{}{}", crate::LAN_KDS_SENDS, first.id),
+            &serde_json::to_string(&[&first]).unwrap(),
+        )
+        .unwrap();
+    land(&till, cart_row(&first, at, "cart", &[]), 5);
+    till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    let second = fire(1);
+    assert!(kds::sent_ms(&second) > at);
+    assert_eq!(to_make(&till).await, ["Cola", "Tea"]);
+
+    let peer = kitchen_branch_core("both", true).await;
+    land(&peer, cart_row(&first, at, "cart", &[]), 5);
+    let b = bridge(&peer, Arc::new(Heard::default()));
+    lan::LanInbound::lan_sync(&b, &offer(logged(&till, "kitchen.fired").split_off(1)));
+    assert_eq!(to_make(&peer).await, ["Cola", "Tea"]);
+    assert!(till.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
+    for core in [&till, &peer] {
+        let papers = core.kitchen_papers_to_print(42, crate::receipt::PrinterBrand::Epson, true);
+        assert!(papers.is_empty());
+    }
+}
+
 // ── A combo's chits after its receipt ───────────────────────────────────────
 
 /// A combo sold at the counter printed one chit, where its FIRST dish goes:

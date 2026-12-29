@@ -992,6 +992,66 @@ pub(crate) fn overlay_lan_tickets(feed: &mut Vec<KdsTicketView>, lan: Vec<KdsTic
     }
 }
 
+/// When a send of an order was made, by the corrected clock of the till that
+/// made it: its version, the later one being the order as it stands.
+pub(crate) fn sent_ms(t: &KdsTicketView) -> i64 {
+    use madar_time::ext::*;
+    madar_time::wire::parse_rfc3339(&t.created_at).map_or(0, |d| d.unix_millis())
+}
+
+/// Do two copies of one order ask for the very same dishes, made or not?
+pub(crate) fn same_order(a: &KdsTicketView, b: &KdsTicketView) -> bool {
+    let size = |l: &KdsLineView| crate::cart::real_size(l.size_label.clone());
+    a.items.len() == b.items.len()
+        && a.items.iter().all(|x| {
+            b.items.iter().any(|y| {
+                x.id == y.id
+                    && x.name == y.name
+                    && x.qty == y.qty
+                    && size(x) == size(y)
+                    && x.modifiers == y.modifiers
+                    && x.notes == y.notes
+            })
+        })
+}
+
+/// Which dish of `before` each dish of `now` is. A line's id is its place in
+/// the cart, so: the very same plate wherever it is now, else the same dish in
+/// the same place (the server's rule, `refresh_kitchen_lines`).
+pub(crate) fn same_plates(before: &[KdsLineView], now: &[KdsLineView]) -> Vec<Option<usize>> {
+    let mut was: Vec<Option<usize>> = vec![None; now.len()];
+    let mut taken = vec![false; before.len()];
+    for (same_place, same_words) in [(true, true), (false, true), (true, false)] {
+        for (was, l) in was.iter_mut().zip(now) {
+            if was.is_some() {
+                continue;
+            }
+            *was = before.iter().enumerate().position(|(i, o)| {
+                !taken[i]
+                    && o.name == l.name
+                    && o.size_label == l.size_label
+                    && (!same_place || o.id == l.id)
+                    && (!same_words || (o.modifiers == l.modifiers && o.notes == l.notes))
+            });
+            if let Some(i) = *was {
+                taken[i] = true;
+            }
+        }
+    }
+    was
+}
+
+/// What the cook made of `before` is made in `t` too.
+pub(crate) fn carry_made(before: &[KdsLineView], t: &mut KdsTicketView) {
+    let was = same_plates(before, &t.items);
+    for (l, was) in t.items.iter_mut().zip(was) {
+        l.bumped |= was.is_some_and(|i| before[i].bumped);
+    }
+    if !t.items.is_empty() && t.items.iter().all(|l| l.bumped) && t.status != "voided" {
+        t.status = "ready".into();
+    }
+}
+
 /// Mark a line bumped/un-bumped across a set of (LAN-overlay) tickets — so a bump
 /// relayed over the LAN greys the line on a peer's board too, not just the bumper's.
 /// Only on a line that `still` holds the dish that was tapped.

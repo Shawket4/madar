@@ -4799,20 +4799,17 @@ impl LanBridge {
                 let t = serde_json::from_str::<kds::KdsTicketView>(&e.data).ok();
                 let now = lan::LanInbound::corrected_now_ms(self);
                 if let Some(t) = t.filter(|t| {
-                    let live = lan_copy_live(&self.store, &self.branch_id, t, now, None);
+                    // An order changed since is older news, and one called off
+                    // is not to be made.
+                    let live = lan_kds_note_send(&self.store, &self.branch_id, t, now)
+                        && !lan_kds_called_off(&self.store).contains_key(&t.id)
+                        && lan_copy_live(&self.store, &self.branch_id, t, now, None);
                     announce = live;
                     live
                 }) {
                     let lines: Vec<String> = t.items.iter().map(|l| l.id.clone()).collect();
-                    // The copy held before carries its taps already, and the
-                    // merge moved them with their dishes.
-                    let held: std::collections::HashSet<String> = lan_kds_read(&self.store)
-                        .into_iter()
-                        .filter(|x| x.id == t.id)
-                        .flat_map(|x| x.items)
-                        .map(|l| l.id)
-                        .collect();
-                    lan_kds_merge_ticket(&self.store, t, now);
+                    let board = |id: &str| self.core.upgrade()?.board_ticket(id);
+                    let known = lan_kds_take_fire(&self.store, &self.branch_id, t, board, now);
                     // A tap on one of its lines that arrived before the fire.
                     for line in lines {
                         let tap: Option<(String, String)> = self
@@ -4828,17 +4825,24 @@ impl LanBridge {
                             })
                             .ok()
                             .flatten();
-                        if let Some((ev, data)) = tap {
-                            let dish = tapped_dish_in(&data);
-                            if dish.is_some() || !held.contains(&line) {
-                                lan_kds_apply_bump(
-                                    &self.store,
-                                    &line,
-                                    ev == "kitchen.item_bumped",
-                                    dish.as_ref(),
-                                    now,
-                                );
-                            }
+                        let Some((ev, data)) = tap else { continue };
+                        let dish = tapped_dish_in(&data);
+                        // On a dish the board had there: it carries that tap
+                        // already, and moved it with its dish.
+                        let counted = known.iter().any(|l| {
+                            l.id == line
+                                && dish
+                                    .as_ref()
+                                    .is_none_or(|d| d.same(&kds::TapDish::of(l), &self.store))
+                        });
+                        if !counted {
+                            lan_kds_apply_bump(
+                                &self.store,
+                                &line,
+                                ev == "kitchen.item_bumped",
+                                dish.as_ref(),
+                                now,
+                            );
                         }
                     }
                 }
@@ -4879,13 +4883,13 @@ impl LanBridge {
                     .ok()
                     .and_then(|v| v.get("item_id").and_then(|x| x.as_str()).map(String::from))
                 {
-                    lan_kds_apply_bump(
-                        &self.store,
-                        &id,
-                        e.event_type == "kitchen.item_bumped",
-                        tapped_dish_in(&e.data).as_ref(),
-                        lan::LanInbound::corrected_now_ms(self),
-                    );
+                    let bumped = e.event_type == "kitchen.item_bumped";
+                    let dish = tapped_dish_in(&e.data);
+                    let now = lan::LanInbound::corrected_now_ms(self);
+                    // No dish named: an older screen's, on the server's row.
+                    if dish.is_some() || !lan_kds_tap_on_row(&self.store, &id, bumped, now) {
+                        lan_kds_apply_bump(&self.store, &id, bumped, dish.as_ref(), now);
+                    }
                     // The log's latest tap, not a cloud event's echo of one.
                     if e.key.starts_with(lan_sync::LINE_KEY) {
                         lan_kds_note_tap(&self.store, &self.branch_id, &id);
@@ -5100,11 +5104,239 @@ fn projected_ticket_of(item: &store::OutboxItem) -> Option<String> {
 /// (from madar #21; sweep CORE-W2-1).
 const LAN_COPY_TTL_MS: i64 = 12 * 3600 * 1000;
 
+/// kv prefix: every send of a cart's kitchen ticket heard here, and the server's
+/// row the first of them was laid over: what tells an older row from a newer one.
+const LAN_KDS_SENDS: &str = "cache:kds:lan:sends:";
+
+/// kv prefix: the server's row under a LAN copy as it was last read, so that
+/// what is pressed there since reaches the copy once.
+const LAN_KDS_ROW: &str = "cache:kds:lan:row:";
+
+fn lan_kds_sends(store: &store::Store, id: &str) -> Vec<kds::KdsTicketView> {
+    store
+        .kv_get(&format!("{LAN_KDS_SENDS}{id}"))
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn lan_kds_row_seen(store: &store::Store, id: &str) -> Option<kds::KdsTicketView> {
+    let row = store.kv_get(&format!("{LAN_KDS_ROW}{id}")).ok().flatten()?;
+    serde_json::from_str(&row).ok()
+}
+
+fn lan_kds_see_row(store: &store::Store, row: &kds::KdsTicketView) {
+    if let Ok(j) = serde_json::to_string(row) {
+        let _ = store.kv_put(&format!("{LAN_KDS_ROW}{}", row.id), &j);
+    }
+}
+
+/// The server's row of a cart sent ahead of its sale, while it may still be
+/// changed. Any other row is final: a round never changes, a sale holds what was
+/// sold, and what is voided or closed is over.
+fn open_cart_row(row: &serde_json::Value) -> Option<kds::KdsTicketView> {
+    let s = |k: &str| row.get(k).and_then(|v| v.as_str());
+    if s("source_type") != Some("cart")
+        || s("status") == Some("voided")
+        || (s("closed_at").is_some() && s("close_reason") != Some("bumped"))
+    {
+        return None;
+    }
+    let t: madar_api::models::KitchenTicketView = serde_json::from_value(row.clone()).ok()?;
+    Some(kds::ticket_view(&t))
+}
+
+fn open_cart_row_of(store: &store::Store, branch: &str, id: &str) -> Option<kds::KdsTicketView> {
+    let data: String = store
+        .with_conn(|c| {
+            use rusqlite::OptionalExtension;
+            Ok(c.query_row(
+                "SELECT data FROM sync_rows WHERE branch_id=?1 AND type='kitchen_ticket' AND id=?2",
+                [branch, id],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })
+        .ok()
+        .flatten()?;
+    open_cart_row(&serde_json::from_str(&data).ok()?)
+}
+
+/// Remember a send of an order. `false` when a later one is known: the order has
+/// changed since. Sends are told apart by when their till made them, on its
+/// corrected clock; a till never stamps one earlier than its last
+/// ([`MadarCore::stamp_after_last_send`]).
+fn lan_kds_note_send(
+    store: &store::Store,
+    branch: &str,
+    t: &kds::KdsTicketView,
+    now_ms: i64,
+) -> bool {
+    if t.source_type != "order" {
+        return true;
+    }
+    let row = open_cart_row_of(store, branch, &t.id);
+    if row.is_none() && sync_pull::has_row(store, branch, "kitchen_ticket", &t.id) {
+        return true; // final: `lan_copy_live` answers
+    }
+    let mut sends = lan_kds_sends(store, &t.id);
+    let at = kds::sent_ms(t);
+    let latest = !sends.iter().any(|s| kds::sent_ms(s) > at);
+    if !sends
+        .iter()
+        .any(|s| kds::sent_ms(s) == at && kds::same_order(s, t))
+    {
+        sends.push(t.clone());
+    }
+    // A row nobody here heard sent: what this send changes. Not when the row
+    // was first sent with it, or after.
+    if let Some(row) = row {
+        if latest && kds::sent_ms(&row) < at && !sends.iter().any(|s| kds::same_order(s, &row)) {
+            sends.push(row);
+        }
+    }
+    if let Ok(j) = serde_json::to_string(&sends) {
+        let _ = store.kv_put(&format!("{LAN_KDS_SENDS}{}", t.id), &j);
+    }
+    for (key, sends) in store.kv_list_prefix(LAN_KDS_SENDS).unwrap_or_default() {
+        let sends: Vec<kds::KdsTicketView> = serde_json::from_str(&sends).unwrap_or_default();
+        if sends
+            .iter()
+            .all(|s| now_ms - kds::sent_ms(s) > LAN_COPY_TTL_MS)
+        {
+            let id = key.trim_start_matches(LAN_KDS_SENDS);
+            let _ = store.kv_delete(&format!("{LAN_KDS_ROW}{id}"));
+            let _ = store.kv_delete(&key);
+        }
+    }
+    latest
+}
+
+/// Is the server's row an earlier send than this copy? By its dishes, never by
+/// its place in the feed: a press on another screen makes a row newer there and
+/// changes nothing on the order. Dishes no send heard here asked for: the server
+/// knows better.
+fn lan_row_behind(
+    store: &store::Store,
+    row: &kds::KdsTicketView,
+    copy: &kds::KdsTicketView,
+) -> bool {
+    lan_kds_sends(store, &copy.id)
+        .iter()
+        .filter(|s| kds::same_order(s, row))
+        .map(kds::sent_ms)
+        .max()
+        .is_some_and(|at| at < kds::sent_ms(copy))
+}
+
+/// Take a fire onto the board. What the cook made of the order stays made, on
+/// the LAN copy held before or on the server's row (`board`: the ticket as the
+/// board shows it). The dishes the board had.
+fn lan_kds_take_fire(
+    store: &store::Store,
+    branch: &str,
+    mut t: kds::KdsTicketView,
+    board: impl FnOnce(&str) -> Option<kds::KdsTicketView>,
+    now_ms: i64,
+) -> Vec<kds::KdsLineView> {
+    let held = lan_kds_read(store)
+        .into_iter()
+        .find(|x| x.id == t.id)
+        .map(|x| x.items);
+    let row = (t.source_type == "order")
+        .then(|| open_cart_row_of(store, branch, &t.id))
+        .flatten();
+    let known = match row {
+        None => held.unwrap_or_default(),
+        Some(row) => {
+            let shown = board(&t.id).map(|b| b.items).or(held);
+            lan_kds_see_row(store, &row);
+            shown.unwrap_or(row.items)
+        }
+    };
+    kds::carry_made(&known, &mut t);
+    lan_kds_merge_ticket(store, t, now_ms);
+    known
+}
+
+/// Bring to a copy what was pressed on the server's row under it since the row
+/// was last read. `true`: the copy changed.
+fn lan_kds_follow_row(
+    store: &store::Store,
+    row: &kds::KdsTicketView,
+    copy: &mut kds::KdsTicketView,
+) -> bool {
+    let seen = lan_kds_row_seen(store, &row.id);
+    let was_made = |r: &kds::KdsLineView| {
+        seen.as_ref().is_some_and(|s| {
+            s.items
+                .iter()
+                .any(|l| l.id == r.id && l.name == r.name && l.bumped)
+        })
+    };
+    let mut changed = false;
+    let plates = kds::same_plates(&row.items, &copy.items);
+    for (l, plate) in copy.items.iter_mut().zip(plates) {
+        let Some(r) = plate.map(|i| &row.items[i]) else {
+            continue;
+        };
+        if r.bumped != was_made(r) && l.bumped != r.bumped {
+            l.bumped = r.bumped;
+            changed = true;
+        }
+    }
+    if changed {
+        copy.status = if lan_copy_done(copy) {
+            "ready"
+        } else {
+            "firing"
+        }
+        .into();
+    }
+    let made = |t: &kds::KdsTicketView| -> Vec<(String, String, bool)> {
+        let dishes = t.items.iter();
+        dishes
+            .map(|l| (l.id.clone(), l.name.clone(), l.bumped))
+            .collect()
+    };
+    if seen.as_ref().map(made) != Some(made(row)) {
+        lan_kds_see_row(store, row);
+    }
+    changed
+}
+
+/// A tap that names no dish, on a line of the server's row a copy is laid over:
+/// an older screen shows that row, so the line is the row's place, not the
+/// copy's. `false`: no such row.
+fn lan_kds_tap_on_row(store: &store::Store, line: &str, bumped: bool, now_ms: i64) -> bool {
+    let mut v = lan_kds_read(store);
+    for t in v.iter_mut() {
+        let Some(row) = lan_kds_row_seen(store, &t.id) else {
+            continue;
+        };
+        let Some(place) = row.items.iter().position(|l| l.id == line) else {
+            continue;
+        };
+        let plates = kds::same_plates(&row.items, &t.items);
+        for (l, plate) in t.items.iter_mut().zip(plates) {
+            if plate == Some(place) {
+                l.bumped = bumped;
+            }
+        }
+        t.status = if lan_copy_done(t) { "ready" } else { "firing" }.into();
+        lan_kds_write(store, &v, now_ms);
+        return true;
+    }
+    false
+}
+
 /// Is a LAN copy still a ticket nobody else accounts for? Not when the feed
-/// has its row (in any state), had it and let it go (a tombstone: retired at
+/// has its row (in any state, unless the copy is a later send of the same cart:
+/// [`lan_row_behind`]), had it and let it go (a tombstone: retired at
 /// once, others 12 h after closing), when it is older than the feed's window,
 /// or when the till that fired it withdrew it (sweep CORE-W2-1, CORE-W2-6).
-/// `synced`: the feed's kitchen ticket ids, when the caller has them.
+/// `synced`: the ids of the rows that replace their copy, when the caller has them.
 fn lan_copy_live(
     store: &store::Store,
     branch: &str,
@@ -5121,6 +5353,8 @@ fn lan_copy_live(
     if synced.is_some_and(|s| s.contains(&t.id)) {
         return false;
     }
+    let ahead = synced.is_none()
+        && open_cart_row_of(store, branch, &t.id).is_some_and(|row| lan_row_behind(store, &row, t));
     store
         .with_conn(|c| {
             use rusqlite::OptionalExtension;
@@ -5132,6 +5366,7 @@ fn lan_copy_live(
                 &[&branch, &t.id],
             )? || held("SELECT 1 FROM lan_log WHERE key=?1", &[&format!("{RETRACT_KEY}{}", t.id)])?
                 || (synced.is_none()
+                    && !ahead
                     && held(
                         "SELECT 1 FROM sync_rows WHERE branch_id=?1 AND type='kitchen_ticket' AND id=?2
                            AND NOT (json_extract(data,'$.source_type')='order' AND json_extract(data,'$.close_reason')='settled')",
@@ -5162,33 +5397,12 @@ fn lan_kds_drop(store: &store::Store, id: &str, now_ms: i64) {
 
 /// Upsert a LAN-projected kitchen ticket (by derived id) into the overlay. The
 /// same ticket heard again keeps the lines the cook already finished (from
-/// madar #21). A line's id is its place in the cart: another dish that moved
-/// into it was not made, and one that moved out of it is still finished: the
-/// very same plate wherever it is now, else the same dish in the same place
-/// (the server's rule, `refresh_kitchen_lines`).
+/// madar #21; which they are now: [`kds::same_plates`]).
 fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView, now_ms: i64) {
     let mut v = lan_kds_read(store);
     match v.iter_mut().find(|x| x.id == t.id) {
         Some(slot) => {
-            let mut before = std::mem::take(&mut slot.items);
-            let mut known = vec![false; t.items.len()];
-            for (same_place, same_words) in [(true, true), (false, true), (true, false)] {
-                for (l, known) in t.items.iter_mut().zip(known.iter_mut()) {
-                    let was = before.iter().position(|o| {
-                        o.name == l.name
-                            && o.size_label == l.size_label
-                            && (!same_place || o.id == l.id)
-                            && (!same_words || (o.modifiers == l.modifiers && o.notes == l.notes))
-                    });
-                    if let (false, Some(i)) = (*known, was) {
-                        l.bumped |= before.remove(i).bumped;
-                        *known = true;
-                    }
-                }
-            }
-            if lan_copy_done(&t) && t.status != "voided" {
-                t.status = "ready".into();
-            }
+            kds::carry_made(&slot.items, &mut t);
             *slot = t
         }
         None => v.push(t),
@@ -5802,8 +6016,14 @@ impl MadarCore {
         // This device's own board shows it too: with no internet nothing else
         // brings it there.
         if event_type == "kitchen.fired" {
-            if let Ok(t) = serde_json::from_str::<kds::KdsTicketView>(&data) {
-                lan_kds_merge_ticket(&self.store, t, self.corrected_now_ms());
+            if let (Ok(t), Ok(branch)) = (
+                serde_json::from_str::<kds::KdsTicketView>(&data),
+                self.session_branch_id(),
+            ) {
+                let now = self.corrected_now_ms();
+                lan_kds_note_send(&self.store, &branch, &t, now);
+                let board = |id: &str| self.board_ticket(id);
+                lan_kds_take_fire(&self.store, &branch, t, board, now);
                 self.store.emit_changes([changes::KITCHEN]);
             }
         }
@@ -9653,6 +9873,7 @@ impl MadarCore {
         };
         self.watch_projection(&t.id);
         t.source_type = "order".into();
+        self.stamp_after_last_send(&mut t);
         t.kitchen_ref = prepared
             .command
             .request
@@ -9678,6 +9899,20 @@ impl MadarCore {
         };
         let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
         self.withdraw_kitchen_ticket(&kt);
+    }
+
+    /// A send of an order is later than the one before it, also when this till's
+    /// clock was put back in between: the screens keep the latest.
+    fn stamp_after_last_send(&self, t: &mut kds::KdsTicketView) {
+        let sends = lan_kds_sends(&self.store, &t.id);
+        let Some(last) = sends.iter().map(kds::sent_ms).max() else {
+            return;
+        };
+        if kds::sent_ms(t) <= last {
+            if let Some(at) = madar_time::wire::from_unix_millis(last + 1) {
+                t.created_at = at.rfc3339();
+            }
+        }
     }
 
     /// A projection this device published: watched until the server's answer
@@ -14348,6 +14583,7 @@ impl MadarCore {
             return Ok(false);
         };
         t.source_type = "order".into();
+        self.stamp_after_last_send(&mut t);
         let Some(request) = kds::cart_send_request(&branch, &key, &lines, None, &now) else {
             return Ok(false);
         };
