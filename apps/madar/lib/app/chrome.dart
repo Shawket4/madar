@@ -57,7 +57,7 @@ class ChromeNotifier extends Notifier<ChromeState> {
     // The alert's View belongs to the shell of whoever is signed in: signed
     // out, it opens nothing. The order stays on the Queue's badge.
     ref.listen(shellProvider.select((s) => s.route), (_, route) {
-      if (route == AppRoute.login) _dismissAlert();
+      if (route == AppRoute.login) dismissAlert();
     });
     return const ChromeState();
   }
@@ -94,10 +94,10 @@ class ChromeNotifier extends Notifier<ChromeState> {
       seenDelivery: ref.read(deliveryTickProvider),
       seenTicket: ref.read(ticketTickProvider),
     );
-    _dismissAlert();
+    dismissAlert();
   }
 
-  void _dismissAlert() {
+  void dismissAlert() {
     if (_alertId case final id?) _toast.dismiss(id);
     _alertId = null;
   }
@@ -238,8 +238,8 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       NotificationService.initialize(
         channelName: _t('notif.channel'),
         // A tapped banner goes where the in-app alert's View goes.
-        onTap: (_) {
-          if (mounted) _viewIncoming();
+        onTap: (tag) {
+          if (mounted) _viewAlert(tag);
         },
       ).then((s) {
         if (mounted) _notifications = s;
@@ -395,10 +395,24 @@ class _RoleShellState extends ConsumerState<RoleShell> {
   /// [_viewIncoming] makes, so the ring and the toast's View agree.
   _Tab get _ringTab => _kind == ShellKind.waiter ? _Tab.bills : _Tab.queue;
 
+  /// The last alert was a booking's: the Floor rings, not [_ringTab].
+  bool _bookingRang = false;
+
+  /// The booking an alert is about, from its tag ("booking.arriving:the-id",
+  /// `alert_tag` in the core); null for every other alert.
+  static String? _bookingOf(String? tag) {
+    if (tag == null || !tag.startsWith('booking.')) return null;
+    final id = tag.substring(tag.indexOf(':') + 1);
+    return id.isEmpty || id == tag ? null : id;
+  }
+
   void _select(_Tab tab) {
     // Where the alert points has been looked at, whichever way it was opened.
     if (tab == _Tab.queue || tab == _ringTab) {
       ref.read(chromeProvider.notifier).markIncomingSeen();
+    }
+    if (tab == _Tab.floor && _bookingRang) {
+      ref.read(chromeProvider.notifier).dismissAlert();
     }
     final stack = _stacks[tab]!.currentState;
     final reselect = tab == _current;
@@ -416,6 +430,18 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       context,
       (_) => BillScreen(ticketId: ticket.id, canCharge: true),
     );
+  }
+
+  /// An alert's *View*, in the app or on the device's own notification: a
+  /// booking's opens that booking on the Floor, the rest go to their list.
+  void _viewAlert(String? tag) {
+    final booking = _bookingOf(tag);
+    if (booking == null) return _viewIncoming();
+    ref.read(chromeProvider.notifier).dismissAlert();
+    // Back to the room itself, from a bill or a table's order over it.
+    _stacks[_Tab.floor]!.currentState?.popUntil((r) => r.isFirst);
+    _select(_Tab.floor);
+    ref.read(floorBookingProvider.notifier).open(booking);
   }
 
   /// The sticky alert's *View*: a teller lands on Queue › Online, a waiter
@@ -552,7 +578,12 @@ class _RoleShellState extends ConsumerState<RoleShell> {
         // a tablet on a stand with the sound down is normal. Ring the tab the
         // alert's own View would take you to, so the glance that follows the
         // toast lands on the right place even after the toast is gone.
-        if (mounted) setState(() => _ring += 1);
+        if (mounted) {
+          setState(() {
+            _ring += 1;
+            _bookingRang = _bookingOf(tag) != null;
+          });
+        }
         // Sticky: a new order deserves attention until someone actually
         // looks — it clears on markIncomingSeen, not on a timer.
         ref
@@ -560,7 +591,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
             .showAlert(
               body.isEmpty ? title : '$title — $body',
               actionLabel: _t('chrome.view'),
-              onView: _viewIncoming,
+              onView: () => _viewAlert(tag),
             );
         _chime();
         MadarHaptics.impact();
@@ -894,7 +925,11 @@ class _RoleShellState extends ConsumerState<RoleShell> {
                 },
                 // Only the tab you are NOT on: ringing the screen already
                 // in front of the teller is noise.
-                ring: tab == _ringTab && tab != current ? _ring : 0,
+                ring:
+                    tab == (_bookingRang ? _Tab.floor : _ringTab) &&
+                        tab != current
+                    ? _ring
+                    : 0,
               ),
           ],
           selectedIndex: tabs.indexOf(current),

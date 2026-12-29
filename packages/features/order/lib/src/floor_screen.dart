@@ -51,6 +51,33 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// Plan or list.
 enum FloorView { plan, list }
 
+/// A booking the Floor was asked for from outside it (an alert's View), until
+/// the Floor has opened it.
+class FloorBookingNotifier extends Notifier<String?> {
+  @override
+  String? build() {
+    // Not for whoever signs in next.
+    ref.watch(shellProvider.select((s) => s.session?.userId));
+    return null;
+  }
+
+  /// Open [bookingId] on the Floor, now or when it is next in front.
+  // A notifier's verb, not a value.
+  // ignore: use_setters_to_change_properties
+  void open(String bookingId) => state = bookingId;
+
+  /// The booking asked for, which is then no longer asked for.
+  String? take() {
+    final asked = state;
+    state = null;
+    return asked;
+  }
+}
+
+final floorBookingProvider = NotifierProvider<FloorBookingNotifier, String?>(
+  FloorBookingNotifier.new,
+);
+
 /// Tab id for tables that belong to no section (or an orphaned one).
 const String _kNoSection = '__no_section__';
 
@@ -109,6 +136,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_notifier.ensureInit().then((_) => _notifier.syncFloor()));
+      unawaited(_openAskedBooking());
     });
     _clock = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!mounted) return;
@@ -174,6 +202,55 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       return;
     }
     await _detailSheet(t.id);
+  }
+
+  /// The booking an alert's View asked for: its table where the table shows
+  /// that party (kept for them, or they sit at it), else the party in Arrivals,
+  /// where there is a way on whatever became of the table. In neither when it
+  /// was cancelled since or is for another day, and that is said.
+  Future<void> _openAskedBooking() async {
+    if (!mounted) return;
+    final id = ref.read(floorBookingProvider.notifier).take();
+    if (id == null) return;
+    BookingView? find() =>
+        ref.read(orderProvider).arrivals.where((b) => b.id == id).firstOrNull;
+    // What this device holds now; the server only when it holds nothing.
+    await _notifier.loadFloor();
+    if (mounted && find() == null) await _notifier.syncFloor();
+    if (!mounted) return;
+    final booking = find();
+    if (booking == null) {
+      return _notifier.showToast(
+        _tr(
+          ref.read(tillConnectionProvider).isOnline
+              ? 'bookings.not_today'
+              : 'bookings.unknown',
+        ),
+        tone: ChipTone.warning,
+        icon: 'calendar',
+      );
+    }
+    final s = ref.read(orderProvider);
+    final now = serverNow(ref.read(tillConnectionProvider));
+    final table = s.floorLayout?.tables
+        .where(
+          (t) =>
+              t.bookingId == id &&
+              (booking.status == 'seated'
+                  ? t.bookingStatus == 'seated' && !_sitsNowhere(booking)
+                  : urgencyOf(t, _ticketOn(s.openTickets, t.id), now: now) ==
+                        FloorUrgency.reserved),
+        )
+        .firstOrNull;
+    if (table == null) return await _pickArrivalFor(null, show: id);
+    setState(() {
+      _sectionId = table.sectionId ?? _kNoSection;
+      _filter = null;
+      _moveFrom = null;
+      _walkInId = null;
+      _selectedId = table.id;
+    });
+    if (MadarLayout.of(context).isPhone) await _detailSheet(table.id);
   }
 
   /// The phone's inspector: the same detail, live, in a sheet. Every act
@@ -647,7 +724,8 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
   }
 
   /// Today's arrivals; tapping one seats it on [at] (or on its own table).
-  Future<void> _pickArrivalFor(FloorTableStateView? at) async {
+  /// [show] is the booking the list was opened for: scrolled to and marked.
+  Future<void> _pickArrivalFor(FloorTableStateView? at, {String? show}) async {
     await showMadarSheet<void>(
       context,
       size: SheetSize.hug,
@@ -672,8 +750,11 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                     children: [
                       for (final (i, b) in list.indexed) ...[
                         if (i > 0) const MadarHairline(light: true),
+                        if (b.id == show)
+                          _ShownHere(key: ValueKey('arrival.shown.${b.id}')),
                         MadarRow(
                           title: b.guestName,
+                          bar: b.id == show ? context.madarColors.accent : null,
                           subtitle: [
                             '${b.partySize} ${_tr('tables.guests')}',
                             _bridge.formatTime(
@@ -965,6 +1046,10 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     listenForTableClear(context, ref);
     ref
       ..listen(floorTickProvider, (_, _) => unawaited(_notifier.syncFloor()))
+      // Not while the tree builds: opening it writes to the providers.
+      ..listen(floorBookingProvider, (_, asked) {
+        if (asked != null) scheduleMicrotask(_openAskedBooking);
+      })
       ..listen(ticketTickProvider, (_, _) {
         unawaited(_notifier.loadOpenTickets());
       });
@@ -1448,6 +1533,27 @@ class _StatusChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Stands just above the row a list was opened for and brings it into view.
+class _ShownHere extends StatefulWidget {
+  const _ShownHere({super.key});
+
+  @override
+  State<_ShownHere> createState() => _ShownHereState();
+}
+
+class _ShownHereState extends State<_ShownHere> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: double.infinity);
 }
 
 /// A sheet's body: a title, one muted line, then the sheet's rows.

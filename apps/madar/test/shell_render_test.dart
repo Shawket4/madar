@@ -22,6 +22,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
     show ChargeSheet, CustomerSheet, checkoutProvider;
 import 'package:feature_history/feature_history.dart';
+import 'package:feature_incoming/feature_incoming.dart' show QueueScreen;
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:feature_till/feature_till.dart';
@@ -36,6 +37,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madar/app/shell.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+part 'shell_booking_alert.dart';
 part 'shell_order_messages.dart';
 part 'shell_tap_question.dart';
 part 'shell_till_close.dart';
@@ -654,6 +656,9 @@ class _FakeBridge implements MadarBridge {
   /// parked order another till is editing). Null: the fixtures' room.
   FloorLayoutView? layout;
 
+  /// Today's bookings.
+  List<BookingView> arrivals = const [];
+
   /// The open bills, when a test moves them (a bill settled on another
   /// till). Null: the fixtures' bills.
   List<TicketView>? tickets;
@@ -1065,7 +1070,7 @@ class _FakeBridge implements MadarBridge {
     if (name == #listTransferQueue) {
       return Future<List<TransferQueueView>>.value(const []);
     }
-    if (name == #listArrivals) return Future<List<BookingView>>.value(const []);
+    if (name == #listArrivals) return Future<List<BookingView>>.value(arrivals);
     if (name == #lanBranchHasOpenTill) return true;
     // ── online orders ──────────────────────────────────────────────────────
     if (name == #listDeliveryOrders) {
@@ -1412,6 +1417,7 @@ void main() {
   group('spec board', specBoardMain);
   group('one till owner', tillStateMain);
   group('a close always says so', tillCloseMain);
+  group("a booking's alert opens that booking", bookingAlertMain);
   group('order messages reach the screen', orderMessagesMain);
   group('the sell tile after a meal', mealTileMain);
   group('a customer tapped the stand', tapQuestionMain);
