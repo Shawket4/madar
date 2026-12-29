@@ -11,7 +11,7 @@ publish.workspace = true
 
 [dependencies]
 # Instants and how each is written (same tag as madar-core).
-madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "e481ee513a872754ba3ba29257ea926ee4f06676" }
+madar-time = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.33.1" }
 rusqlite = { version = "0.41", features = ["bundled", "hooks"] }
 # A queued op is kept on disk before the shop's main device is asked for it.
 serde = { version = "1", features = ["derive"] }
