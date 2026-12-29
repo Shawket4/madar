@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpenTicketView {
+    /// \"Added after payment\": the bill was opened by a round that came after its party had paid. The table they paid at, else that bill's number. Additive.
+    #[serde(
+        rename = "added_after_payment",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub added_after_payment: Option<Option<String>>,
     /// The bill as the SERVER prices it — see [`TicketBill`]. This is the figure the till shows and the drawer collects, because it is the figure the settle will book; `subtotal` above is only its first line.
     #[serde(rename = "bill", skip_serializing_if = "Option::is_none")]
     pub bill: Option<Box<models::TicketBill>>,
@@ -179,6 +187,7 @@ impl OpenTicketView {
         subtotal: i64,
     ) -> OpenTicketView {
         OpenTicketView {
+            added_after_payment: None,
             bill: None,
             booking_id: None,
             branch_id,

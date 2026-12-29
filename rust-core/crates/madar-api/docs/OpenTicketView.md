@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**added_after_payment** | Option<**String**> | \"Added after payment\": the bill was opened by a round that came after its party had paid. The table they paid at, else that bill's number. Additive. | [optional]
 **bill** | Option<[**models::TicketBill**](TicketBill.md)> | The bill as the SERVER prices it — see [`TicketBill`]. This is the figure the till shows and the drawer collects, because it is the figure the settle will book; `subtotal` above is only its first line. | [optional]
 **booking_id** | Option<**uuid::Uuid**> | The booking this ticket seated, if the party had one. | [optional]
 **branch_id** | **uuid::Uuid** |  | 

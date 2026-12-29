@@ -10,6 +10,7 @@ class WhatsappStatus {
     required this.configured,
     required this.connected,
     required this.hasQr,
+    this.linked,
     required this.loggedIn,
     required this.paused,
     this.pausedAt,
@@ -23,6 +24,7 @@ class WhatsappStatus {
     configured: decBool(json['configured'], 'WhatsappStatus.configured'),
     connected: decBool(json['connected'], 'WhatsappStatus.connected'),
     hasQr: decBool(json['has_qr'], 'WhatsappStatus.has_qr'),
+    linked: decBoolN(json['linked'], 'WhatsappStatus.linked'),
     loggedIn: decBool(json['logged_in'], 'WhatsappStatus.logged_in'),
     paused: decBool(json['paused'], 'WhatsappStatus.paused'),
     pausedAt: decDateTimeN(json['paused_at'], 'WhatsappStatus.paused_at'),
@@ -40,7 +42,10 @@ class WhatsappStatus {
   /// A pairing QR is currently available to scan.
   final bool hasQr;
 
-  /// A number is linked and ready to send.
+  /// A number is linked, whether or not it is connected right now.
+  final bool? linked;
+
+  /// The linked number is signed in to WhatsApp (false while it is offline).
   final bool loggedIn;
 
   /// Sending is paused by an admin — the number stays linked but every
@@ -67,6 +72,7 @@ class WhatsappStatus {
     'configured': configured,
     'connected': connected,
     'has_qr': hasQr,
+    if (linked != null || explicitNulls.contains('linked')) 'linked': linked,
     'logged_in': loggedIn,
     'paused': paused,
     if (pausedAt != null || explicitNulls.contains('paused_at'))

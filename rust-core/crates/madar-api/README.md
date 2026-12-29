@@ -32,7 +32,7 @@ Class | Method | HTTP request | Description
 *AccountingApi* | [**delete_account**](docs/AccountingApi.md#delete_account) | **DELETE** /accounting/accounts/{id} | 
 *AccountingApi* | [**delete_journal_entry**](docs/AccountingApi.md#delete_journal_entry) | **DELETE** /accounting/entries/{id} | 
 *AccountingApi* | [**export_general_ledger**](docs/AccountingApi.md#export_general_ledger) | **GET** /accounting/orgs/{org_id}/export/general-ledger | Every account's ledger lines from `from` to `to` (one account with `account_id`), flat, ordered by account code, date, entry number and position, with the running balance per account starting from its opening balance (profit and loss accounts from the fiscal year start). No row cap. With a `branch_id`, org-level lines are excluded.
-*AccountingApi* | [**export_journal**](docs/AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every posted or reversed entry from `from` to `to`, flat, ordered by date, entry number and line position. No row cap. With a `branch_id`, org-level lines are excluded.
+*AccountingApi* | [**export_journal**](docs/AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every entry from `from` to `to` that matches the journal list's filters, flat, ordered by date, entry number and line position; with no `status`, the posted and reversed ones. No row cap. With a `branch_id`, org-level lines are excluded.
 *AccountingApi* | [**get_account_mapping**](docs/AccountingApi.md#get_account_mapping) | **GET** /accounting/orgs/{org_id}/mapping | 
 *AccountingApi* | [**get_accounting_settings**](docs/AccountingApi.md#get_accounting_settings) | **GET** /accounting/orgs/{org_id}/settings | 
 *AccountingApi* | [**get_journal_entry**](docs/AccountingApi.md#get_journal_entry) | **GET** /accounting/entries/{id} | 
@@ -2094,6 +2094,7 @@ Class | Method | HTTP request | Description
  - [SupplierSpendRow](docs/SupplierSpendRow.md)
  - [SupplierStatement](docs/SupplierStatement.md)
  - [Swap](docs/Swap.md)
+ - [SwapParty](docs/SwapParty.md)
  - [SwapTablesRequest](docs/SwapTablesRequest.md)
  - [SyncIngredient](docs/SyncIngredient.md)
  - [SyncItem](docs/SyncItem.md)

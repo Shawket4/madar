@@ -183,6 +183,7 @@ final class ErrorCode {
   static const dELIVERYPASTPREPARING = ErrorCode._('DELIVERY_PAST_PREPARING');
   static const dELIVERYTOTALCHANGED = ErrorCode._('DELIVERY_TOTAL_CHANGED');
   static const dELIVERYZONENOTFOUND = ErrorCode._('DELIVERY_ZONE_NOT_FOUND');
+  static const dEPARTMENTHASPEOPLE = ErrorCode._('DEPARTMENT_HAS_PEOPLE');
   static const dEVICECODETAKEN = ErrorCode._('DEVICE_CODE_TAKEN');
   static const dEVICECREDENTIALREQUIRED = ErrorCode._(
     'DEVICE_CREDENTIAL_REQUIRED',
@@ -251,9 +252,15 @@ final class ErrorCode {
     'IDENTITY_LOCKED_AFTER_MERGE',
   );
   static const iDENTITYREPLACELIMIT = ErrorCode._('IDENTITY_REPLACE_LIMIT');
+  static const iNGREDIENTCATEGORYNAMETAKEN = ErrorCode._(
+    'INGREDIENT_CATEGORY_NAME_TAKEN',
+  );
   static const iNGREDIENTINUSE = ErrorCode._('INGREDIENT_IN_USE');
   static const iNGREDIENTNAMEARCHIVED = ErrorCode._('INGREDIENT_NAME_ARCHIVED');
+  static const iNGREDIENTNAMETAKEN = ErrorCode._('INGREDIENT_NAME_TAKEN');
+  static const kITCHENCLOSED = ErrorCode._('KITCHEN_CLOSED');
   static const lASTBRANCH = ErrorCode._('LAST_BRANCH');
+  static const lASTOWNER = ErrorCode._('LAST_OWNER');
   static const lATERPERIODAPPROVED = ErrorCode._('LATER_PERIOD_APPROVED');
   static const lATEARRIVALTIMEREQUIRED = ErrorCode._(
     'LATE_ARRIVAL_TIME_REQUIRED',
@@ -343,6 +350,7 @@ final class ErrorCode {
   static const oPENSHIFTNOTFOUND = ErrorCode._('OPEN_SHIFT_NOT_FOUND');
   static const oRDERFULLYREFUNDED = ErrorCode._('ORDER_FULLY_REFUNDED');
   static const oRDERREFUNDED = ErrorCode._('ORDER_REFUNDED');
+  static const oRDERSENTBILLCLOSED = ErrorCode._('ORDER_SENT_BILL_CLOSED');
   static const oRGCURRENCYLOCKED = ErrorCode._('ORG_CURRENCY_LOCKED');
   static const oRGFIELDMADARONLY = ErrorCode._('ORG_FIELD_MADAR_ONLY');
   static const oRGSUSPENDED = ErrorCode._('ORG_SUSPENDED');
@@ -375,6 +383,9 @@ final class ErrorCode {
   static const pAIDBYPAYSLIPS = ErrorCode._('PAID_BY_PAYSLIPS');
   static const pARTIALRECEIPTSOFF = ErrorCode._('PARTIAL_RECEIPTS_OFF');
   static const pASSWORDTOOSHORT = ErrorCode._('PASSWORD_TOO_SHORT');
+  static const pAYMENTMETHODNAMETAKEN = ErrorCode._(
+    'PAYMENT_METHOD_NAME_TAKEN',
+  );
   static const pAYMENTMETHODUNAVAILABLE = ErrorCode._(
     'PAYMENT_METHOD_UNAVAILABLE',
   );
@@ -405,11 +416,13 @@ final class ErrorCode {
   static const pICKACOLLEAGUE = ErrorCode._('PICK_A_COLLEAGUE');
   static const pICKSOMEONEELSE = ErrorCode._('PICK_SOMEONE_ELSE');
   static const pINNOTUNIQUE = ErrorCode._('PIN_NOT_UNIQUE');
+  static const pINTAKEN = ErrorCode._('PIN_TAKEN');
   static const pINTHROTTLED = ErrorCode._('PIN_THROTTLED');
   static const pINWRONGBRANCH = ErrorCode._('PIN_WRONG_BRANCH');
   static const pLANCHANGED = ErrorCode._('PLAN_CHANGED');
   static const pLANNOTFREE = ErrorCode._('PLAN_NOT_FREE');
   static const pOHASBILL = ErrorCode._('PO_HAS_BILL');
+  static const pOHASRECEIPTS = ErrorCode._('PO_HAS_RECEIPTS');
   static const pONEEDSAPPROVAL = ErrorCode._('PO_NEEDS_APPROVAL');
   static const pONOTEDITABLE = ErrorCode._('PO_NOT_EDITABLE');
   static const pONOTPARTIAL = ErrorCode._('PO_NOT_PARTIAL');
@@ -448,6 +461,7 @@ final class ErrorCode {
   static const rANGETOOWIDE = ErrorCode._('RANGE_TOO_WIDE');
   static const rATELIMITED = ErrorCode._('RATE_LIMITED');
   static const rEASONREQUIRED = ErrorCode._('REASON_REQUIRED');
+  static const rECIPEBASENAMETAKEN = ErrorCode._('RECIPE_BASE_NAME_TAKEN');
   static const rECONCILIATIONAMOUNTREQUIRED = ErrorCode._(
     'RECONCILIATION_AMOUNT_REQUIRED',
   );
@@ -466,6 +480,7 @@ final class ErrorCode {
   static const rEQUESTNOTFOUND = ErrorCode._('REQUEST_NOT_FOUND');
   static const rESOLUTIONDOESNTFIT = ErrorCode._('RESOLUTION_DOESNT_FIT');
   static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
+  static const rETURNOVERONHAND = ErrorCode._('RETURN_OVER_ON_HAND');
   static const rETURNOVERRECEIVED = ErrorCode._('RETURN_OVER_RECEIVED');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
   static const rIDERAPPOFF = ErrorCode._('RIDER_APP_OFF');
@@ -478,6 +493,8 @@ final class ErrorCode {
   static const rIDERORDERMOVED = ErrorCode._('RIDER_ORDER_MOVED');
   static const rIDERPAGEOFF = ErrorCode._('RIDER_PAGE_OFF');
   static const rIDERSIGNEDOUT = ErrorCode._('RIDER_SIGNED_OUT');
+  static const rOLEBUILTIN = ErrorCode._('ROLE_BUILT_IN');
+  static const rOLEHASPEOPLE = ErrorCode._('ROLE_HAS_PEOPLE');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
   static const rULELINENOTDELETED = ErrorCode._('RULE_LINE_NOT_DELETED');
   static const rULELINEORPHANED = ErrorCode._('RULE_LINE_ORPHANED');
@@ -522,6 +539,7 @@ final class ErrorCode {
   static const sTAFFDRINKINCOMBO = ErrorCode._('STAFF_DRINK_IN_COMBO');
   static const sTATUSUNKNOWN = ErrorCode._('STATUS_UNKNOWN');
   static const sUGGESTIONSTALE = ErrorCode._('SUGGESTION_STALE');
+  static const sUPPLIERCODETAKEN = ErrorCode._('SUPPLIER_CODE_TAKEN');
   static const sWAPEXISTS = ErrorCode._('SWAP_EXISTS');
   static const sWAPOTHERBRANCH = ErrorCode._('SWAP_OTHER_BRANCH');
   static const sWAPSTALE = ErrorCode._('SWAP_STALE');
@@ -538,11 +556,14 @@ final class ErrorCode {
     'TILL_BOUND_TO_OTHER_DEVICE',
   );
   static const tILLENTITYREMOVED = ErrorCode._('TILL_ENTITY_REMOVED');
+  static const tILLHASCASHMOVES = ErrorCode._('TILL_HAS_CASH_MOVES');
+  static const tILLHASSALES = ErrorCode._('TILL_HAS_SALES');
   static const tILLNOTOPEN = ErrorCode._('TILL_NOT_OPEN');
   static const tILLONLY = ErrorCode._('TILL_ONLY');
   static const tILLOPENATOTHERBRANCH = ErrorCode._('TILL_OPEN_AT_OTHER_BRANCH');
   static const tILLOPENELSEWHERE = ErrorCode._('TILL_OPEN_ELSEWHERE');
   static const tILLREQUIRED = ErrorCode._('TILL_REQUIRED');
+  static const tILLSTILLOPEN = ErrorCode._('TILL_STILL_OPEN');
   static const tIMESBOTHORNEITHER = ErrorCode._('TIMES_BOTH_OR_NEITHER');
   static const tOKENEXPIRED = ErrorCode._('TOKEN_EXPIRED');
   static const tOOMANYHASHES = ErrorCode._('TOO_MANY_HASHES');
@@ -727,6 +748,7 @@ final class ErrorCode {
     dELIVERYPASTPREPARING,
     dELIVERYTOTALCHANGED,
     dELIVERYZONENOTFOUND,
+    dEPARTMENTHASPEOPLE,
     dEVICECODETAKEN,
     dEVICECREDENTIALREQUIRED,
     dEVICEHASCREDENTIAL,
@@ -785,9 +807,13 @@ final class ErrorCode {
     iDENTITYCHOICEREQUIRED,
     iDENTITYLOCKEDAFTERMERGE,
     iDENTITYREPLACELIMIT,
+    iNGREDIENTCATEGORYNAMETAKEN,
     iNGREDIENTINUSE,
     iNGREDIENTNAMEARCHIVED,
+    iNGREDIENTNAMETAKEN,
+    kITCHENCLOSED,
     lASTBRANCH,
+    lASTOWNER,
     lATERPERIODAPPROVED,
     lATEARRIVALTIMEREQUIRED,
     lEAVEPAYREQUIRED,
@@ -859,6 +885,7 @@ final class ErrorCode {
     oPENSHIFTNOTFOUND,
     oRDERFULLYREFUNDED,
     oRDERREFUNDED,
+    oRDERSENTBILLCLOSED,
     oRGCURRENCYLOCKED,
     oRGFIELDMADARONLY,
     oRGSUSPENDED,
@@ -891,6 +918,7 @@ final class ErrorCode {
     pAIDBYPAYSLIPS,
     pARTIALRECEIPTSOFF,
     pASSWORDTOOSHORT,
+    pAYMENTMETHODNAMETAKEN,
     pAYMENTMETHODUNAVAILABLE,
     pAYMENTNOTDRAFT,
     pAYMENTNOTPOSTED,
@@ -917,11 +945,13 @@ final class ErrorCode {
     pICKACOLLEAGUE,
     pICKSOMEONEELSE,
     pINNOTUNIQUE,
+    pINTAKEN,
     pINTHROTTLED,
     pINWRONGBRANCH,
     pLANCHANGED,
     pLANNOTFREE,
     pOHASBILL,
+    pOHASRECEIPTS,
     pONEEDSAPPROVAL,
     pONOTEDITABLE,
     pONOTPARTIAL,
@@ -958,6 +988,7 @@ final class ErrorCode {
     rANGETOOWIDE,
     rATELIMITED,
     rEASONREQUIRED,
+    rECIPEBASENAMETAKEN,
     rECONCILIATIONAMOUNTREQUIRED,
     rECONCILIATIONNOTEREQUIRED,
     rECORDEXISTS,
@@ -972,6 +1003,7 @@ final class ErrorCode {
     rEQUESTNOTFOUND,
     rESOLUTIONDOESNTFIT,
     rETURNORDERNOTHERE,
+    rETURNOVERONHAND,
     rETURNOVERRECEIVED,
     rEWARDINCOMBO,
     rIDERAPPOFF,
@@ -984,6 +1016,8 @@ final class ErrorCode {
     rIDERORDERMOVED,
     rIDERPAGEOFF,
     rIDERSIGNEDOUT,
+    rOLEBUILTIN,
+    rOLEHASPEOPLE,
     rULESNOTSET,
     rULELINENOTDELETED,
     rULELINEORPHANED,
@@ -1028,6 +1062,7 @@ final class ErrorCode {
     sTAFFDRINKINCOMBO,
     sTATUSUNKNOWN,
     sUGGESTIONSTALE,
+    sUPPLIERCODETAKEN,
     sWAPEXISTS,
     sWAPOTHERBRANCH,
     sWAPSTALE,
@@ -1042,11 +1077,14 @@ final class ErrorCode {
     tICKETVOIDED,
     tILLBOUNDTOOTHERDEVICE,
     tILLENTITYREMOVED,
+    tILLHASCASHMOVES,
+    tILLHASSALES,
     tILLNOTOPEN,
     tILLONLY,
     tILLOPENATOTHERBRANCH,
     tILLOPENELSEWHERE,
     tILLREQUIRED,
+    tILLSTILLOPEN,
     tIMESBOTHORNEITHER,
     tOKENEXPIRED,
     tOOMANYHASHES,

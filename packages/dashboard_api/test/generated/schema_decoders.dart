@@ -1073,6 +1073,7 @@ final Map<String, Object Function(Map<String, Object?> json)> schemaDecoders = {
   'SupplierSpendRow': SupplierSpendRow.fromJson,
   'SupplierStatement': SupplierStatement.fromJson,
   'Swap': Swap.fromJson,
+  'SwapParty': SwapParty.fromJson,
   'SwapTablesRequest': SwapTablesRequest.fromJson,
   'SyncIngredient': SyncIngredient.fromJson,
   'SyncItem': SyncItem.fromJson,

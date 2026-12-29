@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class OpenTicketView {
   const OpenTicketView({
+    this.addedAfterPayment,
     this.bill,
     this.bookingId,
     required this.branchId,
@@ -36,6 +37,10 @@ class OpenTicketView {
   });
 
   factory OpenTicketView.fromJson(Map<String, Object?> json) => OpenTicketView(
+    addedAfterPayment: decStringN(
+      json['added_after_payment'],
+      'OpenTicketView.added_after_payment',
+    ),
     bill: decObjectN(json['bill'], 'OpenTicketView.bill', TicketBill.fromJson),
     bookingId: decStringN(json['booking_id'], 'OpenTicketView.booking_id'),
     branchId: decString(json['branch_id'], 'OpenTicketView.branch_id'),
@@ -81,6 +86,10 @@ class OpenTicketView {
     voidReason: decStringN(json['void_reason'], 'OpenTicketView.void_reason'),
     voidedAt: decDateTimeN(json['voided_at'], 'OpenTicketView.voided_at'),
   );
+
+  /// "Added after payment": the bill was opened by a round that came after its
+  /// party had paid. The table they paid at, else that bill's number. Additive.
+  final String? addedAfterPayment;
 
   /// The bill as the SERVER prices it — see [`TicketBill`]. This is the
   /// figure the till shows and the drawer collects, because it is the figure
@@ -163,6 +172,9 @@ class OpenTicketView {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (addedAfterPayment != null ||
+        explicitNulls.contains('added_after_payment'))
+      'added_after_payment': addedAfterPayment,
     if (bill != null || explicitNulls.contains('bill')) 'bill': bill?.toJson(),
     if (bookingId != null || explicitNulls.contains('booking_id'))
       'booking_id': bookingId,

@@ -2684,6 +2684,8 @@
  "errors.codes.ORDER_SENT_BILL_CLOSED": "أُرسل هذا الطلب من قبل، وأُغلقت فاتورته بعد ذلك. اسأل أحد العاملين.",
  "errors.codes.KITCHEN_CLOSED": "المطبخ مغلق حاليًا.",
  "errors.codes.DELIVERY_PAST_PREPARING": "تجاوز هذا الطلب مرحلة التحضير، فلم يعد ممكنًا تغيير وقته.",
+ "errors.codes.BOOKING_NO_TABLE": "لا توجد طاولة تتسع لهذا العدد وخالية في هذا الوقت. اختر وقتًا آخر أو طاولات أخرى.",
+ "errors.codes.BOOKING_TABLE_TAKEN": "هذه الطاولة محجوزة بالفعل في هذا الوقت. اختر طاولة أخرى أو وقتًا آخر.",
  "errors.codes.BOOKING_SEATED_TABLE_TAKEN": "طاولتهم محجوزة لضيوف آخرين في ذلك الوقت. انقلهم في الصالة أولًا.",
  "errors.codes.BOOKING_SEATED_TOO_SMALL": "طاولتهم أصغر من عدد الضيوف. انقلهم في الصالة، أو اسمح بذلك.",
  "errors.codes.BOOKING_NOT_CHANGEABLE": "لم يعد ممكنًا تعديل هذا الحجز عبر الإنترنت. يرجى الاتصال بالمكان.",

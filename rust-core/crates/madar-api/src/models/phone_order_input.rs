@@ -56,6 +56,9 @@ pub struct PhoneOrderInput {
     pub delivery_notes: Option<Option<String>>,
     #[serde(rename = "items")]
     pub items: Vec<models::CartLineInput>,
+    /// What the kitchen's screens say of each dish, one entry per item in the order of `items` (blank for none): never on the bag or to the customer.
+    #[serde(rename = "kitchen_notes", skip_serializing_if = "Option::is_none")]
+    pub kitchen_notes: Option<Vec<String>>,
     /// About this order alone (\"gift wrap\"). The rider reads it after their own; the saved address never gets it.
     #[serde(
         rename = "order_note",
@@ -112,6 +115,7 @@ impl PhoneOrderInput {
             delivery_fee: None,
             delivery_notes: None,
             items,
+            kitchen_notes: None,
             order_note: None,
             payment_method_hint,
             prepaid_method: None,
