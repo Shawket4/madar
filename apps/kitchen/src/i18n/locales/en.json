@@ -52,8 +52,7 @@
       "cooking": "Cooking",
       "done": "Done"
     },
-    "handOff": "Hand off",
-    "reprint": "Reprint chit"
+    "handOff": "Hand off"
   },
   "setup": {
     "title": "Set up this kitchen screen",
