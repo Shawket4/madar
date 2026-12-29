@@ -88,6 +88,21 @@ void main() {
   setUpAll(loadFonts);
 
   for (final lang in ['en', 'ar']) {
+    testWidgets('the number to call, large on the narrowest phone · $lang', (
+      t,
+    ) async {
+      final a = Walk(t, core: FakeTayar(lang: lang));
+      await a.start(
+        size: const Size(320, 640),
+        theme: ThemeChoice.light,
+        text: 1.5,
+        inset: _bars,
+      );
+      await a.open('D42');
+      await a.shot('$lang-320-text150-20-order-cash');
+      await a.finish();
+    });
+
     for (final MapEntry(key: name, value: d) in devices.entries) {
       // Where the hard ones hold, the roomy ones do: those are for looking at.
       if (!render && !hard.contains(name)) continue;

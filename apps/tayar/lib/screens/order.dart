@@ -357,6 +357,7 @@ class _Door extends ConsumerWidget {
     final s = stop;
     final phone = s.phone;
     final address = s.address;
+    final big = bigText(context);
     return MadarCard.column(
       padding: const EdgeInsetsDirectional.all(Space.lg),
       children: [
@@ -388,15 +389,27 @@ class _Door extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.sm,
           children: [
-            if (phone != null)
+            if (phone != null) ...[
+              // Big letters leave the button no room for the number.
+              if (big)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    MadarFormat.ltr(phone),
+                    style: MadarType.title.copyWith(color: c.textPrimary),
+                  ),
+                ),
               MadarButton(
                 key: const ValueKey('call'),
-                label:
-                    '${ref.tr('tayar.order.call')}  ${MadarFormat.ltr(phone)}',
+                label: big
+                    ? ref.tr('tayar.order.call')
+                    : '${ref.tr('tayar.order.call')}  ${MadarFormat.ltr(phone)}',
                 icon: 'phone',
                 variant: MadarButtonVariant.secondary,
                 onTap: () => unawaited(ref.open(callLink(phone))),
               ),
+            ],
             _Ways(s),
           ],
         ),
