@@ -3703,7 +3703,7 @@
  "integrations.newTitle": "New integration credential",
  "integrations.newHint": "Grants a partner read-only access to one branch's order analytics.",
  "integrations.label": "Label",
- "integrations.labelPlaceholder": "Rue — One Ninety",
+ "integrations.labelPlaceholder": "Corner — Riverside",
  "integrations.labelHint": "Who this credential is for. Only you see it.",
  "integrations.branch": "Branch",
  "integrations.branchPlaceholder": "Select a branch",

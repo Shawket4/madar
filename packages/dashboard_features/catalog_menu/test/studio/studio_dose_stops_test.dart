@@ -7,7 +7,7 @@
 // and a reader who may not edit.
 //
 // Seed facts: Turkish coffee carries Sweetness; no seeded group is a dose,
-// so each test makes Sweetness Sash's sugar dial.
+// so each test makes Sweetness one shop's sugar dial.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_core/testing.dart';

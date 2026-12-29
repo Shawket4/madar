@@ -352,7 +352,7 @@ void main() {
                                       change: 500,
                                     )
                                   : receipt,
-                              storeName: 'Rue Zamalek',
+                              storeName: 'Zamalek St.',
                               currency: 'EGP',
                             ),
                           ),
@@ -505,7 +505,7 @@ void main() {
                 body: SingleChildScrollView(
                   child: ReceiptPaper(
                     receipt: _cases['cash']!,
-                    storeName: 'Rue Zamalek',
+                    storeName: 'Zamalek St.',
                     currency: 'EGP',
                   ),
                 ),
@@ -559,7 +559,7 @@ void main() {
               body: SingleChildScrollView(
                 child: ReceiptPaper(
                   receipt: _cases['cash']!,
-                  storeName: 'Rue Zamalek',
+                  storeName: 'Zamalek St.',
                   currency: 'EGP',
                 ),
               ),

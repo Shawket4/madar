@@ -884,7 +884,7 @@ class _FakeBridge implements MadarBridge {
     }
     if (name == #deviceConfig) {
       return DeviceConfigView(
-        branchName: rtl ? 'شارع الزمالك' : 'Rue Zamalek',
+        branchName: rtl ? 'شارع الزمالك' : 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );

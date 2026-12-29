@@ -55228,7 +55228,7 @@
           {
             "name": "slug",
             "in": "query",
-            "description": "The first label of the hostname, when it does not — `rue` for\n`rue.madar-pos.cloud`.",
+            "description": "The first label of the hostname, when it does not — `corner` for\n`corner.madar-pos.cloud`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -55739,7 +55739,7 @@
           {
             "name": "slug",
             "in": "query",
-            "description": "The first label of the hostname, when it does not — `rue` for\n`rue.madar-pos.cloud`.",
+            "description": "The first label of the hostname, when it does not — `corner` for\n`corner.madar-pos.cloud`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -55950,7 +55950,7 @@
           {
             "name": "slug",
             "in": "query",
-            "description": "The first label of the hostname, when it does not — `rue` for\n`rue.madar-pos.cloud`.",
+            "description": "The first label of the hostname, when it does not — `corner` for\n`corner.madar-pos.cloud`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -56989,7 +56989,7 @@
           {
             "name": "host",
             "in": "query",
-            "description": "The shop's host, e.g. `rue.madar-pos.cloud`. nginx sends it as the\n`X-Shell-Host` header; the query parameter is for tests and probes.",
+            "description": "The shop's host, e.g. `corner.madar-pos.cloud`. nginx sends it as the\n`X-Shell-Host` header; the query parameter is for tests and probes.",
             "required": false,
             "schema": {
               "type": "string"
@@ -104849,7 +104849,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Operator-facing label, e.g. \"Rue — One Ninety\"."
+            "description": "Operator-facing label, e.g. \"Corner — Riverside\"."
           },
           "username": {
             "type": "string",
@@ -106037,7 +106037,7 @@
           },
           "name": {
             "type": "string",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "receipt_footer": {
             "type": [
@@ -106070,7 +106070,7 @@
           },
           "slug": {
             "type": "string",
-            "example": "the-rue"
+            "example": "the-corner"
           },
           "tax_inclusive": {
             "type": [
@@ -124835,7 +124835,7 @@
           },
           "name": {
             "type": "string",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "plan": {
             "type": "string",
@@ -124877,7 +124877,7 @@
               "null"
             ],
             "description": "`None` when the shop has no address of its own. Never an empty string —\nthe column holds NULL for that and a CHECK keeps it so.",
-            "example": "the-rue"
+            "example": "the-corner"
           },
           "social_links": {
             "type": "object",
@@ -132764,14 +132764,14 @@
           },
           "name": {
             "type": "string",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "owner": {
             "$ref": "#/components/schemas/ProvisionOwner"
           },
           "slug": {
             "type": "string",
-            "example": "the-rue"
+            "example": "the-corner"
           },
           "tax_rate": {
             "type": [
@@ -142529,7 +142529,7 @@
           "shop_name": {
             "type": "string",
             "description": "The shop's name. It names the organization and its first branch.",
-            "example": "The Rue"
+            "example": "The Corner"
           },
           "signup_token": {
             "type": [

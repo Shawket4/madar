@@ -1096,7 +1096,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     // allowlist, constraints and swap pricing), EMPTY INCLUDED: an item with
     // nothing attached offers nothing. Falling through on an empty list drew
     // every add-on of the base types on a drink with no choices at all (a
-    // lemonade opened with the shop's coffee and extras; Sash, 2026-12-04).
+    // lemonade opened with the shop's coffee and extras; A shop, 2026-12-04).
     // Only "Show all" reaches the local full-catalog derivation below.
     if (!showAll) return _fromCoreGroups(bridge);
     final groups = <AddonGroup>[];

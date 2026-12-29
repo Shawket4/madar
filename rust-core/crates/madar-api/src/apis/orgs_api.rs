@@ -162,7 +162,7 @@ pub struct ProvisionOrgParams {
 pub struct PublicMenuDisplayParams {
     /// The shop, when the page already knows which one it is.
     pub org_id: Option<String>,
-    /// The first label of the hostname, when it does not — `rue` for `rue.madar-pos.cloud`.
+    /// The first label of the hostname, when it does not — `corner` for `corner.madar-pos.cloud`.
     pub slug: Option<String>,
 }
 
@@ -171,7 +171,7 @@ pub struct PublicMenuDisplayParams {
 pub struct PublicOrgBrandParams {
     /// The shop, when the page already knows which one it is.
     pub org_id: Option<String>,
-    /// The first label of the hostname, when it does not — `rue` for `rue.madar-pos.cloud`.
+    /// The first label of the hostname, when it does not — `corner` for `corner.madar-pos.cloud`.
     pub slug: Option<String>,
 }
 
@@ -189,14 +189,14 @@ pub struct PublicOrgFaviconParams {
 pub struct PublicOrgLinksParams {
     /// The shop, when the page already knows which one it is.
     pub org_id: Option<String>,
-    /// The first label of the hostname, when it does not — `rue` for `rue.madar-pos.cloud`.
+    /// The first label of the hostname, when it does not — `corner` for `corner.madar-pos.cloud`.
     pub slug: Option<String>,
 }
 
 /// struct for passing parameters to the method [`public_tenant_shell`]
 #[derive(Clone, Debug)]
 pub struct PublicTenantShellParams {
-    /// The shop's host, e.g. `rue.madar-pos.cloud`. nginx sends it as the `X-Shell-Host` header; the query parameter is for tests and probes.
+    /// The shop's host, e.g. `corner.madar-pos.cloud`. nginx sends it as the `X-Shell-Host` header; the query parameter is for tests and probes.
     pub host: Option<String>,
     /// The page's path and query, e.g. `/order/menu?branch=…`. nginx sends it as the `X-Shell-Path` header.
     pub path: Option<String>,

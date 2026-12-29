@@ -3,7 +3,7 @@
 A one-screen Android app whose only job is to copy the POS's local SQLite store
 to shared storage, so it can be fetched off a device that cannot sync.
 
-It exists because of a real incident (2026-09-20, One Ninety): a till had weeks
+It exists because of a real incident (2026-09-20): a till had weeks
 of offline orders that would not drain, the tablet was a release build with no
 USB debugging, and there was no way to read its database. `adb run-as` is
 refused on a release build and `adb backup` needs debugging enabled, so the only

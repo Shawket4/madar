@@ -1,6 +1,6 @@
 // E2E roster (the owner, iPad Air 11" portrait, 24 Sep): the top bar's
 // subtitle names every branch the person works at; for the owner that is all
-// nine of Rue's, and the bar overflowed by 524 px on every tab. A long
+// nine of one shop's, and the bar overflowed by 524 px on every tab. A long
 // subtitle gives way (ellipsis) in Arabic and English; the title stays.
 
 import 'dart:io';

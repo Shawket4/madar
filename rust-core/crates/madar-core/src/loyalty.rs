@@ -518,7 +518,7 @@ pub struct LoyaltyProgrammeView {
     /// been scanned. Until now the mode was known only from a member, which is
     /// exactly too late to label the control that finds one.
     pub mode: String,
-    /// What the shop calls it ("Rue Rewards"), in the till's language.
+    /// What the shop calls it ("Corner Rewards"), in the till's language.
     pub program_name: String,
     /// The customer's word for what it collects — "points" / "orders".
     pub balance_label: String,
@@ -1753,12 +1753,12 @@ mod tests {
         let s = madar_api::models::LoyaltySettings {
             enabled: true,
             mode: "visits".into(),
-            program_name: "Rue Rewards".into(),
-            program_name_ar: Some(Some("مكافآت رو".into())),
+            program_name: "Corner Rewards".into(),
+            program_name_ar: Some(Some("مكافآت ركن".into())),
             ..Default::default()
         };
-        assert_eq!(programme_view(&s, "ar").program_name, "مكافآت رو");
-        assert_eq!(programme_view(&s, "en").program_name, "Rue Rewards");
+        assert_eq!(programme_view(&s, "ar").program_name, "مكافآت ركن");
+        assert_eq!(programme_view(&s, "en").program_name, "Corner Rewards");
         // A stamp card counts orders, and says so before anyone is scanned.
         assert_eq!(programme_view(&s, "en").balance_label, "orders");
     }
@@ -1766,13 +1766,13 @@ mod tests {
     #[test]
     fn an_untranslated_name_still_shows_in_arabic() {
         let s = madar_api::models::LoyaltySettings {
-            program_name: "Rue Rewards".into(),
+            program_name: "Corner Rewards".into(),
             program_name_ar: Some(None),
             ..Default::default()
         };
         assert_eq!(
             programme_view(&s, "ar").program_name,
-            "Rue Rewards",
+            "Corner Rewards",
             "a blank translation must not render as an empty title"
         );
     }

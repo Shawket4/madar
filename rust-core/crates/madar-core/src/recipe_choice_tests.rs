@@ -1,6 +1,6 @@
 //! An item whose ingredients come ONLY from its choices has a recipe.
 //!
-//! Sash Coffee, 2026-12-04: Pepsi with a required "Pepsi Type" (Regular /
+//! A shop, 2026-12-04: Pepsi with a required "Pepsi Type" (Regular /
 //! Diet), each option deducting one can, and nothing on the item's own sizes.
 //! Stock was right; the till hid the recipe button and offered no recipe card.
 //! Through the real core: the rule the sheet's button reads, the one the

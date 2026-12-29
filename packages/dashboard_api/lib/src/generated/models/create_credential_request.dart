@@ -21,7 +21,7 @@ class CreateCredentialRequest {
   /// The single branch this credential may read.
   final String branchId;
 
-  /// Operator-facing label, e.g. "Rue — One Ninety".
+  /// Operator-facing label, e.g. "Corner — Riverside".
   final String name;
 
   /// Basic-auth username. Unique across all orgs, case-insensitively.

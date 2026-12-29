@@ -167,11 +167,11 @@ void main() {
 
         final bare = await titleRect(_page(pushed: false));
         final withSubtitle = await titleRect(
-          _page(pushed: false, subtitle: 'Rue Zamalek · 12 shifts'),
+          _page(pushed: false, subtitle: 'Zamalek St. · 12 shifts'),
         );
         final pushed = await titleRect(_page(pushed: true));
         final pushedSubtitle = await titleRect(
-          _page(pushed: true, subtitle: 'Rue Zamalek · 12 shifts'),
+          _page(pushed: true, subtitle: 'Zamalek St. · 12 shifts'),
         );
         final withActions = await titleRect(
           _page(

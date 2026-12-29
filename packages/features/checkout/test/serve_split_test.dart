@@ -421,7 +421,7 @@ class _Fake implements MadarBridge {
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue',
+        branchName: 'Corner',
         reconfiguring: false,
         configured: true,
       );

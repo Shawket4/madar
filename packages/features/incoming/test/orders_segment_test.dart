@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-const _items = '1× Milkshake Sash (Classic), 1× Matcha Sash (Glass Cup)';
+const _items = '1× Milkshake House (Classic), 1× Matcha House (Glass Cup)';
 
 FlowUnitView _unit(String id, String number, {String? items}) => FlowUnitView(
   id: id,

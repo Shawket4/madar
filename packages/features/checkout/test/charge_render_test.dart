@@ -97,14 +97,14 @@ const _manyMethods = [
   ),
   PaymentMethodView(
     id: 'giftcard',
-    name: 'Rue Zamalek Gift Card',
+    name: 'Zamalek St. Gift Card',
     isCash: false,
     icon: 'gift_card',
     color: '#B08900',
   ),
   PaymentMethodView(
-    id: 'rue-pay',
-    name: 'برنامج رو للدفع الخاص بالفرع',
+    id: 'corner-pay',
+    name: 'برنامج ركن للدفع الخاص بالفرع',
     isCash: false,
     icon: 'rue_pay_v2', // a token this app has never seen
     color: '#2D6CDF',
@@ -439,7 +439,7 @@ class _FakeBridge implements MadarBridge {
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue Zamalek',
+        branchName: 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );
@@ -462,7 +462,7 @@ class _FakeBridge implements MadarBridge {
         LoyaltyProgrammeView(
           enabled: loyaltyEnabled,
           mode: 'points',
-          programName: rtl ? 'مكافآت رو' : 'Rue Rewards',
+          programName: rtl ? 'مكافآت ركن' : 'Corner Rewards',
           balanceLabel: 'points',
         ),
       );
@@ -1519,7 +1519,7 @@ void main() {
     // Nothing loyalty anywhere on it: not the drawer's Scan card button, not
     // the quiet row that names the programme.
     expect(find.text('Scan card'), findsNothing);
-    expect(find.text('Rue Rewards'), findsNothing);
+    expect(find.text('Corner Rewards'), findsNothing);
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
     await _settle(tester);
     expect(await pending, isNull);
@@ -1534,8 +1534,8 @@ void main() {
       presentDoneCard: false,
     );
     await _settle(tester);
-    // "Rue Rewards", not the generic "Member" — the shop named it.
-    expect(find.text('Rue Rewards'), findsOneWidget);
+    // "Corner Rewards", not the generic "Member" — the shop named it.
+    expect(find.text('Corner Rewards'), findsOneWidget);
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
     await _settle(tester);
     expect(await pending, isNull);
@@ -1911,8 +1911,8 @@ void main() {
     expect(find.text('Visa / Mastercard'), findsOneWidget);
     expect(find.text('InstaPay'), findsOneWidget);
     expect(find.text('فودافون كاش'), findsOneWidget);
-    expect(find.text('Rue Zamalek Gift Card'), findsOneWidget);
-    expect(find.text('برنامج رو للدفع الخاص بالفرع'), findsOneWidget);
+    expect(find.text('Zamalek St. Gift Card'), findsOneWidget);
+    expect(find.text('برنامج ركن للدفع الخاص بالفرع'), findsOneWidget);
     // Flagged by kind, not just by name or icon: a branded name like
     // "InstaPay" or "فودافون كاش" still says "Wallet" underneath, and
     // both the gift card and the never-seen 'rue_pay_v2' icon token read

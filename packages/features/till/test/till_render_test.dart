@@ -569,7 +569,7 @@ class _FakeBridge implements MadarBridge {
     }
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue Zamalek',
+        branchName: 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );

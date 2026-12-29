@@ -142,7 +142,7 @@ void main() {
       final bytes = await payslipPdf(
         slip: slip,
         person: 'Omar',
-        business: 'Rue',
+        business: 'Corner',
         arabic: ar,
       );
       expect(bytes.length, greaterThan(2000));

@@ -34,7 +34,7 @@ class HandoffInput {
     this.apiBase = integrationsApiBase,
   });
 
-  /// The operator's label ("Rue — One Ninety"); may be non-ASCII.
+  /// The operator's label ("Corner — Riverside"); may be non-ASCII.
   final String label;
   final String username;
   final String secret;

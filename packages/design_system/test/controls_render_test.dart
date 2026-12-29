@@ -748,7 +748,7 @@ Widget _shell(List<MadarTab> tabs, Widget body, {MadarPerson? person}) =>
       onSelect: (_) {},
       person: person ?? const MadarPerson(name: 'Sara', initial: 'S'),
       topBar: const MadarTopBar(
-        title: 'Rue Zamalek',
+        title: 'Zamalek St.',
         subtitle: 'Till 1',
         pill: MadarOutboxPill(
           state: OutboxState.queued,

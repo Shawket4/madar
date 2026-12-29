@@ -521,7 +521,7 @@ class _FakeBridge implements MadarBridge {
     }
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue Zamalek',
+        branchName: 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );
@@ -582,7 +582,7 @@ class _FakeBridge implements MadarBridge {
         const LoyaltyProgrammeView(
           enabled: true,
           mode: 'points',
-          programName: 'Rue Rewards',
+          programName: 'Corner Rewards',
           balanceLabel: 'points',
         ),
       );

@@ -404,7 +404,7 @@ async fn a_sizes_own_ceiling_ends_its_wheel_and_holds_its_line() {
     assert_eq!(coffee(&line).dose.unwrap().ticks, 180);
 }
 
-/// A drink with nothing attached offers nothing (Sash, 2026-12-04: a lemonade
+/// A drink with nothing attached offers nothing (a shop, 2026-12-04: a lemonade
 /// opened with the shop's coffee and extras on it). The unified menu lists
 /// the tea with no group, so the legacy "every add-on of the shop" reading
 /// does not apply; an item the unified menu does not list at all still gets it.
@@ -995,7 +995,7 @@ fn a_stored_line_from_before_the_dose_still_loads() {
     assert_eq!(lines[0].line_total_minor, 6000 + 3000);
 }
 
-// ── named stops and the optional dose (Sash's Turkish-coffee sugar) ─────────
+// ── named stops and the optional dose (a shop's Turkish-coffee sugar) ─────────
 
 /// Sugar as the server sends it: 0 to 4 tsp in halves, optional, opening at
 /// 0, the four Egyptian stops (the effective list, already resolved), in

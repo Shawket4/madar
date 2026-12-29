@@ -194,12 +194,12 @@ FlowUnitView _rich() => _unit(
   'rich',
   number: '6FF-52',
   customer: 'marco nagy',
-  items: '1× Sash Classic (Iced), 2× Sash Classic (Double), 1× Karak Tea',
+  items: '1× House Classic (Iced), 2× House Classic (Double), 1× Karak Tea',
   orderNote: 'Call the name at the window',
   lines: [
     const FlowLineView(
       qty: 1,
-      name: 'Sash Classic',
+      name: 'House Classic',
       sizeLabel: 'Iced',
       details: [
         'Sugar: Medium',
@@ -212,7 +212,7 @@ FlowUnitView _rich() => _unit(
     ),
     const FlowLineView(
       qty: 2,
-      name: 'Sash Classic',
+      name: 'House Classic',
       sizeLabel: 'Double',
       details: ['Coffee 17.5 g', 'Sugar: Mazboot (1 tsp)'],
     ),
@@ -272,7 +272,7 @@ Future<void> _shootSheet(
   expect(find.byKey(const ValueKey('flow-unit-items')), findsOneWidget);
   expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
   expect(find.textContaining('1×'), findsWidgets);
-  expect(find.textContaining('Sash Classic (Iced)'), findsOneWidget);
+  expect(find.textContaining('House Classic (Iced)'), findsOneWidget);
   expect(find.textContaining('Sugar: Medium'), findsOneWidget);
   expect(find.textContaining('Extra shot ×2'), findsOneWidget);
   expect(find.textContaining('خالي من اللاكتوز'), findsOneWidget);
@@ -361,7 +361,7 @@ void main() {
                 lines: const [
                   FlowLineView(
                     qty: 1,
-                    name: 'Sash Classic',
+                    name: 'House Classic',
                     sizeLabel: 'Iced',
                     details: ['Sugar: Mazboot (1 tsp)', 'Oat milk'],
                     note: 'no ice, glass cup',
@@ -375,7 +375,7 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
-    expect(find.textContaining('Sash Classic (Iced)'), findsOneWidget);
+    expect(find.textContaining('House Classic (Iced)'), findsOneWidget);
     expect(find.textContaining('Sugar: Mazboot (1 tsp)'), findsOneWidget);
     expect(find.textContaining('no ice, glass cup'), findsOneWidget);
   });

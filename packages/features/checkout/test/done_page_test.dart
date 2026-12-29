@@ -73,7 +73,7 @@ class _Fake implements MadarBridge {
     if (name == #currentSession) return _session;
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue Zamalek',
+        branchName: 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );

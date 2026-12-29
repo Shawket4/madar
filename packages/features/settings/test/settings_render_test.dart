@@ -108,7 +108,7 @@ const _waiter = SessionSnapshot(
 
 const _config = DeviceConfigView(
   branchId: 'b1',
-  branchName: 'Rue Zamalek',
+  branchName: 'Zamalek St.',
   printerHost: '192.168.1.50',
   printerPort: 9100,
   printerBrand: 'epson',

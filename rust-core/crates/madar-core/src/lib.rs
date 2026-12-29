@@ -6729,7 +6729,7 @@ impl MadarCore {
     ///
     /// The last is the drink whose ingredients come only from its choice: a
     /// Pepsi whose required "Pepsi Type" (Regular / Diet) deducts one can each,
-    /// with nothing on the item's own sizes (Sash, 2026-12-04). The sheet hid
+    /// with nothing on the item's own sizes (a shop, 2026-12-04). The sheet hid
     /// the recipe button for it, though the preview shows the picked can.
     ///
     /// "Offered" is what the sheet offers: the item's attached groups after
@@ -8144,7 +8144,7 @@ impl MadarCore {
         // the sheet offers nothing. The legacy projection below reads an item
         // with no allow-list as "every add-on the shop has", so a drink with
         // no choices at all (a lemonade) opened with the shop's coffee beans
-        // and extras on it (Sash, 2026-12-04). It stays for a menu the
+        // and extras on it (a shop, 2026-12-04). It stays for a menu the
         // unified mirror does not cover (an older server, an item it lacks).
         if catalog
             .unified
@@ -15958,7 +15958,7 @@ mod tests {
 
         let ok = core_at(serve(
             "200 OK",
-            r#"{"org_id":"o","org_name":"Rue","branch_id":"b-1","branch_name":"Maadi","device":{},"device_token":"tok"}"#,
+            r#"{"org_id":"o","org_name":"Corner","branch_id":"b-1","branch_name":"Maadi","device":{},"device_token":"tok"}"#,
         ));
         let branch = ok.activate_device("4072 1958".into()).await.unwrap();
         assert_eq!(branch.id, "b-1");

@@ -145,7 +145,7 @@ class _Fake implements MadarBridge {
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) {
       return const DeviceConfigView(
-        branchName: 'Rue',
+        branchName: 'Corner',
         reconfiguring: false,
         configured: true,
       );
@@ -169,7 +169,7 @@ class _Fake implements MadarBridge {
         const LoyaltyProgrammeView(
           enabled: true,
           mode: 'points',
-          programName: 'Rue Rewards',
+          programName: 'Corner Rewards',
           balanceLabel: 'points',
         ),
       );
