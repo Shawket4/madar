@@ -1398,6 +1398,18 @@ pub(crate) fn layout(store: &Store, my_device: &str) -> CoreResult<FloorLayoutVi
     })
 }
 
+impl FloorTableStateView {
+    /// Show no booking on this table.
+    pub(crate) fn no_booking(&mut self) {
+        self.booking_id = None;
+        self.booking_guest = None;
+        self.booking_party = None;
+        self.booking_starts_at = None;
+        self.booking_held_from = None;
+        self.booking_status = None;
+    }
+}
+
 /// A booked guest's own notes and phone, as the booking row carries them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct GuestDetails {

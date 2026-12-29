@@ -461,6 +461,13 @@ async fn a_booked_party_that_paid_offline_is_not_asked_after() {
         nowhere(&core),
         "freed with nothing ordered: the wrong table"
     );
+    let shown = |core: &MadarCore| {
+        let floor = core.floor_layout().unwrap();
+        let t = floor.tables.into_iter().find(|t| t.id == T4).unwrap();
+        (t.status, t.booking_id, t.booking_status)
+    };
+    // The plan says what the table says: free, for anybody.
+    assert_eq!(shown(&core), ("free".into(), None, None));
     core.cart_add(Some(T4.into()), STEAK.into(), "Steak".into(), 15_000)
         .unwrap();
     core.fire_ticket(
