@@ -31,7 +31,8 @@ export 'src/charge_target.dart'
         CartChargeTarget,
         ChargeOutcome,
         ChargeTarget,
-        OnlineChargeTarget;
+        OnlineChargeTarget,
+        afterPaymentWord;
 export 'src/checkout_provider.dart'
     show
         ChargeBlock,
