@@ -16,7 +16,7 @@ publish.workspace = true
 age = { version = "0.13", default-features = false, features = ["legacy"] }
 # The capture time in the manifest, written as chrono wrote it (`madar_time::wire`).
 # Same tag as madar-core's madar-shared crates (bump them together).
-madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "db1936730c85001499561920e0c45e3f22a5c40a" }
+madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "954c9a2d0019282c8ee219171d0bd6a3e26b1886" }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
