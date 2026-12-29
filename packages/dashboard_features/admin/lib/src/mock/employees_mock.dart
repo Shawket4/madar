@@ -424,6 +424,12 @@ void registerEmployeesMocks(MockServer server, MockDb db) {
     if (status != 'terminated' && termination != null) {
       req.badRequest('Only a terminated employee may carry a termination date');
     }
+    final hired = b['hire_date'] as String?;
+    if (termination != null &&
+        hired != null &&
+        termination.compareTo(hired) < 0) {
+      req.badRequest("The termination date can't be before the hire date");
+    }
     final departmentId = b['department_id'] as String?;
     final departmentName = _departmentName(req, db, departmentId);
 
