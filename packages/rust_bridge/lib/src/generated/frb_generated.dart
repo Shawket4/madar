@@ -102,7 +102,7 @@ class RustBridge
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
-        stem: 'UNKNOWN',
+        stem: 'madar_frb',
         ioDirectory: '../../rust-core/crates/madar-frb/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',

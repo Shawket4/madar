@@ -228,6 +228,11 @@ extern "C" {
         RustBuffer section_ids, 
         RustCallStatus *uniffi_out_err
     );
+    void uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(
+        /*handle*/ uint64_t ptr, 
+        int8_t stays, 
+        RustCallStatus *uniffi_out_err
+    );
     /*handle*/ uint64_t uniffi_madar_kitchen_ffi_fn_method_kitchencore_start_realtime(
         /*handle*/ uint64_t ptr, 
         /*handle*/ uint64_t listener
@@ -500,6 +505,8 @@ extern "C" {
     uint16_t uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_push_token(
     );
     uint16_t uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(
+    );
+    uint16_t uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(
     );
     uint16_t uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime(
     );
@@ -2817,6 +2824,14 @@ NativeMadarKitchenFfi::NativeMadarKitchenFfi(
             return this->cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_sections(rt, thisVal, args, count);
         }
     );
+    props["ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop"] = jsi::Function::createFromHostFunction(
+        rt,
+        jsi::PropNameID::forAscii(rt, "ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop"),
+        2,
+        [this](jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args, size_t count) -> jsi::Value {
+            return this->cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(rt, thisVal, args, count);
+        }
+    );
     props["ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_start_realtime"] = jsi::Function::createFromHostFunction(
         rt,
         jsi::PropNameID::forAscii(rt, "ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_start_realtime"),
@@ -3409,6 +3424,14 @@ NativeMadarKitchenFfi::NativeMadarKitchenFfi(
             return this->cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(rt, thisVal, args, count);
         }
     );
+    props["ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop"] = jsi::Function::createFromHostFunction(
+        rt,
+        jsi::PropNameID::forAscii(rt, "ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop"),
+        0,
+        [this](jsi::Runtime &rt, const jsi::Value &thisVal, const jsi::Value *args, size_t count) -> jsi::Value {
+            return this->cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(rt, thisVal, args, count);
+        }
+    );
     props["ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime"] = jsi::Function::createFromHostFunction(
         rt,
         jsi::PropNameID::forAscii(rt, "ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime"),
@@ -3837,6 +3860,16 @@ jsi::Value NativeMadarKitchenFfi::cpp_uniffi_madar_kitchen_ffi_fn_method_kitchen
 jsi::Value NativeMadarKitchenFfi::cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_sections(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count) {
         RustCallStatus status = uniffi::madar_kitchen_ffi::Bridging<RustCallStatus>::rustSuccess(rt);
         uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_sections(uniffi_jsi::Bridging</*handle*/ uint64_t>::fromJs(rt, callInvoker, args[0]), uniffi::madar_kitchen_ffi::Bridging<RustBuffer>::fromJs(rt, callInvoker, args[1]), uniffi::madar_kitchen_ffi::Bridging<RustBuffer>::fromJs(rt, callInvoker, args[2]), 
+            &status
+        );
+        uniffi::madar_kitchen_ffi::Bridging<RustCallStatus>::copyIntoJs(rt, callInvoker, status, args[count - 1]);
+
+        
+        return jsi::Value::undefined();
+}
+jsi::Value NativeMadarKitchenFfi::cpp_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count) {
+        RustCallStatus status = uniffi::madar_kitchen_ffi::Bridging<RustCallStatus>::rustSuccess(rt);
+        uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(uniffi_jsi::Bridging</*handle*/ uint64_t>::fromJs(rt, callInvoker, args[0]), uniffi_jsi::Bridging<int8_t>::fromJs(rt, callInvoker, args[1]), 
             &status
         );
         uniffi::madar_kitchen_ffi::Bridging<RustCallStatus>::copyIntoJs(rt, callInvoker, status, args[count - 1]);
@@ -4424,6 +4457,13 @@ jsi::Value NativeMadarKitchenFfi::cpp_uniffi_madar_kitchen_ffi_checksum_method_k
 }
 jsi::Value NativeMadarKitchenFfi::cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count) {
         auto value = uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(
+        );
+
+        
+        return uniffi_jsi::Bridging<uint16_t>::toJs(rt, callInvoker, value);
+}
+jsi::Value NativeMadarKitchenFfi::cpp_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count) {
+        auto value = uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(
         );
 
         

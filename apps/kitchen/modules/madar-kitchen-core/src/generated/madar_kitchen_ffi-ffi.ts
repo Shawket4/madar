@@ -86,6 +86,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_locale(uniffiSelf: bigint, locale: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_push_token(uniffiSelf: bigint, token: Uint8Array, locale: Uint8Array, platform: Uint8Array): bigint;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_sections(uniffiSelf: bigint, mode: Uint8Array, sectionIds: Uint8Array, uniffi_out_err: UniffiRustCallStatus): void;
+    ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(uniffiSelf: bigint, stays: number, uniffi_out_err: UniffiRustCallStatus): void;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_start_realtime(uniffiSelf: bigint, listener: bigint): bigint;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_state(uniffiSelf: bigint, uniffi_out_err: UniffiRustCallStatus): Uint8Array;
     ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_stations(uniffiSelf: bigint): bigint;
@@ -111,6 +112,7 @@ interface NativeModuleInterface {
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_locale(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_push_token(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections(): number;
+    ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_state(): number;
     ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_stations(): number;
