@@ -288,7 +288,7 @@ void main() {
       expect(
         text,
         contains(
-          'Basic ${'cnVlLW9uZS1uaW5ldHktazdtMjpzM2NyZXQtcGFydG5lci10b2tlbg=='}',
+          'Basic ${'Y29ybmVyLXJpdmVyc2lkZS1rN20yOnMzY3JldC1wYXJ0bmVyLXRva2Vu'}',
         ),
       );
       expect(
