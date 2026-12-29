@@ -14930,7 +14930,11 @@ impl MadarCore {
                 return Err(ended);
             }
         }
+        // Taken on a manager's word, says the person: booked at what the sheet
+        // showed, also when the bill was closed elsewhere meanwhile.
+        let on_word = expected_total_minor.filter(|_| self.hub_has_it_alone(&ticket_id));
         if taken.is_none()
+            && on_word.is_none()
             && self.cached_ticket(&ticket_id).is_none()
             && !self.store.pending()?.iter().any(|i| i.id == paying)
         {
@@ -15008,8 +15012,8 @@ impl MadarCore {
                 waive_service,
             )
         });
-        if let Some((_, amount)) = &taken {
-            settle_bill.total_minor = *amount;
+        if let Some(amount) = taken.as_ref().map(|(_, amount)| *amount).or(on_word) {
+            settle_bill.total_minor = amount;
         }
         // A bill nobody else is charging, before anything is written here. One
         // already queued is a press repeated.

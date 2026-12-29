@@ -78,6 +78,8 @@ const K_TAKING: &str = "hub:taking:";
 /// The claim whose money was taken here, says the cashier, though the bill was
 /// closed somewhere else meanwhile.
 const K_TOOK: &str = "hub:took:";
+/// [`K_TOOK`] of money taken on a manager's word: there is no claim.
+const TOOK_ALONE: &str = "alone";
 /// When a queued row said it was done, for one sent from here before the log
 /// had it.
 const K_SAID_AT: &str = "hub:said_at:";
@@ -531,6 +533,7 @@ impl MadarCore {
                 self.hub.running.people_at_ms.store(0, Ordering::SeqCst);
                 self.hub_over_while_off();
                 self.hub_heard_meanwhile();
+                self.hub_tell_not_given();
                 self.hub_read_feed();
                 self.hub_tick();
                 self.hub_keep_ticking();
@@ -570,6 +573,8 @@ impl MadarCore {
         // What was allowed and not queued yet, while the log can say so.
         self.hub_follow();
         self.hub_finish_due();
+        // Money that was allowed to go back, while the log can say so too.
+        let kept = self.hub_keep_questions();
         if matches!(self.store.kv_get(K_PULL_PAST), Ok(Some(_))) {
             // The next switch-on says its own.
             let _ = self.store.kv_delete(K_PULL_PAST);
@@ -593,9 +598,13 @@ impl MadarCore {
             return;
         }
         // Nobody is left to say yes to the rest: it is asked the server again.
-        let _ = self
-            .store
-            .with_conn(|c| sqlite::drop_intents(c).map_err(store_error));
+        // Not where a question could not be written down: it stays for the next
+        // start.
+        if kept {
+            let _ = self
+                .store
+                .with_conn(|c| sqlite::drop_intents(c).map_err(store_error));
+        }
         self.hub.running.asking.clear();
         lock(&self.hub.running.differs).clear();
         lock(&self.hub.running.pins).clear();
@@ -1407,21 +1416,29 @@ impl MadarCore {
         self.hub_ask_first(&key, act, true, asked, approval).await
     }
 
-    /// The id of this very void: the one asked for before with no answer; a new
-    /// one when the shop has had this void and it is over (the bill was brought
-    /// back, or the money never went).
+    /// This press of Void on a sale: the one asked for before with no answer, or
+    /// a new one. Two tills never say the same: only one of them may hand the
+    /// money back. The act is queued under the sale's own name all the same.
+    /// `None`: it was allowed and queued since, and whoever pressed never heard.
+    fn hub_sale_void_id(&self, key: &str) -> Option<EventId> {
+        match self.hub_before(key) {
+            Before::Done => None,
+            Before::Asked(AskAct::VoidSale { void, .. }) => Some(void),
+            _ => Some(EventId::new(uuid::Uuid::new_v4().to_string())),
+        }
+    }
+
+    /// The id of this very void of a bill: the one asked for before with no
+    /// answer; a new one when the shop has had this void and it is over (the
+    /// bill was brought back).
     fn hub_void_id(&self, hub: &Shared, key: &str, op_id: &str) -> EventId {
-        if let Before::Asked(AskAct::VoidBill { void, .. } | AskAct::VoidSale { void, .. }) =
-            self.hub_before(key)
-        {
+        if let Before::Asked(AskAct::VoidBill { void, .. }) = self.hub_before(key) {
             return void;
         }
         let id = queued_as(op_id).to_string();
         let had = hub.with(|r| {
-            let log = r.node().ledger();
-            ["bill-void", "sale-void"]
-                .iter()
-                .any(|what| log.get(&OpId::new(format!("{what}:{id}"))).is_some())
+            let id = OpId::new(format!("bill-void:{id}"));
+            r.node().ledger().get(&id).is_some()
         });
         EventId::new(if had {
             uuid::Uuid::new_v4().to_string()
@@ -1457,10 +1474,10 @@ impl MadarCore {
         asked: &Asked,
         approval: Option<&ApprovalView>,
     ) -> Result<Gate, CoreError> {
-        let Some(hub) = self.hub_or_wait()? else {
-            return Ok(Gate::Go(None));
-        };
         self.hub_question_first(okey)?;
+        if self.hub_or_wait()?.is_none() {
+            return Ok(Gate::Go(None));
+        }
         self.hub_follow();
         let key = format!("void-sale:{okey}");
         // A table's sale: the payment that goes back with it. A refund of the
@@ -1469,8 +1486,11 @@ impl MadarCore {
             .hub_payments_of(okey)
             .into_iter()
             .find(|(_, sale)| *sale);
+        let Some(void) = self.hub_sale_void_id(&key) else {
+            return Ok(Gate::Done);
+        };
         let act = AskAct::VoidSale {
-            void: self.hub_void_id(&hub, &key, &asked.op.id),
+            void,
             sale: SaleId::new(okey.to_lowercase()),
             reason: reason.to_string(),
             of: made.map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment)),
@@ -1647,10 +1667,10 @@ impl MadarCore {
         asked: &Asked,
         approval: Option<&ApprovalView>,
     ) -> Result<Gate, CoreError> {
+        self.hub_question_first(okey)?;
         if self.hub_or_wait()?.is_none() {
             return Ok(Gate::Go(None));
         }
-        self.hub_question_first(okey)?;
         self.hub_follow();
         let refund = RefundId::new(refund.to_lowercase());
         let bill = self.hub_bill_of_sale(okey);
@@ -1901,6 +1921,25 @@ impl MadarCore {
         past["why"] == "no_main_device" && now >= at && now - at < ALONE_MS
     }
 
+    /// The bill was to be charged on a manager's word, and a main device is
+    /// there again: it is asked before any money is taken, unless the person
+    /// said they have this guest's money already.
+    fn hub_ask_after_all(&self, ticket_id: &str) -> bool {
+        self.hub_alone(ticket_id)
+            && self.hub_ready()
+            && !self.hub_took_alone(&self.hub_bill_key(ticket_id))
+    }
+
+    /// The person has this bill's money already, on a manager's word.
+    pub(crate) fn hub_has_it_alone(&self, ticket_id: &str) -> bool {
+        self.hub_alone(ticket_id) && self.hub_took_alone(&self.hub_bill_key(ticket_id))
+    }
+
+    fn hub_took_alone(&self, bill: &BillId) -> bool {
+        let took = self.store.kv_get(&format!("{K_TOOK}{bill}")).ok().flatten();
+        took.as_deref() == Some(TOOK_ALONE)
+    }
+
     /// What was decided for `ticket_id` without the main device, for its
     /// queued settle (`past_hub`).
     pub(crate) fn hub_past_of(&self, ticket_id: &str) -> Option<Value> {
@@ -2007,17 +2046,27 @@ impl MadarCore {
         checked: bool,
     ) -> Result<Option<ClaimId>, CoreError> {
         // A manager let this till go on by itself. A main device that is back is
-        // asked first; the money may be in the drawer already, so its no does not
-        // stop the booking: the server shows both.
+        // asked first, and its no is said on the sheet. The money may be in the
+        // drawer already: once the person says so, a no does not stop the
+        // booking, and the server shows both.
         if self.hub_alone(ticket_id) {
             if !self.hub_ready() {
                 return Ok(None);
             }
-            let past = self.hub_past_of(ticket_id);
+            let bill = self.hub_bill_key(ticket_id);
+            let word = format!("{K_PAST}{bill}");
+            let past = self.store.kv_get(&word)?;
+            let took = self.hub_took_alone(&bill);
             let asked = Box::pin(self.hub_claim_now(ticket_id, till_id, collect, checked)).await;
             if let (Err(_), Some(past)) = (&asked, past) {
-                self.hub_keep_past(&self.hub_bill_key(ticket_id), &past)?;
-                return Ok(None);
+                // The manager's word stands as long as it did.
+                self.store.kv_put(&word, &past)?;
+                if took {
+                    self.store.kv_put(&format!("{K_TOOK}{bill}"), TOOK_ALONE)?;
+                }
+                if took || !self.hub_ready() {
+                    return Ok(None);
+                }
             }
             return asked;
         }
@@ -2598,11 +2647,6 @@ impl MadarCore {
         if !self.hub_on() {
             return Ok(None);
         }
-        // The sheet opens (again) and a main device is back: it decides.
-        if self.hub_ready() && self.hub_alone(&ticket_id) {
-            let key = format!("{K_PAST}{}", self.hub_bill_key(&ticket_id));
-            self.store.kv_delete(&key)?;
-        }
         if let Some(ended) = self.hub_paid_elsewhere(&ticket_id) {
             return Err(ended);
         }
@@ -2690,8 +2734,11 @@ impl MadarCore {
     /// and the sheet asks again before it takes anything. `true` where the
     /// branch has no hub.
     pub fn hub_still_mine(&self, ticket_id: String) -> bool {
-        if !self.hub_on() || self.hub_alone(&ticket_id) {
+        if !self.hub_on() {
             return true;
+        }
+        if self.hub_alone(&ticket_id) {
+            return !self.hub_ask_after_all(&ticket_id);
         }
         let bill = self.hub_bill_key(&ticket_id);
         !self.hub_claim_ended(&bill) && !self.hub_yes_is_over(&bill)
@@ -2702,8 +2749,13 @@ impl MadarCore {
     /// the person can answer that they have it already ([`Self::hub_took_it`]).
     /// `None` otherwise, and always where the branch has no hub.
     pub fn hub_ran_out(&self, ticket_id: String) -> Option<String> {
-        if !self.hub_on() || self.hub_alone(&ticket_id) {
+        if !self.hub_on() {
             return None;
+        }
+        if self.hub_alone(&ticket_id) {
+            return self
+                .hub_ask_after_all(&ticket_id)
+                .then(|| self.hub_words("hub.ran_out", ""));
         }
         let bill = self.hub_bill_key(&ticket_id);
         (!self.hub_claim_ended(&bill) && self.hub_yes_is_over(&bill))
@@ -2798,6 +2850,11 @@ impl MadarCore {
             return Ok(());
         }
         let bill = self.hub_bill_key(&ticket_id);
+        if let (true, Some(past)) = (self.hub_alone(&ticket_id), self.hub_past_of(&ticket_id)) {
+            // On a manager's word, which stands from now: it is booked with it.
+            self.hub_keep_past(&bill, &past)?;
+            return self.store.kv_put(&format!("{K_TOOK}{bill}"), TOOK_ALONE);
+        }
         match self.hub_remembered(&bill) {
             Some((claim, ..)) => {
                 if self.hub_ran_out(ticket_id).is_some() {
@@ -2829,7 +2886,12 @@ impl MadarCore {
     pub fn hub_card_started(&self, ticket_id: String) -> Result<(), CoreError> {
         // On a manager's word, with no main device: there is no claim to mark.
         if self.hub_alone(&ticket_id) {
-            return Ok(());
+            // Unless one is back: it is asked first.
+            return if self.hub_ask_after_all(&ticket_id) {
+                Err(self.hub_no(&Refusal::Unreachable))
+            } else {
+                Ok(())
+            };
         }
         let Some(hub) = self.hub_running() else {
             return Ok(());

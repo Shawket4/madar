@@ -120,6 +120,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   bool _asking = false;
   bool _again = false;
   bool _checked = false;
+
+  /// The main device knows that a card may be in the machine for this bill.
+  bool _carded = false;
   Timer? _clock;
 
   /// The figures the bill was last asked for with.
@@ -164,7 +167,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     if (s.isPlacingOrder || s.outcome != null) return;
     if (!_bridge.hubStatus().isOn) return;
     final figures = _figures(s, target.ticket.id);
-    if (figures == _asked) return;
+    if (figures == _asked) return _machine(s);
     if (state?.ticketId != target.ticket.id) _checked = false;
     _asked = figures;
     // Never in the middle of a build.
@@ -230,6 +233,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
         return;
       }
       _held(HubHold(ticketId: id, held: true, missing: missing));
+      // Picked before the yes came, or a yes under another name.
+      _carded = false;
+      _machine(ref.read(checkoutProvider));
     } on MadarError catch (e) {
       if (!_live) return;
       final coded = e is MadarError_Forbidden && e.resource.startsWith('HUB_');
@@ -376,6 +382,14 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   static bool _wasSomebody(String? code) =>
       code == HubRefusal.beingPaid || code == HubRefusal.paymentUnknown;
 
+  /// A card pays, or a part of it, and the bill is held: whichever came first,
+  /// the main device hears of it before the machine can have been used.
+  void _machine(CheckoutState s) {
+    if (!s.mayUseMachine || _carded) return;
+    if (s.isPlacingOrder || s.outcome != null) return;
+    cardStarted();
+  }
+
   /// The guest is paying by card: from now on only the machine's own answer
   /// lets the bill go. Nothing where it is not held.
   void cardStarted() {
@@ -383,6 +397,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     if (hold == null || !hold.held) return;
     try {
       _bridge.hubCardStarted(ticketId: hold.ticketId);
+      _carded = true;
     } on MadarError catch (e) {
       // The yes ran out this very moment: asked for again, before the card.
       if (_bridge.hubRanOut(ticketId: hold.ticketId) != null) {

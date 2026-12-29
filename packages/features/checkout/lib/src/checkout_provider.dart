@@ -444,6 +444,11 @@ class CheckoutState {
         )
       : isCash;
 
+  /// A card, or anything else that is not cash, is what pays now, or a part of
+  /// it: the machine may be used any moment. `false` while nothing is picked.
+  bool get mayUseMachine =>
+      splitMode ? !cashOnly : effectiveMethod != null && !isCash;
+
   /// Exact cash is the lit primary: it needs only a till and cash to be
   /// the method.
   bool get canChargeExact =>

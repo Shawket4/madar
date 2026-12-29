@@ -498,7 +498,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           !s.splitMode &&
           s.takesTender &&
           n <= s.paymentMethods.length) {
-        _pickMethod(notifier, s.paymentMethods[n - 1].id);
+        notifier.selectMethod(s.paymentMethods[n - 1].id);
       }
       return KeyEventResult.handled;
     }
@@ -551,15 +551,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
-  }
-
-  /// A card picked for a bill this device holds: from here on only the card
-  /// machine's own answer lets the bill go.
-  void _pickMethod(CheckoutNotifier notifier, String id) {
-    notifier.selectMethod(id);
-    if (!ref.read(checkoutProvider).cashOnly) {
-      ref.read(hubHoldProvider.notifier).cardStarted();
-    }
   }
 
   /// Enter: the bar's own tap, when the bar could be tapped.
@@ -766,7 +757,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           _MethodsRow(
             state: s,
             tr: tr,
-            onSelect: (id) => _pickMethod(notifier, id),
+            onSelect: notifier.selectMethod,
             onToggleSplit: notifier.toggleSplit,
           ),
         if (s.splitMode)
