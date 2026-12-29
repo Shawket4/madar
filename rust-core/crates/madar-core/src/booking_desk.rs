@@ -567,6 +567,19 @@ impl MadarCore {
             .collect()
     }
 
+    /// Is it this booking's party that is at the table now: by when they sat
+    /// ([`Self::their_tables`]), or because the bill there is theirs.
+    pub(crate) fn sits_there(&self, booking_id: &str, table_id: &str) -> bool {
+        let id = |v: &Option<Option<uuid::Uuid>>| v.flatten().map(|u| u.to_string());
+        self.booking_row(booking_id)
+            .is_none_or(|b| self.their_tables(&b).iter().any(|t| t == table_id))
+            || self.bill_source().iter().any(|v| {
+                v.status == "open"
+                    && id(&v.table_id).as_deref() == Some(table_id)
+                    && id(&v.booking_id).as_deref() == Some(booking_id)
+            })
+    }
+
     /// The tables booked for a party that waits again: all of them, or none
     /// when one is gone, another booking's by now, or sat at while they are due.
     /// `freed`: tables nobody is at from now on, whatever bill still names one.
