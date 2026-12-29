@@ -48,8 +48,9 @@ pub(crate) struct FillState {
     /// with the newest feed seq the device held for the till at that fill.
     tills: Mutex<std::collections::HashMap<String, i64>>,
     /// Tills whose report the server kept from a person (till, person), with
-    /// the newest feed seq held for the till when it did (`till_withheld`).
-    withheld: Mutex<std::collections::HashMap<(String, String), i64>>,
+    /// the newest feed seq held for the till when it did and the rule this
+    /// device had for them then (`till_withheld`).
+    withheld: Mutex<std::collections::HashMap<(String, String), (i64, String)>>,
     /// The one-per-run refetch of a cached settings row that predates the
     /// `kitchen_chit_print` key (see `sync_pull`). Not persisted.
     settings_refetch_tried: std::sync::atomic::AtomicBool,
@@ -116,20 +117,30 @@ impl FillState {
             .insert(key.to_string())
     }
     /// The server kept this till's report from this person: asking again would
-    /// be answered the same until the feed moves the till. Per person, so
-    /// somebody else at this till still gets it.
-    pub(crate) fn mark_till_withheld(&self, till_id: &str, person: &str, newest: i64) {
+    /// be answered the same until the feed moves the till, or their rule here
+    /// (`rule`, which may be behind the server's). Per person, so somebody else
+    /// at this till still gets it.
+    pub(crate) fn mark_till_withheld(&self, till_id: &str, person: &str, newest: i64, rule: &str) {
         self.withheld
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert((till_id.to_string(), person.to_string()), newest);
+            .insert(
+                (till_id.to_string(), person.to_string()),
+                (newest, rule.to_string()),
+            );
     }
-    pub(crate) fn till_withheld(&self, till_id: &str, person: &str, newest: i64) -> bool {
+    pub(crate) fn till_withheld(
+        &self,
+        till_id: &str,
+        person: &str,
+        newest: i64,
+        rule: &str,
+    ) -> bool {
         self.withheld
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&(till_id.to_string(), person.to_string()))
-            .is_some_and(|at| newest <= *at)
+            .is_some_and(|(at, was)| newest <= *at && was == rule)
     }
     pub(crate) fn mark_till_filled(&self, till_id: &str, newest: i64) {
         self.tills

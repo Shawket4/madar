@@ -122,11 +122,13 @@ impl MadarCore {
     }
 
     /// Did the server already keep this till's report from the signed-in
-    /// person, and do they still follow a rule that hides it?
+    /// person? Asked again once the feed moves the till or their rule.
     fn report_kept_from_me(&self, till_id: &str, newest: i64) -> bool {
-        self.current_session()
-            .is_some_and(|s| self.branch_fills.till_withheld(till_id, &s.user_id, newest))
-            && self.till_close_report() == "hide"
+        let rule = self.till_close_report();
+        self.current_session().is_some_and(|s| {
+            self.branch_fills
+                .till_withheld(till_id, &s.user_id, newest, &rule)
+        })
     }
 
     async fn fill_till_within(&self, till_id: &str, limit: Duration) {
@@ -138,7 +140,12 @@ impl MadarCore {
             Ok(Fill::Done) => self.branch_fills.mark_till_filled(till_id, at),
             Ok(Fill::Withheld) => {
                 if let Some(p) = person {
-                    self.branch_fills.mark_till_withheld(till_id, &p, at);
+                    self.branch_fills.mark_till_withheld(
+                        till_id,
+                        &p,
+                        at,
+                        &self.till_close_report(),
+                    );
                 }
             }
             _ => {}
@@ -332,7 +339,9 @@ impl MadarCore {
                 },
             ));
         }
-        if views::till_sales_missing(&self.store, till_id)? {
+        // A closed till's rows here are not all of it: its drawer movements and
+        // refunds may be missing, and a verdict on the count would be wrong.
+        if views::till_report_missing(&self.store, till_id)? {
             return Ok(None);
         }
         views::till_report_rows(&self.store, till_id, &label)
@@ -374,11 +383,33 @@ impl MadarCore {
     /// The current till's Z report (drives the close count).
     pub async fn till_report(&self) -> Result<till::TillReportView, CoreError> {
         let t = self.held_current_till()?;
-        self.report_now(&t.id)?
-            .ok_or_else(|| CoreError::Validation {
-                field: "till".into(),
-                detail: "this till is not on this device yet".into(),
-            })
+        self.report_or_why(&t.id).await
+    }
+
+    /// A till's report. One not here yet is waited for online, under
+    /// [`FETCH_TIMEOUT`]; without it the error says why: hidden from this
+    /// person (`Forbidden`), or not on this device yet.
+    async fn report_or_why(&self, till_id: &str) -> Result<till::TillReportView, CoreError> {
+        let kept = || {
+            let newest = views::newest_seq(&self.store, till_id).unwrap_or(0);
+            self.report_kept_from_me(till_id, newest)
+        };
+        let hide = self.till_close_report() == "hide";
+        // Refused before, though this device's rule says "show": the server's
+        // may be "show" again by now, so a person who asks is answered by it.
+        if views::till_report_missing(&self.store, till_id)? && self.online() && !(hide && kept()) {
+            self.fill_till_within(till_id, FETCH_TIMEOUT).await;
+        }
+        if let Some(report) = self.report_now(till_id)? {
+            return Ok(report);
+        }
+        if views::till_report_missing(&self.store, till_id)? && (hide || kept()) {
+            return Err(self.figures_hidden());
+        }
+        Err(CoreError::Validation {
+            field: "till".into(),
+            detail: "this till is not on this device yet".into(),
+        })
     }
 
     /// Any till's Z report (the history reprint).
@@ -386,12 +417,7 @@ impl MadarCore {
         &self,
         till_id: String,
     ) -> Result<till::TillReportView, CoreError> {
-        self.past_sales_missing(&till_id).await?;
-        self.report_now(&till_id)?
-            .ok_or_else(|| CoreError::Validation {
-                field: "till".into(),
-                detail: "this till is not on this device yet".into(),
-            })
+        self.report_or_why(&till_id).await
     }
 
     /// The current till's drawer movements.
@@ -751,7 +777,12 @@ impl MadarCore {
             Ok(r) => r,
             Err(e) => {
                 if let Some(p) = person.filter(|_| report_withheld(&e)) {
-                    self.branch_fills.mark_till_withheld(till_id, &p, at);
+                    self.branch_fills.mark_till_withheld(
+                        till_id,
+                        &p,
+                        at,
+                        &self.till_close_report(),
+                    );
                 }
                 return Vec::new();
             }

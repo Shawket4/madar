@@ -2530,14 +2530,20 @@ async fn a_till_not_held_here_is_filled_in_the_background() {
 /// A new tablet, its past tills listed by the history backfill: one closed till
 /// whose sale of 100.00 and report answer `status`.
 async fn past_till_without_its_sales(status: u16) -> (Stub, std::sync::Arc<crate::MadarCore>) {
-    past_till_answering(status, true, false).await
+    past_till_answering(status, true, withheld(false)).await
+}
+
+type Switch = std::sync::Arc<std::sync::atomic::AtomicBool>;
+
+fn withheld(on: bool) -> Switch {
+    std::sync::Arc::new(std::sync::atomic::AtomicBool::new(on))
 }
 
 /// The same, with or without that sale, its report sent or kept back.
 async fn past_till_answering(
     status: u16,
     sales: bool,
-    withheld: bool,
+    withheld: Switch,
 ) -> (Stub, std::sync::Arc<crate::MadarCore>) {
     const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
     let id = |s: &str| uuid::Uuid::parse_str(s).unwrap();
@@ -2591,7 +2597,9 @@ async fn past_till_answering(
             Some(StubResponse::json(200, tills.clone()))
         } else if r.path.starts_with("/orders?") && r.path.contains(PAST) {
             answer(&orders)
-        } else if withheld && r.path.starts_with(&format!("/tills/{PAST}/report")) {
+        } else if withheld.load(std::sync::atomic::Ordering::SeqCst)
+            && r.path.starts_with(&format!("/tills/{PAST}/report"))
+        {
             Some(figures_hidden())
         } else if r.path.starts_with(&format!("/tills/{PAST}/report")) {
             answer(&report)
@@ -2732,13 +2740,83 @@ async fn a_report_kept_from_this_person_is_not_asked_for_again_and_again() {
 async fn a_past_till_opens_without_the_report_the_server_keeps_back() {
     const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
     for sales in [true, false] {
-        let (stub, core) = past_till_answering(200, sales, true).await;
+        let (stub, core) = past_till_answering(200, sales, withheld(true)).await;
         hide_till_close_report(&core, true);
         let orders = core.list_orders_for_till(PAST.into()).await.unwrap();
         assert_eq!(orders.len(), usize::from(sales));
         core.list_orders_for_till(PAST.into()).await.unwrap();
         assert_eq!(stub.requests(&format!("/tills/{PAST}/report")).len(), 1);
     }
+}
+
+fn hidden_from_them(r: &Result<crate::till::TillReportView, crate::error::CoreError>) -> bool {
+    matches!(r, Err(crate::error::CoreError::Forbidden { .. }))
+}
+
+/// The server keeps the report back while this device still says "show": its
+/// sales are here, but no report is made of them, and the refusal is told.
+#[tokio::test]
+async fn a_report_the_server_keeps_back_is_not_made_up_from_the_sales() {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
+    let (stub, core) = past_till_answering(200, true, withheld(true)).await;
+    assert_eq!(core.till_close_report(), "show");
+    let reports = || stub.requests(&format!("/tills/{PAST}/report")).len();
+    let r = core.till_report_for(PAST.into()).await;
+    assert!(hidden_from_them(&r), "{r:?}");
+    assert_eq!(
+        core.list_orders_for_till(PAST.into()).await.unwrap().len(),
+        1
+    );
+    // One question per tap, none behind it.
+    let asked = reports();
+    let r = core.till_report_for(PAST.into()).await;
+    assert!(hidden_from_them(&r), "{r:?}");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(reports(), asked + 1);
+    // Without a network it is still refused, not half told.
+    core.set_online(false);
+    let r = core.till_report_for(PAST.into()).await;
+    assert!(hidden_from_them(&r), "{r:?}");
+}
+
+/// A past till opened first by somebody its report is hidden from: the next
+/// person, who sees it, reads "not here yet" offline, never a report of the
+/// sales alone, and the server's own as soon as it is asked.
+#[tokio::test]
+async fn a_till_opened_under_hide_has_no_half_report_for_the_next_person() {
+    const PAST: &str = "00000000-0000-0000-0000-00000000fa59";
+    let kept = withheld(true);
+    let (stub, core) = past_till_answering(200, true, kept.clone()).await;
+    hide_till_close_report(&core, true);
+    assert_eq!(
+        core.list_orders_for_till(PAST.into()).await.unwrap().len(),
+        1
+    );
+    let asked = stub.requests(&format!("/tills/{PAST}/report")).len();
+    let r = core.till_report_for(PAST.into()).await;
+    assert!(hidden_from_them(&r), "{r:?}");
+    assert_eq!(
+        stub.requests(&format!("/tills/{PAST}/report")).len(),
+        asked,
+        "known to be hidden: not asked again"
+    );
+
+    hide_till_close_report(&core, false);
+    kept.store(false, std::sync::atomic::Ordering::SeqCst);
+    core.set_online(false);
+    let r = core.till_report_for(PAST.into()).await;
+    assert!(
+        matches!(r, Err(crate::error::CoreError::Validation { .. })),
+        "{r:?}"
+    );
+
+    core.set_online(true);
+    let r = core.till_report_for(PAST.into()).await.unwrap();
+    assert!(r.from_server);
+    assert_eq!(r.total_payments_minor, 10_000);
+    // Kept for later, with no network.
+    core.set_online(false);
+    assert!(core.till_report_for(PAST.into()).await.is_ok());
 }
 
 /// The history list first fetched by a person the figures are kept from does

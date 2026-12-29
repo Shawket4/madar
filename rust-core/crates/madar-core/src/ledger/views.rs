@@ -258,6 +258,20 @@ pub(crate) fn till_sales_missing(store: &Store, till_id: &str) -> CoreResult<boo
     Ok(empty && stored_till_report(store, till_id).is_none_or(|r| r.total_payments != 0))
 }
 
+/// A closed till neither held completely here nor with the server's report
+/// stored: whatever rows of it are here are part of it, never its report.
+pub(crate) fn till_report_missing(store: &Store, till_id: &str) -> CoreResult<bool> {
+    let partial = store.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM ledger_tills
+                             WHERE id=?1 AND complete=0 AND status<>'open')",
+            [till_id],
+            |r| r.get::<_, bool>(0),
+        )?)
+    })?;
+    Ok(partial && stored_till_report(store, till_id).is_none())
+}
+
 pub(crate) fn figures(store: &Store, till_id: &str) -> CoreResult<Option<TillFigures>> {
     let methods = payment_method_rows(store);
     store.with_conn(|c| report::compute(c, till_id, &methods))
