@@ -180,8 +180,10 @@ String egpText(int piastres) {
   return neg ? '-$s' : s;
 }
 
-/// A number the way a person writes it: `18`, `0.5`, never `18.0`.
+/// A number the way a person writes it: `18`, `0.5`, never `18.0`; a dash for
+/// one its box could not read.
 String amountText(double v) {
+  if (!v.isFinite) return '—';
   final r = v.roundToDouble();
   if ((v - r).abs() < 1e-9) return r.toInt().toString();
   var s = v.toStringAsFixed(3);

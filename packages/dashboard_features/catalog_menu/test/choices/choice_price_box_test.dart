@@ -2,6 +2,7 @@
 // a box emptied first, or a comma typed half way, is never refilled with
 // 0.00 under the cursor, and Save waits while the box holds no amount.
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -114,5 +115,30 @@ void main() {
     final put = h.server.callsTo('/choices/{id}', method: 'PUT').single;
     expect(bodyOf(put)['pick'], {'min': 1, 'max': 2});
     await h.tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a start amount left empty is a dash on the other steps', (
+    tester,
+  ) async {
+    final h = await pumpChoices(tester);
+    await press(h, 'choice-template-sugar');
+    await previewSettles(h);
+    await press(h, 'choice-next');
+    await previewSettles(h);
+    await press(h, 'choice-next');
+    expect(byKey('choice-price-costs'), findsOneWidget);
+    await press(h, 'choice-rail-amount');
+    await typeIn(h, 'choice-amount-start', '');
+    expect(canPress(h, 'choice-next'), isFalse);
+    await press(h, 'choice-rail-prices');
+    expect(tester.takeException(), isNull);
+    expect(
+      find.descendant(
+        of: find.byType(ChoiceEditorDialog),
+        matching: find.textContaining('—'),
+      ),
+      findsWidgets,
+    );
+    expect(find.textContaining('NaN'), findsNothing);
   });
 }
