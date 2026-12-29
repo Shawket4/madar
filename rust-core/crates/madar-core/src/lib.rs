@@ -6897,6 +6897,9 @@ impl MadarCore {
         for o in &mut orders {
             o.payment_label = self.payment_method_label(std::mem::take(&mut o.payment_label));
         }
+        for l in &mut report.payment_lines {
+            l.method = self.payment_method_label(std::mem::take(&mut l.method));
+        }
         // `report.printed_at` came from whenever this report was fetched or
         // cached — reprinting the same held state later kept showing that
         // stale moment. This call IS the print, so it gets the actual instant.
