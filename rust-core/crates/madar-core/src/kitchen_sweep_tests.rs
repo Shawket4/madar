@@ -276,7 +276,7 @@ async fn a_done_lan_copy_leaves_the_pos_board_and_stays_for_recall() {
         &[lan_ticket(&id, now_ms() - 60_000, vec![line(&l, false)])],
         now_ms(),
     );
-    crate::lan_kds_apply_bump(&core.store, &l, true, now_ms());
+    crate::lan_kds_apply_bump(&core.store, &l, true, None, now_ms());
     assert!(
         board_ids(&core).await.is_empty(),
         "done is off the POS board"
@@ -1122,7 +1122,7 @@ async fn a_late_counter_sale_closed_on_the_server_stays_until_the_cook_bumps_it(
         vec![id.clone()],
         "still on the board, unbumped"
     );
-    crate::lan_kds_apply_bump(&core.store, &l, true, now_ms());
+    crate::lan_kds_apply_bump(&core.store, &l, true, None, now_ms());
     assert!(
         board_ids(&core).await.is_empty(),
         "the cook bumped it: done"
@@ -1206,7 +1206,7 @@ async fn relay_stamps_and_done_times_use_the_corrected_clock() {
         )],
         core.corrected_now_ms(),
     );
-    crate::lan_kds_apply_bump(&core.store, &l, true, core.corrected_now_ms());
+    crate::lan_kds_apply_bump(&core.store, &l, true, None, core.corrected_now_ms());
     let board = core.kds_board(None).await.unwrap();
     assert_eq!(board.len(), 1, "on the Ready lane, not already 3 h old");
 }
@@ -2245,6 +2245,69 @@ async fn a_refused_void_puts_the_food_back_on_the_kitchen_screens() {
             lan::LanInbound::lan_sync(&b, &offer(w));
         }
         assert_eq!(to_make(&screen).await, ["Cola", "Tea"]);
+    }
+}
+
+// ── A cart changed after it was sent ────────────────────────────────────────
+
+/// The internet is down. A cola and a burger are sent ahead, the cook finishes
+/// one, the guest drops the cola for a tea and the cart is sent again: the
+/// burger takes the cola's place. Only what the cook made is finished, on their
+/// own screen, on another one that heard the tap (from an older screen too,
+/// which names no dish), and the queued tap names its dish to the server.
+#[tokio::test]
+async fn a_finished_dish_stays_finished_and_no_other_when_a_sent_cart_changes() {
+    let board = |core: Arc<MadarCore>| async move {
+        let tickets = core.kds_board(None).await.unwrap();
+        let dishes = tickets.into_iter().flat_map(|t| t.ticket.items);
+        dishes.map(|l| (l.name, l.bumped)).collect::<Vec<_>>()
+    };
+    for (made, burger_done) in [("Cola", false), ("Burger", true)] {
+        let till = kitchen_branch_core("kds", true).await;
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        till.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+            .unwrap();
+        assert!(till.kitchen_send_cart(None).await.unwrap());
+        let cook = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let hears = |core: &Arc<MadarCore>, entries: Vec<lan_sync::LogEntry>| {
+            let b = bridge(core, Arc::new(Heard::default()));
+            lan::LanInbound::lan_sync(&b, &offer(entries));
+        };
+        hears(&cook, logged(&till, "kitchen.fired"));
+        let ticket = cook.kds_list(None).await.unwrap().remove(0);
+        let dish = ticket.items.iter().find(|l| l.name == made).unwrap();
+        cook.kds_bump(dish.id.clone()).await.unwrap();
+        let tap = logged(&cook, "kitchen.item_bumped");
+        let sent: serde_json::Value =
+            serde_json::from_str(tap[0].replay_op.as_deref().unwrap()).unwrap();
+        assert_eq!(sent["dish"]["name"], made);
+
+        let mut old_tap = tap.clone();
+        old_tap[0].data = serde_json::json!({ "item_id": dish.id }).to_string();
+        let pass = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let pass_of_old = testkit::offline_core("http://127.0.0.1:1", "").await;
+        for (core, tap) in [(&pass, tap), (&pass_of_old, old_tap)] {
+            hears(core, logged(&till, "kitchen.fired"));
+            hears(core, tap);
+        }
+
+        let first = till.cart_lines(None).unwrap().remove(0);
+        till.cart_remove(None, first.key).unwrap();
+        till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+        assert!(till.kitchen_send_cart(None).await.unwrap());
+        let again = logged(&till, "kitchen.fired").pop().unwrap();
+        for core in [&cook, &pass, &pass_of_old] {
+            hears(core, vec![again.clone()]);
+            assert_eq!(
+                board(core.clone()).await,
+                [
+                    ("Burger".to_string(), burger_done),
+                    ("Tea".to_string(), false)
+                ],
+                "{made} was made"
+            );
+        }
     }
 }
 

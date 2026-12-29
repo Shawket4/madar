@@ -1797,8 +1797,10 @@ impl MadarCore {
     /// is its OWN op (unique id) so a rapid bump→unbump→bump replays in FIFO order to
     /// the correct final state; `/sync/replay` dedups idempotently on the line.
     async fn enqueue_bump(&self, item_id: String, bumped: bool) -> Result<(), CoreError> {
+        let dish = self.tapped_dish(&item_id);
         let cmd = kds::BumpCommand {
             item_id: item_id.clone(),
+            dish: dish.clone(),
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = uuid::Uuid::new_v4().to_string();
@@ -1828,9 +1830,14 @@ impl MadarCore {
         } else {
             "unbump_kitchen_item"
         };
-        let envelope =
-            serde_json::json!({ "op": op, "teller_id": user_id, "item_id": item_id }).to_string();
+        let mut envelope =
+            serde_json::json!({ "op": op, "teller_id": user_id, "item_id": item_id });
         let mut data = serde_json::json!({ "item_id": item_id });
+        if let Some(d) = &dish {
+            envelope["dish"] = serde_json::json!(d);
+            data["dish"] = serde_json::json!(d);
+        }
+        let envelope = envelope.to_string();
         // An unbump reopens a ready ticket: naming it (and its bill) lets a
         // POS that said "Order ready" say it again when it is ready again.
         if !bumped {
@@ -1850,7 +1857,8 @@ impl MadarCore {
         self.lan_publish("kitchen", ev, data, Some(envelope)).await;
         // The LAN copy of the round says so too: once the op is gone, a copy
         // the feed has not replaced would show the line unbumped again.
-        lan_kds_apply_bump(&self.store, &item_id, bumped, self.corrected_now_ms());
+        let now = self.corrected_now_ms();
+        lan_kds_apply_bump(&self.store, &item_id, bumped, dish.as_ref(), now);
         if bumped {
             self.announce_ready_on_lan(&item_id).await;
         }
@@ -2036,7 +2044,7 @@ impl MadarCore {
             > 0
     }
 
-    /// The still-pending bump intents `(line_id, bumped)` in FIFO order — overlaid
+    /// The still-pending bump intents `(line_id, bumped, dish)` in FIFO order — overlaid
     /// onto the KDS feed so the board reflects un-synced taps. Best-effort.
     ///
     /// An acked tap stays in until the pull has reached the feed position its
@@ -2044,7 +2052,7 @@ impl MadarCore {
     /// gets otherwise): between the ack and that pull the synced row still
     /// shows the line as it was, and a finished ticket flashed back (from
     /// madar #21).
-    fn pending_bumps(&self) -> Vec<(String, bool)> {
+    fn pending_bumps(&self) -> Vec<(String, bool, Option<kds::TapDish>)> {
         let parse = |op_type: &str, payload: &str| {
             let bumped = match op_type {
                 "bump_kitchen" => true,
@@ -2052,14 +2060,14 @@ impl MadarCore {
                 _ => return None,
             };
             let cmd: kds::BumpCommand = serde_json::from_str(payload).ok()?;
-            Some((cmd.item_id, bumped))
+            Some((cmd.item_id, bumped, cmd.dish))
         };
         let cursor = self
             .session_branch_id()
             .ok()
             .and_then(|b| self.store.with_conn(|c| ledger::cursor_of(c, &b)).ok())
             .unwrap_or(0);
-        let mut out: Vec<(String, bool)> = self
+        let mut out: Vec<(String, bool, Option<kds::TapDish>)> = self
             .store
             .with_conn(|c| {
                 let mut st = c.prepare_cached(
@@ -2085,9 +2093,9 @@ impl MadarCore {
 
     /// The dishes whose latest tap was made on ANOTHER screen (the LAN log keeps
     /// the latest of all): `{line: (bumped, feed seq of the ticket's row when it
-    /// was heard)}`. It beats this device's own older tap, and the server's row
-    /// until a newer one comes.
-    fn heard_taps(&self) -> std::collections::HashMap<String, (bool, i64)> {
+    /// was heard, the dish)}`. It beats this device's own older tap, and the
+    /// server's row until a newer one comes.
+    fn heard_taps(&self) -> std::collections::HashMap<String, (bool, i64, Option<kds::TapDish>)> {
         let mut seqs = lan_kds_tap_seqs(&self.store);
         if seqs.is_empty() {
             return Default::default();
@@ -2098,36 +2106,42 @@ impl MadarCore {
         self.store
             .with_conn(|c| {
                 let mut st = c.prepare_cached(&format!(
-                    "SELECT substr(key, {}), event_type='kitchen.item_bumped' FROM lan_log
+                    "SELECT substr(key, {}), event_type='kitchen.item_bumped', data FROM lan_log
                       WHERE key GLOB '{}*' AND origin<>?1",
                     lan_sync::LINE_KEY.len() + 1,
                     lan_sync::LINE_KEY
                 ))?;
                 let taps = st
-                    .query_map([me], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)))?
+                    .query_map([me], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, bool>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    })?
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(taps)
             })
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|(line, bumped)| {
+            .filter_map(|(line, bumped, data)| {
                 let seq = seqs.remove(&line)?;
-                Some((line, (bumped, seq)))
+                Some((line, (bumped, seq, tapped_dish_in(&data))))
             })
             .collect()
     }
 
     /// The latest tap on a dish when another screen made it: finished or taken
-    /// back. `None`: nobody's, or this device's own.
-    fn tap_elsewhere(&self, line: &str) -> Option<bool> {
+    /// back, and the dish. `None`: nobody's, or this device's own.
+    fn tap_elsewhere(&self, line: &str) -> Option<(bool, Option<kds::TapDish>)> {
         let me = self.lan_device_id();
         self.store
             .with_conn(|c| {
                 use rusqlite::OptionalExtension;
                 Ok(c.query_row(
-                    "SELECT event_type='kitchen.item_bumped' FROM lan_log WHERE key=?1 AND origin<>?2",
+                    "SELECT event_type='kitchen.item_bumped', data FROM lan_log WHERE key=?1 AND origin<>?2",
                     [format!("{}{line}", lan_sync::LINE_KEY), me],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, tapped_dish_in(&r.get::<_, String>(1)?))),
                 )
                 .optional()?)
             })
@@ -2663,10 +2677,12 @@ impl MadarCore {
                 } else {
                     "unbump_kitchen_item"
                 };
-                (
-                    serde_json::json!({ "op": op, "teller_id": teller_id, "item_id": cmd.item_id }),
-                    Idem::Yes(&[]),
-                )
+                let mut env =
+                    serde_json::json!({ "op": op, "teller_id": teller_id, "item_id": cmd.item_id });
+                if let Some(d) = &cmd.dish {
+                    env["dish"] = serde_json::json!(d);
+                }
+                (env, Idem::Yes(&[]))
             }
             // ── Floor ops ─────────────────────────────────────────────────────
             // Parked orders are NOT here: they are this terminal's own drafts,
@@ -3039,7 +3055,7 @@ impl MadarCore {
         };
         // The server keeps the last tap it is SENT, not the last one made: a tap
         // that waited here goes as the dish stands now, or it would undo the
-        // newer one of another screen.
+        // newer one of another screen. Not where that one was on another dish.
         if matches!(
             envelope["op"].as_str(),
             Some("bump_kitchen_item" | "unbump_kitchen_item")
@@ -3047,7 +3063,9 @@ impl MadarCore {
             let newer = envelope["item_id"]
                 .as_str()
                 .and_then(|line| self.tap_elsewhere(line));
-            if let Some(bumped) = newer {
+            let dish = kds::TapDish::said(&envelope);
+            let newer = newer.filter(|(_, d)| d.is_none() || dish.is_none() || *d == dish);
+            if let Some((bumped, _)) = newer {
                 envelope["op"] = if bumped {
                     "bump_kitchen_item"
                 } else {
@@ -4777,29 +4795,41 @@ impl LanBridge {
                     live
                 }) {
                     let lines: Vec<String> = t.items.iter().map(|l| l.id.clone()).collect();
+                    // The copy held before carries its taps already, and the
+                    // merge moved them with their dishes.
+                    let held: std::collections::HashSet<String> = lan_kds_read(&self.store)
+                        .into_iter()
+                        .filter(|x| x.id == t.id)
+                        .flat_map(|x| x.items)
+                        .map(|l| l.id)
+                        .collect();
                     lan_kds_merge_ticket(&self.store, t, now);
                     // A tap on one of its lines that arrived before the fire.
                     for line in lines {
-                        let tap: Option<String> = self
+                        let tap: Option<(String, String)> = self
                             .store
                             .with_conn(|c| {
                                 use rusqlite::OptionalExtension;
                                 Ok(c.query_row(
-                                    "SELECT event_type FROM lan_log WHERE key=?1",
+                                    "SELECT event_type, data FROM lan_log WHERE key=?1",
                                     [format!("{}{line}", lan_sync::LINE_KEY)],
-                                    |r| r.get(0),
+                                    |r| Ok((r.get(0)?, r.get(1)?)),
                                 )
                                 .optional()?)
                             })
                             .ok()
                             .flatten();
-                        if let Some(ev) = tap {
-                            lan_kds_apply_bump(
-                                &self.store,
-                                &line,
-                                ev == "kitchen.item_bumped",
-                                now,
-                            );
+                        if let Some((ev, data)) = tap {
+                            let dish = tapped_dish_in(&data);
+                            if dish.is_some() || !held.contains(&line) {
+                                lan_kds_apply_bump(
+                                    &self.store,
+                                    &line,
+                                    ev == "kitchen.item_bumped",
+                                    dish.as_ref(),
+                                    now,
+                                );
+                            }
                         }
                     }
                 }
@@ -4844,6 +4874,7 @@ impl LanBridge {
                         &self.store,
                         &id,
                         e.event_type == "kitchen.item_bumped",
+                        tapped_dish_in(&e.data).as_ref(),
                         lan::LanInbound::corrected_now_ms(self),
                     );
                     // The log's latest tap, not a cloud event's echo of one.
@@ -5120,15 +5151,28 @@ fn lan_kds_drop(store: &store::Store, id: &str, now_ms: i64) {
 /// Upsert a LAN-projected kitchen ticket (by derived id) into the overlay. The
 /// same ticket heard again keeps the lines the cook already finished (from
 /// madar #21). A line's id is its place in the cart: another dish that moved
-/// into it was not made.
+/// into it was not made, and one that moved out of it is still finished: the
+/// very same plate wherever it is now, else the same dish in the same place
+/// (the server's rule, `refresh_kitchen_lines`).
 fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView, now_ms: i64) {
     let mut v = lan_kds_read(store);
     match v.iter_mut().find(|x| x.id == t.id) {
         Some(slot) => {
-            for l in t.items.iter_mut() {
-                l.bumped |= slot.items.iter().any(|o| {
-                    o.bumped && o.id == l.id && o.name == l.name && o.size_label == l.size_label
-                });
+            let mut before = std::mem::take(&mut slot.items);
+            let mut known = vec![false; t.items.len()];
+            for (same_place, same_words) in [(true, true), (false, true), (true, false)] {
+                for (l, known) in t.items.iter_mut().zip(known.iter_mut()) {
+                    let was = before.iter().position(|o| {
+                        o.name == l.name
+                            && o.size_label == l.size_label
+                            && (!same_place || o.id == l.id)
+                            && (!same_words || (o.modifiers == l.modifiers && o.notes == l.notes))
+                    });
+                    if let (false, Some(i)) = (*known, was) {
+                        l.bumped |= before.remove(i).bumped;
+                        *known = true;
+                    }
+                }
             }
             if lan_copy_done(&t) && t.status != "voided" {
                 t.status = "ready".into();
@@ -5140,10 +5184,21 @@ fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView, now_ms:
     lan_kds_write(store, &v, now_ms);
 }
 /// Apply a LAN-relayed bump to the overlay (greys the line on a peer's board too).
-fn lan_kds_apply_bump(store: &store::Store, item_id: &str, bumped: bool, now_ms: i64) {
+fn lan_kds_apply_bump(
+    store: &store::Store,
+    item_id: &str,
+    bumped: bool,
+    dish: Option<&kds::TapDish>,
+    now_ms: i64,
+) {
     let mut v = lan_kds_read(store);
-    kds::apply_lan_bump(&mut v, item_id, bumped);
+    kds::apply_lan_bump(&mut v, item_id, bumped, dish);
     lan_kds_write(store, &v, now_ms);
+}
+
+/// The dish a logged tap's data names.
+fn tapped_dish_in(data: &str) -> Option<kds::TapDish> {
+    kds::TapDish::said(&serde_json::from_str(data).ok()?)
 }
 
 /// kv key: how new the server's row of a dish's ticket was when another
@@ -5816,7 +5871,11 @@ impl MadarCore {
                 .and_then(|p| serde_json::to_string(&p).ok())
                 .unwrap_or_else(|| "{}".into()),
                 "bump_kitchen" | "unbump_kitchen" => {
-                    serde_json::json!({ "item_id": envelope.get("item_id") }).to_string()
+                    let mut data = serde_json::json!({ "item_id": envelope.get("item_id") });
+                    if let Some(dish) = envelope.get("dish") {
+                        data["dish"] = dish.clone();
+                    }
+                    data.to_string()
                 }
                 // The drink's LAN payload IS its row, so a peer that catches up
                 // days later still counts it on the right business date.
@@ -20346,8 +20405,20 @@ mod lifecycle_tests {
                     approval: None,
                 }),
             ),
-            ("bump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),
-            ("unbump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),
+            (
+                "bump_kitchen",
+                ser(&kds::BumpCommand {
+                    item_id: u(21),
+                    dish: None,
+                }),
+            ),
+            (
+                "unbump_kitchen",
+                ser(&kds::BumpCommand {
+                    item_id: u(21),
+                    dish: None,
+                }),
+            ),
             (
                 "send_cart_to_kitchen",
                 json(serde_json::json!({

@@ -660,15 +660,21 @@ impl MadarCore {
         // the ticket is newer than when it was heard.
         let heard = self.heard_taps();
         let mut bumps = self.pending_bumps();
-        bumps.retain(|(line, _)| !heard.contains_key(line));
+        bumps.retain(|(line, ..)| !heard.contains_key(line));
         let lay_taps = |t: &mut kds::KdsTicketView| {
             let row = row_seqs.get(&t.id);
-            let mut taps = bumps.clone();
-            taps.extend(t.items.iter().filter_map(|l| {
-                let (bumped, seq) = heard.get(&l.id)?;
-                row.is_none_or(|r| r <= seq)
-                    .then(|| (l.id.clone(), *bumped))
-            }));
+            let mut taps: Vec<(String, bool)> = Vec::new();
+            for l in &t.items {
+                let same = |dish: &Option<kds::TapDish>| dish.as_ref().is_none_or(|d| d.is(l));
+                let own = bumps.iter().filter(|(id, _, d)| *id == l.id && same(d));
+                taps.extend(own.map(|(id, bumped, _)| (id.clone(), *bumped)));
+                // A LAN copy took another screen's tap when it was heard.
+                if let Some((bumped, seq, dish)) = heard.get(&l.id) {
+                    if row.is_some_and(|r| r <= seq) && same(dish) {
+                        taps.push((l.id.clone(), *bumped));
+                    }
+                }
+            }
             kds::overlay_pending_bumps(std::slice::from_mut(t), &taps);
         };
         out.iter_mut().for_each(lay_taps);
@@ -699,6 +705,18 @@ impl MadarCore {
         });
         kds::sort_feed(&mut out);
         Ok((out, done))
+    }
+
+    /// The dish on the line a cook taps, as the board shows it, where another
+    /// may take its place ([`kds::TapDish`]): never on a bill's round.
+    pub(crate) fn tapped_dish(&self, line: &str) -> Option<kds::TapDish> {
+        let (open, finished) = self.kds_read(None).ok()?;
+        open.iter()
+            .chain(finished.iter().map(|f| &f.ticket))
+            .filter(|t| t.source_type != "open_ticket")
+            .flat_map(|t| &t.items)
+            .find(|l| l.id == line)
+            .map(kds::TapDish::of)
     }
 
     /// How new the server's row of each kitchen ticket is, from the feed or

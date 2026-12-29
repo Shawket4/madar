@@ -28,6 +28,42 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct BumpCommand {
     pub item_id: String,
+    /// `None` for a bill's round, whose places never change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dish: Option<TapDish>,
+}
+
+/// The dish a tap was made on. A line's id is its PLACE in a cart sent ahead of
+/// its sale, and another dish may stand there by now: the tap is not that one's.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TapDish {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_label: Option<String>,
+}
+
+impl TapDish {
+    pub(crate) fn of(l: &KdsLineView) -> Self {
+        TapDish {
+            name: l.name.clone(),
+            size_label: l.size_label.clone(),
+        }
+    }
+
+    /// Is `l` that dish? A size only one of them names says nothing, as at the
+    /// server.
+    pub(crate) fn is(&self, l: &KdsLineView) -> bool {
+        l.name == self.name
+            && (l.size_label == self.size_label
+                || l.size_label.is_none()
+                || self.size_label.is_none())
+    }
+
+    /// The dish a LAN tap (its data, or its replay op) names. An older screen
+    /// names none.
+    pub(crate) fn said(v: &serde_json::Value) -> Option<Self> {
+        serde_json::from_value(v.get("dish")?.clone()).ok()
+    }
 }
 
 // ── FFI view DTOs ─────────────────────────────────────────────────────────────
@@ -958,10 +994,16 @@ pub(crate) fn overlay_lan_tickets(feed: &mut Vec<KdsTicketView>, lan: Vec<KdsTic
 
 /// Mark a line bumped/un-bumped across a set of (LAN-overlay) tickets — so a bump
 /// relayed over the LAN greys the line on a peer's board too, not just the bumper's.
-pub(crate) fn apply_lan_bump(tickets: &mut [KdsTicketView], item_id: &str, bumped: bool) {
+/// Only while the line still holds the `dish` that was tapped, when it is known.
+pub(crate) fn apply_lan_bump(
+    tickets: &mut [KdsTicketView],
+    item_id: &str,
+    bumped: bool,
+    dish: Option<&TapDish>,
+) {
     for t in tickets.iter_mut() {
         for l in t.items.iter_mut() {
-            if l.id == item_id {
+            if l.id == item_id && dish.is_none_or(|d| d.is(l)) {
                 l.bumped = bumped;
             }
         }
