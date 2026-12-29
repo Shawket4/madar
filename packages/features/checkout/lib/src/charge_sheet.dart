@@ -127,7 +127,7 @@ Future<ChargeOutcome?> showCharge(
     :final ticket,
     :final tableLabel,
   ) when ticket.refused != null && !refusalRead) {
-    final now = await settleRefusedBill(context, ticket, pickTable: pickTable);
+    final now = await resendBeforeCharge(context, ticket, pickTable: pickTable);
     if (now == null || !context.mounted) return null;
     return await showCharge(
       context,
@@ -621,14 +621,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           when ticket.refused != null && s.error != null =>
         RefusedBillNotice(
           ticket: ticket,
-          onTake: (t) => unawaited(
+          onChanged: (t) => unawaited(
             notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
           ),
-          onChanged: (t) => t == null
-              ? unawaited(Navigator.of(context).maybePop())
-              : unawaited(
-                  notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
-                ),
         ),
       _ => null,
     };

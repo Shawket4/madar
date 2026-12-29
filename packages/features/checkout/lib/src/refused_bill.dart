@@ -15,7 +15,7 @@ typedef PickBillTable = Future<String?> Function(BuildContext context);
 
 /// The word on a refused bill's row and pill, as a key.
 String refusedBillKey(RefusedBillView refused) => refused.paid
-    ? 'bill.refused_paid'
+    ? 'bill.paid_waiting'
     : refused.whole
     ? 'bill.refused'
     : 'bill.refused_round';
@@ -29,8 +29,8 @@ String? refusedBillWord(MadarBridge bridge, TicketView t) =>
 
 /// Send a refused bill again before Charge opens, and while the server still
 /// says no, say why and ask what to do. Answers the bill to charge now; null
-/// when nothing is to be charged (they turned back, or it was paid before).
-Future<TicketView?> settleRefusedBill(
+/// when nothing is to be charged now.
+Future<TicketView?> resendBeforeCharge(
   BuildContext context,
   TicketView ticket, {
   PickBillTable? pickTable,
@@ -44,43 +44,33 @@ Future<TicketView?> settleRefusedBill(
       ticket: ticket,
       pickTable: pickTable,
       sendAtOnce: !(ticket.refused?.paid ?? false),
-      onTake: (t) => unawaited(Navigator.of(sheet).maybePop(t)),
-      onChanged: (t) => unawaited(Navigator.of(sheet).maybePop(t)),
+      onChanged: (t) => Navigator.of(sheet).maybePop(t),
     ),
   ),
 );
 
-enum _Doing { send, table, noTable, record }
+enum _Doing { send, table, noTable }
 
 /// Why the server refused the bill, with "Send again" and the other ways on.
 class RefusedBillNotice extends ConsumerStatefulWidget {
   const RefusedBillNotice({
     required this.ticket,
     required this.onChanged,
-    this.onTake,
     this.pickTable,
     this.sendAtOnce = false,
-    this.mayRecord = true,
     super.key,
   });
 
   final TicketView ticket;
 
-  /// The server has it now, or it is on its way again: the bill as it stands,
-  /// or null when its payment was recorded.
-  final ValueChanged<TicketView?> onChanged;
-
-  /// Take the guest's payment though it was refused. Null: not offered here.
-  final ValueChanged<TicketView>? onTake;
+  /// The server has it now, or it is on its way again: the bill as it stands.
+  final ValueChanged<TicketView> onChanged;
 
   /// Null: this device has no floor to pick from.
   final PickBillTable? pickTable;
 
   /// Send it as soon as this shows.
   final bool sendAtOnce;
-
-  /// Whether this person books payments.
-  final bool mayRecord;
 
   @override
   ConsumerState<RefusedBillNotice> createState() => _RefusedBillNoticeState();
@@ -154,16 +144,15 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
         ),
       );
     }
+    if (now != null) setState(() => _ticket = now);
     widget.onChanged(now ?? _ticket);
   }
 
-  Future<void> _send({bool quietly = false}) => _run(
-    _Doing.send,
-    () async => _landed(
-      await ref.read(bridgeProvider).sendBillAgain(ticketId: _ticket.id),
-      quietly: quietly,
-    ),
-  );
+  Future<void> _send({bool quietly = false}) => _run(_Doing.send, () async {
+    final bridge = ref.read(bridgeProvider);
+    final sent = await bridge.sendBillAgain(ticketId: _ticket.id);
+    await _landed(sent, quietly: quietly);
+  });
 
   Future<void> _table({required bool none}) async {
     String? to;
@@ -171,34 +160,12 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
       to = await widget.pickTable!(context);
       if (to == null || !mounted) return;
     }
-    await _run(
-      none ? _Doing.noTable : _Doing.table,
-      () async => _landed(
-        await ref
-            .read(bridgeProvider)
-            .refusedBillTable(ticketId: _ticket.id, tableId: to),
-      ),
-    );
-  }
-
-  Future<void> _record() => _run(_Doing.record, () async {
-    final bridge = ref.read(bridgeProvider);
-    await bridge.recordRefusedPayment(ticketId: _ticket.id);
-    _say(chargeTr(bridge, 'bill.payment_recorded'));
-    if (mounted) widget.onChanged(null);
-  });
-
-  void _take(RefusedBillView refused) {
-    final bridge = ref.read(bridgeProvider);
-    if (refused.sure) {
-      try {
-        bridge.takeRefusedBillAnyway(ticketId: _ticket.id);
-      } on MadarError catch (e) {
-        _say(bridge.humanMessage(e), bad: true);
-        return;
-      }
-    }
-    widget.onTake!(_ticket);
+    await _run(none ? _Doing.noTable : _Doing.table, () async {
+      final bridge = ref.read(bridgeProvider);
+      await _landed(
+        await bridge.refusedBillTable(ticketId: _ticket.id, tableId: to),
+      );
+    });
   }
 
   @override
@@ -209,19 +176,15 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
     final colors = context.madarColors;
     String tr(String key) => chargeTr(bridge, key);
     final busy = _doing != null;
-    MadarButton button(
-      _Doing what,
-      String key,
-      VoidCallback onTap, {
-      MadarButtonVariant variant = MadarButtonVariant.secondary,
-    }) => MadarButton(
-      key: ValueKey('refused.${what.name}'),
-      label: tr(key),
-      variant: variant,
-      loading: _doing == what,
-      enabled: !busy,
-      onTap: onTap,
-    );
+    MadarButton button(_Doing what, String key, VoidCallback onTap) =>
+        MadarButton(
+          key: ValueKey('refused.${what.name}'),
+          label: tr(key),
+          variant: MadarButtonVariant.secondary,
+          loading: _doing == what,
+          enabled: !busy,
+          onTap: onTap,
+        );
     Widget hint(String key) => Text(
       tr(key),
       style: MadarType.bodySm.copyWith(color: colors.textSecondary),
@@ -234,7 +197,9 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
       children: [
         NoticeBanner(
           text: tr(
-            refused.whole ? 'bill.refused_because' : 'bill.refused_round_because',
+            refused.whole
+                ? 'bill.refused_because'
+                : 'bill.refused_round_because',
           ).replaceAll('{reason}', refused.reason),
           tone: ChipTone.danger,
           icon: 'exclamationmark.circle',
@@ -253,29 +218,10 @@ class _RefusedBillNoticeState extends ConsumerState<RefusedBillNotice> {
             () => unawaited(_table(none: true)),
           ),
         ],
-        if (refused.paid) ...[
-          if (refused.sure && widget.mayRecord) ...[
-            button(
-              _Doing.record,
-              'bill.record_payment',
-              () => unawaited(_record()),
-              variant: MadarButtonVariant.primary,
-            ),
-            hint('bill.record_payment_hint'),
-          ],
-        ] else if (widget.onTake != null) ...[
-          MadarButton(
-            key: const ValueKey('refused.take'),
-            label: tr(refused.sure ? 'bill.take_anyway' : 'bill.take_and_wait'),
-            enabled: !busy,
-            onTap: () => _take(refused),
-          ),
-          hint(
-            refused.sure
-                ? 'bill.take_anyway_hint'
-                : 'bill.take_and_wait_hint',
-          ),
-        ],
+        if (refused.paid)
+          hint('bill.paid_waiting_way')
+        else
+          hint(refused.whole ? 'bill.refused_way' : 'bill.refused_round_way'),
       ],
     );
   }

@@ -1502,11 +1502,11 @@ impl MadarCore {
             // The token this op goes out with: a refusal is judged against it
             // (review N1), not against one installed while it was in flight.
             let sent_with = self.api.bearer();
-            let sure = self.bill_goes_out(&item);
+            let known = self.goes_out(&item);
             let outcome = self
                 .send_outbox_item_body(&item, &mut body, &mut sync_seq, &mut refusal)
                 .await;
-            self.bill_answered(&item, sure, refusal.as_ref());
+            self.answered(&item, known, refusal.as_ref());
             // What the stuck list says for a refusal: the server's code worded
             // in the till's language (B-POS-6); the server's own text stays in
             // the diagnostics below. An op the server never answered keeps the
@@ -4970,7 +4970,6 @@ impl LanBridge {
                 let said: serde_json::Value = serde_json::from_str(&e.data).unwrap_or_default();
                 if let Some(id) = said["kitchen_ticket_id"].as_str().map(String::from) {
                     if said["voided"] == true {
-                        refused_bill::thrown_away(&self.store, &id);
                         lan_kds_call_off(&self.store, &self.branch_id, std::slice::from_ref(&id));
                     }
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
@@ -5996,11 +5995,8 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
                 backup.entity_type = Some(ledger::T_ORDER.into());
                 backup.entity_id = Some(key);
                 backup.till_id = str_of(&request, "till_id");
-                refused_bill::sold_apart(tx, backup.entity_id.as_deref().unwrap_or_default(), touched)?;
                 ledger::local::commit_order(tx, &backup, &row)?;
             }
-            // A bill already taken as a sale under its first round's key.
-            "fire_open_ticket" if refused_bill::is_sold_apart(tx, &request)? => {}
             "void_order" => {
                 let target = str_of(&env, "order_id").unwrap_or_default();
                 match ledger::order_key_for(tx, &target)? {
@@ -10068,8 +10064,8 @@ impl MadarCore {
         else {
             return Ok(false);
         };
-        let with_it = self.goes_with_the_bill(&dead)?;
-        let money = discard_is_money(&dead.op_type, &dead.payload);
+        let (with_it, paid) = self.goes_with_the_bill(&dead)?;
+        let money = paid || discard_is_money(&dead.op_type, &dead.payload);
         // Throwing away the owner's notice of a discard (it could not be
         // delivered) queues no notice of THAT: one would die the same way and
         // the list would never empty (review round 1, N6). It is still a
@@ -10153,7 +10149,8 @@ impl MadarCore {
             for i in &with_it {
                 self.retract_kitchen_projection(i);
             }
-            self.refused_bill_gone(&dead);
+            // Nothing is known of a send that is no more.
+            self.goes_out(&dead);
             self.restore_to_kitchen(&dead);
         }
         Ok(removed)
@@ -14145,7 +14142,7 @@ impl MadarCore {
                 let _ = held::set_booking_status_local(&self.store, bid, "seated");
             }
             self.store.enqueue(&op)?;
-            self.bill_not_sent_yet(&op.id)?;
+            self.not_sent_yet(&op.id)?;
             // A held order resumed onto this table is on the bill now.
             let _ = self.retire_draft_in(table_id.as_deref());
             cart::clear(&self.store, table_id.as_deref())
@@ -14267,6 +14264,7 @@ impl MadarCore {
         self.store.kv_atomic(|| {
             self.keep_papers(&papers);
             self.store.enqueue(&op)?;
+            self.not_sent_yet(&op.id)?;
             // A held order resumed onto this table is on the bill now.
             let _ = self.retire_draft_in(table_id.as_deref());
             cart::clear(&self.store, table_id.as_deref())
@@ -14668,7 +14666,7 @@ impl MadarCore {
     ) -> Result<Option<String>, CoreError> {
         self.refuse_sale_while_signed_out()?;
         // A bill the server refused is sent again before any money is written.
-        let anyway = self.charge_past_refusal(&ticket_id).await?;
+        self.resend_before_charge(&ticket_id).await?;
         // A branch that asks at the handover names each round when it is
         // handed over (`serve_pick`); the settle names nobody.
         let at_handover = self.serve_ask() == teller_pick::ServeAsk::AtHandover;
@@ -15105,12 +15103,6 @@ impl MadarCore {
             card_reference: None,
         };
 
-        // The server will not have the bill: its payment is a sale of its own.
-        if let refused_bill::Anyway::AsASale(bill) = anyway {
-            let sale = self.take_as_a_sale(&bill, &cmd, settle_row)?;
-            self.send_soon(vec![sale.clone()]).await;
-            return self.store.id_map_get("order", &sale);
-        }
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{ticket_id}:settle");
         // Which money this is: two tills can both take it for one bill. A row
@@ -15174,12 +15166,6 @@ impl MadarCore {
         self.store.with_tx_touch(|tx, touched| {
             ledger::local::commit_order(tx, &settle_op, &settle_row)?;
             Self::record_settled_customer(tx, &ticket_id, &bill_customer, &settle_op.event_at)?;
-            if let refused_bill::Anyway::WithoutRounds(rounds) = &anyway {
-                refused_bill::drop_rows(tx, rounds.iter().map(|(id, _)| id))?;
-                for (_, told) in rounds {
-                    store::enqueue_on(tx, told)?;
-                }
-            }
             touched.extend(changes::tables_for_op("settle_open_ticket"));
             Ok(())
         })?;

@@ -17,7 +17,6 @@ const _why = 'This table has a bill already';
 
 TicketView _bill({
   bool whole = true,
-  bool sure = true,
   bool paid = false,
   String? table = 't1',
 }) => TicketView(
@@ -30,7 +29,7 @@ TicketView _bill({
   openedAt: '2026-09-13T10:00:00Z',
   queuedOffline: false,
   lines: const [],
-  refused: RefusedBillView(reason: _why, whole: whole, sure: sure, paid: paid),
+  refused: RefusedBillView(reason: _why, whole: whole, paid: paid),
 );
 
 class _Server extends ChargeFake {
@@ -57,18 +56,12 @@ class _Server extends ChargeFake {
     final a = invocation.namedArguments;
     switch (invocation.memberName) {
       case #getTicket:
-        return Future<TicketView?>.value(bill);
+        return Future<TicketView>.value(bill);
       case #sendBillAgain:
         return Future<TicketFiredView>.value(_answer('again'));
       case #refusedBillTable:
         no = false;
         return Future<TicketFiredView>.value(_answer('table ${a[#tableId]}'));
-      case #takeRefusedBillAnyway:
-        asked.add('anyway');
-        return null;
-      case #recordRefusedPayment:
-        asked.add('record');
-        return Future<String?>.value('order-1');
     }
     return super.noSuchMethod(invocation);
   }
@@ -125,10 +118,11 @@ void main() {
     expect(bridge.asked, ['again', 'again']);
     expect(find.textContaining(_why), findsOneWidget);
 
-    await _tap(tester, 'refused.take');
-    expect(bridge.asked.last, 'anyway');
+    expect(find.text(coreWord('bill.refused_way')), findsOneWidget);
+
+    bridge.no = false;
+    await _tap(tester, 'refused.send');
     expect(find.byType(ChargeSheet), findsOneWidget);
-    expect(_key('refused.bill'), findsNothing, reason: 'asked once');
   });
 
   testWidgets('another table, or none', (tester) async {
@@ -142,34 +136,20 @@ void main() {
     }
   });
 
-  testWidgets('it may have the bill: the payment waits, no sale beside it', (
-    tester,
-  ) async {
-    final bridge = _Server(_bill(sure: false));
-    await _charge(tester, bridge);
-    expect(find.text(coreWord('bill.take_and_wait')), findsOneWidget);
-    expect(find.text(coreWord('bill.take_anyway')), findsNothing);
-    await _tap(tester, 'refused.take');
-    expect(bridge.asked, ['again']);
-    expect(find.byType(ChargeSheet), findsOneWidget);
-  });
-
-  testWidgets('paid already: its payment is recorded, not taken again', (
+  testWidgets('paid already: it waits for the bill and is not taken again', (
     tester,
   ) async {
     final bridge = _Server(_bill(paid: true));
     await _charge(tester, bridge);
-    expect(_key('refused.take'), findsNothing);
-    await _tap(tester, 'refused.record');
-    expect(bridge.asked, ['record']);
+    expect(find.text(coreWord('bill.paid_waiting_way')), findsOneWidget);
+    expect(bridge.asked, isEmpty);
     expect(find.byType(ChargeSheet), findsNothing);
-    expect(_key('refused.bill'), findsNothing);
   });
 
   testWidgets('a round of it: no table is asked for', (tester) async {
     await _charge(tester, _Server(_bill(whole: false)));
     expect(_key('refused.noTable'), findsNothing);
-    expect(_key('refused.take'), findsOneWidget);
+    expect(find.text(coreWord('bill.refused_round_way')), findsOneWidget);
   });
 
   testWidgets('refused while Charge is up: the ways on are in it', (
@@ -187,9 +167,10 @@ void main() {
     );
     await settleCharge(tester);
     expect(_key('refused.bill'), findsOneWidget);
-    await tester.ensureVisible(_key('refused.take'));
-    await _tap(tester, 'refused.take');
-    expect(bridge.asked, ['anyway']);
+    bridge.no = false;
+    await tester.ensureVisible(_key('refused.send'));
+    await _tap(tester, 'refused.send');
+    expect(bridge.asked, ['again']);
     expect(find.byType(ChargeSheet), findsOneWidget);
     expect(_key('refused.bill'), findsNothing);
   });

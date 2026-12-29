@@ -16,23 +16,17 @@ class RefusedBillView {
   /// server has the rest.
   final bool whole;
 
-  /// The server certainly does not have it, so its payment may be taken as a
-  /// sale of its own.
-  final bool sure;
-
   /// The guest has paid already and the payment waits for this bill.
   final bool paid;
 
   const RefusedBillView({
     required this.reason,
     required this.whole,
-    required this.sure,
     required this.paid,
   });
 
   @override
-  int get hashCode =>
-      reason.hashCode ^ whole.hashCode ^ sure.hashCode ^ paid.hashCode;
+  int get hashCode => reason.hashCode ^ whole.hashCode ^ paid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -41,7 +35,6 @@ class RefusedBillView {
           runtimeType == other.runtimeType &&
           reason == other.reason &&
           whole == other.whole &&
-          sure == other.sure &&
           paid == other.paid;
 }
 

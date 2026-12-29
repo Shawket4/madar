@@ -37,6 +37,12 @@ async fn round(core: &Arc<MadarCore>, bill: &str) -> String {
         .ticket_id
 }
 
+/// A read of all the server has. The first may join one that began earlier.
+async fn read(core: &MadarCore) {
+    core.pull(false).await.unwrap();
+    core.pull(false).await.unwrap();
+}
+
 async fn board(core: &MadarCore) -> Vec<TicketView> {
     core.list_open_tickets().await.unwrap()
 }
@@ -87,45 +93,16 @@ fn open_at_the_server(world: &World) -> usize {
         .count()
 }
 
-/// The kitchen tickets the server makes of what it took, by MadarRust's rule: a
-/// sale's is `derive_kitchen_ticket_id(idempotency_key)`, inserted `ON CONFLICT
-/// (id) DO NOTHING` (`orders/handlers.rs`, `emit_kitchen_ticket`); a round's is
-/// the same function of the round's key, unless that id is taken, then a new one
-/// (`tickets/mod.rs`, `fire_round`).
-fn kitchen(world: &World) -> Vec<String> {
-    let mut made: Vec<String> = Vec::new();
-    let id = |k: &Value| crate::kds::derive_kitchen_ticket_id(k.as_str().unwrap()).unwrap();
-    for env in world.applied.lock().unwrap().iter() {
-        let req = &env["request"];
-        let kt = match env["op"].as_str().unwrap() {
-            "fire_open_ticket" => id(&req["round_idempotency_key"]),
-            "add_ticket_round" => id(&req["idempotency_key"]),
-            "create_order" => {
-                let kt = id(&req["idempotency_key"]);
-                if made.contains(&kt) {
-                    continue;
-                }
-                kt
-            }
-            _ => continue,
-        };
-        let taken = made.contains(&kt);
-        made.push(if taken {
-            format!("another of {kt}")
-        } else {
-            kt
-        });
-    }
-    made
-}
-
-fn told(world: &World) -> Vec<Value> {
+/// The times the server opened something for the kitchen: a send it has already
+/// taken, by its key, opens nothing.
+fn kitchen(world: &World) -> usize {
     let applied = world.applied.lock().unwrap();
-    applied
-        .iter()
-        .filter(|e| e["op"] == "record_discard")
-        .cloned()
-        .collect()
+    let keys = applied.iter().filter_map(|env| match env["op"].as_str()? {
+        "fire_open_ticket" => env["request"]["round_idempotency_key"].as_str(),
+        "add_ticket_round" => env["request"]["idempotency_key"].as_str(),
+        _ => None,
+    });
+    keys.collect::<std::collections::HashSet<_>>().len()
 }
 
 async fn cash(core: &MadarCore) -> i64 {
@@ -135,7 +112,7 @@ async fn cash(core: &MadarCore) -> i64 {
 /// Paid once, wherever one looks.
 async fn paid_once(world: &World, core: &Arc<MadarCore>, total: i64) {
     flush(core).await;
-    core.pull(false).await.unwrap();
+    read(&core).await;
     let at_server = sales(world);
     assert_eq!(at_server.len(), 1, "{at_server:?}");
     assert_eq!(at_server[0]["total_amount"], total);
@@ -161,7 +138,6 @@ async fn a_refused_bill_stays_on_the_floor_and_is_not_charged_blind() {
         assert_eq!(view.table_id, Some(uid("5")));
         assert_eq!(view.bill.unwrap().total_minor, 17_100);
         assert!(!said.reason.is_empty() && said.whole && !said.paid);
-        assert!(said.sure, "{status}: it was asked once and said no");
         let r = charge(&core, &bill, &till, CASH, Some(17_100), Some(17_100)).await;
         assert_eq!(field(r), "bill_refused", "{status}");
         assert_eq!(cash(&core).await, 0);
@@ -173,36 +149,29 @@ async fn a_refused_bill_stays_on_the_floor_and_is_not_charged_blind() {
             .await
             .unwrap();
         paid_once(&world, &core, 17_100).await;
-        assert_eq!(kitchen(&world).len(), 1);
+        assert_eq!(kitchen(&world), 1);
         let applied = world.applied.lock().unwrap();
         let fires = applied.iter().filter(|e| e["op"] == "fire_open_ticket");
         assert_eq!(fires.count(), 1);
-        assert!(told(&world).is_empty() || applied.is_empty());
     }
 }
 
-/// A row that was stuck before this till knew what to do with one: nothing is
-/// known of what the server said to it.
+/// A row stuck since before the till kept what the server said: nobody knows
+/// what became of it, so it is where it was. Sent again and refused, it shows.
 #[tokio::test]
-async fn an_old_stuck_bill_comes_back_and_survives_a_restart() {
+async fn an_old_stuck_bill_shows_once_the_server_has_answered_it() {
     let (world, _stub, core, till) = shop().await;
     refuse(&world, "fire_open_ticket", 422);
     let bill = order(&core, None).await;
-    core.store
-        .with_conn(|c| Ok(c.execute("DELETE FROM kv WHERE k LIKE 'refused_bill:%'", [])?))
-        .unwrap();
-    core.store.recover_inflight().unwrap();
-    let (_, said) = the_refused(&core).await;
-    assert!(!said.sure, "nobody can say yet");
-    let r = core.take_refused_bill_anyway(bill.clone());
-    assert_eq!(field(r.map(|()| None)), "bill_refused");
-    // Sent again, the server looks for it by its key and says no: now it is sure.
-    let again = core.send_bill_again(bill.clone()).await.unwrap();
-    assert!(again.refused);
-    assert!(the_refused(&core).await.1.sure);
+    let known = |sql: &str| core.store.with_conn(|c| Ok(c.execute(sql, [])?)).unwrap();
+    assert_eq!(known("DELETE FROM kv WHERE k LIKE 'bill_not_there:%'"), 1);
+    assert!(board(&core).await.is_empty());
+    assert_eq!(row(&core, &bill).unwrap().status, "dead");
+    core.retry_outbox().await.unwrap();
+    assert!(the_refused(&core).await.1.whole);
     accept(&world);
     assert!(!core.send_bill_again(bill.clone()).await.unwrap().refused);
-    core.pull(false).await.unwrap();
+    read(&core).await;
     let bills = board(&core).await;
     assert_eq!(bills.len(), 1);
     assert!(bills[0].refused.is_none() && !bills[0].queued_offline);
@@ -210,6 +179,31 @@ async fn an_old_stuck_bill_comes_back_and_survives_a_restart() {
         .await
         .unwrap();
     paid_once(&world, &core, 17_100).await;
+}
+
+/// The app is closed and opened again, with the server away meanwhile.
+#[tokio::test]
+async fn a_refused_bill_survives_a_restart() {
+    let db = std::env::temp_dir().join(format!("refused-{}.db", uuid::Uuid::new_v4()));
+    let db = db.to_string_lossy().into_owned();
+    let world = Arc::new(World::there());
+    let w = world.clone();
+    let stub = Stub::start(move |r| w.handle(r)).await;
+    refuse(&world, "fire_open_ticket", 422);
+    let bill = {
+        let core = testkit::online_core(&stub.base, &db).await;
+        core.set_online(true);
+        crate::offline_b_tests::seed_methods(&core);
+        core.open_till(0, None).await.unwrap();
+        order(&core, None).await
+    };
+    world.up.store(false, SeqCst);
+    let core = testkit::online_core(&stub.base, &db).await;
+    let (view, said) = the_refused(&core).await;
+    assert_eq!(view.id, bill);
+    assert!(said.whole && !said.reason.is_empty());
+    drop(core);
+    let _ = std::fs::remove_file(&db);
 }
 
 /// With no internet it is a bill that waits, as any other made offline.
@@ -243,7 +237,7 @@ async fn a_refused_bill_takes_another_table_or_none() {
             .await
             .unwrap();
         assert!(!sent.refused && !sent.queued_offline);
-        core.pull(false).await.unwrap();
+        read(&core).await;
         assert_eq!(board(&core).await[0].table_id, to);
         let applied = world.applied.lock().unwrap();
         let fire = applied.iter().find(|e| e["op"] == "fire_open_ticket");
@@ -251,140 +245,147 @@ async fn a_refused_bill_takes_another_table_or_none() {
     }
 }
 
-/// Thrown away: off this till, and off a device that backs it up.
+/// Thrown away: the bill, its round and its marks, and none of it comes back.
 #[tokio::test]
-async fn a_refused_bill_thrown_away_is_gone_everywhere() {
-    let (world, stub, core, _till) = shop().await;
+async fn a_refused_bill_thrown_away_is_gone() {
+    let (world, _stub, core, _till) = shop().await;
     refuse(&world, "fire_open_ticket", 422);
     let bill = order(&core, None).await;
     round(&core, &bill).await;
-    let other = beside(&stub, &core).await;
-    let _ = other.0.drain_outbox().await;
-    assert!(the_refused(&other.0).await.1.whole);
-
-    assert!(core.discard_outbox_item(bill.clone(), None).unwrap());
+    assert_eq!(the_refused(&core).await.0.lines.len(), 2);
+    assert!(core.discard_outbox_item(bill, None).unwrap());
     assert!(board(&core).await.is_empty());
     assert!(core.store.list_active().unwrap().is_empty());
-    hear(&other.1, said_on_the_lan(&core));
-    assert!(board(&other.0).await.is_empty());
     accept(&world);
     core.retry_outbox().await.unwrap();
-    other.0.retry_outbox().await.unwrap();
     assert_eq!(open_at_the_server(&world), 0);
 }
 
-// ── Paid for though the server will not have it ─────────────────────────────
+// ── The server may have it ─────────────────────────────────────────────────
 
-async fn anyway(core: &Arc<MadarCore>, bill: &str, till: &str, total: i64) {
-    core.take_refused_bill_anyway(bill.into()).unwrap();
-    charge(core, bill, till, CASH, Some(20_000), Some(total))
+/// The server took the bill and its answer was lost. Given up on, or answered
+/// with a no that says nothing of the bill, it is not shown as refused: the
+/// server's own copy is the bill, whatever the clock says by then. Paid once.
+#[tokio::test]
+async fn a_bill_whose_answer_was_lost_is_one_bill() {
+    for skew in [0, 1, 300] {
+        for then in [503, 403, 422] {
+            let (world, _stub, core, till) = shop().await;
+            world.lose.lock().unwrap().push("fire_open_ticket".into());
+            let mine = order(&core, None).await;
+            assert_eq!(open_at_the_server(&world), 1);
+            core.clock_skew_secs.fetch_add(skew, SeqCst);
+            refuse(&world, "fire_open_ticket", then);
+            if then == 422 {
+                // Looked for by its key, and there.
+                flush(&core).await;
+            } else {
+                gives_up(&core, &mine).await;
+                assert!(board(&core).await.iter().all(|b| b.refused.is_none()));
+            }
+            read(&core).await;
+            let bills = board(&core).await;
+            assert_eq!(bills.len(), 1, "{skew} {then}: {bills:?}");
+            assert!(bills[0].refused.is_none(), "it is the server's");
+            charge(&core, &bills[0].id, &till, CASH, None, Some(17_100))
+                .await
+                .unwrap();
+            accept(&world);
+            core.retry_outbox().await.unwrap();
+            paid_once(&world, &core, 17_100).await;
+            assert_eq!(open_at_the_server(&world), 0);
+            assert_eq!(kitchen(&world), 1);
+        }
+    }
+}
+
+/// Its answer lost before it got there, then refused by a server that looked
+/// for it: it is not there, and it shows.
+#[tokio::test]
+async fn a_bill_that_never_got_there_shows_when_it_is_refused() {
+    let (world, _stub, core, till) = shop().await;
+    offline(&world, &core);
+    let bill = order(&core, None).await;
+    let _ = core.drain_outbox().await;
+    refuse(&world, "fire_open_ticket", 422);
+    back_online(&world, &core);
+    flush(&core).await;
+    assert!(the_refused(&core).await.1.whole);
+    let r = charge(&core, &bill, &till, CASH, None, Some(17_100)).await;
+    assert_eq!(field(r), "bill_refused");
+}
+
+/// Two equal bills by one person in one second, one of them refused.
+#[tokio::test]
+async fn two_equal_bills_and_one_refused() {
+    let (world, _stub, core, till) = shop().await;
+    order(&core, None).await;
+    refuse(&world, "fire_open_ticket", 422);
+    let no = order(&core, None).await;
+    read(&core).await;
+    let bills = board(&core).await;
+    assert_eq!(bills.len(), 2);
+    let is_no = |b: &&TicketView| b.id == no;
+    assert!(bills.iter().find(is_no).unwrap().refused.is_some());
+    let yes = bills.iter().find(|b| b.id != no).unwrap();
+    assert!(yes.refused.is_none());
+    charge(&core, &yes.id, &till, CASH, None, Some(17_100))
         .await
         .unwrap();
-}
-
-/// One sale with the bill's and its round's items, one kitchen ticket, and the
-/// owner is told who did it and why.
-#[tokio::test]
-async fn a_refused_bill_is_paid_for_as_a_sale_of_its_own() {
-    let (world, _stub, core, till) = shop().await;
-    refuse(&world, "fire_open_ticket", 422);
-    let bill = order(&core, Some("5")).await;
-    round(&core, &bill).await;
-    let (view, _) = the_refused(&core).await;
-    let total = view.bill.unwrap().total_minor;
-    assert_eq!((view.lines.len(), total), (2, 18_240));
-    anyway(&core, &bill, &till, total).await;
-    paid_once(&world, &core, total).await;
-    let sale = {
-        let applied = world.applied.lock().unwrap();
-        let sale = applied.iter().find(|e| e["op"] == "create_order");
-        sale.unwrap()["request"].clone()
-    };
-    assert_eq!(sale["items"].as_array().unwrap().len(), 2);
-    assert_eq!(sale["service_mode"], "dine_in");
-    assert_eq!(sale["change_given"], 20_000 - total);
-    assert!(sale.get("tax_amount").is_none_or(Value::is_null));
-    assert_eq!(kitchen(&world).len(), 1);
-    assert_eq!(open_at_the_server(&world), 0);
-    let told = told(&world);
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert_eq!(told[0]["teller_id"], testkit::TELLER);
-    let r = &told[0]["request"];
-    assert_eq!(r["op_type"], "open_ticket");
-    assert_eq!(r["amount_minor"], total);
-    assert_eq!(r["subject_id"], sale["idempotency_key"]);
-    assert!(r["last_error"].as_str().unwrap().len() > 20);
-}
-
-/// The till dies in the middle of it: the bill as it was, and no sale.
-#[tokio::test]
-async fn cut_short_it_is_the_bill_or_the_sale_never_both() {
-    let (world, _stub, core, till) = shop().await;
-    refuse(&world, "fire_open_ticket", 422);
-    let bill = order(&core, None).await;
-    core.take_refused_bill_anyway(bill.clone()).unwrap();
-    let cut = |sql: &'static str| {
-        core.store.with_conn(|c| Ok(c.execute_batch(sql)?)).unwrap();
-    };
-    // The last write of the swap fails: nothing of it stands.
-    cut(
-        "CREATE TRIGGER cut BEFORE INSERT ON outbox WHEN NEW.op_type='record_discard' \
-         BEGIN SELECT RAISE(ABORT, 'power'); END",
-    );
-    assert!(charge(&core, &bill, &till, CASH, None, Some(17_100))
-        .await
-        .is_err());
-    assert_eq!(the_refused(&core).await.0.id, bill);
-    assert_eq!(cash(&core).await, 0);
-    let ops: Vec<String> = core
-        .store
-        .list_active()
-        .unwrap()
-        .into_iter()
-        .map(|i| i.op_type)
-        .collect();
-    assert_eq!(ops, ["open_ticket"]);
-    cut("DROP TRIGGER cut");
-    // Whole, and no word from the server: the sale, and no bill.
-    offline_after_refusal(&world, &core, &bill, &till).await;
-    assert!(board(&core).await.is_empty());
+    let r = charge(&core, &no, &till, CASH, None, Some(17_100)).await;
+    assert_eq!(field(r), "bill_refused");
+    assert_eq!(the_refused(&core).await.0.id, no);
     assert_eq!(cash(&core).await, 17_100);
     accept(&world);
-    back_online(&world, &core);
-    paid_once(&world, &core, 17_100).await;
-    assert_eq!(kitchen(&world).len(), 1);
-}
-
-/// The bill is refused once more and the sale's own answer is lost.
-async fn offline_after_refusal(world: &World, core: &Arc<MadarCore>, bill: &str, till: &str) {
-    world.lose.lock().unwrap().push("create_order".into());
-    charge(core, bill, till, CASH, None, Some(17_100))
+    charge(&core, &no, &till, CASH, None, Some(17_100))
         .await
         .unwrap();
+    flush(&core).await;
+    assert_eq!(sales(&world).len(), 2);
+    assert_eq!(cash(&core).await, 34_200);
 }
 
-/// Condition A: the server took the bill and its answer was lost, then it failed
-/// until the till gave up. It may have the bill, so nothing is sold beside it:
-/// asked by the bill's key it has it, and the bill is what is paid.
+/// Refused for certain; the send that Charge makes first lands and its answer is
+/// lost: the payment waits behind the bill, and there is one of each.
 #[tokio::test]
-async fn an_answer_lost_is_asked_for_and_never_a_second_sale() {
+async fn charging_while_the_answer_is_lost_pays_the_bill_once() {
     let (world, _stub, core, till) = shop().await;
-    world.lose.lock().unwrap().push("fire_open_ticket".into());
+    refuse(&world, "fire_open_ticket", 422);
     let bill = order(&core, None).await;
-    assert_eq!(open_at_the_server(&world), 1);
-    refuse(&world, "fire_open_ticket", 503);
-    gives_up(&core, &bill).await;
-    let (_, said) = the_refused(&core).await;
-    assert!(!said.sure);
-    let r = core.take_refused_bill_anyway(bill.clone());
-    assert_eq!(field(r.map(|()| None)), "bill_refused");
     accept(&world);
+    world.lose.lock().unwrap().push("fire_open_ticket".into());
     charge(&core, &bill, &till, CASH, None, Some(17_100))
         .await
         .unwrap();
+    assert_eq!(cash(&core).await, 17_100);
     paid_once(&world, &core, 17_100).await;
     assert_eq!(open_at_the_server(&world), 0);
-    assert_eq!(kitchen(&world).len(), 1);
+    assert_eq!(kitchen(&world), 1);
+}
+
+/// Paid offline and refused afterwards: the bill says so, its payment is not
+/// taken twice nor thrown away without a manager, and follows once it is taken.
+#[tokio::test]
+async fn a_payment_waits_for_a_refused_bill() {
+    let (world, _stub, core, till) = shop().await;
+    offline(&world, &core);
+    let bill = order(&core, None).await;
+    charge(&core, &bill, &till, CASH, None, Some(17_100))
+        .await
+        .unwrap();
+    assert!(board(&core).await.is_empty());
+    refuse(&world, "fire_open_ticket", 422);
+    back_online(&world, &core);
+    flush(&core).await;
+    assert!(the_refused(&core).await.1.paid);
+    let r = charge(&core, &bill, &till, CASH, None, Some(17_100)).await;
+    assert_eq!(field(r), "bill_refused");
+    assert_eq!(cash(&core).await, 17_100, "not taken twice");
+    assert!(core.discard_outbox_item(bill.clone(), None).is_err());
+    assert!(sales(&world).is_empty());
+    accept(&world);
+    core.send_bill_again(bill).await.unwrap();
+    paid_once(&world, &core, 17_100).await;
 }
 
 /// Eight tries and a quarter of an hour of a server that fails.
@@ -402,89 +403,38 @@ async fn gives_up(core: &Arc<MadarCore>, bill: &str) {
     assert_eq!(row(core, bill).unwrap().status, "dead");
 }
 
-/// ... and while it can't be known, the payment waits behind the bill.
-#[tokio::test]
-async fn while_nobody_knows_the_payment_waits_for_the_bill() {
-    let (world, _stub, core, till) = shop().await;
-    world.lose.lock().unwrap().push("fire_open_ticket".into());
-    let bill = order(&core, None).await;
-    refuse(&world, "fire_open_ticket", 503);
-    gives_up(&core, &bill).await;
-    charge(&core, &bill, &till, CASH, None, Some(17_100))
-        .await
-        .unwrap();
-    assert_eq!(cash(&core).await, 17_100);
-    assert!(sales(&world).is_empty());
-    // A no that says nothing of the bill (who sends it) does not make it sure.
-    refuse(&world, "fire_open_ticket", 403);
-    flush(&core).await;
-    let (_, said) = the_refused(&core).await;
-    assert!(said.paid && !said.sure);
-    let r = core.record_refused_payment(bill.clone()).await;
-    assert_eq!(field(r), "bill_refused");
-    assert!(sales(&world).is_empty());
-    accept(&world);
-    core.send_bill_again(bill.clone()).await.unwrap();
-    paid_once(&world, &core, 17_100).await;
-}
-
-/// Paid offline and refused afterwards: the bill comes back saying so, is not
-/// thrown away, and its payment is recorded once.
-#[tokio::test]
-async fn a_payment_that_waits_for_a_refused_bill_becomes_a_sale() {
-    let (world, _stub, core, till) = shop().await;
-    offline(&world, &core);
-    let bill = order(&core, None).await;
-    charge(&core, &bill, &till, CASH, Some(17_100), Some(17_100))
-        .await
-        .unwrap();
-    assert!(board(&core).await.is_empty());
-    refuse(&world, "fire_open_ticket", 422);
-    back_online(&world, &core);
-    flush(&core).await;
-    let (_, said) = the_refused(&core).await;
-    assert!(said.paid && said.sure);
-    assert_eq!(cash(&core).await, 17_100, "the drawer has it all along");
-    let r = core.discard_outbox_item(bill.clone(), None).map(|_| None);
-    assert_eq!(field(r), "bill_paid");
-    core.record_refused_payment(bill.clone()).await.unwrap();
-    paid_once(&world, &core, 17_100).await;
-    assert_eq!(kitchen(&world).len(), 1);
-    assert_eq!(told(&world).len(), 1);
-    // Pressed again: nothing more.
-    core.record_refused_payment(bill).await.unwrap();
-    paid_once(&world, &core, 17_100).await;
-}
-
-/// A refused round of a bill the server has: on the bill, marked, in its total,
-/// and gone with its payment.
+/// A refused round of a bill the server has: on the bill, marked, in its total;
+/// thrown away, the rest is charged.
 #[tokio::test]
 async fn a_refused_round_is_on_its_bill() {
-    let (world, _stub, core, till) = shop().await;
-    order(&core, None).await;
-    core.pull(false).await.unwrap();
-    let bill = board(&core).await[0].id.clone();
-    refuse(&world, "add_ticket_round", 422);
-    round(&core, &bill).await;
-    let (view, said) = the_refused(&core).await;
-    assert!(!said.whole && said.sure && !said.paid);
-    assert_eq!(view.bill.unwrap().total_minor, 18_240);
-    let r = charge(&core, &bill, &till, CASH, None, Some(18_240)).await;
-    assert_eq!(field(r), "bill_refused");
-    core.take_refused_bill_anyway(bill.clone()).unwrap();
-    charge(&core, &bill, &till, CASH, None, Some(18_240))
-        .await
-        .unwrap();
-    accept(&world);
-    flush(&core).await;
-    core.retry_outbox().await.unwrap();
-    assert_eq!(sales(&world).len(), 1);
-    assert_eq!(open_at_the_server(&world), 0, "no late round opens another");
-    let applied = world.applied.lock().unwrap();
-    let settle = applied.iter().find(|e| e["op"] == "settle_open_ticket");
-    assert_eq!(settle.unwrap()["request"]["total_amount"], 18_240);
-    drop(applied);
-    assert_eq!(told(&world).len(), 1);
+    for thrown in [false, true] {
+        let (world, _stub, core, till) = shop().await;
+        order(&core, None).await;
+        read(&core).await;
+        let bill = board(&core).await[0].id.clone();
+        refuse(&world, "add_ticket_round", 422);
+        round(&core, &bill).await;
+        let (view, said) = the_refused(&core).await;
+        assert!(!said.whole && !said.paid);
+        assert_eq!(view.bill.unwrap().total_minor, 18_240);
+        let r = charge(&core, &bill, &till, CASH, None, Some(18_240)).await;
+        assert_eq!(field(r), "bill_refused");
+        assert_eq!(cash(&core).await, 0);
+        let mut total = 18_240;
+        if thrown {
+            let rows = core.store.list_active().unwrap();
+            assert!(core.discard_outbox_item(rows[0].id.clone(), None).unwrap());
+            total = 17_100;
+        } else {
+            accept(&world);
+        }
+        charge(&core, &bill, &till, CASH, None, Some(total))
+            .await
+            .unwrap();
+        accept(&world);
+        paid_once(&world, &core, total).await;
+        assert_eq!(kitchen(&world), if thrown { 1 } else { 2 });
+    }
 }
 
 // ── A second device ─────────────────────────────────────────────────────────
@@ -511,72 +461,58 @@ async fn beside(stub: &Stub, core: &Arc<MadarCore>) -> (Arc<MadarCore>, crate::L
     (other, ear)
 }
 
-/// Condition A: another till backs the bill up. It is paid for as a sale, then
-/// the server would take the bill from the other till: it has none to send.
+/// Another till got the bill accepted: charged here, by either of the two cards,
+/// it is paid once.
 #[tokio::test]
-async fn a_bill_paid_for_is_not_opened_late_by_another_till() {
-    let (world, stub, core, till) = shop().await;
-    refuse(&world, "fire_open_ticket", 422);
-    let bill = order(&core, None).await;
-    let (other, ear) = beside(&stub, &core).await;
-    let _ = other.drain_outbox().await;
-    assert!(the_refused(&other).await.1.whole, "it shows there too");
-    anyway(&core, &bill, &till, 17_100).await;
-    hear(&ear, said_on_the_lan(&core));
-    accept(&world);
-    other.retry_outbox().await.unwrap();
-    flush(&other).await;
-    assert_eq!(open_at_the_server(&world), 0);
-    paid_once(&world, &core, 17_100).await;
-    assert!(board(&other).await.is_empty());
-    assert_eq!(kitchen(&world).len(), 1);
+async fn a_bill_another_till_got_accepted_is_paid_once() {
+    for read_first in [false, true] {
+        let (world, stub, core, till) = shop().await;
+        refuse(&world, "fire_open_ticket", 422);
+        let bill = order(&core, None).await;
+        let (other, _ear) = beside(&stub, &core).await;
+        accept(&world);
+        flush(&other).await;
+        assert_eq!(open_at_the_server(&world), 1);
+        if read_first {
+            read(&core).await;
+            let bills = board(&core).await;
+            let theirs = bills.iter().find(|b| b.id != bill).unwrap();
+            charge(&core, &theirs.id, &till, CASH, None, Some(17_100))
+                .await
+                .unwrap();
+            let r = charge(&core, &bill, &till, CASH, None, Some(17_100)).await;
+            assert_ne!(field(r), "charged", "a second payment");
+        } else {
+            charge(&core, &bill, &till, CASH, None, Some(17_100))
+                .await
+                .unwrap();
+        }
+        paid_once(&world, &core, 17_100).await;
+        assert_eq!(open_at_the_server(&world), 0);
+        assert_eq!(kitchen(&world), 1);
+    }
 }
 
-/// ... and taken from the other till first: here it is charged as the bill it is.
+/// The server took the round and its answer was lost: given up on, it is not
+/// shown as refused, and the bill is charged for it once.
 #[tokio::test]
-async fn a_bill_another_till_got_accepted_is_charged_as_a_bill() {
-    let (world, stub, core, till) = shop().await;
-    refuse(&world, "fire_open_ticket", 422);
-    let bill = order(&core, None).await;
-    let (other, _ear) = beside(&stub, &core).await;
-    core.take_refused_bill_anyway(bill.clone()).unwrap();
-    accept(&world);
-    flush(&other).await;
-    assert_eq!(open_at_the_server(&world), 1);
-    charge(&core, &bill, &till, CASH, None, Some(17_100))
+async fn a_round_whose_answer_was_lost_is_charged_once() {
+    let (world, _stub, core, till) = shop().await;
+    order(&core, None).await;
+    read(&core).await;
+    let bill = board(&core).await[0].id.clone();
+    world.lose.lock().unwrap().push("add_ticket_round".into());
+    round(&core, &bill).await;
+    refuse(&world, "add_ticket_round", 503);
+    let rows = core.store.list_active().unwrap();
+    gives_up(&core, &rows[0].id).await;
+    read(&core).await;
+    let bills = board(&core).await;
+    assert!(bills[0].refused.is_none());
+    assert_eq!(bills[0].bill.clone().unwrap().total_minor, 18_240);
+    charge(&core, &bill, &till, CASH, None, Some(18_240))
         .await
         .unwrap();
-    paid_once(&world, &core, 17_100).await;
-    assert_eq!(open_at_the_server(&world), 0);
-    assert_eq!(kitchen(&world).len(), 1);
-    assert!(told(&world).is_empty());
-}
-
-/// The till charges a waiter's bill the server refused: from its own copy, and
-/// the waiter's tablet has nothing left to send.
-#[tokio::test]
-async fn a_waiters_refused_bill_is_charged_at_the_till() {
-    let (world, stub, till_core, till) = shop().await;
-    refuse(&world, "fire_open_ticket", 422);
-    let (tablet, ear) = beside(&stub, &till_core).await;
-    let bill = order(&tablet, None).await;
-    let mine = crate::LanBridge {
-        listener: Arc::new(Mutex::new(None)),
-        store: till_core.store.clone(),
-        branch_id: testkit::BRANCH.into(),
-        core: Arc::downgrade(&till_core),
-    };
-    hear(&mine, said_on_the_lan(&tablet));
-    let _ = till_core.drain_outbox().await;
-    assert!(the_refused(&till_core).await.1.sure);
-    let r = charge(&till_core, &bill, &till, CASH, None, Some(17_100)).await;
-    assert_eq!(field(r), "bill_refused");
-    anyway(&till_core, &bill, &till, 17_100).await;
-    hear(&ear, said_on_the_lan(&till_core));
-    accept(&world);
-    tablet.retry_outbox().await.unwrap();
-    assert!(board(&tablet).await.is_empty());
-    paid_once(&world, &till_core, 17_100).await;
-    assert_eq!(open_at_the_server(&world), 0);
-    assert_eq!(kitchen(&world).len(), 1);
+    assert_eq!(cash(&core).await, 18_240);
+    assert_eq!(sales(&world).len(), 1);
 }

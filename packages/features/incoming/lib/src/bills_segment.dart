@@ -295,7 +295,8 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
       rail: (b) => b.refused != null
           ? MadarTone.danger
           : b.queuedOffline
-          ? MadarTone.warning : ticketTone(ticketStatusOf(b)),
+          ? MadarTone.warning
+          : ticketTone(ticketStatusOf(b)),
       selected: split ? (b) => b.id == selected?.id : null,
       onTap: (b) => split
           ? setState(() => _selectedId = b.id)

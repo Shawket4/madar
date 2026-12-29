@@ -83,6 +83,7 @@ class _Core implements MadarBridge {
 
   Map<Symbol, dynamic>? settled;
   bool voided = false;
+  int again = 0;
 
   /// What the core does with a payment or a void: the bill is closed here.
   void _closeHere() {
@@ -123,6 +124,16 @@ class _Core implements MadarBridge {
         return open.isEmpty
             ? Future<TicketView>.error(const MadarError.offline(detail: 'gone'))
             : Future<TicketView>.value(open.first);
+      case #sendBillAgain:
+        again += 1;
+        open = [_bill];
+        return Future<TicketFiredView>.value(
+          TicketFiredView(
+            ticketId: _bill.id,
+            queuedOffline: false,
+            refused: false,
+          ),
+        );
       case #currentTill || #refreshTill:
         return Future<TillView?>.value(_till);
       case #ownOpenTill:
@@ -375,8 +386,45 @@ Future<List<String>> _charge(
   return said;
 }
 
+/// [_bill], refused by the server, as the core lists it.
+TicketView _refused({bool paid = false}) => TicketView(
+  id: _bill.id,
+  ticketRef: _bill.ticketRef,
+  tableId: _bill.tableId,
+  status: _bill.status,
+  ready: _bill.ready,
+  subtotalMinor: _bill.subtotalMinor,
+  openedAt: _bill.openedAt,
+  queuedOffline: false,
+  lines: _bill.lines,
+  bill: _bill.bill,
+  refused: RefusedBillView(reason: 'No such table', whole: true, paid: paid),
+);
+
 void main() {
   final closedElsewhere = coreWord('bill.gone');
+
+  testWidgets('a bill the server refused says why, and is sent again here', (
+    tester,
+  ) async {
+    final core = _Core()..open = [_refused()];
+    await _open(tester, core);
+    expect(find.text(coreWord('bill.refused')), findsOneWidget);
+    expect(find.textContaining('No such table'), findsOneWidget);
+    expect(find.byType(MadarMoneyBar), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('refused.send')));
+    await _wait(tester, 800);
+    expect(core.again, 1);
+    expect(find.byKey(const ValueKey('refused.bill')), findsNothing);
+    expect(find.text(coreWord('bill.refused')), findsNothing);
+  });
+
+  testWidgets('one its guest has paid is not charged again', (tester) async {
+    await _open(tester, _Core()..open = [_refused(paid: true)]);
+    expect(find.text(coreWord('bill.paid_waiting')), findsOneWidget);
+    expect(find.byType(MadarMoneyBar), findsNothing);
+    expect(find.byKey(const ValueKey('refused.send')), findsOneWidget);
+  });
 
   testWidgets('a bill closed on another till says so', (tester) async {
     final core = _Core();

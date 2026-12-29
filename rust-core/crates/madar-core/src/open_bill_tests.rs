@@ -132,6 +132,15 @@ impl World {
             "tax_inclusive": false, "total": total + tax, "tax_rate": 0.14, "service_charge_rate": 0.0, "service_charge_taxable": true });
     }
 
+    /// MadarRust looks for a bill's key before it finds fault with the bill (a
+    /// 400, 404, 409 or 422), and answers one it has with a yes.
+    fn has(&self, env: &Value, status: u16) -> bool {
+        let key = env["request"]["idempotency_key"].as_str();
+        env["op"] == "fire_open_ticket"
+            && matches!(status, 400 | 404 | 409 | 422)
+            && key.is_some_and(|k| self.bill_of.lock().unwrap().contains_key(k))
+    }
+
     /// One replayed op, applied like MadarRust's handler.
     fn apply(&self, env: &Value) -> (u16, Value) {
         let req = &env["request"];
@@ -157,7 +166,7 @@ impl World {
                 let (items, _) = Self::lines(env, 1);
                 let mut bill = json!({ "id": id, "branch_id": testkit::BRANCH, "status": "open", "ready": false,
                     "ticket_ref": "T-0001", "opened_by": testkit::TELLER, "opened_by_name": "Sara",
-                    "table_id": req["table_id"], "opened_at": now(), "items": items, "subtotal": 0 });
+                    "table_id": req["table_id"], "opened_at": env["occurred_at"], "items": items, "subtotal": 0 });
                 Self::price(&mut bill);
                 self.bill_of.lock().unwrap().insert(key, id.clone());
                 self.put("open_ticket", &id, bill.clone());
@@ -406,7 +415,8 @@ impl World {
         }
         let env = r.json();
         let op = env["op"].as_str().unwrap_or("").to_string();
-        if let Some((status, body)) = self.refuse.lock().unwrap().get(&op).cloned() {
+        let no = self.refuse.lock().unwrap().get(&op).cloned();
+        if let Some((status, body)) = no.filter(|(status, _)| !self.has(&env, *status)) {
             return Some(StubResponse::json(status, body));
         }
         let (status, body) = self.apply(&env);

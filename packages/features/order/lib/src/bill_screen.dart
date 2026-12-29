@@ -158,8 +158,8 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       pickTable: _otherTable(t),
     );
     if (!mounted) return;
-    // On the way it went to another table, or its payment was recorded.
-    if (t.refused != null) unawaited(_notifier.loadFloor());
+    // On the way it was sent again, perhaps to another table.
+    if (t.refused != null) unawaited(_notifier.loadOpenTickets());
     if (outcome == null) {
       // Put away unpaid: another till may have closed it meanwhile.
       _closing = null;
@@ -601,8 +601,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         : RefusedBillNotice(
             ticket: ticket,
             pickTable: _otherTable(ticket),
-            mayRecord: canCharge && tillOpen,
-            onChanged: (_) => unawaited(_notifier.loadFloor()),
+            onChanged: (_) => unawaited(_notifier.loadOpenTickets()),
           );
     final charge = canCharge && !(ticket.refused?.paid ?? false)
         ? MadarMoneyBar(

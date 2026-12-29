@@ -262,7 +262,10 @@ class _Bill extends ConsumerWidget {
       minor: bill.subtotalMinor,
       currency: currency,
       status: bill.refused != null
-          ? MadarStatus(t(refusedBillKey(bill.refused!)), tone: MadarTone.danger)
+          ? MadarStatus(
+              t(refusedBillKey(bill.refused!)),
+              tone: MadarTone.danger,
+            )
           : ready
           ? MadarStatus(t('notif.ready'), tone: MadarTone.success)
           : bill.queuedOffline

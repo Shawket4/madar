@@ -72,9 +72,6 @@ pub struct _RefusedBillView {
     /// The bill itself was refused; `false`: only a round of it was, and the
     /// server has the rest.
     pub whole: bool,
-    /// The server certainly does not have it, so its payment may be taken as a
-    /// sale of its own.
-    pub sure: bool,
     /// The guest has paid already and the payment waits for this bill.
     pub paid: bool,
 }
@@ -297,26 +294,6 @@ impl MadarBridge {
     ) -> Result<TicketFiredView, MadarError> {
         self.inner
             .refused_bill_table(ticket_id, table_id)
-            .await
-            .map_err(MadarError::from)
-    }
-
-    /// The guest pays though the server refused the bill: the next
-    /// `settle_ticket` of it is booked as a sale of its own.
-    pub fn take_refused_bill_anyway(&self, ticket_id: String) -> Result<(), MadarError> {
-        self.inner
-            .take_refused_bill_anyway(ticket_id)
-            .map_err(MadarError::from)
-    }
-
-    /// Book the payment that waits for a bill the server refused, as a sale of
-    /// its own. The order's id once the server has it.
-    pub async fn record_refused_payment(
-        &self,
-        ticket_id: String,
-    ) -> Result<Option<String>, MadarError> {
-        self.inner
-            .record_refused_payment(ticket_id)
             .await
             .map_err(MadarError::from)
     }

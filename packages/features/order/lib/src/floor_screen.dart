@@ -691,7 +691,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       ))?.tableId,
     );
     if (!mounted) return;
-    if (ticket.refused != null) unawaited(_notifier.loadFloor());
+    if (ticket.refused != null) unawaited(_notifier.loadOpenTickets());
     if (outcome == null) return;
     await _notifier.afterBillCharged(ticket.tableId);
   }

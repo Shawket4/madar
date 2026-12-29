@@ -106,7 +106,7 @@ impl MadarCore {
         pending.sort_by_key(|i| i.seq);
         let refused_fires: Vec<&str> = refused
             .iter()
-            .filter(|r| r.fire)
+            .filter(|r| r.whole())
             .map(|r| r.bill.as_str())
             .collect();
         let mut line_voids = tickets::pending_line_voids(&self.store)?;
@@ -252,7 +252,7 @@ impl MadarCore {
         self.overlay_rounds(server, &pending, &mut out);
         self.overlay_late_bills(&pending, &mut out);
         self.overlay_moves(&pending, &mut out);
-        self.mark_refused(&refused, &mut out);
+        self.mark_refused(&refused, &mut out)?;
         Ok(self.with_ticket_customers(out))
     }
 
@@ -1174,7 +1174,7 @@ impl MadarCore {
 
 /// Rounds still on their way, this device's own and the others' copies: the
 /// bill, the round's key, the request and when.
-pub(crate) fn pending_rounds(
+fn pending_rounds(
     pending: &[crate::store::OutboxItem],
 ) -> Vec<(String, String, madar_api::models::AddRoundRequest, String)> {
     let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> = Vec::new();
