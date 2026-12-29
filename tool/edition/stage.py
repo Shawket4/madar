@@ -262,7 +262,7 @@ def shared(tree, *locks):
     crates = Path(till['manifest_path']).parents[1]
     shutil.copytree(crates.parent, tree / 'rust-core/shared', ignore=shutil.ignore_patterns('.git', 'node', 'target'))
     for toml in (tree / 'rust-core/crates').glob('*/Cargo.toml'):
-        toml.write_text(re.sub(r'(?m)^([\w-]+) = \{ git = "[^"]*/madar-shared", tag = "[^"]*"', r'\1 = { path = "../../shared/crates/\1"', toml.read_text()))
+        toml.write_text(re.sub(r'(?m)^([\w-]+) = \{ git = "[^"]*/madar-shared", (?:tag|rev) = "[^"]*"', r'\1 = { path = "../../shared/crates/\1"', toml.read_text()))
     for lock in ('rust-core/Cargo.lock', *locks):
         sub(tree / lock, (r'\nsource = "git\+[^"\n]*/madar-shared[^"\n]*"', ''))
     sub(tree / 'rust-core/Cargo.toml', (r'\[workspace\]\n', '[workspace]\nexclude = ["shared"]\n'))
