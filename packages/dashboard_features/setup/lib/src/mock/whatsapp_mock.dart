@@ -59,6 +59,7 @@ void registerWhatsappMocks(MockServer server, MockDb db) {
       'session': s['session'],
       'connected': live && s['connected'] == true,
       'logged_in': live && s['logged_in'] == true,
+      'linked': live && (s['logged_in'] == true || s['linked'] == true),
       'has_qr': qr,
       'qr_image': qr ? qrPngDataUrl(WhatsappMock.pairingRef) : null,
       'paused': s['paused'],
@@ -97,7 +98,8 @@ void registerWhatsappMocks(MockServer server, MockDb db) {
     req.requirePlatform();
     requireGateway();
     // 409 from the gateway (already linked) is fine: nothing changes.
-    if (WhatsappMock.state(db)['logged_in'] != true) {
+    final s = WhatsappMock.state(db);
+    if (s['logged_in'] != true && s['linked'] != true) {
       WhatsappMock.set(db, {'has_qr': true, 'connected': true});
     }
     return status();
@@ -108,6 +110,7 @@ void registerWhatsappMocks(MockServer server, MockDb db) {
     requireGateway();
     WhatsappMock.set(db, {
       'logged_in': false,
+      'linked': false,
       'connected': false,
       'has_qr': false,
     });

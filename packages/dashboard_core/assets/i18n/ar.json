@@ -3345,6 +3345,8 @@
  "whatsapp.connected": "متصل",
  "whatsapp.awaitingScan": "في انتظار المسح",
  "whatsapp.linked": "تم ربط رقم وهو جاهز للإرسال.",
+ "whatsapp.disconnected": "يوجد رقم مرتبط، لكنه غير متصل الآن.",
+ "whatsapp.disconnectedHint": "لن تُرسل أي رسالة حتى يتصل من جديد. إن استمر ذلك، ألغِ ربط الرقم من هنا، واحذفه من «الأجهزة المرتبطة» على الهاتف، ثم اربطه من جديد.",
  "whatsapp.notLinked": "لم يتم ربط أي رقم بعد.",
  "whatsapp.startPairing": "إنشاء رمز QR للربط",
  "whatsapp.unlink": "إلغاء ربط الرقم",

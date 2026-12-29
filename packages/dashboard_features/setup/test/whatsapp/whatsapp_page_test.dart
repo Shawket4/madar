@@ -347,6 +347,29 @@ void main() {
     expect(pair.icon, 'smartphone');
   });
 
+  testWidgets(
+    'linked but not connected: says so, with Unlink and no new link',
+    (tester) async {
+      final b = whatsappServer();
+      WhatsappMock.set(b.db, {
+        'logged_in': false,
+        'connected': false,
+        'linked': true,
+      });
+      await pumpWhatsapp(tester, backend: b);
+      expect(
+        pageText("A number is linked, but it isn't connected right now."),
+        findsOneWidget,
+      );
+      expect(pill(tester), 'Offline');
+      expect(
+        inPage(find.byKey(const ValueKey('whatsapp-unlink'))),
+        findsOneWidget,
+      );
+      expect(inPage(find.byKey(const ValueKey('whatsapp-pair'))), findsNothing);
+    },
+  );
+
   testWidgets('SET-WA-012 Generate QR: the answer replaces the status (the '
       'QR shows), spinner meanwhile', (tester) async {
     final b = whatsappServer();
