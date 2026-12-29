@@ -1,0 +1,67 @@
+name: Settle race
+
+# One question, on three versions of the core: when does a till not charge a bill it has just made?
+
+on:
+  push:
+    branches: [try/settle-race]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  race:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: main, ref: adba439517eab328a22ada01d4a805c9970f67c3, hub: "" }
+          - { name: next before the hub, ref: E6 }
+          - { name: next with the hub, ref: H8, hub: "1" }
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: here }
+      - uses: actions/checkout@v7
+        with: { path: code, ref: "${{ matrix.ref }}" }
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          base=https://github.com/Shawket4/madar-shared
+          git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+          {
+            echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+            echo GIT_CONFIG_COUNT=1
+            echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+            echo "GIT_CONFIG_VALUE_0=$base"
+          } >> "$GITHUB_ENV"
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: code/rust-core
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: code/rust-core
+          key: settle-race-${{ matrix.name }}
+          cache-on-failure: true
+      - run: cat here/dev/settle_race.rs >> code/rust-core/crates/madar-core/src/open_bill_tests.rs
+      - run: cargo test -p madar-core --locked --lib --no-run
+        working-directory: code/rust-core
+      - name: The three questions, on a busy machine
+        working-directory: code/rust-core
+        run: |
+          for i in $(seq $(( $(nproc) * 3 ))); do (while :; do :; done) & done
+          cargo test -p madar-core --locked --lib settle_race -- --nocapture --test-threads 1 | grep -E "PROOF|^test |panicked"
+      - name: The test itself, over and over
+        if: matrix.hub == '1'
+        working-directory: code/rust-core
+        run: |
+          for i in $(seq $(( $(nproc) * 3 ))); do (while :; do :; done) & done
+          for i in $(seq 60); do cargo test -q -p madar-core --locked --lib with_the_hub_off_or_no_phone 2>&1 | grep -E "^test result|bill_changed|panicked" | cut -c1-200; done | sort | uniq -c
