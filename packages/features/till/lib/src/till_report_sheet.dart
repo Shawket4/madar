@@ -91,11 +91,11 @@ class _TillReportSheetState extends ConsumerState<TillReportSheet> {
 
     final Widget body;
     if (report == null && state.figuresHidden) {
-      // The till is open and its money is not this person's to see: the one
+      // The till's money is not this person's to see: the one
       // hidden panel, never a half-filled report.
-      body = const Padding(
-        padding: EdgeInsetsDirectional.all(Space.xl),
-        child: FiguresHiddenPanel(),
+      body = Padding(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: FiguresHiddenPanel(closed: widget.closed),
       );
     } else if (report == null && state.loadError != null) {
       body = ErrorState(
