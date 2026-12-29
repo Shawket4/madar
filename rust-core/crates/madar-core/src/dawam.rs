@@ -5934,6 +5934,13 @@ fn notice_text(locale: &str, key: &str, args: &Value) -> String {
                     w
                 }
             }
+            // The server's own reason by its code; a typed one as typed.
+            ("reason", Value::String(x)) => args
+                .get("reason_code")
+                .and_then(Value::as_str)
+                .map(|code| i18n::tr(locale, &format!("staff.pay_reason_{code}")))
+                .filter(|w| !w.starts_with("staff.") && !w.contains('{'))
+                .unwrap_or_else(|| x.clone()),
             ("method", Value::String(x)) => {
                 let w = i18n::tr(locale, &format!("staff.paid_by_{x}"));
                 if w.starts_with("staff.") {
@@ -12495,6 +12502,33 @@ mod tests {
         assert_eq!(paid("ar", "cash"), "مرتبك اتعلّم إنه اتدفع (كاش)");
         assert_eq!(paid("ar", "wallet"), "مرتبك اتعلّم إنه اتدفع (محفظة)");
         assert_eq!(paid("ar", "cheque"), "مرتبك اتعلّم إنه اتدفع (cheque)");
+    }
+
+    /// A reason the server wrote itself carries a code and reads in the
+    /// reader's language; one a person typed, or a code this build has no
+    /// words for, reads as sent.
+    #[test]
+    fn a_deduction_notice_words_the_servers_own_reason() {
+        let added = |lang: &str, args: Value| notice_text(lang, "staff.n_deduction_added", &args);
+        let left =
+            json!({ "reason": "Left mid-shift", "reason_code": "left_mid_shift", "amount": 5000 });
+        assert_eq!(
+            added("en", left.clone()),
+            "A deduction was added: Left mid-shift (EGP 50.00)"
+        );
+        assert_eq!(
+            added("ar", left),
+            "اتضاف خصم: خرج أثناء الوردية (50.00 ج.م)"
+        );
+        for code in [Value::Null, json!("late"), json!("something_new")] {
+            assert_eq!(
+                added(
+                    "ar",
+                    json!({ "reason": "Broke a glass", "reason_code": code, "amount": 5000 })
+                ),
+                "اتضاف خصم: Broke a glass (50.00 ج.م)"
+            );
+        }
     }
 
     #[test]
