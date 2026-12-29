@@ -37,6 +37,25 @@ pub(crate) async fn within<T, E>(
 }
 /// The longest a background fill of a till may take before it is abandoned.
 pub(crate) const FILL_TIMEOUT: Duration = Duration::from_secs(15);
+/// The server's answer where the shop hides a closed till's expected cash from
+/// the person asking (`till_close_report`, owner 2026-12-29).
+const FIGURES_HIDDEN: &str = "TILL_FIGURES_HIDDEN";
+
+fn report_withheld<E>(e: &madar_api::apis::Error<E>) -> bool {
+    matches!(e, madar_api::apis::Error::ResponseError(r)
+        if net::extract_error_code(&r.content).as_deref() == Some(FIGURES_HIDDEN))
+}
+
+/// What a fill of a till brought.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fill {
+    /// Its sales and its report.
+    Done,
+    /// Its sales; the server keeps the report from this person.
+    Withheld,
+    Failed,
+}
+
 /// How often one till may be filled in the background.
 pub(crate) const FILL_EVERY_MS: i64 = 30_000;
 const K_FILL_ASKED: &str = "ledger:fill_asked:";
@@ -69,6 +88,7 @@ impl MadarCore {
                 .manual
                 .load(std::sync::atomic::Ordering::SeqCst)
             || self.branch_fills.till_filled(till_id, newest)
+            || self.report_kept_from_me(till_id, newest)
         {
             return;
         }
@@ -101,12 +121,27 @@ impl MadarCore {
         });
     }
 
+    /// Did the server already keep this till's report from the signed-in
+    /// person, and do they still follow a rule that hides it?
+    fn report_kept_from_me(&self, till_id: &str, newest: i64) -> bool {
+        self.current_session()
+            .is_some_and(|s| self.branch_fills.till_withheld(till_id, &s.user_id, newest))
+            && self.till_close_report() == "hide"
+    }
+
     async fn fill_till_within(&self, till_id: &str, limit: Duration) {
         // What the feed holds for the till as the fill starts: a move that
         // lands while it runs is newer, and asks for one more fill.
         let at = views::newest_seq(&self.store, till_id).unwrap_or(0);
-        if let Ok(true) = tokio::time::timeout(limit, self.fill_till(till_id)).await {
-            self.branch_fills.mark_till_filled(till_id, at);
+        let person = self.current_session().map(|s| s.user_id);
+        match tokio::time::timeout(limit, self.fill_till(till_id)).await {
+            Ok(Fill::Done) => self.branch_fills.mark_till_filled(till_id, at),
+            Ok(Fill::Withheld) => {
+                if let Some(p) = person {
+                    self.branch_fills.mark_till_withheld(till_id, &p, at);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -120,6 +155,12 @@ impl MadarCore {
         if self.online() {
             self.fill_till_within(till_id, FETCH_TIMEOUT).await;
         }
+        // Its sales came, none, and only the report is kept back: a till
+        // without sales, not one that is not here yet.
+        let newest = views::newest_seq(&self.store, till_id).unwrap_or(0);
+        if self.report_kept_from_me(till_id, newest) {
+            return Ok(false);
+        }
         views::till_sales_missing(&self.store, till_id)
     }
 
@@ -131,7 +172,8 @@ impl MadarCore {
     /// grant unless the request carries the unlock the manager just minted
     /// here — the SAME approval the spot view is recorded with, verified
     /// server-side exactly as `POST /tills/{id}/spot-views` verifies it. A
-    /// CLOSED till's finished report never needs one (owner decision 1), which
+    /// CLOSED till's finished report never needs one: it comes, or it is kept
+    /// from this person for good (`TILL_FIGURES_HIDDEN`), which
     /// is why the background mirror and the parity guard pass `None` and are
     /// unaffected for every till they legitimately hold.
     #[allow(
@@ -157,12 +199,13 @@ impl MadarCore {
     }
 
     /// The fill itself: every page of the till's sales into rows, and the
-    /// server's report stored for it. `true` when both arrived.
-    pub(crate) async fn fill_till(&self, till_id: &str) -> bool {
+    /// server's report stored for it. A report stored before is never touched
+    /// by one the server keeps back.
+    pub(crate) async fn fill_till(&self, till_id: &str) -> Fill {
         let Ok(branch) = self.session_branch_id() else {
-            return false;
+            return Fill::Failed;
         };
-        let mut done = true;
+        let mut done = Fill::Done;
         if let Some(list) = self.fetch_shift_order_models(&branch, till_id).await {
             let rows: Vec<serde_json::Value> = list
                 .iter()
@@ -176,7 +219,7 @@ impl MadarCore {
                 self.store.emit_changes([changes::ORDERS]);
             }
         } else {
-            done = false;
+            done = Fill::Failed;
         }
         match self.fetch_till_report(till_id, None).await {
             Ok(report) => {
@@ -185,7 +228,8 @@ impl MadarCore {
                     self.store.emit_changes([changes::TILLS]);
                 }
             }
-            Err(_) => done = false,
+            Err(e) if done == Fill::Done && report_withheld(&e) => done = Fill::Withheld,
+            Err(_) => done = Fill::Failed,
         }
         done
     }
@@ -574,18 +618,29 @@ impl MadarCore {
             use crate::ledger::{self as l, T_TILL};
             for t in &page.data {
                 let id = t.id.to_string();
-                if l::stored(tx, T_TILL, &id)?.is_some() {
-                    continue;
+                let mut v = serde_json::to_value(till::TillRecord::from_api(t))?;
+                if let Some(held) = l::stored(tx, T_TILL, &id)? {
+                    // Only the figures of a closed till whose row was brought
+                    // here by somebody the shop hides them from.
+                    if !l::fold::figures_missing(&held.raw)
+                        || l::fold::figures_missing(&v)
+                        || l::is_protected(tx, T_TILL, &id)?
+                    {
+                        continue;
+                    }
+                    v = l::fold::with_figures(held.raw, &v);
                 }
-                let v = serde_json::to_value(till::TillRecord::from_api(t))?;
                 l::write_row(tx, T_TILL, &id, &v, l::Origin::Fetch, None)?;
             }
             touched.push(changes::TILLS);
             Ok(())
         });
         // A teller is shown their own tills only: the others still come with the
-        // first person who sees every till.
-        if self.can(madar_authz::Cap::TillReadBranch.key().to_string()) {
+        // first person who sees every till. The same for the figures of closed
+        // tills, left out for a person the shop hides them from.
+        if self.can(madar_authz::Cap::TillReadBranch.key().to_string())
+            && self.till_close_report() != "hide"
+        {
             let _ = self.store.kv_put(&flag, &snapshot);
         }
     }
@@ -656,7 +711,15 @@ impl MadarCore {
             if checked == Some(newest) {
                 continue;
             }
+            // Kept from this person: nothing to compare, and not asked again
+            // at every pull. Whoever may see it signs in and it is checked.
+            if self.report_kept_from_me(&till_id, newest) {
+                continue;
+            }
             self.parity_check_till(&till_id).await;
+            if self.report_kept_from_me(&till_id, newest) {
+                continue;
+            }
             // The edition asks again at the next pull while the server's report
             // has not come: its till reads "not confirmed yet" until then.
             if crate::EDITION
@@ -682,8 +745,16 @@ impl MadarCore {
         if !ready(&self.store) {
             return Vec::new();
         }
-        let Ok(report) = self.fetch_till_report(till_id, None).await else {
-            return Vec::new();
+        let at = views::newest_seq(&self.store, till_id).unwrap_or(0);
+        let person = self.current_session().map(|s| s.user_id);
+        let report = match self.fetch_till_report(till_id, None).await {
+            Ok(r) => r,
+            Err(e) => {
+                if let Some(p) = person.filter(|_| report_withheld(&e)) {
+                    self.branch_fills.mark_till_withheld(till_id, &p, at);
+                }
+                return Vec::new();
+            }
         };
         let _ = views::put_till_report(&self.store, till_id, &report);
         // The feed may have moved while the report was computed: compare only

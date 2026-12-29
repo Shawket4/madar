@@ -47,6 +47,9 @@ pub(crate) struct FillState {
     /// Tills filled from the server this session (`ledger_ops::fill_till_soon`),
     /// with the newest feed seq the device held for the till at that fill.
     tills: Mutex<std::collections::HashMap<String, i64>>,
+    /// Tills whose report the server kept from a person (till, person), with
+    /// the newest feed seq held for the till when it did (`till_withheld`).
+    withheld: Mutex<std::collections::HashMap<(String, String), i64>>,
     /// The one-per-run refetch of a cached settings row that predates the
     /// `kitchen_chit_print` key (see `sync_pull`). Not persisted.
     settings_refetch_tried: std::sync::atomic::AtomicBool,
@@ -61,6 +64,10 @@ impl FillState {
     pub(crate) fn reset(&self) {
         self.asked.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.tills.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.withheld
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.attempts
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -107,6 +114,22 @@ impl FillState {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(key.to_string())
+    }
+    /// The server kept this till's report from this person: asking again would
+    /// be answered the same until the feed moves the till. Per person, so
+    /// somebody else at this till still gets it.
+    pub(crate) fn mark_till_withheld(&self, till_id: &str, person: &str, newest: i64) {
+        self.withheld
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((till_id.to_string(), person.to_string()), newest);
+    }
+    pub(crate) fn till_withheld(&self, till_id: &str, person: &str, newest: i64) -> bool {
+        self.withheld
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(till_id.to_string(), person.to_string()))
+            .is_some_and(|at| newest <= *at)
     }
     pub(crate) fn mark_till_filled(&self, till_id: &str, newest: i64) {
         self.tills
