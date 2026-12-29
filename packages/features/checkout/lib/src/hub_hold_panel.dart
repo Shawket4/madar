@@ -48,6 +48,8 @@ class HubHoldPanel extends ConsumerWidget {
         ? null
         : HubWay.of(hold.code, charging: true);
     final act = switch (hold) {
+      // Being asked through the internet: the sheet can be left meanwhile.
+      HubHold(busy: true, code: null) => null,
       HubHold(code: HubRefusal.checkFirst) => (
         'hub.i_checked',
         () => unawaited(notifier.ask(checked: true)),
@@ -90,7 +92,9 @@ class HubHoldPanel extends ConsumerWidget {
       children: [
         NoticeBanner(
           text: words,
-          icon: seconds == null ? 'exclamationmark.circle' : 'clock',
+          icon: seconds == null && !hold.busy
+              ? 'exclamationmark.circle'
+              : 'clock',
         ),
         if (act case (final label, final onTap))
           MadarButton(

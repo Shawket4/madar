@@ -12,7 +12,7 @@ use crate::api::till::HeldLeftOpenView;
 
 pub use madar_core::branch_hub::HubSetupView;
 pub use madar_core::device::DeviceConfigView;
-pub use madar_core::hub_run::{HubBillView, HubStatusView, HubUnfinishedView};
+pub use madar_core::hub_run::{HubBillView, HubPaymentView, HubStatusView, HubUnfinishedView};
 pub use madar_core::lan::{LanAdvertView, LanStatusView};
 pub use madar_core::reconfigure::{ReconfigureBlockerView, ReconfigureReadinessView};
 pub use madar_core::session::BranchView;
@@ -84,6 +84,16 @@ pub struct _HubBillView {
     pub card: bool,
     pub way_out: Option<String>,
     pub words: String,
+}
+
+#[frb(mirror(HubPaymentView))]
+pub struct _HubPaymentView {
+    pub payment_id: String,
+    pub device: String,
+    pub time: String,
+    pub amount_minor: i64,
+    pub left_minor: i64,
+    pub is_sale: bool,
 }
 
 #[frb(mirror(HubUnfinishedView))]
@@ -491,6 +501,20 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn hub_still_mine(&self, ticket_id: String) -> bool {
         self.inner.hub_still_mine(ticket_id)
+    }
+
+    /// The bill on an open Charge sheet is being asked for through the internet:
+    /// what to say meanwhile. `None` otherwise.
+    #[frb(sync)]
+    pub fn hub_asking(&self, ticket_id: String) -> Option<String> {
+        self.inner.hub_asking(ticket_id)
+    }
+
+    /// Two tills were paid for this sale's bill: its payments with money left,
+    /// for the person to pick the one a refund gives back. Empty otherwise.
+    #[frb(sync)]
+    pub fn hub_payments(&self, order_id: String) -> Vec<HubPaymentView> {
+        self.inner.hub_payments(order_id)
     }
 
     /// `HUB_PAID_ELSEWHERE`, and the cashier did take this money too: it is

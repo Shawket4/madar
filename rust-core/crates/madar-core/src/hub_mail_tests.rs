@@ -5,7 +5,8 @@
 use std::sync::{Arc, Mutex};
 
 use madar_hub::cloud::{
-    CollectAnswer, CollectRequest, DeviceHeard, HubMailAnswer, HubMailRequest, MailItem, MailState, MailStatus,
+    CollectAnswer, CollectRequest, DeviceHeard, HubMailAnswer, HubMailRequest, MailItem, MailState,
+    MailStatus,
 };
 use madar_hub::line::Standing;
 use serde_json::json;
@@ -21,17 +22,17 @@ use crate::MadarCore;
 
 /// What the server holds, and what it answers instead when it does.
 #[derive(Default)]
-struct Office {
+pub(crate) struct Office {
     held: Vec<(MailItem, MailState)>,
     says_no: Option<(u16, &'static str)>,
     /// How long ago it heard the other devices.
     others: Option<Vec<DeviceHeard>>,
 }
 
-type Mail = Arc<Mutex<Office>>;
+pub(crate) type Mail = Arc<Mutex<Office>>;
 
 impl Office {
-    fn answer(&mut self, req: &SeenRequest) -> StubResponse {
+    pub(crate) fn answer(&mut self, req: &SeenRequest) -> StubResponse {
         if let Some((status, code)) = self.says_no {
             return StubResponse::json(status, json!({ "error": "no", "code": code }));
         }
@@ -78,7 +79,7 @@ impl Office {
     }
 }
 
-fn ok(body: &impl serde::Serialize) -> StubResponse {
+pub(crate) fn ok(body: &impl serde::Serialize) -> StubResponse {
     StubResponse::json(200, serde_json::to_value(body).unwrap())
 }
 
@@ -97,7 +98,7 @@ async fn server(mail: &Mail) -> Stub {
 }
 
 /// A till and a waiter's phone on one list, and no way from one to the other.
-async fn apart(stub: &Stub) -> (Arc<MadarCore>, Arc<MadarCore>) {
+pub(crate) async fn apart(stub: &Stub) -> (Arc<MadarCore>, Arc<MadarCore>) {
     let (a, p) = (till(stub).await, till(stub).await);
     let mut keys = Vec::new();
     for core in [&a, &p] {

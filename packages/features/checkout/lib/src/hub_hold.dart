@@ -162,6 +162,9 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     if (checked) _checked = true;
     if (_asking) {
       _again = true;
+      // On its way through the internet with figures that no longer hold.
+      final now = state;
+      if (now != null && now.busy && now.words != null) _leave(now.ticketId);
       return;
     }
     _asking = true;
@@ -226,6 +229,15 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     }
   }
 
+  /// Nobody waits for the answer about [ticketId] any more.
+  void _leave(String ticketId) {
+    try {
+      _bridge.hubLetGo(ticketId: ticketId, declined: false);
+    } on MadarError {
+      // A card is in the machine: it is held, and being asked about again.
+    }
+  }
+
   int? _seconds(String? code) =>
       code == HubRefusal.notReady ? _bridge.hubStartingSeconds() : null;
 
@@ -257,7 +269,23 @@ class HubHoldNotifier extends Notifier<HubHold?> {
   /// and nothing is taken here before it was asked for again.
   void _look() {
     final now = state;
-    if (!_live || now == null || now.busy) return;
+    if (!_live || now == null) return;
+    if (now.busy) {
+      // A phone out of the shop's Wi-Fi asks through the internet, and says so.
+      final words = _bridge.hubAsking(ticketId: now.ticketId);
+      if (words != null && words != now.words) {
+        _set(
+          HubHold(
+            ticketId: now.ticketId,
+            held: now.held,
+            missing: now.missing,
+            words: words,
+            busy: true,
+          ),
+        );
+      }
+      return;
+    }
     if (now.held) {
       final paying = ref.read(checkoutProvider);
       if (paying.isPlacingOrder || paying.outcome != null) return;
@@ -275,7 +303,11 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     final waits = now.code == HubRefusal.notReady;
     final seconds = _seconds(now.code);
     // A device that does not work with the hub at all says why until it does.
-    final found = waits && seconds == null && _bridge.hubStatus().ready;
+    final found =
+        waits &&
+        seconds == null &&
+        // The wait is over: a phone hears where to charge it instead.
+        (now.seconds != null || _bridge.hubStatus().ready);
     if (waits ? found : (bill == null && _wasSomebody(now.code))) {
       unawaited(ask());
       return;

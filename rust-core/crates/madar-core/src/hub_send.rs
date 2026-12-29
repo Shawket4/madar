@@ -457,19 +457,10 @@ impl MadarCore {
     }
 
     async fn hub_leave(&self, letters: &HubMailRequest) -> Result<(), (Failed, Then)> {
-        let said = match self.device_credential() {
-            None => Err(Failed::NoCredential),
-            Some(credential) => {
-                let device = self.lan_device_id();
-                let me = [
-                    (net::header::DEVICE, device.as_str()),
-                    (net::header::DEVICE_TOKEN, credential.as_str()),
-                ];
-                self.hub_said_by_server("/devices/me/hub-mail", letters, None, &me)
-                    .await
-                    .and_then(|text| read::<HubMailAnswer>(&text))
-            }
-        };
+        let said = self
+            .hub_says_as_device("/devices/me/hub-mail", letters)
+            .await
+            .and_then(|text| read::<HubMailAnswer>(&text));
         let now = self.corrected_now_ms();
         let mut mine = lock(&self.hub_sending().letters);
         match said {
@@ -614,9 +605,18 @@ impl MadarCore {
         read(&text)
     }
 
+    /// The one held is not good any more: the next post asks for another.
+    pub(crate) fn hub_new_session(&self) {
+        *lock(&self.hub_sending().token) = None;
+    }
+
     /// Say something to the server as the shop's main device, with this
     /// device's own session for that.
-    async fn hub_says<B: serde::Serialize>(&self, path: &str, body: &B) -> Result<String, Failed> {
+    pub(crate) async fn hub_says<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<String, Failed> {
         let credential = self.device_credential().ok_or(Failed::NoCredential)?;
         let device = self.lan_device_id();
         let me = [
@@ -639,7 +639,7 @@ impl MadarCore {
         self.hub_said_by_server(path, body, Some(&token), &me).await
     }
 
-    async fn hub_said_by_server<B: serde::Serialize>(
+    pub(crate) async fn hub_said_by_server<B: serde::Serialize>(
         &self,
         path: &str,
         body: &B,
@@ -661,7 +661,7 @@ impl MadarCore {
     }
 }
 
-fn read<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, Failed> {
+pub(crate) fn read<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, Failed> {
     serde_json::from_str(text).map_err(|_| Failed::Status {
         status: 200,
         code: None,

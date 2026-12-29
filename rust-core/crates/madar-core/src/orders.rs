@@ -53,6 +53,10 @@ pub(crate) fn pending_refunds(
         if cmd.request.order_id.to_string() != order_id {
             continue;
         }
+        // A second payment of the bill, given back: the sale's money is all here.
+        if crate::hub_run::is_payment_extra(&item.payload) {
+            continue;
+        }
         out.push(RefundView {
             id: item.id.clone(),
             order_id: order_id.to_string(),

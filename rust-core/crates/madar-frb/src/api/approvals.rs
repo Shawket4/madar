@@ -312,7 +312,8 @@ impl MadarBridge {
     }
 
     /// Refund naming the items it is for (their stock is logged as waste),
-    /// with a manager's approval when one was needed.
+    /// with a manager's approval when one was needed. `payment_id`: the one that
+    /// is given back, when two tills were paid for the bill (`hub_payments`).
     #[allow(clippy::too_many_arguments)]
     pub async fn refund_order_lines_approved(
         &self,
@@ -323,9 +324,10 @@ impl MadarBridge {
         note: Option<String>,
         lines: Vec<crate::api::orders::RefundLinePick>,
         approval: Option<ApprovalView>,
+        payment_id: Option<String>,
     ) -> Result<(), MadarError> {
         self.inner
-            .refund_order_lines_approved(
+            .refund_payment_approved(
                 order_id,
                 amount_minor,
                 method,
@@ -333,6 +335,7 @@ impl MadarBridge {
                 note,
                 lines,
                 approval,
+                payment_id,
             )
             .await
             .map_err(MadarError::from)

@@ -67,7 +67,7 @@ fn is_changed(r: Result<(), CoreError>) -> bool {
 }
 
 /// A till alone that is its shop's main device, with its till open.
-async fn alone(stub: &Stub) -> (Arc<MadarCore>, String) {
+pub(crate) async fn alone(stub: &Stub) -> (Arc<MadarCore>, String) {
     let a = shop(stub, 1).await.remove(0);
     pass(&[&a], 25).await;
     let t = open_till(&a).await;
@@ -387,6 +387,79 @@ async fn two_tills_that_both_took_the_money_are_two_payments() {
     }
     assert_ne!(seen[0].0, seen[1].0, "two payments");
     assert_ne!(seen[0].1, seen[1].1, "two acts");
+}
+
+/// Two tills were paid for one bill. The person says which payment is given
+/// back; the other till's leaves that till's drawer and is no refund of the
+/// sale.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refund_names_the_payment_it_gives_back() {
+    let stub = server(Arc::default()).await;
+    let (a, t) = alone(&stub).await;
+    may(&a, TELLER, &[Act::Refund]);
+    let bill = fire(&a, 5_000).await;
+    pass(&[&a], 1).await;
+    settle(&a, &bill, &t, CASH).await.unwrap();
+    pass(&[&a], 1).await;
+    assert!(a.hub_payments(bill.clone()).is_empty(), "nothing to pick");
+    let other = "00000000-0000-0000-0000-0000000000f2".to_string();
+    let twice = madar_hub::PaymentId::new("00000000-0000-0000-0000-0000000000f3");
+    let hub = a.hub_running().unwrap();
+    hub.with(|r| {
+        r.record(vec![
+            OpBody::TillOpened {
+                till: madar_hub::TillId::new(&*other),
+                person: PersonId::new("mona"),
+            },
+            OpBody::Paid {
+                payment: twice.clone(),
+                bill: BillId::new(&*bill),
+                amount: 5_000,
+                claim: None,
+                covers: None,
+                reference: None,
+                till: Some(madar_hub::TillId::new(&*other)),
+            },
+        ])
+    })
+    .unwrap();
+    let views = a.hub_payments(bill.clone());
+    assert_eq!(views.len(), 2);
+    let sale: Vec<bool> = views.iter().map(|v| v.is_sale).collect();
+    assert_eq!(sale, [true, false]);
+    let refund = |payment: Option<String>| {
+        a.refund_payment_approved(
+            bill.clone(),
+            5_000,
+            "cash".into(),
+            "customer_request".into(),
+            None,
+            Vec::new(),
+            None,
+            payment,
+        )
+    };
+    let no = refusal(refund(None).await);
+    assert_eq!(no.0, "HUB_PICK_PAYMENT");
+    refund(Some(twice.to_string())).await.unwrap();
+    let sent = &queued(&a, "refund_order")[0];
+    assert_eq!(sent["payment_id"], twice.as_str());
+    assert_eq!(sent["payment_extra"], true);
+    assert_eq!(sent["request"]["till_id"], *other);
+    let of = |till: &str| crate::ledger::views::cash_movements(&a.store, till).unwrap();
+    assert_eq!(of(&other)[0].amount_minor, -5_000);
+    assert!(of(&t).is_empty());
+    let left = a.list_order_refunds(bill.clone()).await.unwrap();
+    assert_eq!(left.refundable_remaining_minor, 5_000, "the sale stands");
+    // One left, the sale's own: as any refund, from this drawer.
+    assert!(a.hub_payments(bill.clone()).is_empty());
+    refund(None).await.unwrap();
+    let sent = &queued(&a, "refund_order")[1];
+    assert_ne!(sent["payment_id"], twice.as_str());
+    assert!(sent.get("payment_extra").is_none());
+    assert_eq!(sent["request"]["till_id"], *t);
+    let left = a.list_order_refunds(bill.clone()).await.unwrap();
+    assert_eq!(left.refundable_remaining_minor, 0);
 }
 
 /// The manager's word is for the bill on this sheet: not once ten minutes went

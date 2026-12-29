@@ -66,6 +66,12 @@ pub(crate) enum What {
     Refund {
         row: Value,
     },
+    /// Money of a second payment of one bill, given back: no refund of the
+    /// sale. `row`: what left the drawer, when it was cash.
+    PaymentBack {
+        order_id: String,
+        row: Option<Value>,
+    },
     VoidBill {
         ticket_id: String,
     },
@@ -278,6 +284,14 @@ impl MadarCore {
                 What::Refund { row } => {
                     ledger::local::commit_refund(tx, op, row)?;
                 }
+                What::PaymentBack { row, .. } => match row {
+                    Some(row) => {
+                        ledger::local::commit_cash(tx, op, row)?;
+                    }
+                    None => {
+                        enqueue_on(tx, op)?;
+                    }
+                },
                 What::ForceCloseTill { .. }
                 | What::VoidBill { .. }
                 | What::VoidLine { .. }
@@ -381,6 +395,7 @@ impl MadarCore {
                     What::Refund { row } => {
                         (row["order_id"].as_str()?.to_string(), "hub.refund_given")
                     }
+                    What::PaymentBack { order_id, .. } => (order_id.clone(), "hub.refund_given"),
                     What::VoidSale { order_id, .. } => (order_id.clone(), "hub.void_given"),
                     _ => return None,
                 };
@@ -400,7 +415,7 @@ impl MadarCore {
             return Ok(());
         };
         let sale = okey.to_lowercase();
-        let bill = self.hub_bill_key(okey);
+        let bill = self.hub_bill_of_sale(okey);
         let waits = hub.with(|r| {
             r.unfinished().iter().any(|i| match &i.act {
                 AskAct::Refund { bill: of, .. } => *of == bill,
@@ -454,7 +469,7 @@ impl MadarCore {
             What::VoidLine { ticket_id, item_id } => {
                 self.cancel_bill_papers(bill, ticket_id, Some(item_id));
             }
-            What::Refund { .. } | What::MarkedPayment => {}
+            What::Refund { .. } | What::PaymentBack { .. } | What::MarkedPayment => {}
         }
         self.wake_pump();
         Ok(())

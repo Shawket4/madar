@@ -409,9 +409,32 @@ class _FakeBridge implements MadarBridge {
   int syncs = 0;
   void Function()? onSync;
 
+  /// Two tills were paid for the sale's bill (a shop with a main device).
+  List<HubPaymentView> payments = const [];
+  final List<Map<Symbol, dynamic>> refundsAsked = [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #tillFiguresVisible) return !blind;
+    if (payments.isNotEmpty) {
+      switch (invocation.memberName) {
+        case #hubStatus:
+          return const HubStatusView(
+            isOn: true,
+            here: false,
+            ready: true,
+            problem: '',
+          );
+        case #hubPayments:
+          return payments;
+        case #decideOrderAct:
+          return const ActDecisionView(outcome: 'allow', reason: '');
+      }
+    }
+    if (invocation.memberName == #refundOrderLinesApproved) {
+      refundsAsked.add(invocation.namedArguments);
+      return Future<void>.value();
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -1128,6 +1151,109 @@ void main() {
     stepper().onChanged(0);
     await tester.pump();
     expect(amount(), 19000, reason: 'nothing picked: what is left again');
+  });
+
+  group('a bill two tills were paid for', () {
+    const own = HubPaymentView(
+      paymentId: 'p-1',
+      device: 'Till 1',
+      time: '9:40 PM',
+      amountMinor: 24000,
+      leftMinor: 24000,
+      isSale: true,
+    );
+    const other = HubPaymentView(
+      paymentId: 'p-2',
+      device: 'Till 2',
+      time: '9:41 PM',
+      amountMinor: 24000,
+      leftMinor: 20000,
+      isSale: false,
+    );
+
+    Future<_FakeBridge> open(
+      WidgetTester tester,
+      List<HubPaymentView> payments, {
+      bool full = false,
+    }) async {
+      final bridge = _FakeBridge(refundLines: true, fullyRefunded: full)
+        ..payments = payments;
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'ipad-refund-two-payments-$full',
+        then: (t) => _open(t, 1042),
+      );
+      final refund = find.widgetWithText(MadarButton, 'Refund');
+      await tester.ensureVisible(refund);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(refund);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      return bridge;
+    }
+
+    int? amount(WidgetTester tester) => tester
+        .widget<MadarAmountField>(find.byType(MadarAmountField))
+        .amountMinor;
+    Finder payment(String id) => find.byKey(ValueKey('refund.payment.$id'));
+    Future<void> give(WidgetTester tester) async {
+      final inSheet = find.byType(MadarEnterKey);
+      final reason = find
+          .descendant(of: inSheet, matching: find.byType(MadarChip))
+          .last;
+      await tester.ensureVisible(reason);
+      await tester.tap(reason);
+      await tester.pump();
+      tester
+          .widget<MadarButton>(
+            find.descendant(
+              of: inSheet,
+              matching: find.byWidgetPredicate(
+                (w) => w is MadarButton && w.glyph == MadarGlyph.receipt,
+              ),
+            ),
+          )
+          .onTap();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('the person picks which payment is given back', (tester) async {
+      final bridge = await open(tester, [own, other]);
+      expect(find.textContaining('Till 2 · 9:41 PM'), findsOneWidget);
+      await give(tester);
+      expect(
+        bridge.refundsAsked,
+        isEmpty,
+        reason: 'nothing goes back unpicked',
+      );
+      await tester.ensureVisible(payment('p-1'));
+      await tester.tap(payment('p-1'));
+      await tester.pump();
+      expect(amount(tester), 19000, reason: 'the sale, less what went back');
+      expect(find.byType(MadarStepper), findsOneWidget);
+      await tester.tap(payment('p-2'));
+      await tester.pump();
+      expect(amount(tester), 20000, reason: 'what is left of that payment');
+      expect(find.byType(MadarStepper), findsNothing, reason: 'money only');
+      await give(tester);
+      expect(bridge.refundsAsked.single[#paymentId], 'p-2');
+      expect(bridge.refundsAsked.single[#amountMinor], 20000);
+      expect(bridge.refundsAsked.single[#lines], isEmpty);
+    });
+
+    testWidgets('the other one can still go back once the sale has', (
+      tester,
+    ) async {
+      final bridge = await open(tester, [other], full: true);
+      expect(amount(tester), 20000);
+      await give(tester);
+      expect(bridge.refundsAsked.single[#paymentId], 'p-2');
+    });
   });
 
   // The sheet took the whole sale as its limit when it opened before the

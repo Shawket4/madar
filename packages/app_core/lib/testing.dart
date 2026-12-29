@@ -229,6 +229,7 @@ Object? fakeNoHubInvocation(Invocation invocation) =>
       #hubBills => const <HubBillView>[],
       #hubStillMine => true,
       #hubUnfinished => const <HubUnfinishedView>[],
+      #hubPayments => const <HubPaymentView>[],
       _ => null,
     };
 

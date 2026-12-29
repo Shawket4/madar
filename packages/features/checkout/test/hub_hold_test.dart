@@ -2,6 +2,8 @@
 // sheet is up, let go when it closes, and never charged while another till is
 // being paid for it. And in every other shop: not one word asked of it.
 
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
@@ -40,6 +42,10 @@ class _Hub extends ChargeFake {
   /// What it says beside a yes: who may have more for the bill.
   String? missing;
 
+  /// The answer comes when this does, and what is said meanwhile.
+  Completer<String?>? answer;
+  String? asking;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final a = invocation.namedArguments;
@@ -66,6 +72,8 @@ class _Hub extends ChargeFake {
         return Future<void>.value();
       case #hubStillMine:
         return mine;
+      case #hubAsking:
+        return asking;
       case #hubTookIt:
         asked.add('took it too');
         return null;
@@ -75,6 +83,7 @@ class _Hub extends ChargeFake {
         return seconds;
       case #hubCharge:
         asked.add('charge${a[#checked] == true ? ' checked' : ''}');
+        if (answer case final answer?) return answer.future;
         return no.isEmpty
             ? Future<String?>.value(missing)
             : Future<String?>.error(no.removeAt(0));
@@ -432,5 +441,74 @@ void main() {
     await settleCharge(tester);
     expect(hub.asked, ['charge', 'charge', 'took it too']);
     expect(_barOn(tester), isTrue);
+  });
+
+  group('a phone out of the shop asks through the internet', () {
+    const words = 'Asking through the internet';
+    Future<(_Hub, Future<ChargeOutcome?>, ProviderContainer)> ask(
+      WidgetTester tester,
+    ) async {
+      final hub = _Hub()..answer = Completer();
+      final (pending, container) = await _open(tester, hub);
+      expect(find.text(words), findsNothing);
+      hub.asking = words;
+      container.read(ticketTickProvider.notifier).bump();
+      await settleCharge(tester);
+      expect(find.text(words), findsOneWidget);
+      expect(_barOn(tester), isFalse);
+      expect(find.byKey(const ValueKey('charge.hub.act')), findsNothing);
+      return (hub, pending, container);
+    }
+
+    testWidgets('and says so until the answer is here', (tester) async {
+      final (hub, _, _) = await ask(tester);
+      hub.answer!.complete(null);
+      await settleCharge(tester);
+      expect(find.text(words), findsNothing);
+      expect(_barOn(tester), isTrue);
+    });
+
+    testWidgets('and can be left at any moment', (tester) async {
+      final (hub, pending, _) = await ask(tester);
+      Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+      await settleCharge(tester);
+      expect(await pending, isNull);
+      expect(hub.asked, ['charge', 'let go']);
+      // The yes that comes after all is let go too.
+      hub.answer!.complete(null);
+      await settleCharge(tester);
+      expect(hub.asked, ['charge', 'let go', 'let go']);
+    });
+
+    testWidgets('and with no answer hears which till to use', (tester) async {
+      final (hub, _, _) = await ask(tester);
+      hub.answer!.completeError(_no('HUB_PHONE', 'Charge it on Till 1'));
+      hub.answer = null;
+      await settleCharge(tester);
+      expect(find.text('Charge it on Till 1'), findsOneWidget);
+      expect(_barOn(tester), isFalse);
+      await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
+      await settleCharge(tester);
+      expect(_barOn(tester), isTrue);
+    });
+  });
+
+  testWidgets('the countdown is over and nobody is there: it is asked once '
+      'more, to hear what now', (tester) async {
+    final hub = _Hub()
+      ..ready = false
+      ..seconds = 2
+      ..no.addAll([
+        _no('HUB_NOT_READY', 'Looking'),
+        _no('HUB_PHONE', 'Charge it on Till 1'),
+      ]);
+    final (_, container) = await _open(tester, hub);
+    hub.seconds = null;
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(find.text('Charge it on Till 1'), findsOneWidget);
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'charge']);
   });
 }

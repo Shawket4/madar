@@ -105,6 +105,9 @@ pub mod held;
 mod hub_ask;
 #[cfg(test)]
 mod hub_ask_tests;
+mod hub_far;
+#[cfg(test)]
+mod hub_far_tests;
 mod hub_hear;
 #[cfg(test)]
 mod hub_hear_tests;
@@ -2981,9 +2984,13 @@ impl MadarCore {
             }
         }
         // The money of a settle by its own id, the same.
-        if item.op_type == "settle_open_ticket" {
+        // And what a refund gives back.
+        if matches!(item.op_type.as_str(), "settle_open_ticket" | "refund_order") {
             if let Some(payment) = hub_run::payment_of(&item.payload) {
                 envelope["payment_id"] = payment.into();
+            }
+            if hub_run::is_payment_extra(&item.payload) {
+                envelope["payment_extra"] = true.into();
             }
         }
         Ok((envelope, idem))
@@ -5532,6 +5539,24 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
             "refund_order" => {
                 let Some(key) = str_of(&request, "client_ref") else { return enqueue_plain(tx, &backup) };
                 let method = str_of(&request, "method").unwrap_or_default();
+                // A second payment of a bill, given back: no refund of the sale.
+                if env.get("payment_extra").and_then(serde_json::Value::as_bool) == Some(true) {
+                    if !ledger::local::is_cash_of(&methods, &method) {
+                        return enqueue_plain(tx, &backup);
+                    }
+                    let amount = request.get("amount").and_then(serde_json::Value::as_i64).unwrap_or(0);
+                    let row = serde_json::json!({
+                        "id": key, "client_ref": key, "till_id": str_of(&request, "till_id"), "amount": -amount,
+                        "kind": "pay_out", "note": str_of(&request, "note"), "moved_by_name": teller_name,
+                        "created_at": str_of(&request, "issued_at").unwrap_or(event_at.clone()),
+                        "device_id": str_of(&request, "device_id"),
+                    });
+                    backup.entity_type = Some(ledger::T_CASH.into());
+                    backup.entity_id = Some(key);
+                    backup.till_id = str_of(&request, "till_id");
+                    ledger::local::commit_cash(tx, &backup, &row)?;
+                    return Ok(());
+                }
                 let row = serde_json::json!({
                     "id": key, "client_ref": key, "order_id": str_of(&request, "order_id"),
                     "till_id": str_of(&request, "till_id"), "amount": request.get("amount").cloned().unwrap_or(serde_json::json!(0)),
@@ -12753,6 +12778,34 @@ impl MadarCore {
         lines: Vec<orders::RefundLinePick>,
         approval: Option<approvals::ApprovalView>,
     ) -> Result<(), CoreError> {
+        self.refund_payment_approved(
+            order_id,
+            amount_minor,
+            method,
+            reason,
+            note,
+            lines,
+            approval,
+            None,
+        )
+        .await
+    }
+
+    /// [`Self::refund_order_lines_approved`] of one payment (`payment_id`, from
+    /// [`Self::hub_payments`]): a bill two tills were paid for. The money leaves
+    /// that till's drawer. `None` everywhere else.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn refund_payment_approved(
+        &self,
+        order_id: String,
+        amount_minor: i64,
+        method: String,
+        reason: String,
+        note: Option<String>,
+        lines: Vec<orders::RefundLinePick>,
+        approval: Option<approvals::ApprovalView>,
+        payment_id: Option<String>,
+    ) -> Result<(), CoreError> {
         if !self.is_authenticated() {
             return Err(CoreError::Unauthenticated {
                 detail: "not signed in".into(),
@@ -12762,6 +12815,14 @@ impl MadarCore {
             field: "order_id".into(),
             detail: "a refund names a SYNCED sale; a queued one has no server id yet".into(),
         })?;
+        let back = if self.hub_on() {
+            self.hub_payment_back(&self.sale_key(&order_id), payment_id.as_deref())?
+        } else {
+            None
+        };
+        let extra = back.as_ref().is_some_and(|b| b.extra);
+        // Its items were never sold twice: only the money goes back.
+        let lines = if extra { Vec::new() } else { lines };
         // A refund belongs to a drawer. Without an open shift there is nothing
         // to take the money out of, and the server refuses it — so refuse here
         // rather than queueing something that will dead-letter.
@@ -12771,6 +12832,8 @@ impl MadarCore {
                 detail: "a refund is cash leaving a drawer; open a shift first".into(),
             });
         };
+        let its_till = back.as_ref().and_then(|b| b.till.clone());
+        let drawer = its_till.unwrap_or_else(|| open_till.id.clone());
         let issued_at = self.corrected_now();
         // The key is the client's, so a retried drain lands once. Amount and
         // method are in it: two partial refunds of the same sale are two
@@ -12792,7 +12855,13 @@ impl MadarCore {
                 .map(|l| format!("{}x{}", l.order_item_id, l.qty))
                 .collect();
             of.sort();
-            format!("refund:{order_id}:{amount_minor}:{method}:{}", of.join(","))
+            let of = of.join(",");
+            match &payment_id {
+                Some(of_these) => {
+                    format!("refund:{order_id}:{amount_minor}:{method}:{of}:{of_these}")
+                }
+                None => format!("refund:{order_id}:{amount_minor}:{method}:{of}"),
+            }
         } else {
             String::new()
         };
@@ -12869,7 +12938,7 @@ impl MadarCore {
         // The till that took it (and any approval for it): a LAN peer relaying
         // the refund keeps that till's approval (MadarRust T1b, R4-S1).
         request.device_id = uuid::Uuid::parse_str(&self.lan_device_id()).ok().map(Some);
-        request.till_id = Some(Some(uuid::Uuid::parse_str(&open_till.id).map_err(
+        request.till_id = Some(Some(uuid::Uuid::parse_str(&drawer).map_err(
             |_| CoreError::Validation {
                 field: "till_id".into(),
                 detail: "the open shift has no server id".into(),
@@ -12882,7 +12951,7 @@ impl MadarCore {
             "client_ref": client_ref.to_string(),
             "order_id": order_id,
             "branch_id": open_till.branch_id,
-            "till_id": open_till.id,
+            "till_id": drawer,
             "amount": amount_minor,
             "method": request.method,
             "is_cash": ledger::local::is_cash_of(&methods, &request.method),
@@ -12893,6 +12962,31 @@ impl MadarCore {
             "created_at": issued_at.rfc3339_own(),
             "lines": line_rows,
         });
+        let what = if extra {
+            hub_ask::What::PaymentBack {
+                order_id: order_id.clone(),
+                row: (row["is_cash"] == true).then(|| {
+                    serde_json::json!({
+                        "id": client_ref.to_string(),
+                        "client_ref": client_ref.to_string(),
+                        "till_id": drawer,
+                        "amount": -amount_minor,
+                        "kind": "pay_out",
+                        "note": row["note"],
+                        "moved_by_name": row["issued_by_name"],
+                        "created_at": row["issued_at"],
+                        "device_id": self.lan_device_id(),
+                    })
+                }),
+            }
+        } else {
+            hub_ask::What::Refund { row }
+        };
+        let entity = match &what {
+            hub_ask::What::PaymentBack { row: None, .. } => None,
+            hub_ask::What::PaymentBack { .. } => Some(ledger::T_CASH),
+            _ => Some(ledger::T_REFUND),
+        };
         let cmd = orders::RefundOrderCommand {
             request,
             approval: approval.as_ref().map(approvals::approval_wire),
@@ -12902,34 +12996,38 @@ impl MadarCore {
             id: format!("{order_id}:refund:{client_ref}"),
             op_type: "refund_order".into(),
             idempotency_key: client_ref.to_string(),
-            payload: serde_json::to_string(&cmd)?,
+            payload: match &back {
+                Some(b) => {
+                    let of = Some(b.payment.as_str().into());
+                    let named = hub_run::beside(serde_json::to_string(&cmd)?, "payment_id", of);
+                    hub_run::beside(named, "payment_extra", b.extra.then(|| true.into()))
+                }
+                None => serde_json::to_string(&cmd)?,
+            },
             event_at: issued_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&order_id)?,
             user_id,
             clock_offset_ms,
             // Same reasoning as a void: the close must wait for it, or the
             // Z-report freezes a drawer that still counts money since given back.
-            till_id: Some(open_till.id),
-            entity_type: Some(ledger::T_REFUND.into()),
-            entity_id: Some(client_ref.to_string()),
+            till_id: Some(drawer.clone()),
+            entity_type: entity.map(str::to_string),
+            entity_id: entity.map(|_| client_ref.to_string()),
             ..Default::default()
         };
         let asked = hub_ask::Asked {
             op,
             facts: None,
-            what: hub_ask::What::Refund { row },
+            what,
         };
-        let okey = self
-            .store
-            .with_conn(|c| ledger::order_key_for(c, &order_id))?
-            .unwrap_or_else(|| order_id.clone());
+        let okey = self.sale_key(&order_id);
         let refund = client_ref.to_string();
         let gate = self
             .hub_ask_refund(
                 &hub_key,
                 &okey,
-                &refund,
-                amount_minor,
+                back.as_ref(),
+                (&refund, amount_minor),
                 &asked,
                 approval.as_ref(),
             )
@@ -12940,6 +13038,15 @@ impl MadarCore {
         self.hub_commit(&asked, going)?;
         self.send_in_background(vec![format!("{order_id}:refund:{client_ref}")]);
         Ok(())
+    }
+
+    /// The key of the sale's row on this device.
+    pub(crate) fn sale_key(&self, order_id: &str) -> String {
+        self.store
+            .with_conn(|c| ledger::order_key_for(c, order_id))
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| order_id.to_string())
     }
 
     /// Sweep ledger history past its retention window (`ledger::retention`), so

@@ -2704,6 +2704,8 @@ fn en(key: &str) -> Option<&'static str> {
         }
         "hub.device_here" => "That device is still working. Finish the payment there.",
         "hub.refund_first" => "This bill has a payment on it. Refund it instead.",
+        "hub.pick_payment" => "Two tills were paid for this bill. Which payment are you giving back?",
+        "hub.pick_payment_hint" => "The money leaves the drawer of the till that took it.",
         "hub.refund_too_big" => "That is more than what is left to refund.",
         "hub.refused" => "The shop's main device did not allow it. Refresh, then try again.",
         "hub.starting" => "Ready to charge in {seconds} s",
@@ -2734,6 +2736,10 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.charge_on_a_till" => {
             "A phone can't charge a bill without the shop's main device. Charge it on a till."
         }
+        "hub.charge_on" => {
+            "The shop's main device does not answer. Charge this bill on: {device}"
+        }
+        "hub.asking_far" => "Asking the main device through the internet...",
         "hub.say_why" => "Say why, in a few words.",
         "hub.charge_here" => "Charge it here anyway",
         "hub.charge_here_hint" => {
@@ -5901,6 +5907,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.reference_needed" => "اكتب رقم العملية من إيصال ماكينة الكارت.",
         "hub.device_here" => "الجهاز ده لسه شغال. كمّل الدفع عليه.",
         "hub.refund_first" => "الفاتورة دي عليها دفعة. اعمل استرجاع بدل الإلغاء.",
+        "hub.pick_payment" => "الفاتورة دي اتدفعت على كاشيرين. هترجّع أنهي دفعة؟",
+        "hub.pick_payment_hint" => "الفلوس بتخرج من درج الكاشير اللي أخدها.",
         "hub.refund_too_big" => "المبلغ أكبر من اللي باقي للاسترجاع.",
         "hub.refused" => "الجهاز الرئيسي للفرع ماسمحش بالعملية. حدّث الشاشة وجرّب تاني.",
         "hub.starting" => "جاهز للقبض بعد {seconds} ث",
@@ -5931,6 +5939,10 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.charge_on_a_till" => {
             "الموبايل مايقدرش يقبض فاتورة من غير الجهاز الرئيسي للفرع. اقبضها على الكاشير."
         }
+        "hub.charge_on" => {
+            "الجهاز الرئيسي للفرع مابيردش. اقبض الفاتورة دي على: {device}"
+        }
+        "hub.asking_far" => "بيسأل الجهاز الرئيسي عن طريق الإنترنت...",
         "hub.say_why" => "اكتب السبب في كلمتين.",
         "hub.charge_here" => "اقبض هنا برضه",
         "hub.charge_here_hint" => {

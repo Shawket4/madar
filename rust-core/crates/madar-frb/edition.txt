@@ -129,6 +129,7 @@ give_booking_table
 has_permission
 hold_cart
 hold_cart_on_table
+hub_asking
 hub_bills
 hub_card_started
 hub_charge
@@ -139,6 +140,7 @@ hub_let_go
 hub_let_me_in
 hub_my_open_till
 hub_new_secret
+hub_payments
 hub_release_bill
 hub_resolve_payment
 hub_setup
