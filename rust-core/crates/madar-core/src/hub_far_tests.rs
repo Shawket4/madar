@@ -292,7 +292,14 @@ async fn with_the_hub_off_or_no_phone_nothing_of_it_exists() {
     seed_methods(&core);
     let t = open_till(&core).await;
     let bill = fire(&core, 5_000).await;
-    send(&[&core], 5).await;
+    // Until the bill has landed, by the queue and not by the clock: one read at
+    // the very moment it lands can miss it.
+    for _ in 0..500 {
+        if !core.store.pending().unwrap().iter().any(|r| r.id == bill) {
+            break;
+        }
+        send(&[&core], 1).await;
+    }
     let rows = core.list_outbox().unwrap();
     let fired = rows.iter().find(|r| r.id == bill);
     assert!(
