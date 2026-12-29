@@ -1,6 +1,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show LinkedCustomerRow, afterPaymentWord;
+import 'package:feature_checkout/feature_checkout.dart'
+    show LinkedCustomerRow, afterPaymentWord;
 import 'package:feature_incoming/src/online_segment.dart'
     show onlinePaysLabel, wasWithLabel;
 import 'package:feature_incoming/src/widgets.dart'
