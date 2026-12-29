@@ -966,6 +966,19 @@ impl Store {
         Ok(rows)
     }
 
+    /// This device's fires and rounds, whatever became of them (a sent one is
+    /// kept a while).
+    pub(crate) fn fires(&self) -> CoreResult<Vec<OutboxItem>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLS} FROM outbox WHERE op_type IN ('open_ticket','ticket_add_round') ORDER BY seq ASC"
+        ))?;
+        let rows = stmt
+            .query_map([], map_item)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     /// Dead ops the server never gave an answer to: it kept failing until they
     /// were given up, so what they say happened stands (a refusal clears
     /// `failing_since`).

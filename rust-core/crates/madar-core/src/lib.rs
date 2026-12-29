@@ -1625,6 +1625,7 @@ impl MadarCore {
                     {
                         self.retract_kitchen_projection(&item);
                     }
+                    self.restore_to_kitchen(&item);
                     // A dead open_till is transport/auth (the server never refuses
                     // one): it holds only its own till's ops until retried with
                     // `requeue_dead_for_till`, and the teller keeps selling.
@@ -1644,6 +1645,7 @@ impl MadarCore {
                     self.store
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} refused: {err}", item.op_type));
+                    self.restore_to_kitchen(&item);
                 }
                 // The signed-in person's account is gone (P1): they are signed
                 // out with words, the op waits (uncounted) for whoever signs in
@@ -4815,6 +4817,12 @@ impl LanBridge {
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
             }
+            // The server refused a void: the food is still to be made.
+            "kitchen.restored" => {
+                if let Some(id) = e.key.strip_prefix(RESTORE_KEY) {
+                    lan_kds_call_back(&self.store, id);
+                }
+            }
             // What the kitchen has on paper, and what did not come out.
             "paper.waiting" | "paper.state" => {
                 kitchen_papers::hear(
@@ -4845,6 +4853,12 @@ impl LanBridge {
                 }
             }
             _ => {}
+        }
+        // A peer's void: what the server had already sent comes off this board
+        // now, not when the void lands.
+        if let Some(op) = &e.replay_op {
+            let off = called_off_by(&self.store, &self.branch_id, op);
+            lan_kds_call_off(&self.store, &self.branch_id, &off);
         }
         if announce {
             if let Some(l) = self
@@ -5174,6 +5188,102 @@ fn lan_kds_note_tap(store: &store::Store, branch: &str, line: &str) {
     });
     if let (Ok(()), Ok(j)) = (noted, serde_json::to_string(&seqs)) {
         let _ = store.kv_put(LAN_KDS_TAP_SEQ, &j);
+    }
+}
+
+/// The LAN key of a kitchen ticket or dish put back (`kitchen.restored`): the
+/// void that called it off was refused.
+const RESTORE_KEY: &str = "krestore:";
+
+/// kv key: the kitchen tickets and dishes a void called off before it reached
+/// the server (`{id: feed seq of the ticket's row when that was known}`).
+const LAN_KDS_CALLED_OFF: &str = "cache:kds:lan:called_off";
+
+fn lan_kds_called_off(store: &store::Store) -> std::collections::BTreeMap<String, i64> {
+    store
+        .kv_get(LAN_KDS_CALLED_OFF)
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+/// What a void (its replay envelope) takes off the kitchen, out of the rows the
+/// server had already sent here: the tickets of a sale or a bill, the dishes of
+/// a bill's line. Nothing for any other op.
+fn called_off_by(store: &store::Store, branch: &str, envelope: &str) -> Vec<String> {
+    let Ok(env) = serde_json::from_str::<serde_json::Value>(envelope) else {
+        return Vec::new();
+    };
+    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
+    let (source, line) = match env.get("op").and_then(|o| o.as_str()) {
+        Some("void_order") => (s(&env, "order_id"), None),
+        Some("void_open_ticket") => (s(&env, "ticket_id"), None),
+        Some("void_ticket_line") => (None, s(&env, "item_id")),
+        _ => return Vec::new(),
+    };
+    // A sale is also known by the key it was rung under, which names its ticket.
+    let own = source.as_deref().and_then(kds::derive_kitchen_ticket_id);
+    let mut ids = Vec::new();
+    for t in sync_pull::rows_of_type(store, branch, "kitchen_ticket") {
+        let id = s(&t, "id");
+        if (source.is_some() && s(&t, "source_id") == source) || (own.is_some() && id == own) {
+            ids.extend(id);
+        }
+        if line.is_some() {
+            let dishes = t.get("items").and_then(|i| i.as_array());
+            ids.extend(
+                dishes
+                    .into_iter()
+                    .flatten()
+                    .filter(|d| s(d, "open_ticket_item_id") == line)
+                    .filter_map(|d| s(d, "id")),
+            );
+        }
+    }
+    ids
+}
+
+/// Take tickets or dishes of the server's rows off the board. A newer row knows
+/// better, and so does the server's refusal ([`RESTORE_KEY`]): work that stands
+/// is never kept from the cook. What has left the board is forgotten.
+fn lan_kds_call_off(store: &store::Store, branch: &str, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    let mut off = lan_kds_called_off(store);
+    let noted = store.with_conn(|c| {
+        let mut row = c.prepare_cached(
+            "SELECT MAX(MAX(seq, COALESCE(peer_seq, 0))) FROM sync_rows
+              WHERE branch_id=?1 AND type='kitchen_ticket' AND instr(data, ?2) > 0",
+        )?;
+        let mut seq_of = |id: &str| row.query_row([branch, id], |r| r.get::<_, Option<i64>>(0));
+        for id in ids {
+            if !lan_sync::log_has(c, &format!("{RESTORE_KEY}{id}"))? {
+                if let Some(seq) = seq_of(id)? {
+                    off.insert(id.clone(), seq);
+                }
+            }
+        }
+        for id in off.keys().cloned().collect::<Vec<_>>() {
+            if seq_of(&id)?.is_none() {
+                off.remove(&id);
+            }
+        }
+        Ok(())
+    });
+    if let (Ok(()), Ok(j)) = (noted, serde_json::to_string(&off)) {
+        let _ = store.kv_put(LAN_KDS_CALLED_OFF, &j);
+    }
+}
+
+/// Put a called-off ticket or dish back on the board.
+fn lan_kds_call_back(store: &store::Store, id: &str) {
+    let mut off = lan_kds_called_off(store);
+    if off.remove(id).is_some() {
+        if let Ok(j) = serde_json::to_string(&off) {
+            let _ = store.kv_put(LAN_KDS_CALLED_OFF, &j);
+        }
     }
 }
 
@@ -9427,6 +9537,7 @@ impl MadarCore {
         }
         if removed {
             self.retract_kitchen_projection(&dead);
+            self.restore_to_kitchen(&dead);
         }
         Ok(removed)
     }
@@ -9588,17 +9699,64 @@ impl MadarCore {
 
     /// Drop this device's LAN copy of a kitchen ticket and tell the LAN.
     fn withdraw_kitchen_ticket(&self, kt: &str) {
+        lan_kds_drop(&self.store, kt, self.corrected_now_ms());
+        self.tell_kitchens(
+            format!("{RETRACT_KEY}{kt}"),
+            "kitchen.retracted",
+            serde_json::json!({ "kitchen_ticket_id": kt }),
+        );
+    }
+
+    /// A void made here (its replay envelope) takes what the server had sent
+    /// off this device's own board; its peers do the same when they hear it.
+    /// A ticket called off whole is withdrawn too, for a peer that knows it by
+    /// its LAN copy only.
+    fn call_off_in_kitchen(&self, void: serde_json::Value) {
         let Ok(branch) = self.session_branch_id() else {
             return;
         };
-        lan_kds_drop(&self.store, kt, self.corrected_now_ms());
-        let msg_id = format!("{RETRACT_KEY}{kt}");
-        let data = serde_json::json!({ "kitchen_ticket_id": kt }).to_string();
+        let ids = called_off_by(&self.store, &branch, &void.to_string());
+        lan_kds_call_off(&self.store, &branch, &ids);
+        if void["op"] != "void_ticket_line" {
+            for kt in &ids {
+                self.withdraw_kitchen_ticket(kt);
+            }
+        }
+        self.store.emit_changes([changes::KITCHEN]);
+    }
+
+    /// The server refused a void, or it was thrown away: what it called off is
+    /// back on this board and on every board that heard it, to be made.
+    pub(crate) fn restore_to_kitchen(&self, item: &store::OutboxItem) {
+        if !matches!(
+            item.op_type.as_str(),
+            "void_order" | "void_ticket" | "void_ticket_line"
+        ) {
+            return;
+        }
+        let (Ok(branch), Ok((void, _))) = (self.session_branch_id(), self.replay_envelope(item))
+        else {
+            return;
+        };
+        for id in called_off_by(&self.store, &branch, &void.to_string()) {
+            lan_kds_call_back(&self.store, &id);
+            let data = serde_json::json!({ "id": id });
+            self.tell_kitchens(format!("{RESTORE_KEY}{id}"), "kitchen.restored", data);
+        }
+        self.store.emit_changes([changes::KITCHEN]);
+    }
+
+    /// Log a word to the kitchen screens under its own key, once, and send it.
+    fn tell_kitchens(&self, msg_id: String, event: &'static str, data: serde_json::Value) {
+        let Ok(branch) = self.session_branch_id() else {
+            return;
+        };
+        let data = data.to_string();
         let at = self.corrected_now_ms();
         let entry = lan_sync::LogEntry {
             key: msg_id.clone(),
             topic: "kitchen".into(),
-            event_type: "kitchen.retracted".into(),
+            event_type: event.into(),
             data: data.clone(),
             replay_op: None,
             origin: self.lan_device_id(),
@@ -9613,7 +9771,7 @@ impl MadarCore {
         {
             rt.spawn(async move {
                 relay
-                    .publish_with_id(msg_id, "kitchen", "kitchen.retracted", data, None, at)
+                    .publish_with_id(msg_id, "kitchen", event, data, None, at)
                     .await;
             });
         }
@@ -12448,6 +12606,9 @@ impl MadarCore {
             let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
             self.withdraw_kitchen_ticket(&kt);
         }
+        for id in [&okey, &order_id] {
+            self.call_off_in_kitchen(serde_json::json!({ "op": "void_order", "order_id": id }));
+        }
         self.cancel_sale_papers(&order_id);
         self.send_in_background(vec![format!("{order_id}:void")]);
         Ok(())
@@ -13303,15 +13464,18 @@ impl MadarCore {
             till_id: None,
             ..Default::default()
         })?;
-        // What of the bill is still on its way: the kitchen screens that heard
-        // it over the shop's network let it go now, not when the void lands.
+        // The kitchen screens let the whole bill go now, not when the void
+        // lands: what the server had sent them, and what they heard over the
+        // shop's network, still on its way or sent a moment ago.
+        let server_id = self.server_ticket_id(&ticket_id);
+        self.call_off_in_kitchen(
+            serde_json::json!({ "op": "void_open_ticket", "ticket_id": server_id }),
+        );
         let own = self.store.id_map_client("open_ticket", &ticket_id)?;
-        for item in self.store.pending()? {
+        for item in self.store.fires()? {
             let of = serde_json::from_str::<serde_json::Value>(&item.payload).unwrap_or_default();
             let of = of["ticket_id"].as_str();
-            if matches!(item.op_type.as_str(), "open_ticket" | "ticket_add_round")
-                && (of == Some(ticket_id.as_str()) || (of.is_some() && of == own.as_deref()))
-            {
+            if of == Some(ticket_id.as_str()) || (of.is_some() && of == own.as_deref()) {
                 self.retract_kitchen_projection(&item);
             }
         }
@@ -13383,6 +13547,9 @@ impl MadarCore {
             till_id: None,
             ..Default::default()
         })?;
+        self.call_off_in_kitchen(
+            serde_json::json!({ "op": "void_ticket_line", "item_id": item_id }),
+        );
         self.cancel_bill_papers(bill.as_ref(), &ticket_id, Some(&item_id));
         self.send_in_background(vec![op_id.clone()]);
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))

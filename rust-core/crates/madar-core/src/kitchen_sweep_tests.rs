@@ -2094,6 +2094,160 @@ async fn a_round_fired_here_offline_is_on_this_tills_own_board() {
     assert_eq!(dishes, ["Burger"]);
 }
 
+// ── Voided with the internet down, after the server had sent it ─────────────
+
+/// A cola and a tea the server has on the kitchen board: a bill's round, or
+/// the sale `id` was rung under.
+fn sent_by_the_server(id: &str, source_type: &str) -> serde_json::Value {
+    let kt = kds::derive_kitchen_ticket_id(id).unwrap();
+    let dish = |i: usize, name: &str| {
+        serde_json::json!({ "id": kds::derive_kitchen_item_id(&kt, i), "qty": 1, "bumped": false,
+            "open_ticket_item_id": uid(&format!("bill-{name}")), "line": { "name": name, "qty": 1 } })
+    };
+    serde_json::json!({ "id": kt, "branch_id": testkit::BRANCH, "status": "firing", "source_type": source_type,
+        "source_id": id, "round_number": 1, "created_at": rfc(now_ms()), "items": [dish(0, "Cola"), dish(1, "Tea")] })
+}
+
+/// The dishes a cook is still asked to make.
+async fn to_make(core: &MadarCore) -> Vec<String> {
+    core.kds_board(None)
+        .await
+        .unwrap()
+        .into_iter()
+        .flat_map(|t| t.ticket.items)
+        .filter(|l| !l.bumped)
+        .map(|l| l.name)
+        .collect()
+}
+
+/// Everything a till said on the shop's network about a void. `old_till`: one
+/// that sends its void and no word to the kitchen screens.
+fn said_of_a_void(till: &MadarCore, old_till: bool) -> Vec<lan_sync::LogEntry> {
+    till.lan_log_own_queue();
+    let mut said = Vec::new();
+    for event in ["order.voided", "ticket.voided", "ticket.line_voided"] {
+        said.extend(logged(till, event));
+    }
+    if !old_till {
+        said.extend(logged(till, "kitchen.retracted"));
+    }
+    said
+}
+
+/// A void made with the internet down takes off every board what the SERVER
+/// had already sent there: a whole sale or bill, or the one dish; from an old
+/// till too. The rest of the bill is still made, and so is a dish on a row the
+/// server changed since.
+#[tokio::test]
+async fn a_void_made_offline_takes_the_servers_ticket_off_the_kitchen_screens() {
+    let id = uid("the-bill");
+    for (void, left) in [
+        ("sale", vec![]),
+        ("bill", vec![]),
+        ("dish", vec!["Tea".to_string()]),
+    ] {
+        for old_till in [false, true] {
+            let source = if void == "sale" {
+                "order"
+            } else {
+                "open_ticket"
+            };
+            let till = testkit::offline_core("http://127.0.0.1:1", "").await;
+            let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+            for core in [&till, &screen] {
+                seed_rows(core, &[("kitchen_ticket", sent_by_the_server(&id, source))]);
+            }
+            let reason = "mistake".to_string();
+            let ok = |cap| Some(crate::trust_tests::approval(cap));
+            match void {
+                "sale" => till
+                    .void_order_approved(id.clone(), reason, None, true, ok("orders.void"))
+                    .await
+                    .unwrap(),
+                "bill" => {
+                    till.void_ticket(id.clone(), Some(reason), ok("tickets.void"))
+                        .await
+                        .unwrap();
+                }
+                _ => {
+                    let cola = uid("bill-Cola");
+                    till.void_ticket_line(id.clone(), cola, Some(reason), ok("tickets.void"))
+                        .await
+                        .unwrap();
+                }
+            }
+            assert_eq!(to_make(&till).await, left, "{void}: the till's own board");
+            let b = bridge(&screen, Arc::new(Heard::default()));
+            assert_eq!(to_make(&screen).await, ["Cola", "Tea"]);
+            lan::LanInbound::lan_sync(&b, &offer(said_of_a_void(&till, old_till)));
+            assert_eq!(to_make(&screen).await, left, "{void}, old till: {old_till}");
+            screen
+                .store
+                .with_conn(|c| Ok(c.execute("UPDATE sync_rows SET seq=9", [])?))
+                .unwrap();
+            assert_eq!(to_make(&screen).await, ["Cola", "Tea"], "a newer row");
+        }
+    }
+}
+
+/// A void the server refuses (the bill was paid meanwhile) puts the food back
+/// on every board, whichever word a board hears first; one the server never
+/// answered does not.
+#[tokio::test]
+async fn a_refused_void_puts_the_food_back_on_the_kitchen_screens() {
+    let id = uid("the-bill");
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            StubResponse::json(
+                409,
+                serde_json::json!({ "error": "This bill is paid", "code": "TICKET_SETTLED" }),
+            )
+        })
+    })
+    .await;
+    let mut said = Vec::new();
+    for refused in [false, true] {
+        let till = if refused {
+            testkit::online_core(&stub.base, "").await
+        } else {
+            testkit::offline_core("http://127.0.0.1:1", "").await
+        };
+        seed_rows(
+            &till,
+            &[("kitchen_ticket", sent_by_the_server(&id, "open_ticket"))],
+        );
+        let approval = Some(crate::trust_tests::approval("tickets.void"));
+        till.void_ticket(id.clone(), Some("mistake".into()), approval)
+            .await
+            .unwrap();
+        if refused {
+            drain_to_the_end(&till, &format!("{id}:void"), false).await;
+            assert_eq!(to_make(&till).await, ["Cola", "Tea"]);
+            said.push(logged(&till, "kitchen.restored"));
+            assert_eq!(said[1].len(), 1);
+        } else {
+            assert!(to_make(&till).await.is_empty());
+            said.push(said_of_a_void(&till, false));
+        }
+    }
+    for back_first in [false, true] {
+        let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+        seed_rows(
+            &screen,
+            &[("kitchen_ticket", sent_by_the_server(&id, "open_ticket"))],
+        );
+        let b = bridge(&screen, Arc::new(Heard::default()));
+        let mut words = said.clone();
+        if back_first {
+            words.reverse();
+        }
+        for w in words {
+            lan::LanInbound::lan_sync(&b, &offer(w));
+        }
+        assert_eq!(to_make(&screen).await, ["Cola", "Tea"]);
+    }
+}
+
 // ── A combo's chits after its receipt ───────────────────────────────────────
 
 /// A combo sold at the counter printed one chit, where its FIRST dish goes:

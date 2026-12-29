@@ -570,6 +570,14 @@ impl MadarCore {
                     .any(|l| at_station(l.station_id.as_deref()).as_deref() == Some(st))
             })
         };
+        // What a void took off before it reached the server, until the server's
+        // row is newer than that.
+        let row_seqs = self.kitchen_row_seqs(&branch);
+        let off = crate::lan_kds_called_off(&self.store);
+        let called_off = |id: &str, ticket: &str| {
+            off.get(id)
+                .is_some_and(|seq| row_seqs.get(ticket).is_none_or(|r| r <= seq))
+        };
         let finished_since = now_ms - kds::FINISHED_WINDOW_MS;
         let mut open: Vec<madar_api::models::KitchenTicketView> = Vec::new();
         let mut finished: Vec<kds::KdsBoardTicket> = Vec::new();
@@ -585,7 +593,8 @@ impl MadarCore {
             let Ok(t) = serde_json::from_value::<madar_api::models::KitchenTicketView>(v) else {
                 continue;
             };
-            if t.status == "voided" {
+            let id = t.id.to_string();
+            if t.status == "voided" || called_off(&id, &id) {
                 continue;
             }
             match closed_at {
@@ -652,7 +661,6 @@ impl MadarCore {
         let heard = self.heard_taps();
         let mut bumps = self.pending_bumps();
         bumps.retain(|(line, _)| !heard.contains_key(line));
-        let row_seqs = self.kitchen_row_seqs(&branch);
         let lay_taps = |t: &mut kds::KdsTicketView| {
             let row = row_seqs.get(&t.id);
             let mut taps = bumps.clone();
@@ -676,6 +684,19 @@ impl MadarCore {
             }
         }
         out.extend(back);
+        // A dish taken off its bill is not cooked; one already made stays, as at
+        // the server.
+        out.retain_mut(|t| {
+            let (ticket, dishes) = (t.id.clone(), t.items.len());
+            t.items.retain(|l| l.bumped || !called_off(&l.id, &ticket));
+            if t.items.len() == dishes {
+                return true;
+            }
+            if t.items.iter().all(|l| l.bumped) {
+                t.status = "ready".into();
+            }
+            !t.items.is_empty() && works_here(t, true)
+        });
         kds::sort_feed(&mut out);
         Ok((out, done))
     }
