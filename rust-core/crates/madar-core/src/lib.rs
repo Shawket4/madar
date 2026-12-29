@@ -8722,13 +8722,11 @@ impl MadarCore {
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
         let mut view = held::layout(&self.store, &self.lan_device_id())?;
         // A booking says "seated" until it ends; the table says who is there.
-        // Freed with nothing on it, it is empty: the party is in Arrivals only.
-        let taken = self.occupied_tables()?;
+        // Once their party has left it is empty, or somebody else's: neither
+        // is shown under their name.
         for t in view.tables.iter_mut() {
-            if t.status == "free"
-                && t.booking_status.as_deref() == Some("seated")
-                && t.held_order_id.is_none()
-                && !taken.contains(&t.id)
+            if t.booking_status.as_deref() == Some("seated")
+                && !t.booking_id.as_deref().is_some_and(|b| self.sits_there(b, &t.id))
             {
                 t.no_booking();
             }

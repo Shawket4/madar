@@ -3056,7 +3056,7 @@ dependencies = [
 [[package]]
 name = "madar-authz"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "argon2",
  "serde",
@@ -3067,7 +3067,7 @@ dependencies = [
 [[package]]
 name = "madar-catalog"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "madar-money",
  "madar-units",
@@ -3085,17 +3085,23 @@ dependencies = [
  "futures-util",
  "hmac",
  "image",
- "libc",
  "madar-api",
  "madar-authz",
  "madar-catalog",
  "madar-dawam",
+ "madar-delivery",
  "madar-diag",
  "madar-flow",
+ "madar-hub",
+ "madar-hub-run",
  "madar-ids",
+ "madar-link",
  "madar-loyalty",
  "madar-money",
+ "madar-outbox",
  "madar-plan",
+ "madar-seating",
+ "madar-stay",
  "madar-sync",
  "madar-till",
  "madar-time",
@@ -3105,6 +3111,7 @@ dependencies = [
  "reqwest",
  "rusqlite",
  "rust_decimal",
+ "rustix",
  "rustls",
  "ruzstd",
  "sentry",
@@ -3116,18 +3123,29 @@ dependencies = [
  "tokio",
  "uuid",
  "webpki-roots",
+ "windows-sys 0.61.2",
  "zip",
 ]
 
 [[package]]
 name = "madar-dawam"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "madar-time",
  "rust_decimal",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "madar-delivery"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
+dependencies = [
+ "madar-time",
+ "serde",
+ "uuid",
 ]
 
 [[package]]
@@ -3151,7 +3169,7 @@ dependencies = [
 [[package]]
 name = "madar-flow"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "madar-time",
  "serde",
@@ -3159,16 +3177,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "madar-hub"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
+dependencies = [
+ "madar-flow",
+ "madar-sync",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "uuid",
+]
+
+[[package]]
+name = "madar-hub-run"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
+dependencies = [
+ "madar-flow",
+ "madar-hub",
+ "madar-link",
+ "madar-sync",
+ "madar-time",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "madar-ids"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "madar-kitchen-desktop"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "madar_kitchen_ffi",
  "serde",
@@ -3179,9 +3227,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "madar-link"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
+dependencies = [
+ "madar-hub",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "madar-loyalty"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "serde",
 ]
@@ -3189,7 +3251,7 @@ dependencies = [
 [[package]]
 name = "madar-money"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "madar-authz",
  "madar-time",
@@ -3198,18 +3260,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "madar-outbox"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "madar-time",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "madar-plan"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "madar-authz",
  "serde",
 ]
 
 [[package]]
+name = "madar-seating"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
+
+[[package]]
+name = "madar-stay"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "madar-sync"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "serde",
  "serde_json",
@@ -3220,7 +3307,7 @@ dependencies = [
 [[package]]
 name = "madar-till"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "madar-money",
  "madar-time",
@@ -3230,7 +3317,7 @@ dependencies = [
 [[package]]
 name = "madar-time"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "jiff",
  "jiff-tzdb",
@@ -3241,7 +3328,7 @@ dependencies = [
 [[package]]
 name = "madar-units"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.29.0#90c6136a09cca892a29d19f19451296784a5471c"
+source = "git+https://github.com/Shawket4/madar-shared?rev=df4751675b3373259a7e981576fdb919b7dbfd7c#df4751675b3373259a7e981576fdb919b7dbfd7c"
 dependencies = [
  "serde",
 ]
@@ -7353,6 +7440,7 @@ version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13c156562582aa81c60cb29407084cdb54c4164760106ab78e6c5b0858cf64e"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 

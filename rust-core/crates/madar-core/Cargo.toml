@@ -22,58 +22,58 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 [dependencies]
 # Permission decisions, shared with the backend: one crate in madar-shared,
 # pinned by the same tag in both repos (bump them together; see madar-shared's README).
-madar-authz = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-authz = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Money rules the server runs too (tax engine, refund split, staff pool/comp,
 # reward cover, POS-metrics average): one copy, in madar-shared, same tag.
-madar-money = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-money = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Business-day rules the server runs too (week start, business date, YYMMDD,
 # day bounds with the DST-gap rule), same tag. Also every date and instant the
 # core holds (`time`'s types, re-exported) and how each is written and read,
 # byte for byte as chrono did (`madar_time::wire` / `ser`); zones are its `Tz`.
-madar-time = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # /sync/pull contract pieces the server runs too (type lists, ledger
 # classification, the R-checksum, kitchen UUIDv5 ids), same tag.
-madar-sync = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-sync = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # A till's drawer / Z report fold, the carryover picker and close
 # reconciliation, the server's rules (its SQL is pinned to them), same tag.
-madar-till = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-till = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Inventory units and conversion, the server's rule (a waste is converted and
 # judged with it), same tag.
-madar-units = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-units = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Which free tables a party gets: the server books by it, the till suggests by it.
-madar-seating = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-seating = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # The canonical phone, order-ref formats and the member card token, the
 # server's, same tag.
-madar-ids = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-ids = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Dawam rules the server runs too (the geofence, the pay period, the offline
 # stamp's shape), same tag.
-madar-dawam = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-dawam = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # How a sale line is priced from the catalogue (size, swaps, add-ons, optional
 # fields): the server's rule, run over the menu mirror, same tag.
-madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-catalog = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Which rewards a sale may take: the server's rules, trimming here, same tag.
-madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Diagnostics dumps: copy, seal and upload the store (no core dependency).
 madar-diag = { path = "../madar-diag" }
 # The outbox table and the pump that sends it (no core dependency).
 madar-outbox = { path = "../madar-outbox" }
-madar-plan = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-plan = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # The order flow (paid, preparing, ready, handed over): the fold over a unit's
 # events, the late rule, the online mapping and the ids a till derives offline.
 # The server folds with the same crate, same tag.
-madar-flow = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-flow = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # Orders the shop's own riders carry: who has one now, what they owe at the
 # count, the number on the bag and the bodies the rider endpoints take; the
 # server's rules, same tag.
-madar-delivery = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-delivery = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # How long a table is taken: the one rule the server, the tills and the
 # dashboards run (vectors: madar_stay::vectors::STAY).
-madar-stay = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
+madar-stay = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
 # The branch hub: who it is and what it decides, and the encrypted links between
 # the branch's devices (their keys, the server's signed list, TLS 1.3 on ring).
-madar-hub = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0" }
-madar-link = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0", features = ["net"] }
-madar-hub-run = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.31.0", features = ["sqlite"] }
+madar-hub = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c" }
+madar-link = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c", features = ["net"] }
+madar-hub-run = { git = "https://github.com/Shawket4/madar-shared", rev = "df4751675b3373259a7e981576fdb919b7dbfd7c", features = ["sqlite"] }
 # Proc-macro UniFFI (no .udl). "cli" gates uniffi_bindgen_main for the bin below;
 # "tokio" lets us export `async fn`s with `async_runtime = "tokio"`.
 uniffi = { version = "0.32", features = ["cli", "tokio"], optional = true }

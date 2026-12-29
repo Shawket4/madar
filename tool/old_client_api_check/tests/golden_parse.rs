@@ -44,6 +44,8 @@ const RELEASE: &str = if cfg!(any(feature = "v050", feature = "v051")) {
     "v0.28.0"
 } else if cfg!(feature = "v0300") {
     "v0.30.0"
+} else if cfg!(feature = "v0310") {
+    "v0.31.0"
 } else {
     "none"
 };

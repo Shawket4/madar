@@ -468,6 +468,13 @@ async fn a_booked_party_that_paid_offline_is_not_asked_after() {
     };
     // The plan says what the table says: free, for anybody.
     assert_eq!(shown(&core), ("free".into(), None, None));
+    // Somebody else sits down there: not under the first party's name.
+    let said = |status, at| {
+        held::set_table_state_local(&core.store, T4, Some(status), None, false, at).unwrap()
+    };
+    said("seated", Some("2099-12-31T18:00:00Z"));
+    assert_eq!(shown(&core), ("seated".into(), None, None));
+    said("free", None);
     core.cart_add(Some(T4.into()), STEAK.into(), "Steak".into(), 15_000)
         .unwrap();
     core.fire_ticket(
