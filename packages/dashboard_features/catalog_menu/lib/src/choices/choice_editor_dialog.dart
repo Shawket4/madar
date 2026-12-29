@@ -279,7 +279,11 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
                     e.logicalKey == LogicalKeyboardKey.numpadEnter
                 ? KeyEventResult.skipRemainingHandlers
                 : KeyEventResult.ignored,
-            child: body,
+            // The save closes the editor: nothing typed meanwhile could be kept.
+            child: ExcludeFocus(
+              excluding: s.saving,
+              child: AbsorbPointer(absorbing: s.saving, child: body),
+            ),
           ),
         ],
       ),

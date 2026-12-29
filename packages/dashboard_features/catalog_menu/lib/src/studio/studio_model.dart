@@ -433,6 +433,7 @@ class AttachDraft {
     this.legacyAddonType,
     this.max,
     this.includedOptionIds,
+    this.typed = false,
   });
 
   final String groupId;
@@ -448,6 +449,9 @@ class AttachDraft {
   final num? max;
   final bool isRequired;
 
+  /// How many was typed in its "Between" boxes (`DraftPick.typed`).
+  final bool typed;
+
   /// Null = every option of the group is offered.
   final List<String>? includedOptionIds;
   final List<AttachOption> allOptions;
@@ -456,6 +460,7 @@ class AttachDraft {
     num? min,
     num? Function()? max,
     bool? isRequired,
+    bool? typed,
     List<String>? Function()? includedOptionIds,
   }) => AttachDraft(
     groupId: groupId,
@@ -466,6 +471,7 @@ class AttachDraft {
     min: min ?? this.min,
     max: max == null ? this.max : max(),
     isRequired: isRequired ?? this.isRequired,
+    typed: typed ?? this.typed,
     includedOptionIds: includedOptionIds == null
         ? this.includedOptionIds
         : includedOptionIds(),

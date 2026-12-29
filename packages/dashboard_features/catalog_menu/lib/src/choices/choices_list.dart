@@ -45,7 +45,8 @@ DraftPick pickOf({
   required num min,
   required num? max,
   required bool isRequired,
-}) => DraftPick(min: isRequired && min < 1 ? 1 : min, max: max);
+  bool typed = false,
+}) => DraftPick(min: isRequired && min < 1 ? 1 : min, max: max, typed: typed);
 
 /// The rule in words: "Exactly one", "1 to 3", "At least 2".
 String pickText(Translator t, DraftPick p) => switch (p.preset) {

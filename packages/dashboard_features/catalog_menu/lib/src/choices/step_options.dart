@@ -44,7 +44,7 @@ class StepOptions extends ConsumerWidget {
 
     void setPick(DraftPick p) => ctl.edit((x) => x.copyWith(pick: p));
 
-    final preset = pick.preset;
+    final preset = pick.shown;
     final activeNames = [
       for (final o in d.options)
         if (o.isActive && o.name.trim().isNotEmpty) o,
@@ -217,7 +217,11 @@ class StepOptions extends ConsumerWidget {
                       grouped: false,
                       semanticLabel: t('choices.options.between'),
                       onChanged: (v) => setPick(
-                        DraftPick(min: dashWhole(v) ?? 0, max: pick.max),
+                        DraftPick(
+                          min: dashWhole(v) ?? 0,
+                          max: pick.max,
+                          typed: true,
+                        ),
                       ),
                     ),
                   ),
@@ -236,8 +240,13 @@ class StepOptions extends ConsumerWidget {
                       allowEmpty: true,
                       emptyLabel: t('choices.options.noMax'),
                       semanticLabel: t('choices.options.and'),
-                      onChanged: (v) =>
-                          setPick(DraftPick(min: pick.min, max: dashWhole(v))),
+                      onChanged: (v) => setPick(
+                        DraftPick(
+                          min: pick.min,
+                          max: dashWhole(v),
+                          typed: true,
+                        ),
+                      ),
                     ),
                   ),
                 ],

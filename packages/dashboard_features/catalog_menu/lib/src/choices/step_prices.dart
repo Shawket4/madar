@@ -58,7 +58,9 @@ class StepPrices extends ConsumerWidget {
       'choices.prices.costs',
       args: {
         'amount': '${amountText(amount)} $unit'.trim(),
-        'price': money(((a?.pricePerUnit ?? 0) * amount).round()),
+        'price': amount.isNaN
+            ? '…'
+            : money(((a?.pricePerUnit ?? 0) * amount).round()),
       },
     );
 

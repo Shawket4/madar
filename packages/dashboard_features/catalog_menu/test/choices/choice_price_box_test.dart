@@ -3,43 +3,9 @@
 // 0.00 under the cursor, and Save waits while the box holds no amount.
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
-
-/// Focuses the box [key] and types [chars] one key at a time at the cursor;
-/// `<` is Backspace.
-Future<void> _typeKeys(DashHarness h, String key, String chars) async {
-  final editable = find.descendant(
-    of: byKey(key),
-    matching: find.byType(EditableText),
-  );
-  await h.tester.ensureVisible(editable);
-  await h.tester.tap(editable);
-  await h.tester.pump();
-  var first = true;
-  for (final ch in chars.split('')) {
-    final v = h.tester
-        .state<EditableTextState>(editable)
-        .currentTextEditingValue;
-    final sel = first || !v.selection.isValid
-        ? TextSelection(baseOffset: 0, extentOffset: v.text.length)
-        : v.selection;
-    first = false;
-    final back = ch == '<';
-    final from = back && sel.isCollapsed
-        ? (sel.start - 1).clamp(0, v.text.length)
-        : sel.start;
-    h.tester.testTextInput.updateEditingValue(
-      TextEditingValue(
-        text: v.text.replaceRange(from, sel.end, back ? '' : ch),
-        selection: TextSelection.collapsed(offset: back ? from : sel.start + 1),
-      ),
-    );
-    await h.tester.pump();
-  }
-}
 
 Future<DashHarness> _onPrices(WidgetTester tester) async {
   final h = await pumpChoices(
@@ -63,7 +29,7 @@ Future<int> _saved(DashHarness h) async {
 void main() {
   testWidgets('a price typed key by key is saved as typed', (tester) async {
     final h = await _onPrices(tester);
-    await _typeKeys(h, 'choice-price-0', '12.5');
+    await typeKeys(h, 'choice-price-0', '12.5');
     expect(await _saved(h), 1250);
   });
 
@@ -71,22 +37,22 @@ void main() {
     tester,
   ) async {
     final h = await _onPrices(tester);
-    await _typeKeys(h, 'choice-price-0', '<15');
+    await typeKeys(h, 'choice-price-0', '<15');
     expect(await _saved(h), 1500);
   });
 
   testWidgets('a comma typed half way is saved as the number', (tester) async {
     final h = await _onPrices(tester);
-    await _typeKeys(h, 'choice-price-0', '1,250');
+    await typeKeys(h, 'choice-price-0', '1,250');
     expect(await _saved(h), 125000);
   });
 
   testWidgets('Save waits while a price box holds no amount', (tester) async {
     final h = await _onPrices(tester);
-    await _typeKeys(h, 'choice-price-0', '<');
+    await typeKeys(h, 'choice-price-0', '<');
     await previewSettles(h);
     expect(canPress(h, 'choice-save'), isFalse);
-    await _typeKeys(h, 'choice-price-0', '7');
+    await typeKeys(h, 'choice-price-0', '7');
     expect(await _saved(h), 700);
   });
 
