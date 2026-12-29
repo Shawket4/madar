@@ -745,29 +745,33 @@ impl MadarCore {
         let lay_taps = |t: &mut kds::KdsTicketView| {
             let row = row_seqs.get(&t.id);
             let mut taps: Vec<(String, bool)> = Vec::new();
-            // Made as the screen showed it: the row may ask for more by now.
-            let mut made: Vec<(String, i32)> = Vec::new();
-            for l in &t.items {
+            // A press may put the next line there (more than the cook made), which
+            // has its own taps.
+            let mut next = 0;
+            while let Some(l) = t.items.get(next).cloned() {
+                next += 1;
+                // Made as the screen showed it: the row may ask for more by now.
+                let mut made: Vec<i32> = Vec::new();
                 let same = |dish: &Option<kds::TapDish>| {
-                    self.one_tapped_dish(dish, &Some(kds::TapDish::of(l)))
+                    self.one_tapped_dish(dish, &Some(kds::TapDish::of(&l)))
                 };
                 let own = bumps.iter().filter(|(id, _, d)| *id == l.id && same(d));
                 for (id, bumped, dish) in own {
                     taps.push((id.clone(), *bumped));
                     let showed = dish.as_ref().and_then(|d| d.qty).filter(|_| *bumped);
-                    made.extend(showed.map(|q| (id.clone(), q)));
+                    made.extend(showed);
                 }
                 // A LAN copy took another screen's tap when it was heard.
                 if let Some((bumped, seq, dish)) = heard.get(&l.id) {
                     if row.is_some_and(|r| r <= seq) && same(dish) {
                         taps.push((l.id.clone(), *bumped));
                         let showed = dish.as_ref().and_then(|d| d.qty).filter(|_| *bumped);
-                        made.extend(showed.map(|q| (l.id.clone(), q)));
+                        made.extend(showed);
                     }
                 }
-            }
-            for (line, showed) in made {
-                kds::press_line(&mut t.items, &line, true, Some(showed));
+                for showed in made {
+                    kds::press_line(&mut t.items, &l.id, true, Some(showed));
+                }
             }
             kds::overlay_pending_bumps(std::slice::from_mut(t), &taps);
         };

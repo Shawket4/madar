@@ -4808,6 +4808,7 @@ impl LanBridge {
                     live
                 }) {
                     let lines: Vec<String> = t.items.iter().map(|l| l.id.clone()).collect();
+                    let ticket = t.id.clone();
                     let board = |id: &str| self.core.upgrade()?.board_ticket(id);
                     let known = lan_kds_take_fire(&self.store, &self.branch_id, t, board, now);
                     // A tap on one of its lines that arrived before the fire, then
@@ -4816,21 +4817,10 @@ impl LanBridge {
                         .iter()
                         .flat_map(|l| std::iter::once(l.clone()).chain(kds::more_ids(l).take(3)));
                     for line in lines {
-                        let tap: Option<(String, String)> = self
-                            .store
-                            .with_conn(|c| {
-                                use rusqlite::OptionalExtension;
-                                Ok(c.query_row(
-                                    "SELECT event_type, data FROM lan_log WHERE key=?1",
-                                    [format!("{}{line}", lan_sync::LINE_KEY)],
-                                    |r| Ok((r.get(0)?, r.get(1)?)),
-                                )
-                                .optional()?)
-                            })
-                            .ok()
-                            .flatten();
-                        let Some((ev, data)) = tap else { continue };
-                        let dish = tapped_dish_in(&data);
+                        let Some((bumped, dish)) = lan_kds_logged_tap(&self.store, &ticket, &line)
+                        else {
+                            continue;
+                        };
                         // On a dish the board had there: it carries that tap
                         // already, and moved it with its dish.
                         let counted = known.iter().any(|l| {
@@ -4840,13 +4830,7 @@ impl LanBridge {
                                     .is_none_or(|d| d.same(&kds::TapDish::of(l), &self.store))
                         });
                         if !counted {
-                            lan_kds_apply_bump(
-                                &self.store,
-                                &line,
-                                ev == "kitchen.item_bumped",
-                                dish.as_ref(),
-                                now,
-                            );
+                            lan_kds_apply_bump(&self.store, &line, bumped, dish.as_ref(), now);
                         }
                     }
                 }
@@ -5449,11 +5433,56 @@ fn lan_kds_apply_bump(
     now_ms: i64,
 ) {
     let mut v = lan_kds_read(store);
+    let on = |v: &[kds::KdsTicketView], line: &str| {
+        v.iter()
+            .find(|t| t.items.iter().any(|l| l.id == line))
+            .map(|t| t.id.clone())
+    };
+    let before = v.clone();
     let showed = dish.and_then(|d| d.qty);
     kds::apply_lan_bump(&mut v, item_id, bumped, showed, |l| {
         dish.is_none_or(|d| d.same(&kds::TapDish::of(l), store))
     });
     lan_kds_write(store, &v, now_ms);
+    // A press on the line this one put there may have been heard before it.
+    for more in kds::more_ids(item_id) {
+        let Some(ticket) = on(&v, &more).filter(|_| on(&before, &more).is_none()) else {
+            continue;
+        };
+        if let Some((bumped, dish)) = lan_kds_logged_tap(store, &ticket, &more) {
+            lan_kds_apply_bump(store, &more, bumped, dish.as_ref(), now_ms);
+        }
+    }
+}
+
+/// The last tap heard on a line: finished or taken back, and the dish it names.
+/// Not one on a dish that a later send took off the order: put on again, it is
+/// to be made again, as at the server.
+fn lan_kds_logged_tap(
+    store: &store::Store,
+    ticket: &str,
+    line: &str,
+) -> Option<(bool, Option<kds::TapDish>)> {
+    let (bumped, data, at): (bool, String, i64) = store
+        .with_conn(|c| {
+            use rusqlite::OptionalExtension;
+            Ok(c.query_row(
+                "SELECT event_type='kitchen.item_bumped', data, sent_at_ms FROM lan_log WHERE key=?1",
+                [format!("{}{line}", lan_sync::LINE_KEY)],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?)
+        })
+        .ok()
+        .flatten()?;
+    let dish = tapped_dish_in(&data);
+    let taken_off = dish.as_ref().is_some_and(|d| {
+        lan_kds_sends(store, ticket).iter().any(|s| {
+            let mut dishes = s.items.iter().map(kds::TapDish::of);
+            kds::sent_ms(s) > at && !dishes.any(|l| d.same(&l, store))
+        })
+    });
+    (!taken_off).then_some((bumped, dish))
 }
 
 /// The dish a logged tap's data names.
@@ -5490,7 +5519,17 @@ fn lan_kds_note_tap(store: &store::Store, branch: &str, line: &str) {
             line.to_string(),
             match row {
                 Some(seq) => seq,
-                None => ledger::cursor_of(c, branch)?,
+                // On no row yet (it asks for more of a dish): as new as any here,
+                // also one a peer brought past the cursor.
+                None => {
+                    let newest: Option<i64> = c.query_row(
+                        "SELECT MAX(MAX(seq, COALESCE(peer_seq, 0))) FROM sync_rows
+                          WHERE branch_id=?1 AND type='kitchen_ticket'",
+                        [branch],
+                        |r| r.get(0),
+                    )?;
+                    ledger::cursor_of(c, branch)?.max(newest.unwrap_or(0))
+                }
             },
         );
         let mut logged = c.prepare_cached("SELECT 1 FROM lan_log WHERE key=?1")?;
@@ -7163,12 +7202,24 @@ impl MadarCore {
         );
         // After a change, only what the kitchen has no paper of; the whole order
         // again, asked for on purpose, says that it is a copy.
+        let copy = || i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &at);
         let mut lines = cart::lines_not_on_paper(&self.store, table_id.as_deref())?;
         let mut mark = None;
         if lines.is_empty() {
             lines = cart::lines(&self.store, table_id.as_deref())?;
-            mark = (!lines.is_empty())
-                .then(|| i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &at));
+            mark = (!lines.is_empty()).then(copy);
+        } else {
+            // A note written since on a dish that is on paper already goes with
+            // the rest, and says the dish is not asked for again.
+            for mut l in cart::lines(&self.store, table_id.as_deref())? {
+                if lines.iter().any(|new| new.key == l.key) {
+                    continue;
+                }
+                if let Some(note) = l.kitchen_note.take() {
+                    l.kitchen_note = Some(format!("{} · {note}", copy()));
+                    lines.push(l);
+                }
+            }
         }
         let teller = self.chit_teller(sold_by.as_deref());
         let order_note = cart::note(&self.store, table_id.as_deref())?;

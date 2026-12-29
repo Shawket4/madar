@@ -2811,6 +2811,94 @@ async fn a_second_paper_has_only_what_was_added() {
     assert_eq!(press().await, (cola(2), true), "fewer asks for nothing");
 }
 
+/// One, two, three, each made as it was asked for on one screen: another that
+/// hears the presses late and in any order shows the same, on a copy and on the
+/// server's row.
+#[tokio::test]
+async fn presses_heard_the_wrong_way_round_show_the_same() {
+    let t0 = now_ms() - 60_000;
+    let sent = |step: i64, qty: i32| cart_sent(t0 + step * 1_000, &[("Latte", qty, "")]);
+    let cook = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&cook, Arc::new(Heard::default()));
+    let mut id = sent(0, 1).items[0].id.clone();
+    for step in 0..3 {
+        hears(&b, &format!("m-{step}"), &sent(step, step as i32 + 1));
+        cook.kds_bump(id.clone()).await.unwrap();
+        id = kds::more_id(&id).unwrap();
+    }
+    let made = vec![dish("Latte", 1, "", true); 3];
+    assert_eq!(plates(&cook).await, made);
+    let mut taps = logged(&cook, "kitchen.item_bumped");
+    assert_eq!(taps.len(), 3);
+    taps.reverse();
+    for with_row in [false, true] {
+        let pass = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let b = bridge(&pass, Arc::new(Heard::default()));
+        if with_row {
+            land(&pass, cart_row(&sent(2, 3), t0, "cart", &[]), 5);
+        } else {
+            hears(&b, "m-2", &sent(2, 3));
+        }
+        for tap in &taps {
+            lan::LanInbound::lan_sync(&b, &offer(vec![tap.clone()]));
+        }
+        assert_eq!(plates(&pass).await, made, "with the row: {with_row}");
+    }
+}
+
+/// A dish made, taken off the order and put on again is to be made again, on the
+/// screen that made it and on one that only heard the press.
+#[tokio::test]
+async fn a_dish_put_on_again_is_made_again() {
+    let tea = ("Tea", 1, "");
+    let latte = ("Latte", 1, "");
+    let cook = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let pass = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let on_cook = bridge(&cook, Arc::new(Heard::default()));
+    let on_pass = bridge(&pass, Arc::new(Heard::default()));
+    let first = cart_sent(now_ms() - 60_000, &[tea, latte]);
+    hears(&on_cook, "m-1", &first);
+    hears(&on_pass, "m-1", &first);
+    cook.kds_bump(first.items[1].id.clone()).await.unwrap();
+    let tap = offer(logged(&cook, "kitchen.item_bumped"));
+    lan::LanInbound::lan_sync(&on_pass, &tap);
+    let t0 = now_ms() + 1_000;
+    for (screen, b) in [(&cook, &on_cook), (&pass, &on_pass)] {
+        hears(b, "m-2", &cart_sent(t0, &[tea]));
+        hears(b, "m-3", &cart_sent(t0 + 1_000, &[tea, latte]));
+        let both = [dish("Tea", 1, "", false), dish("Latte", 1, "", false)];
+        assert_eq!(plates(screen).await, both);
+    }
+}
+
+/// A note written on a dish that is on paper already goes with what was added,
+/// and says that the dish is not asked for again.
+#[tokio::test]
+async fn a_note_written_after_the_paper_goes_with_the_next_one() {
+    let till = kitchen_branch_core("both", true).await;
+    till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    till.cart_mark_kitchen_sent(None).unwrap();
+    let key = till.cart_lines(None).unwrap().remove(0).key;
+    till.cart_set_line_kitchen_note(None, key, Some("no ice".into()))
+        .unwrap();
+    till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+    let brand = crate::receipt::PrinterBrand::Epson;
+    let slip = till
+        .cart_kitchen_chit(None, None, None, false, 42, brand, None)
+        .unwrap()
+        .slip;
+    assert!(slip.mark.is_none(), "the tea is new");
+    let dishes: Vec<_> = slip.items.iter().map(|i| i.item.as_str()).collect();
+    assert_eq!(dishes, ["Tea", "Cola"]);
+    assert!(slip.items[0].note.is_none());
+    let note = slip.items[1].note.clone().unwrap();
+    assert!(
+        note.contains("REPRINT") && note.contains("no ice"),
+        "{note}"
+    );
+}
+
 // ── A combo's chits after its receipt ───────────────────────────────────────
 
 /// A combo sold at the counter printed one chit, where its FIRST dish goes:
