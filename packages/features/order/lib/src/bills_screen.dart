@@ -16,6 +16,7 @@ import 'package:feature_order/src/bill_screen.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/round_in_hand.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/widgets.dart' show serverNow;
 import 'package:feature_order/src/words.dart';
@@ -69,6 +70,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
 
   /// "+ New bill": a name, then Sell as the round builder.
   Future<void> _newBill() async {
+    if (!await askRoundInHand(context, ref, null) || !mounted) return;
     final bridge = ref.read(bridgeProvider);
     final controller = TextEditingController();
     // A real customer picked for the bill; the typed name stays a name.

@@ -22,6 +22,13 @@ pub struct CompleteOnboardingParams {
     pub id: String,
 }
 
+/// struct for passing parameters to the method [`create_dawam_login`]
+#[derive(Clone, Debug)]
+pub struct CreateDawamLoginParams {
+    pub id: String,
+    pub create_dawam_login: models::CreateDawamLogin,
+}
+
 /// struct for passing parameters to the method [`create_org`]
 #[derive(Clone, Debug)]
 pub struct CreateOrgParams {
@@ -44,6 +51,13 @@ pub struct CreateOrgParams {
     /// Role template the org starts from: `restaurant` (default) or `cafe`.
     pub template: Option<String>,
     pub timezone: Option<String>,
+}
+
+/// struct for passing parameters to the method [`delete_dawam_login`]
+#[derive(Clone, Debug)]
+pub struct DeleteDawamLoginParams {
+    pub id: String,
+    pub login_id: String,
 }
 
 /// struct for passing parameters to the method [`delete_org`]
@@ -108,6 +122,12 @@ pub struct GetOrgPlanParams {
 #[derive(Clone, Debug)]
 pub struct GetReadinessParams {
     /// Organization ID
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`list_dawam_logins`]
+#[derive(Clone, Debug)]
+pub struct ListDawamLoginsParams {
     pub id: String,
 }
 
@@ -216,6 +236,14 @@ pub struct PutOrgAddonParams {
     pub addon_request: models::AddonRequest,
 }
 
+/// struct for passing parameters to the method [`update_dawam_login`]
+#[derive(Clone, Debug)]
+pub struct UpdateDawamLoginParams {
+    pub id: String,
+    pub login_id: String,
+    pub update_dawam_login: models::UpdateDawamLogin,
+}
+
 /// struct for passing parameters to the method [`update_org`]
 #[derive(Clone, Debug)]
 pub struct UpdateOrgParams {
@@ -255,10 +283,36 @@ pub enum CompleteOnboardingError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`create_dawam_login`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateDawamLoginError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`create_org`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CreateOrgError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_dawam_login`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteDawamLoginError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -376,6 +430,19 @@ pub enum GetOrgPlanError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetReadinessError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_dawam_logins`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListDawamLoginsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -550,6 +617,19 @@ pub enum PutOrgAddonError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`update_dawam_login`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdateDawamLoginError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`update_org`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -638,6 +718,56 @@ pub async fn complete_onboarding(
     }
 }
 
+pub async fn create_dawam_login(
+    configuration: &configuration::Configuration,
+    params: CreateDawamLoginParams,
+) -> Result<models::DawamLogin, Error<CreateDawamLoginError>> {
+    let uri_str = format!(
+        "{}/orgs/{id}/dawam-logins",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.create_dawam_login);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::DawamLogin`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::DawamLogin`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateDawamLoginError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn create_org(
     configuration: &configuration::Configuration,
     params: CreateOrgParams,
@@ -717,6 +847,45 @@ pub async fn create_org(
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateOrgError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_dawam_login(
+    configuration: &configuration::Configuration,
+    params: DeleteDawamLoginParams,
+) -> Result<(), Error<DeleteDawamLoginError>> {
+    let uri_str = format!(
+        "{}/orgs/{id}/dawam-logins/{login_id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        login_id = crate::apis::urlencode(params.login_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteDawamLoginError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1135,6 +1304,53 @@ pub async fn get_readiness(
     } else {
         let content = resp.text().await?;
         let entity: Option<GetReadinessError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_dawam_logins(
+    configuration: &configuration::Configuration,
+    params: ListDawamLoginsParams,
+) -> Result<Vec<models::DawamLogin>, Error<ListDawamLoginsError>> {
+    let uri_str = format!(
+        "{}/orgs/{id}/dawam-logins",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::DawamLogin&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::DawamLogin&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListDawamLoginsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1734,6 +1950,57 @@ pub async fn put_org_addon(
     } else {
         let content = resp.text().await?;
         let entity: Option<PutOrgAddonError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn update_dawam_login(
+    configuration: &configuration::Configuration,
+    params: UpdateDawamLoginParams,
+) -> Result<models::DawamLogin, Error<UpdateDawamLoginError>> {
+    let uri_str = format!(
+        "{}/orgs/{id}/dawam-logins/{login_id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        login_id = crate::apis::urlencode(params.login_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.update_dawam_login);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::DawamLogin`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::DawamLogin`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UpdateDawamLoginError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

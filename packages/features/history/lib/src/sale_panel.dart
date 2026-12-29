@@ -503,7 +503,8 @@ class _Actions extends ConsumerWidget {
       context,
       size: SheetSize.hug,
       maxWidth: _sheetMaxWidth,
-      builder: (_) => _RefundSheet(order: order),
+      builder: (_) =>
+          _RefundSheet(order: order, deliveryMinor: receipt?.deliveryFeeMinor),
     );
     if ((refunded ?? false) && context.mounted) {
       await ref.read(historyProvider.notifier).reloadAfterVoid();
@@ -520,8 +521,10 @@ class _Actions extends ConsumerWidget {
     // A queued sale CAN be previewed even though it cannot be reprinted: the
     // core kept the receipt it printed on the sale's own row, so a teller can
     // look at the receipt they have just handed over with no network at all.
-    // Reprint stays out until the sale is real on the server.
-    final canPreview = canReprint || state == SaleState.queued;
+    // Reprint stays out until the sale is real on the server. A table's bill
+    // paid offline has no such receipt: Preview waits until it is sent.
+    final canPreview =
+        canReprint || (state == SaleState.queued && receipt != null);
     // Money given back on this sale, as the till holds it (its refunds, the
     // sale's own status): a void would be refused by the server, and points
     // would be earned on money that went back.
@@ -915,12 +918,15 @@ final NotifierProvider<_VoidFormNotifier, _VoidFormState> _voidFormProvider =
 /// within what is left ([cap]). With nothing picked it is what is left — the
 /// figure the sheet opened with — not the last sum, which a money-only refund
 /// would otherwise have used without anyone choosing it. With everything picked
-/// the last piastres the shares round away go back too.
+/// the whole rest goes back, service charge included, less the delivery fee
+/// ([deliveryMinor]); while that fee is unknown, only the last piastres the
+/// shares round away.
 @visibleForTesting
 int refundAmountForPicks({
   required List<RefundableLineView>? lines,
   required Map<String, int> picked,
   required int cap,
+  int? deliveryMinor,
 }) {
   if (picked.isEmpty) return cap;
   var sum = 0;
@@ -932,9 +938,14 @@ int refundAmountForPicks({
     sold += l.soldQty;
     all = all && qty >= l.refundableQty;
   }
-  // Each unit rounds away less than one piastre; more than that is a service
-  // charge or a delivery fee, which no item gives back.
-  return sum > cap || (all && cap - sum < sold) ? cap : sum;
+  if (sum > cap) return cap;
+  if (all && deliveryMinor != null) {
+    final rest = cap - deliveryMinor;
+    return rest > sum ? rest : sum;
+  }
+  // Each unit rounds away less than one piastre; more than that may be the
+  // delivery fee, which no item gives back.
+  return all && cap - sum < sold ? cap : sum;
 }
 
 /// How much goes back, by what route, and why. Pops `true` on success.
@@ -950,9 +961,13 @@ int refundAmountForPicks({
 /// is for are picked here; the server keeps their stock deducted and logs it
 /// as waste (reason `refund`). Picking none is a money-only refund.
 class _RefundSheet extends ConsumerStatefulWidget {
-  const _RefundSheet({required this.order});
+  const _RefundSheet({required this.order, required this.deliveryMinor});
 
   final OrderSummaryView order;
+
+  /// The sale's delivery fee, which a refund of every item keeps; null while
+  /// the sale's receipt is not loaded.
+  final int? deliveryMinor;
 
   @override
   ConsumerState<_RefundSheet> createState() => _RefundSheetState();
@@ -1027,6 +1042,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
           lines: _lines,
           picked: _picked,
           cap: _cap,
+          deliveryMinor: widget.deliveryMinor,
         );
       } else if (!_typed) {
         _amountMinor = _cap;
@@ -1045,6 +1061,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
         lines: _lines,
         picked: _picked,
         cap: _cap,
+        deliveryMinor: widget.deliveryMinor,
       );
       _error = null;
     });

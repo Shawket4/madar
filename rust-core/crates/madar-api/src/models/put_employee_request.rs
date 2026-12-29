@@ -22,6 +22,14 @@ pub struct PutEmployeeRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub app_access: Option<Option<bool>>,
+    /// Someone who left, set back: were they away since their last day? `true` leaves the days from then to yesterday unpaid; omitted or `false` pays them.
+    #[serde(
+        rename = "away_while_left",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub away_while_left: Option<Option<bool>>,
     /// Piastres. Ignored unless the caller has `hr.payroll.edit` for every branch — a branch manager editing a job title must not award a raise.
     #[serde(
         rename = "base_salary_piastres",
@@ -170,6 +178,7 @@ impl PutEmployeeRequest {
     pub fn new() -> PutEmployeeRequest {
         PutEmployeeRequest {
             app_access: None,
+            away_while_left: None,
             base_salary_piastres: None,
             branch_ids: None,
             department_id: None,

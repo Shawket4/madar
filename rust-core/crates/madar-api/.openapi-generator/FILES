@@ -275,6 +275,7 @@ docs/CreateChoiceRequest.md
 docs/CreateCombinedCategoryRequest.md
 docs/CreateCredentialRequest.md
 docs/CreateCustomerRequest.md
+docs/CreateDawamLogin.md
 docs/CreateDecisionRequest.md
 docs/CreateDiscountRequest.md
 docs/CreateDocumentRequest.md
@@ -325,6 +326,7 @@ docs/CustomerOrder.md
 docs/CustomersApi.md
 docs/DatasetInfo.md
 docs/DateSet.md
+docs/DawamLogin.md
 docs/DayBlock.md
 docs/DayTime.md
 docs/DayView.md
@@ -1316,6 +1318,7 @@ docs/UpdateCatalogItemRequest.md
 docs/UpdateCategoryRequest.md
 docs/UpdateCombinedCategoryRequest.md
 docs/UpdateCustomerRequest.md
+docs/UpdateDawamLogin.md
 docs/UpdateDeviceRequest.md
 docs/UpdateDiscountRequest.md
 docs/UpdateFloorTableRequest.md
@@ -1722,6 +1725,7 @@ src/models/create_choice_request.rs
 src/models/create_combined_category_request.rs
 src/models/create_credential_request.rs
 src/models/create_customer_request.rs
+src/models/create_dawam_login.rs
 src/models/create_decision_request.rs
 src/models/create_discount_request.rs
 src/models/create_document_request.rs
@@ -1771,6 +1775,7 @@ src/models/customer_detail.rs
 src/models/customer_order.rs
 src/models/dataset_info.rs
 src/models/date_set.rs
+src/models/dawam_login.rs
 src/models/day_block.rs
 src/models/day_time.rs
 src/models/day_view.rs
@@ -2716,6 +2721,7 @@ src/models/update_catalog_item_request.rs
 src/models/update_category_request.rs
 src/models/update_combined_category_request.rs
 src/models/update_customer_request.rs
+src/models/update_dawam_login.rs
 src/models/update_device_request.rs
 src/models/update_discount_request.rs
 src/models/update_floor_table_request.rs

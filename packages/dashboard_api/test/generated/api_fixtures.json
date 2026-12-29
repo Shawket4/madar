@@ -3125,6 +3125,15 @@
    ],
    "resolved_from": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "create_dawam_login": {
+   "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "employee_name": "text",
+   "enabled": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "number_also_used": true,
+   "phone": "text",
+   "problem": "text"
+  },
   "create_deal": {
    "branch_overrides": [
     {
@@ -11389,6 +11398,17 @@
     "total_spent": 7,
     "updated_at": "2026-10-08T07:00:00.000Z",
     "visits_balance": 7
+   }
+  ],
+  "list_dawam_logins": [
+   {
+    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "employee_name": "text",
+    "enabled": true,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "number_also_used": true,
+    "phone": "text",
+    "problem": "text"
    }
   ],
   "list_deals": [
@@ -22732,6 +22752,15 @@
    ],
    "resolved_from": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "update_dawam_login": {
+   "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "employee_name": "text",
+   "enabled": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "number_also_used": true,
+   "phone": "text",
+   "problem": "text"
+  },
   "update_deal": {
    "branch_overrides": [
     {
@@ -28566,6 +28595,11 @@
    "phone": "text",
    "source": "text"
   },
+  "CreateDawamLogin": {
+   "code": "text",
+   "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "phone": "text"
+  },
   "CreateDecisionRequest": {
    "action": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -29498,6 +29532,15 @@
    "date": "2026-10-08",
    "day_off": true,
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "DawamLogin": {
+   "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "employee_name": "text",
+   "enabled": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "number_also_used": true,
+   "phone": "text",
+   "problem": "text"
   },
   "DayBlock": {
    "end_time": "text",
@@ -39442,6 +39485,7 @@
   },
   "PutEmployeeRequest": {
    "app_access": true,
+   "away_while_left": true,
    "base_salary_piastres": 7,
    "branch_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
@@ -44948,6 +44992,12 @@
    "notes": "text",
    "phone": "text",
    "unlink_loyalty": true
+  },
+  "UpdateDawamLogin": {
+   "code": "text",
+   "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "phone": "text"
   },
   "UpdateDeviceRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",

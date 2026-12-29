@@ -62,7 +62,7 @@ class BasesTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     // What the editor's ingredient picker reads, with the page.
     ref.watch(ingredientCatalogProvider(orgId));

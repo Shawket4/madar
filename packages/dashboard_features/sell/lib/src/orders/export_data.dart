@@ -478,8 +478,10 @@ List<ExcelSheet<Object?>> buildExportSheets({
         ),
         ExcelColumn(
           header: t('menu.size'),
-          accessor: (r) =>
-              (r.line.sizeLabel ?? '').isEmpty ? dash : r.line.sizeLabel,
+          accessor: (r) {
+            final size = r.line.sizeLabel ?? '';
+            return size.isEmpty || size == oneSize ? dash : size;
+          },
           type: ExcelColumnType.text,
           width: 12,
         ),

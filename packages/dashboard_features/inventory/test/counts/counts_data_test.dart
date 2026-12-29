@@ -116,6 +116,14 @@ void main() {
     expect(s.total, 4);
   });
 
+  test('stats: each row is valued in whole piastres before the net', () {
+    final rows = [
+      for (final id in ['a', 'b', 'c']) row(id, cost: 0.5),
+    ];
+    final s = countStats(rows, const {'a': '11', 'b': '11', 'c': '11'});
+    expect(s.net, 3);
+  });
+
   test('moved since start; the hydrated text', () {
     expect(movedSinceStart(10, 10), isFalse);
     expect(movedSinceStart(10, 10.0000000001), isFalse);

@@ -51,6 +51,8 @@ export interface Ticket {
   /** firing | ready | voided */
   status: string;
   createdAt: string;
+  /** When it was fired, on the branch's wall clock (`2026-12-28T19:05:00`, no zone); from the core. The time shown; `createdAt` is for ages. */
+  firedAtWall?: string;
   items: Line[];
   /** When the kitchen finished it; set on a ticket the board keeps a while after (Ready, Recall). */
   finishedAt?: string;
@@ -87,6 +89,8 @@ export interface KitchenPart {
   roundNumber: number;
   /** ISO time the round was fired. */
   createdAt: string;
+  /** The fire time on the branch's wall clock, for showing (see `Ticket`). */
+  firedAtWall?: string;
   /** ISO time the kitchen finished the whole ticket, when it has (sweep APPS-W2-1). */
   finishedAt?: string;
   /** SPEC OF-2: the order note; not in the kitchen feed yet. */

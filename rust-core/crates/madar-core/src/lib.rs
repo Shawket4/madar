@@ -118,6 +118,8 @@ mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
 /// registry; the second delivery path beside the cloud bus. Outbox stays the truth.
 pub mod lan;
+#[cfg(test)]
+mod lan_privacy_tests;
 pub(crate) mod lan_sync;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
 pub mod last_config;
@@ -1467,9 +1469,13 @@ impl MadarCore {
             // the diagnostics below. An op the server never answered keeps the
             // core's reason.
             let said = |err: &str| match &refusal {
-                Some((status, text)) => {
-                    outbox_words::refusal(&self.current_locale(), &item.op_type, *status, text)
-                }
+                // A LAN backup is worded by the op it carries.
+                Some((status, text)) => outbox_words::refusal(
+                    &self.current_locale(),
+                    &discard_op_of(&item.op_type, &item.payload),
+                    *status,
+                    text,
+                ),
                 None => err.to_string(),
             };
             // A REAL outbox send is the strongest connectivity evidence there is: a
@@ -4541,6 +4547,11 @@ impl MadarCore {
         }
         if realtime::is_cloud_only(&event.event_type) {
             if let Ok(branch) = self.session_branch_id() {
+                // Its LAN copy, as `LanCloudRelay::relay` sends it.
+                let event = realtime::RealtimeEvent {
+                    data: lan_sync::lan_event_data(&event.event_type, &event.data),
+                    ..event
+                };
                 let at = madar_time::OffsetDateTime::now_utc().unix_millis();
                 let msg_id = format!("cloud:{branch}:{event_id}");
                 log_cloud_relay(
@@ -4631,6 +4642,12 @@ fn log_cloud_relay(
 
 impl realtime::CloudRelay for LanCloudRelay {
     fn relay(&self, _event_id: &str, event: &realtime::RealtimeEvent) {
+        // Relayed, logged and offered as its LAN copy: a booking event leaves
+        // without the guest's phone and notes (privacy step, 2026-12-28).
+        let event = &realtime::RealtimeEvent {
+            event_type: event.event_type.clone(),
+            data: lan_sync::lan_event_data(&event.event_type, &event.data),
+        };
         // Keyed by the event's content, never the SSE id: that id restarts at
         // 1 with every backend process (sweep CORE-W2-5).
         let msg_id = lan_sync::cloud_key(&self.branch_id, &event.event_type, &event.data);
@@ -9558,6 +9575,15 @@ impl MadarCore {
         }
     }
 
+    /// A stored time on the BRANCH's wall clock (`2026-12-28T19:05:00`, no
+    /// zone), for a screen that lays out a time itself (the kitchen app, by the
+    /// device's 12- or 24-hour setting). `None` when it does not parse.
+    pub fn branch_wall_time(&self, rfc3339: String) -> Option<String> {
+        let at = madar_time::wire::parse_rfc3339(&rfc3339)?;
+        let (day, time) = timefmt::wall_clock_in(at, timefmt::branch_tz(&self.store));
+        Some(format!("{day}T{time}"))
+    }
+
     /// Whether a sale is still inside its award window, by the corrected clock
     /// the award itself is stamped with (`loyalty_award`).
     pub fn loyalty_award_window_open(&self, order_created_at: &str) -> bool {
@@ -12276,7 +12302,7 @@ impl MadarCore {
             // closing_cash_system too high (the voided sale still counted).
             till_id: till::current(&self.store)?.map(|s| s.id),
             entity_type: Some(ledger::T_ORDER.into()),
-            entity_id: Some(okey),
+            entity_id: Some(okey.clone()),
             ..Default::default()
         };
         let at = voided_at.rfc3339_own();
@@ -12285,6 +12311,12 @@ impl MadarCore {
             touched.extend(changes::tables_for_op("void_order"));
             Ok(())
         })?;
+        // The kitchen screens that heard the sale over the shop's network let
+        // it go now, not when the void lands.
+        if let Some(kt) = kds::derive_kitchen_ticket_id(&okey) {
+            let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
+            self.withdraw_kitchen_ticket(&kt);
+        }
         self.send_in_background(vec![format!("{order_id}:void")]);
         Ok(())
     }
@@ -12948,6 +12980,13 @@ impl MadarCore {
             });
         }
         let items = checkout::lines_to_wire_items(&lines)?;
+        // The round's number as the server will give it, read before this
+        // round joins the bill: an added round is never the first.
+        let round_number = self
+            .cached_ticket(&ticket_id)
+            .and_then(|(_, bill)| bill.lines.iter().map(|l| l.round_number).max())
+            .map_or(2, |r| r + 1)
+            .max(2);
         let round_id = uuid::Uuid::new_v4();
         let note = cart::note(&self.store, table_id.as_deref())?;
         let request = tickets::build_round_request(items, round_id, note);
@@ -12985,7 +13024,7 @@ impl MadarCore {
             &round_id.to_string(),
             &lines,
             held::table_label(&self.store, table_id.as_deref()),
-            0,
+            round_number,
             self.corrected_now().rfc3339(),
             &self.projection_routing(),
         );

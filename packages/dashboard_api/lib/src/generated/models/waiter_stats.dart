@@ -40,7 +40,7 @@ class WaiterStats {
   /// line_items / orders; 0 when the waiter has no non-voided orders.
   final double avgItemsPerOrder;
 
-  /// Average bill as rung up — a refund does not shrink what was ordered.
+  /// Average bill after refunds: `revenue / orders`.
   final int avgOrderValue;
 
   /// Units sold (SUM of order_items.quantity) on this waiter's non-voided

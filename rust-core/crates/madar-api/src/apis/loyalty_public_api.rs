@@ -344,7 +344,7 @@ pub async fn loyalty_card(
     }
 }
 
-/// Authenticated by the token in the URL — the same one their pass carries and the till scans — because that is the only credential a loyalty member has. Which means anyone holding the link can read it, and that is worth stating rather than glossing: a forwarded card link forwards the history with it. The shop decides whether to run a programme on those terms, and the privacy policy says so plainly.  Voided orders are excluded. A sale that was reversed is not something the customer bought, and showing it invites a question the page cannot answer.
+/// Authenticated by the token in the URL — the same one their pass carries and the till scans — because that is the only credential a loyalty member has. Which means anyone holding the link can read it, and that is worth stating rather than glossing: a forwarded card link forwards the history with it. The shop decides whether to run a programme on those terms, and the privacy policy says so plainly.  Voided orders are excluded. A sale that was reversed is not something the customer bought, and showing it invites a question the page cannot answer.  Their online orders are listed too, once each became a sale: the sale a delivery books carries the customer (whose id the membership shares) but never the card. Only the same few fields as a counter sale: no address and no phone, because the link is the only lock.
 pub async fn loyalty_card_orders(
     configuration: &configuration::Configuration,
     params: LoyaltyCardOrdersParams,

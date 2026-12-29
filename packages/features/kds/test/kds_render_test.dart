@@ -263,6 +263,7 @@ class _FakeBridge implements MadarBridge {
       return (rtl ? _ar : _en)[key] ?? coreWord(key, arabic: rtl);
     }
     if (name == #isRtl) return rtl;
+    if (name == #kdsDisplayRef) return invocation.namedArguments[#kitchenRef];
     if (name == #kdsList) {
       final station = invocation.namedArguments[#stationId] as String?;
       listCalls[station] = (listCalls[station] ?? 0) + 1;

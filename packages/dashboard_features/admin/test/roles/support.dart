@@ -62,7 +62,12 @@ String roleId(String kind) => mockUuid('role:sabah:$kind');
 
 /// The owner's permissions minus [without] (the server still answers as the
 /// owner): someone who may see roles but not change them, for instance.
-void signedInWithout(MockServer server, Set<String> without) {
+/// [notEverywhere] are held, but not at every branch.
+void signedInWithout(
+  MockServer server,
+  Set<String> without, {
+  Set<String> notEverywhere = const {},
+}) {
   server.on('GET', '/authz/me', (req) {
     final caps = [
       for (final c in Persona.owner.capabilities)
@@ -72,7 +77,10 @@ void signedInWithout(MockServer server, Set<String> without) {
       MyAuthz(
         userId: SeedIds.owner,
         capabilities: caps,
-        everywhere: caps,
+        everywhere: [
+          for (final c in caps)
+            if (!notEverywhere.contains(c)) c,
+        ],
         askManager: const [],
         limits: const {},
         owner: false,

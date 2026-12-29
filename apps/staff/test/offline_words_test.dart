@@ -23,6 +23,20 @@ void main() {
     );
   });
 
+  test(
+    'a network that blocks the server says so, not "needs a connection"',
+    () {
+      expect(
+        dawamErrorText(
+          const MadarError.offline(detail: blockedUpstreamDetail),
+          word: word,
+          human: human,
+        ),
+        '<err.blocked_upstream>',
+      );
+    },
+  );
+
   test('a 403 keeps the server\'s sentence, without its kind', () {
     expect(
       dawamErrorText(

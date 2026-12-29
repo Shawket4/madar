@@ -360,9 +360,11 @@ void main() {
       await _fire(t, c);
       expect(till.sent['karim'], ['karims-tea']);
     });
+  });
 
-    testWidgets("a round started for Karim and left never goes on Hany's "
-        'bill', (t) async {
+  group('a waiter with a round in hand opens another bill', () {
+    // Karim's round rung and left, then Add round on Hany's bill: asked.
+    Future<(_Till, ProviderContainer)> roundLeftThenHany(WidgetTester t) async {
       final till = _Till(role: 'waiter');
       final c = await _show(t, till, const BillsScreen(canCharge: false));
       await t.tap(find.textContaining('Karim').first);
@@ -373,10 +375,63 @@ void main() {
       await _back(t);
       await t.tap(find.textContaining('Hany').first);
       await _settle(t);
-      await _addRound(t);
+      await t.tap(find.text(coreWord('tables.add_round')));
+      await _settle(t);
+      expect(find.text(coreWord('waiter.round_in_hand')), findsOneWidget);
+      return (till, c);
+    }
+
+    Future<void> pick(WidgetTester t, String choice) async {
+      await t.tap(find.byKey(ValueKey('round-in-hand.$choice')));
+      await _settle(t);
+      expect(find.byType(TakeawaySellScreen), findsOneWidget);
+    }
+
+    testWidgets('Send it: Karim gets his round, Hany only hers', (t) async {
+      final (till, c) = await roundLeftThenHany(t);
+      await pick(t, 'send');
       await _ring(t, c, 'espresso');
       await _fire(t, c);
-      expect(till.sent['hany'], ['espresso']);
+      expect(till.sent, {
+        'karim': ['karims-tea'],
+        'hany': ['espresso'],
+      });
+      expect(till.parked, isEmpty);
+    });
+
+    testWidgets("Keep it for later: parked, never on Hany's bill", (t) async {
+      final (till, c) = await roundLeftThenHany(t);
+      await pick(t, 'keep');
+      await _ring(t, c, 'espresso');
+      await _fire(t, c);
+      expect(till.sent, {
+        'hany': ['espresso'],
+      });
+      expect(till.parked, [
+        ['karims-tea'],
+      ]);
+    });
+
+    testWidgets('Throw it away: gone, sent nowhere, parked nowhere', (t) async {
+      final (till, c) = await roundLeftThenHany(t);
+      await pick(t, 'discard');
+      await _ring(t, c, 'espresso');
+      await _fire(t, c);
+      expect(till.sent, {
+        'hany': ['espresso'],
+      });
+      expect(till.parked, isEmpty);
+    });
+
+    testWidgets("no answer: Hany's bill is not opened, the round stays", (
+      t,
+    ) async {
+      final (till, _) = await roundLeftThenHany(t);
+      await _back(t);
+      expect(find.byType(TakeawaySellScreen), findsNothing);
+      expect(till.lines.map((l) => l.itemId), ['karims-tea']);
+      expect(till.sent, isEmpty);
+      expect(till.parked, isEmpty);
     });
   });
 

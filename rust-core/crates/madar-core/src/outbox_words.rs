@@ -69,7 +69,10 @@ fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
         ("cash_movement", "MODULE_OFF") => Some("sync.err_advance_dawam_off"),
         ("cash_movement", "EMPLOYEE_INACTIVE") => Some("sync.err_advance_inactive"),
         ("void_ticket_line", "TICKET_SETTLED") => Some("sync.err_line_bill_settled"),
-        ("open_ticket", "BOOKING_NOT_ACTIVE") => Some("sync.err_fire_booking_not_active"),
+        // A LAN backup of a fire carries it as `fire_open_ticket`.
+        ("open_ticket" | "fire_open_ticket", "BOOKING_NOT_ACTIVE") => {
+            Some("sync.err_fire_booking_not_active")
+        }
         _ => None,
     }
 }
@@ -207,6 +210,11 @@ mod tests {
                 "sync.err_fire_booking_not_active",
             ),
             (
+                "fire_open_ticket",
+                "BOOKING_NOT_ACTIVE",
+                "sync.err_fire_booking_not_active",
+            ),
+            (
                 "open_ticket",
                 "BOOKING_OTHER_BRANCH",
                 "sync.err_booking_other_branch",
@@ -267,6 +275,27 @@ mod tests {
             refusal("ar", "refund_order", 409, old),
             tr("ar", "sync.refused")
         );
+    }
+
+    /// A till's LAN backup of another till's act is worded by the act it
+    /// carries: a refused line void is not a refused void of the whole bill.
+    #[test]
+    fn a_refused_lan_backup_is_worded_by_the_op_it_carries() {
+        let body = r#"{"error":"Conflict: x","code":"TICKET_SETTLED"}"#;
+        let line = r#"{"op":"void_ticket_line","request":{}}"#;
+        let bill = r#"{"op":"void_open_ticket","request":{}}"#;
+        for locale in ["en", "ar"] {
+            let op = crate::discard_op_of("lan_mirror", line);
+            assert_eq!(
+                refusal(locale, &op, 409, body),
+                tr(locale, "sync.err_line_bill_settled")
+            );
+            let op = crate::discard_op_of("lan_mirror", bill);
+            assert_eq!(
+                refusal(locale, &op, 409, body),
+                tr(locale, "sync.err_ticket_settled")
+            );
+        }
     }
 
     /// The lifecycle's refused move (409 with a code the core had no words

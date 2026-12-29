@@ -1,7 +1,8 @@
 // TILL-U7: the refund sheet's amount follows the picked items, within what is
 // left — and when every line is un-picked it goes back to what is left (the
 // figure the sheet opened with), never the last sum, which a money-only
-// refund then silently used.
+// refund then silently used. A refund of every item gives back the service
+// charge too, never the delivery fee.
 
 import 'package:feature_history/src/sale_panel.dart' show refundAmountForPicks;
 import 'package:flutter_test/flutter_test.dart';
@@ -60,7 +61,21 @@ void main() {
     );
     expect(amount(3, 10000), 10000);
     expect(amount(2, 10000), 6666, reason: 'one is still with them');
-    expect(amount(3, 11000), 9999, reason: 'a service charge is no rounding');
+    expect(amount(3, 11000), 9999, reason: 'an unknown fee is no rounding');
+  });
+
+  test('every item back gives back the service charge, not the delivery', () {
+    int amount(Map<String, int> picked, int cap, int delivery) =>
+        refundAmountForPicks(
+          lines: lines,
+          picked: picked,
+          cap: cap,
+          deliveryMinor: delivery,
+        );
+    // 220.00 of items, 22.00 service, 15.00 delivery.
+    expect(amount({'l1': 2, 'l2': 1}, 25700, 1500), 24200);
+    expect(amount({'l1': 2, 'l2': 1}, 24200, 0), 24200);
+    expect(amount({'l1': 2}, 25700, 1500), 13000, reason: 'one item stays');
   });
 
   test('lines not loaded still read as what is left', () {

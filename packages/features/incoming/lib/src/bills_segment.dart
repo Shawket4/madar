@@ -84,10 +84,8 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           label: bridge.trOr(QueueKeys.chargeBill),
           amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
           currency: bridge.currentSession()?.currencyCode ?? '',
-          enabled: tillOpen && !ticket.queuedOffline,
-          reason: ticket.queuedOffline
-              ? bridge.tr(key: 'queue.bill_not_synced')
-              : bridge.trOr(QueueKeys.needTill),
+          enabled: tillOpen,
+          reason: bridge.trOr(QueueKeys.needTill),
           onTap: () => Navigator.of(sheetContext).maybePop(true),
         ),
       ),
@@ -100,8 +98,6 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
   /// use), over this bill. Stays on the list after charging — the bill drops
   /// out on reload — and the shell learns a sale landed on the till.
   Future<void> _charge(TicketView ticket) async {
-    // A bill still in the outbox has no server id to settle against.
-    if (ticket.queuedOffline) return;
     ref.read(incomingProvider.notifier).clearError();
     final labels = ref.read(incomingProvider).tableLabels;
     final tableId = ticket.tableId;
@@ -165,14 +161,10 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     Widget chargeFor(TicketView b) => MadarButton(
       label: bridge.trOr(QueueKeys.chargeBill),
       size: MadarButtonSize.compact,
-      // A bill still queued offline cannot be settled yet: the button used
-      // to look ready and end in an error. Its status says why.
-      enabled: chargeReady && !b.queuedOffline,
-      tooltip: b.queuedOffline
-          ? t('queue.bill_not_synced')
-          : chargeReady
-          ? null
-          : bridge.trOr(QueueKeys.needTill),
+      // A bill opened offline is charged here as on its own screen: the
+      // payment waits in the queue behind the bill.
+      enabled: chargeReady,
+      tooltip: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
       onTap: () => unawaited(_guarded(() => _charge(b))),
     );
 
@@ -382,12 +374,8 @@ class _PaneFooter extends ConsumerWidget {
           label: bridge.trOr(QueueKeys.chargeBill),
           amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
           currency: currency,
-          enabled: chargeReady && !ticket.queuedOffline,
-          reason: ticket.queuedOffline
-              ? bridge.tr(key: 'queue.bill_not_synced')
-              : chargeReady
-              ? null
-              : bridge.trOr(QueueKeys.needTill),
+          enabled: chargeReady,
+          reason: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
           onTap: onCharge,
         ),
         if (onOpenBill != null)

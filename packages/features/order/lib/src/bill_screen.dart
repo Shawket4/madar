@@ -19,6 +19,7 @@ import 'package:feature_order/src/customer_picks.dart' show cartHeldByCharge;
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/round_in_hand.dart';
 import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/table_history_sheet.dart';
@@ -133,6 +134,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     // being built, and lets it go again on the way back.
     if (cartHeldByCharge(ref)) return;
     final notifier = _notifier;
+    if (!await askRoundInHand(context, ref, t.id) || !mounted) return;
     if (!await notifier.lendCounterCart(t.id) || !mounted) return;
     await MadarPages.push<void>(
       context,

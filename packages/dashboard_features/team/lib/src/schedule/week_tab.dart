@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../rules/rules_form.dart' show readArrow;
 import '../shared/attendance_errors.dart';
 import '../shared/page_query.dart';
 import '../shared/refresh_button.dart';
@@ -763,7 +764,8 @@ class _Suggestions extends ConsumerWidget {
                 icon: 'sparkles',
                 title: g.fromEmployeeName != null
                     ? '${g.employeeName} ↔ ${g.fromEmployeeName}'
-                    : '${g.employeeName} → ${g.shiftName}',
+                    : '\u2068${g.employeeName}\u2069 ${readArrow(t)} '
+                          '\u2068${g.shiftName}\u2069',
                 meta: [
                   f.fmtDate(g.date),
                   why,

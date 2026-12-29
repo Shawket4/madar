@@ -39,7 +39,7 @@ abstract final class BookingSettingsMock {
     'horizon_days': 30,
     'hold_minutes': 15,
     'auto_no_show_minutes': 30,
-    'reminder_lead_minutes': 120,
+    'reminder_lead_minutes': null,
     'require_otp': true,
     'max_covers_per_slot': null,
     'blackout_dates': const <String>[],

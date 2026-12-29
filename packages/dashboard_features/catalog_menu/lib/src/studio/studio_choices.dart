@@ -64,7 +64,7 @@ class StudioChoicesSection extends ConsumerWidget {
     final fmt = ref.watch(formatProvider);
     final org = orgId;
     final canEditGroups = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuItemsEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuItemsEdit)),
     );
     final all = org == null
         ? const <GroupOut>[]

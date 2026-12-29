@@ -5,7 +5,9 @@ All URIs are relative to *http://localhost:8080*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**complete_onboarding**](OrgsApi.md#complete_onboarding) | **POST** /orgs/{id}/onboarding/complete | 
+[**create_dawam_login**](OrgsApi.md#create_dawam_login) | **POST** /orgs/{id}/dawam-logins | 
 [**create_org**](OrgsApi.md#create_org) | **POST** /orgs | 
+[**delete_dawam_login**](OrgsApi.md#delete_dawam_login) | **DELETE** /orgs/{id}/dawam-logins/{login_id} | 
 [**delete_org**](OrgsApi.md#delete_org) | **DELETE** /orgs/{id} | 
 [**end_org_addon**](OrgsApi.md#end_org_addon) | **DELETE** /orgs/{id}/addons/{feature} | End an add-on (super admin). The row is kept, ended; a member's points, passes and history stay, the features just switch off.
 [**get_links_page**](OrgsApi.md#get_links_page) | **GET** /orgs/{id}/links-page | The links page, as the editor sees it.
@@ -15,6 +17,7 @@ Method | HTTP request | Description
 [**get_org_modules**](OrgsApi.md#get_org_modules) | **GET** /orgs/{id}/modules | The org's modules, for anyone who works there: the dashboard routes by the server's answer (PS-3), and a branch manager cannot read the org itself (`orgs:read` is the owner's). Switching them is `PATCH /orgs/{id}`, a super admin's alone (SA-1).
 [**get_org_plan**](OrgsApi.md#get_org_plan) | **GET** /orgs/{id}/plan | The org's plan, what it allows, and each branch's tills.
 [**get_readiness**](OrgsApi.md#get_readiness) | **GET** /orgs/{id}/readiness | 
+[**list_dawam_logins**](OrgsApi.md#list_dawam_logins) | **GET** /orgs/{id}/dawam-logins | 
 [**list_orgs**](OrgsApi.md#list_orgs) | **GET** /orgs | 
 [**list_templates**](OrgsApi.md#list_templates) | **GET** /orgs/templates | 
 [**offline_auth_bundle**](OrgsApi.md#offline_auth_bundle) | **GET** /orgs/{id}/offline-auth-bundle | 
@@ -28,6 +31,7 @@ Method | HTTP request | Description
 [**put_links_page**](OrgsApi.md#put_links_page) | **PUT** /orgs/{id}/links-page | Save the links page.
 [**put_menu_display**](OrgsApi.md#put_menu_display) | **PUT** /orgs/{id}/links-page/menu-display | Save the menu-without-prices settings. Writes ONLY its own columns: a shop's links page (and a Free shop's lack of one) is left exactly as it was.
 [**put_org_addon**](OrgsApi.md#put_org_addon) | **PUT** /orgs/{id}/addons/{feature} | Switch an add-on on for an org (super admin). Loyalty on a Free org is Rewards by Madar: the loyalty programme, its card and the teller page, without the paid plan. On a paid org it changes nothing (paid has every feature) and is refused, so no row claims a sale that was not made. Repeating it keeps the first start date.
+[**update_dawam_login**](OrgsApi.md#update_dawam_login) | **PATCH** /orgs/{id}/dawam-logins/{login_id} | 
 [**update_org**](OrgsApi.md#update_org) | **PATCH** /orgs/{id} | Super admin only, except a body carrying nothing but `social_links` and/or `logo_url: null`: the org's own people with `org.settings.edit` may save that for their own org.
 [**upload_org_card_image**](OrgsApi.md#upload_org_card_image) | **PUT** /orgs/{id}/card-image | The photograph across the loyalty card — Apple's strip, Google's hero image.
 [**upload_org_logo**](OrgsApi.md#upload_org_logo) | **PUT** /orgs/{id}/logo | 
@@ -57,6 +61,35 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## create_dawam_login
+
+> models::DawamLogin create_dawam_login(id, create_dawam_login)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** |  | [required] |
+**create_dawam_login** | [**CreateDawamLogin**](CreateDawamLogin.md) |  | [required] |
+
+### Return type
+
+[**models::DawamLogin**](DawamLogin.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -96,6 +129,35 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: multipart/form-data
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## delete_dawam_login
+
+> delete_dawam_login(id, login_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** |  | [required] |
+**login_id** | **uuid::Uuid** |  | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -343,6 +405,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::Readiness**](Readiness.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_dawam_logins
+
+> Vec<models::DawamLogin> list_dawam_logins(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** |  | [required] |
+
+### Return type
+
+[**Vec<models::DawamLogin>**](DawamLogin.md)
 
 ### Authorization
 
@@ -730,6 +820,36 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::PlanState**](PlanState.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## update_dawam_login
+
+> models::DawamLogin update_dawam_login(id, login_id, update_dawam_login)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** |  | [required] |
+**login_id** | **uuid::Uuid** |  | [required] |
+**update_dawam_login** | [**UpdateDawamLogin**](UpdateDawamLogin.md) |  | [required] |
+
+### Return type
+
+[**models::DawamLogin**](DawamLogin.md)
 
 ### Authorization
 

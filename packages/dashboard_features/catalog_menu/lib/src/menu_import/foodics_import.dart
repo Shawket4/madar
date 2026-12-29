@@ -45,10 +45,12 @@ typedef _Json = Map<String, Object?>;
   required int items,
 }) {
   final add =
-      a.can(Cap.menuCategoriesCreate) &&
-      a.can(Cap.menuItemsCreate) &&
-      a.can(Cap.menuItemsEdit);
-  final remove = a.can(Cap.menuCategoriesDelete) && a.can(Cap.menuItemsDelete);
+      a.canEverywhere(Cap.menuCategoriesCreate) &&
+      a.canEverywhere(Cap.menuItemsCreate) &&
+      a.canEverywhere(Cap.menuItemsEdit);
+  final remove =
+      a.canEverywhere(Cap.menuCategoriesDelete) &&
+      a.canEverywhere(Cap.menuItemsDelete);
   final replace = categories + items > 0;
   return !add || (replace && !remove)
       ? null

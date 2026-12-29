@@ -199,6 +199,74 @@ class OrgsApi {
     );
   }
 
+  /// `GET /orgs/{id}/dawam-logins` (list_dawam_logins)
+  Future<List<DawamLogin>> listDawamLogins({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/orgs/${pathSegment(id)}/dawam-logins'),
+    );
+    return decodeResponse(
+      response,
+      'list_dawam_logins',
+      (json) => decList<DawamLogin>(
+        json,
+        'list_dawam_logins',
+        (e) => decObject(e, 'list_dawam_logins[]', DawamLogin.fromJson),
+      ),
+    );
+  }
+
+  /// `POST /orgs/{id}/dawam-logins` (create_dawam_login)
+  Future<DawamLogin> createDawamLogin({
+    required String id,
+    required CreateDawamLogin body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/orgs/${pathSegment(id)}/dawam-logins',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'create_dawam_login',
+      (json) => decObject(json, 'create_dawam_login', DawamLogin.fromJson),
+    );
+  }
+
+  /// `DELETE /orgs/{id}/dawam-logins/{login_id}` (delete_dawam_login)
+  Future<void> deleteDawamLogin({
+    required String id,
+    required String loginId,
+  }) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/orgs/${pathSegment(id)}/dawam-logins/${pathSegment(loginId)}',
+      ),
+    );
+  }
+
+  /// `PATCH /orgs/{id}/dawam-logins/{login_id}` (update_dawam_login)
+  Future<DawamLogin> updateDawamLogin({
+    required String id,
+    required String loginId,
+    required UpdateDawamLogin body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PATCH',
+        path: '/orgs/${pathSegment(id)}/dawam-logins/${pathSegment(loginId)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'update_dawam_login',
+      (json) => decObject(json, 'update_dawam_login', DawamLogin.fromJson),
+    );
+  }
+
   /// The links page, as the editor sees it.
   ///
   /// `GET /orgs/{id}/links-page` (get_links_page)

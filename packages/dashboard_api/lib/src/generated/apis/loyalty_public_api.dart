@@ -58,6 +58,11 @@ class LoyaltyPublicApi {
   /// Voided orders are excluded. A sale that was reversed is not something the
   /// customer bought, and showing it invites a question the page cannot answer.
   ///
+  /// Their online orders are listed too, once each became a sale: the sale a
+  /// delivery books carries the customer (whose id the membership shares) but
+  /// never the card. Only the same few fields as a counter sale: no address and
+  /// no phone, because the link is the only lock.
+  ///
   /// `GET /public/loyalty/card/{token}/orders` (loyalty_card_orders)
   Future<PastOrders> loyaltyCardOrders({required String token}) async {
     final response = await _transport.send(

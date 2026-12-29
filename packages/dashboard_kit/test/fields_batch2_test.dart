@@ -624,6 +624,13 @@ void main() {
       expect(latte.matches('   '), isTrue);
       expect(latte.matches(' mocha '), isFalse);
     });
+
+    test('a searchable select finds a code typed in Arabic digits', () {
+      const cash = DashOption(value: 1, label: '1101 · Cash');
+      expect(cash.matches('1101'), isTrue);
+      expect(cash.matches('١١٠١'), isTrue);
+      expect(cash.matches('٢١٠١'), isFalse);
+    });
   });
 
   testWidgets('16 in an open popover, the first Esc closes the popover', (

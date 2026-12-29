@@ -50,6 +50,7 @@ PutEmployeeRequest employeeBody(Employee e, Map<String, Object?> change) {
     payAccount: r.payAccount,
     onPayroll: r.onPayroll,
     baseSalaryPiastres: r.baseSalaryPiastres,
+    awayWhileLeft: r.awayWhileLeft,
     explicitNulls: {
       for (final k in body.keys)
         if (body[k] == null) k,

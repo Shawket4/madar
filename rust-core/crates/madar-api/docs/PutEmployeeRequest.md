@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **app_access** | Option<**bool**> | Turning it off signs the phone out. | [optional]
+**away_while_left** | Option<**bool**> | Someone who left, set back: were they away since their last day? `true` leaves the days from then to yesterday unpaid; omitted or `false` pays them. | [optional]
 **base_salary_piastres** | Option<**i64**> | Piastres. Ignored unless the caller has `hr.payroll.edit` for every branch — a branch manager editing a job title must not award a raise. | [optional]
 **branch_ids** | Option<**Vec<uuid::Uuid>**> | The whole set of branches. | [optional]
 **department_id** | Option<**uuid::Uuid**> |  | [optional]

@@ -175,7 +175,7 @@ class _RolesPageState extends ConsumerState<RolesPage> {
     final t = ref.watch(tProvider);
     final authz = ref.watch(authzProvider);
     final canRead = authz.canAny(rolesReadCaps);
-    final canManage = authz.can(Cap.staffRolesManage);
+    final canManage = authz.canEverywhere(Cap.staffRolesManage);
     // Not asked until the person's permissions say they may read it.
     final q = canRead ? ref.watch(accessRolesProvider) : null;
     final roles = q?.value ?? const <RoleView>[];

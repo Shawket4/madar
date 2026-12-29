@@ -878,7 +878,8 @@ pub(crate) fn projection_from_envelope(
             id: kt,
             kitchen_ref: None,
             table_label: None,
-            round_number: if is_round { 0 } else { 1 },
+            // The envelope does not carry the round's number; it is never the first.
+            round_number: if is_round { 2 } else { 1 },
             source_type: "open_ticket".into(),
             status: "firing".into(),
             created_at: created_at.to_string(),

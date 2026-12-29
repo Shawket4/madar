@@ -72,6 +72,26 @@ void main() {
     );
   });
 
+  testWidgets('an opening float that is no amount is refused, never saved '
+      'as no float', (tester) async {
+    final m = _backend();
+    final h = await _pump(tester, m);
+    final float = inside(
+      _key('float-${SeedIds.zamalek}'),
+      find.byType(EditableText),
+    );
+    await h.enterText(float, '500 EGP');
+    await h.tap(saveButton);
+    await h.expectToast(h.t('inputs.unreadable'));
+    expect(m.server.callsTo(_branch, method: 'PATCH'), isEmpty);
+    await h.enterText(float, '500');
+    await h.tap(saveButton);
+    await h.expectToast('Saved');
+    expect(m.server.callsTo(_branch, method: 'PATCH').single.body, {
+      'standard_float': 50000,
+    });
+  });
+
   testWidgets('lists the branch that differs, and taking it off sends null', (
     tester,
   ) async {

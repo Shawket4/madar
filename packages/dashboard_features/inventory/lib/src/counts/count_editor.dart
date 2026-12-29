@@ -249,7 +249,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   Future<void> _finalize(
     List<String> missing,
-    ({double net, int counted, int total}) stats,
+    ({int net, int counted, int total}) stats,
   ) async {
     final t = ref.read(tProvider);
     if (missing.isNotEmpty) {
@@ -782,7 +782,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
     final counted = parseCount(_counts[id]);
     final diff = counted == null ? null : counted - r.bookQty;
     final value = diff != null && r.unitCost != null
-        ? diff * r.unitCost!
+        ? countRowValue(diff, r.unitCost!)
         : null;
     final flagged =
         counted != null && isVarianceFlagged(r.bookQty, counted, threshold);

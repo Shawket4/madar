@@ -834,6 +834,25 @@ void main() {
     expect(find.widgetWithText(MadarButton, 'Charge'), findsNWidgets(3));
   });
 
+  testWidgets('a bill opened offline is charged from Bills like any other', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'bills-offline-charge',
+      bridge: _FakeBridge(orders: _orders, tickets: _tickets),
+      segment: QueueSegment.bills,
+    );
+    // Karim's bill is still queued; its Charge is as ready as T3's and T5's.
+    final charges = tester.widgetList<MadarButton>(
+      find.widgetWithText(MadarButton, 'Charge'),
+    );
+    expect(charges, hasLength(3));
+    expect(charges.every((b) => b.enabled), isTrue);
+  });
+
   testWidgets('Online on a phone in Arabic, mirrored', (tester) async {
     await _shoot(
       tester,
