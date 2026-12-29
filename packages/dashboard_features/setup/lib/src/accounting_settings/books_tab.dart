@@ -93,7 +93,8 @@ class _BooksTabState extends ConsumerState<BooksTab> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _draft = null;
+      // One changed while the save ran stays, still to be saved.
+      if (_books == now) _draft = null;
     });
     DashToast.success(
       context,

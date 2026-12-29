@@ -108,7 +108,11 @@ class _BranchFormState extends ConsumerState<_BranchForm> {
     setState(() {
       _busy = false;
       if (failure == null) {
-        _drafts = const {};
+        // A list changed while the save ran stays, still to be saved.
+        _drafts = {
+          for (final MapEntry(:key, :value) in _drafts.entries)
+            if (!identical(value, changed[key])) key: value,
+        };
         _refused = false;
       }
     });
