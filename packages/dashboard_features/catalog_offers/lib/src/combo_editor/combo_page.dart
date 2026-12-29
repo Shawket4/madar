@@ -94,7 +94,8 @@ class _ComboPageState extends ConsumerState<ComboPage> {
     });
   }
 
-  bool get _canEdit => ref.read(authzProvider).can(Cap.menuCombosEdit);
+  bool get _canEdit =>
+      ref.read(authzProvider).canEverywhere(Cap.menuCombosEdit);
 
   /// Nothing typed and no image picked since the form was seeded.
   bool get _untouched =>
@@ -172,10 +173,17 @@ class _ComboPageState extends ConsumerState<ComboPage> {
       }
       if (mounted) {
         setState(() {
-          _seed(saved);
+          _base = ComboDraft.fromWire(saved);
+          // What was changed while the save ran stays, still to be saved.
+          _v = _v.keptOver(_base, sent: v);
+          _econBody = _v.economicsBody();
+          _seededFor = saved.id;
           // The refresh this save triggers brings the same combo back.
           if (!isNew) _seen = ref.read(comboProvider(widget.comboId)).value;
-          _imageGen++;
+          if (identical(_pending, pending)) {
+            _pending = null;
+            _imageGen++;
+          }
           _submitted = false;
         });
       }
@@ -253,12 +261,14 @@ class _ComboPageState extends ConsumerState<ComboPage> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final canEdit = ref.watch(
-      authzProvider.select((a) => a.can(Cap.menuCombosEdit)),
+      authzProvider.select((a) => a.canEverywhere(Cap.menuCombosEdit)),
     );
     // A combo is deleted as a menu item.
     final canDelete =
         canEdit &&
-        ref.watch(authzProvider.select((a) => a.can(Cap.menuItemsDelete)));
+        ref.watch(
+          authzProvider.select((a) => a.canEverywhere(Cap.menuItemsDelete)),
+        );
     final branchId = ref.watch(currentScopeProvider.select((s) => s.branchId));
     final menu = ref.watch(menuOptionsProvider);
 
@@ -544,6 +554,13 @@ class _ComboPageState extends ConsumerState<ComboPage> {
           ),
       ],
     );
+    // A new combo goes on to its own page once saved: nothing typed meanwhile
+    // could be kept.
+    final locked = _isNew && _saving;
+    final form = ExcludeFocus(
+      excluding: locked,
+      child: AbsorbPointer(absorbing: locked, child: sections),
+    );
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
 
     return DashPageScope(
@@ -579,7 +596,7 @@ class _ComboPageState extends ConsumerState<ComboPage> {
           mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
           spacing: Space.xl,
           children: [
-            if (wide) Expanded(child: sections) else sections,
+            if (wide) Expanded(child: form) else form,
             if (wide)
               SizedBox(width: _asideWidth, child: priceCheck)
             else

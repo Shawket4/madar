@@ -239,7 +239,7 @@ impl MadarCore {
     /// Catalog ingredients matching `query` (name contains), by name.
     pub fn waste_ingredients(&self, query: String) -> Result<Vec<WasteIngredientView>, CoreError> {
         let branch = self.session_branch_id()?;
-        let q = query.trim().to_lowercase();
+        let q = crate::customers::search_text(&query);
         let mut out: Vec<WasteIngredientView> = self
             .waste_ingredient_rows(&branch)
             .iter()
@@ -249,12 +249,14 @@ impl MadarCore {
                 let name = s("name")?;
                 let id = s("id")?;
                 let unit = s("unit").unwrap_or_else(|| "pcs".into());
-                (q.is_empty() || name.to_lowercase().contains(&q)).then(|| WasteIngredientView {
-                    id,
-                    units: units_of(&unit),
-                    name,
-                    unit,
-                })
+                crate::customers::search_text(&name)
+                    .contains(&q)
+                    .then(|| WasteIngredientView {
+                        id,
+                        units: units_of(&unit),
+                        name,
+                        unit,
+                    })
             })
             .collect();
         out.sort_by_key(|a| a.name.to_lowercase());
@@ -263,13 +265,13 @@ impl MadarCore {
 
     /// Menu items with a recipe matching `query`, by name.
     pub fn waste_items(&self, query: String) -> Result<Vec<WasteItemView>, CoreError> {
-        let q = query.trim().to_lowercase();
+        let q = crate::customers::search_text(&query);
         let catalog = self.catalog()?;
         let mut out: Vec<WasteItemView> = catalog
             .items
             .iter()
             .filter(|i| i.recipes.iter().any(|r| r.org_ingredient_id.is_some()))
-            .filter(|i| q.is_empty() || i.name.to_lowercase().contains(&q))
+            .filter(|i| crate::customers::search_text(&i.name).contains(&q))
             .map(|i| WasteItemView {
                 id: i.id.clone(),
                 name: i.name.clone(),

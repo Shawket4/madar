@@ -201,7 +201,7 @@ void main() {
     expect(find.text('POS-80'), findsOneWidget);
     expect(find.text('settings.printer_usb_kind_printer'), findsOneWidget);
     // Not a serial printer: no baud choice.
-    expect(find.text('SETTINGS.PRINTER_USB_BAUD'), findsNothing);
+    expect(find.text('Settings.printer_usb_baud'), findsNothing);
     await tester.tap(find.text('POS-80'));
     await tester.pumpAndSettle();
     expect(bridge.usbBound, [(_receiptPrinter.id, 'POS-80')]);
@@ -219,7 +219,7 @@ void main() {
       ),
       printers: const [_serialPrinter],
     );
-    expect(find.text('SETTINGS.PRINTER_USB_BAUD'), findsOneWidget);
+    expect(find.text('Settings.printer_usb_baud'), findsOneWidget);
     expect(find.text('9600'), findsOneWidget);
     expect(find.text('115200'), findsOneWidget);
   });

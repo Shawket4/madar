@@ -467,7 +467,7 @@ impl MadarCore {
             What::VoidSale { order_id, okey, .. } => self.sale_voided_here(order_id, okey),
             What::VoidBill { ticket_id } => self.bill_voided_here(ticket_id, bill)?,
             What::VoidLine { ticket_id, item_id } => {
-                self.cancel_bill_papers(bill, ticket_id, Some(item_id));
+                self.line_voided_here(ticket_id, item_id, bill);
             }
             What::Refund { .. } | What::PaymentBack { .. } | What::MarkedPayment => {}
         }

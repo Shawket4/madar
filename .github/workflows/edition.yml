@@ -81,6 +81,9 @@ jobs:
         working-directory: rust-core
         run: cargo clippy -p madar-core -p madar_frb --features madar_frb/edition --lib --locked -- -D warnings
 
+      - name: Its till reads every answer its server sends
+        run: python3 tool/edition/test_answers.py
+
       # Laid out and read, not built: nothing it does not have in our own code of the kitchen screens' app.
       - name: The kitchen app's build tree
         run: |

@@ -61,6 +61,7 @@ class DrawersCard extends ConsumerWidget {
     await showMadarSheet<void>(
       context,
       size: SheetSize.large,
+      maxWidth: TillReportSheet.width,
       builder: (_) => TillReportSheet(report: report, tillId: till.id),
     );
   }
@@ -236,6 +237,9 @@ class _DrawerState extends State<_Drawer> {
     final bridge = widget.bridge;
     String t(String key) => bridge.tr(key: key);
     final busy = widget.loading || _printing;
+    // The report says expected cash and the difference: where the branch
+    // hides it from this person, the row opens and prints nothing.
+    final hidden = bridge.tillCloseReport() == 'hide';
     final status = switch (_result) {
       PrintOutcome.printed => MadarStatus(
         t('receipt.printed'),
@@ -256,6 +260,8 @@ class _DrawerState extends State<_Drawer> {
       meta:
           '${t('till.opened_at')} '
           '${MadarFormat.isolate(bridge.formatStamp(rfc3339: s.openedAt))}',
+      // Beside the opening count the card is narrow: the hour wraps, whole.
+      metaLines: 2,
       minor: s.closingDeclaredMinor,
       currency: widget.currency,
       status: status,
@@ -263,8 +269,10 @@ class _DrawerState extends State<_Drawer> {
         MadarTone.danger || MadarTone.warning => status.tone,
         _ => null,
       },
-      onTap: busy ? null : widget.onPreview,
-      trailing: busy
+      onTap: busy || hidden ? null : widget.onPreview,
+      trailing: hidden
+          ? null
+          : busy
           ? const SizedBox.square(
               dimension: Metrics.glyphTile,
               child: Center(child: MadarSpinner()),

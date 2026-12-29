@@ -174,7 +174,7 @@ void main() {
     // 150 on the wire is 1.5 turns a day.
     expect(find.text('1.5'), findsOneWidget);
     // The open bill wears a tag where a settled one shows an amount.
-    expect(find.text('TABLES.STILL_OPEN'), findsOneWidget);
+    expect(find.text('Tables.still_open'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

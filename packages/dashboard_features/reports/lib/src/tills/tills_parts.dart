@@ -114,6 +114,7 @@ class TillHourChart extends ConsumerWidget {
                   final tp = TextPainter(
                     text: TextSpan(text: f.fmtHour(0), style: axis),
                     textDirection: TextDirection.ltr,
+                    textScaler: MediaQuery.textScalerOf(context),
                     maxLines: 1,
                   )..layout();
                   final labelW = tp.width + Space.sm;

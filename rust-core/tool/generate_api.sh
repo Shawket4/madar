@@ -78,6 +78,9 @@ fi
 echo "── 3.5/4 rustfmt the generated crate…"
 ( cd "$PKG_DIR" && cargo fmt ) || echo "   (rustfmt unavailable — skipping)"
 
+# What the edition's server sends of the new client's types (tool/edition/test_answers.py).
+python3 "$CORE_DIR/../tool/edition/answers.py" "$BACKEND_DIR"
+
 # 4/4 — Sanity compile the generated crate on its own.
 echo "── 4/4 cargo check on generated client…"
 ( cd "$PKG_DIR" && cargo check --quiet ) && echo "   generated client compiles ✓" || {

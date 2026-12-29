@@ -1149,6 +1149,7 @@ part 'models/supplier_price_line.dart';
 part 'models/supplier_spend_row.dart';
 part 'models/supplier_statement.dart';
 part 'models/swap.dart';
+part 'models/swap_party.dart';
 part 'models/swap_tables_request.dart';
 part 'models/sync_ingredient.dart';
 part 'models/sync_item.dart';

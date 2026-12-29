@@ -520,10 +520,16 @@ String lineLabel(PayLine l, Translator t) => l.labelKey == null
     ? l.label
     : t(l.labelKey!, args: l.vars, defaultValue: l.label);
 
-/// "Waived", with why when the server says (`waivedText`).
-String waivedText(PayLine l, Translator t) => l.waiveReason != null
-    ? t('dawam.lineWaivedWhy', args: {'reason': l.waiveReason})
-    : t('dawam.lineWaived');
+/// "Waived", with why when the server says (`waivedText`). The one reason it
+/// writes itself is worded; a person's reads as typed.
+String waivedText(PayLine l, Translator t) => switch (l.waiveReason) {
+  null => t('dawam.lineWaived'),
+  'Covered by an approved request' => t(
+    'dawam.lineWaivedWhy',
+    args: {'reason': t('dawam.waivedCovered')},
+  ),
+  final why => t('dawam.lineWaivedWhy', args: {'reason': why}),
+};
 
 // ── pay lines tab ───────────────────────────────────────────────────────
 

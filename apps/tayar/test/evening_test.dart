@@ -368,7 +368,7 @@ void main() {
     expect(a.say('tayar.cash.bring'), findsOneWidget);
     expect(line('EGP 90.00'), findsOneWidget);
     // What nothing was said about has a place of its own, with its amount.
-    final still = find.text(a.w('tayar.order.still').toUpperCase());
+    final still = find.text(a.w('tayar.order.still'));
     double top(String number) => t
         .getTopLeft(find.widgetWithText(BagNumber, MadarFormat.ltr(number)))
         .dy;

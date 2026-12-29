@@ -8,6 +8,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show ApiException, ApiRequest, ApiResponse, ApiTransport;
+import 'package:dashboard_core/src/format/format.dart';
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 
 /// The kinds the backend's `AppError` writes before its sentence
@@ -22,6 +23,22 @@ const List<String> _kindPrefixes = [
   'Database error: ',
 ];
 
+/// What fills the sentence of [code]: the server's [vars], with the money
+/// (piastres) and the date an accounting refusal carries as [f] shows them
+/// (the web's `accErrorMessage`).
+Map<String, Object?> refusalArgs(
+  String code,
+  Map<String, Object?> vars,
+  DashFormat f,
+) => {
+  for (final MapEntry(:key, :value) in vars.entries)
+    key: switch ((code, key, value)) {
+      ('ACC_UNBALANCED', 'debit' || 'credit', final num n) => f.fmtMoney(n),
+      ('ACC_DATE_LOCKED', 'lock_date', final String d) => f.fmtDate(d),
+      _ => value,
+    },
+};
+
 /// [e] with the words real mode would show in [t]'s language. A failure
 /// that never reached the server (status 0) is left as it is.
 ApiException wordRefusal(ApiException e, Translator t) {
@@ -34,7 +51,11 @@ ApiException wordRefusal(ApiException e, Translator t) {
       e,
       t(
         'errors.codes.$code',
-        args: vars is Map ? vars.cast<String, Object?>() : const {},
+        args: refusalArgs(
+          code,
+          vars is Map ? vars.cast<String, Object?>() : const {},
+          DashFormat(lang: t.lang),
+        ),
       ),
     );
   }

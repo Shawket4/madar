@@ -84,15 +84,23 @@ class TicketFiredView {
   final String? ticketRef;
   final bool queuedOffline;
 
+  /// It does not go by itself: the server refused it, or the order it belongs
+  /// to. It stays in Sync until somebody tries it again or discards it.
+  final bool refused;
+
   const TicketFiredView({
     required this.ticketId,
     this.ticketRef,
     required this.queuedOffline,
+    required this.refused,
   });
 
   @override
   int get hashCode =>
-      ticketId.hashCode ^ ticketRef.hashCode ^ queuedOffline.hashCode;
+      ticketId.hashCode ^
+      ticketRef.hashCode ^
+      queuedOffline.hashCode ^
+      refused.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -101,7 +109,8 @@ class TicketFiredView {
           runtimeType == other.runtimeType &&
           ticketId == other.ticketId &&
           ticketRef == other.ticketRef &&
-          queuedOffline == other.queuedOffline;
+          queuedOffline == other.queuedOffline &&
+          refused == other.refused;
 }
 
 /// One bill line (display projection of the frozen `StoredTicketLine`).
@@ -218,9 +227,6 @@ class TicketView {
   /// bill whose late round opened this one. `None` on every other bill.
   final String? addedAfterPayment;
 
-  /// `true`: that bill was voided, not paid.
-  final bool? addedAfterVoid;
-
   const TicketView({
     required this.id,
     this.ticketRef,
@@ -239,7 +245,6 @@ class TicketView {
     required this.queuedOffline,
     required this.lines,
     this.addedAfterPayment,
-    this.addedAfterVoid,
   });
 
   @override
@@ -260,8 +265,7 @@ class TicketView {
       openedAt.hashCode ^
       queuedOffline.hashCode ^
       lines.hashCode ^
-      addedAfterPayment.hashCode ^
-      addedAfterVoid.hashCode;
+      addedAfterPayment.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -284,6 +288,5 @@ class TicketView {
           openedAt == other.openedAt &&
           queuedOffline == other.queuedOffline &&
           lines == other.lines &&
-          addedAfterPayment == other.addedAfterPayment &&
-          addedAfterVoid == other.addedAfterVoid;
+          addedAfterPayment == other.addedAfterPayment;
 }

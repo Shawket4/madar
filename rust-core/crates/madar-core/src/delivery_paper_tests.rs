@@ -279,7 +279,7 @@ async fn the_kitchen_reads_the_menus_names_in_its_own_language() {
         ["Burger", "لاتيه", "Croissant"],
         "one off the menu keeps its own"
     );
-    assert_eq!(slip.preview[1].text, "توصيل D42");
+    assert_eq!(slip.preview[1].text, "توصيل \u{2068}D42\u{2069}");
 }
 
 #[tokio::test]

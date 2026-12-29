@@ -63,7 +63,7 @@ List<Bag> threeBags() => [
       '12 El Nada St, District 7, floor 3, flat 8',
       '12 شارع الندى، الحي السابع، الدور 3، شقة 8',
     ),
-    landmark: ('Beside Seoudi Market', 'جنب سعودي ماركت'),
+    landmark: ('Beside Blue Door Market', 'جنب ماركت الباب الأزرق'),
     note: ('The bell is broken. Please call.', 'الجرس عطلان. اتصل بيا.'),
     at: (29.9665, 30.9402),
     lines: [

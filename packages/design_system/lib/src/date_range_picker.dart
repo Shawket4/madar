@@ -455,10 +455,7 @@ class _Summary extends StatelessWidget {
         children: [
           Text(
             label,
-            style: MadarType.label.copyWith(
-              color: colors.textMuted,
-              letterSpacing: MadarType.tracking,
-            ),
+            style: MadarType.bodySm.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: Space.xs),
           Text(

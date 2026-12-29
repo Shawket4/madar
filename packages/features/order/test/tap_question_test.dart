@@ -432,7 +432,7 @@ void main() {
     await _mount(tester, bridge);
     expect(find.text('Mona Adel'), findsOneWidget);
     expect(find.text('Omar'), findsNothing, reason: 'one at a time');
-    expect(find.text('REWARD READY'), findsOneWidget);
+    expect(find.text('Reward ready'), findsOneWidget);
     expect(find.text('2 more waiting'), findsOneWidget);
   });
 
@@ -1028,7 +1028,7 @@ void main() {
     final c = await _mount(tester, bridge);
     bridge.taps.add(_tap('t-1'));
     await _tick(tester, c);
-    expect(find.text('REGULAR'), findsOneWidget);
+    expect(find.text('Regular'), findsOneWidget);
     expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
     expect(bridge.networkCalls(), 0, reason: 'the profile is a local read');
   });
@@ -1084,7 +1084,7 @@ void main() {
       screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
     );
     expect(find.text('Mona Adel'), findsOneWidget);
-    expect(find.text('REGULAR'), findsOneWidget);
+    expect(find.text('Regular'), findsOneWidget);
     expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('cart.add-usual')));
     await _settle(tester);

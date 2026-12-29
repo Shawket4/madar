@@ -2336,6 +2336,8 @@ pub mod supplier_statement;
 pub use self::supplier_statement::SupplierStatement;
 pub mod swap;
 pub use self::swap::Swap;
+pub mod swap_party;
+pub use self::swap_party::SwapParty;
 pub mod swap_tables_request;
 pub use self::swap_tables_request::SwapTablesRequest;
 pub mod sync_ingredient;

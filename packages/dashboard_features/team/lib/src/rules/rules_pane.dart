@@ -246,6 +246,7 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
     if (!mounted) return;
     final api = ref.read(apiProvider);
     final revisions = ref.read(staffRevisionsProvider.notifier);
+    final (inherit, cover) = (_inherit, _coverOwnNew);
     setState(() => _busy = true);
     try {
       await api.staff.putAttendanceSettings(
@@ -261,7 +262,16 @@ class _RulesBodyState extends ConsumerState<_RulesBody>
       }
       return;
     }
-    _reseed = true;
+    if (mounted && _branchId == branchId) {
+      _reseed =
+          _values == v && identical(_inherit, inherit) && _coverOwnNew == cover;
+      if (!_reseed) {
+        // What was changed while the save ran stays, still to be saved.
+        _base = v;
+        if (identical(_inherit, inherit)) _inherit = const [];
+        if (cover) _coverOwnNew = false;
+      }
+    }
     revisions.invalidateAttendance();
     if (!mounted) return;
     setState(() => _busy = false);

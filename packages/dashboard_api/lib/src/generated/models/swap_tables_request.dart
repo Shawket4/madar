@@ -7,18 +7,25 @@ class SwapTablesRequest {
   const SwapTablesRequest({
     required this.branchId,
     this.id,
+    this.movedAt,
+    this.onA,
+    this.onB,
     required this.tableA,
     required this.tableB,
     this.explicitNulls = const {},
   });
 
-  factory SwapTablesRequest.fromJson(Map<String, Object?> json) =>
-      SwapTablesRequest(
-        branchId: decString(json['branch_id'], 'SwapTablesRequest.branch_id'),
-        id: decStringN(json['id'], 'SwapTablesRequest.id'),
-        tableA: decString(json['table_a'], 'SwapTablesRequest.table_a'),
-        tableB: decString(json['table_b'], 'SwapTablesRequest.table_b'),
-      );
+  factory SwapTablesRequest.fromJson(
+    Map<String, Object?> json,
+  ) => SwapTablesRequest(
+    branchId: decString(json['branch_id'], 'SwapTablesRequest.branch_id'),
+    id: decStringN(json['id'], 'SwapTablesRequest.id'),
+    movedAt: decDateTimeN(json['moved_at'], 'SwapTablesRequest.moved_at'),
+    onA: decObjectN(json['on_a'], 'SwapTablesRequest.on_a', SwapParty.fromJson),
+    onB: decObjectN(json['on_b'], 'SwapTablesRequest.on_b', SwapParty.fromJson),
+    tableA: decString(json['table_a'], 'SwapTablesRequest.table_a'),
+    tableB: decString(json['table_b'], 'SwapTablesRequest.table_b'),
+  );
 
   final String branchId;
 
@@ -27,6 +34,16 @@ class SwapTablesRequest {
   /// resend after a lost answer cannot swap the parties back. Additive:
   /// absent, every call swaps, as before.
   final String? id;
+
+  /// When the move was made, by the till's corrected clock. With it, only the
+  /// parties named by `on_a` and `on_b` are moved: a move sent late never
+  /// moves whoever sat down since. Additive: absent, whoever sits there now
+  /// is moved, as before.
+  final DateTime? movedAt;
+
+  final SwapParty? onA;
+
+  final SwapParty? onB;
 
   final String tableA;
 
@@ -39,6 +56,10 @@ class SwapTablesRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
     if (id != null || explicitNulls.contains('id')) 'id': id,
+    if (movedAt != null || explicitNulls.contains('moved_at'))
+      'moved_at': encDateTimeN(movedAt),
+    if (onA != null || explicitNulls.contains('on_a')) 'on_a': onA?.toJson(),
+    if (onB != null || explicitNulls.contains('on_b')) 'on_b': onB?.toJson(),
     'table_a': tableA,
     'table_b': tableB,
   };

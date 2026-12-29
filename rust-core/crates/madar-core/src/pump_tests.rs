@@ -988,7 +988,7 @@ fn pull_reply(ok: bool) -> StubResponse {
     }
 }
 
-/// One failed run at open (the till at Sash, the morning of a deploy) used to
+/// One failed run at open (a shop\'s till, the morning of a deploy) used to
 /// keep "Sync failed" on the Sell screen all day. A later good pull answers it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failed_till_open_sync_is_answered_by_a_later_good_pull() {

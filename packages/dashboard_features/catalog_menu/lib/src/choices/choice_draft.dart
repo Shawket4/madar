@@ -131,7 +131,7 @@ String newOptionId([Random? random]) {
 
 /// How many may be picked: `min` and an optional cap (`max` null = no cap).
 class DraftPick {
-  const DraftPick({required this.min, this.max});
+  const DraftPick({required this.min, this.max, this.typed = false});
 
   factory DraftPick.fromJson(Map<String, Object?> j) => DraftPick(
     min: _int(j['min']),
@@ -148,8 +148,16 @@ class DraftPick {
         PickPreset.between => DraftPick(min: min, max: max),
       };
 
-  final int min;
-  final int? max;
+  /// NaN when its box could not read it ([ChoiceDraft.readable]).
+  final num min;
+  final num? max;
+
+  /// Its "Between" boxes were typed in: they stay, whatever the numbers read as
+  /// half way (1 to 1, on the way to 1 to 10).
+  final bool typed;
+
+  /// The radio to show while the rule is edited.
+  PickPreset get shown => typed ? PickPreset.between : preset;
 
   /// The radio this rule reads as.
   PickPreset get preset {
@@ -179,8 +187,10 @@ String egpText(int piastres) {
   return neg ? '-$s' : s;
 }
 
-/// A number the way a person writes it: `18`, `0.5`, never `18.0`.
+/// A number the way a person writes it: `18`, `0.5`, never `18.0`; a dash for
+/// one its box could not read.
 String amountText(double v) {
+  if (!v.isFinite) return '—';
   final r = v.roundToDouble();
   if ((v - r).abs() < 1e-9) return r.toInt().toString();
   var s = v.toStringAsFixed(3);
@@ -1031,17 +1041,13 @@ class ChoiceDraft {
           ),
       ],
     );
-    if (e == DraftEffect.replace && !isAmount) {
-      final p = pick ?? const DraftPick(min: 1, max: 1);
-      final single =
-          p.preset == PickPreset.exactlyOne || p.preset == PickPreset.oneAtMost;
-      if (!single) {
-        next = next.copyWith(
-          pick: p.min >= 1
-              ? const DraftPick(min: 1, max: 1)
-              : const DraftPick(min: 0, max: 1),
-        );
-      }
+    final p = pick;
+    if (e == DraftEffect.replace && !isAmount && p != null) {
+      next = next.copyWith(
+        pick: p.min >= 1
+            ? const DraftPick(min: 1, max: 1)
+            : const DraftPick(min: 0, max: 1),
+      );
     }
     return next;
   }
@@ -1107,9 +1113,22 @@ class ChoiceDraft {
   /// choice that has typed anything is left to the caller).
   Set<DraftStep> changedSteps(ChoiceDraft base) => {
     for (final s in DraftStep.values)
-      if (s != DraftStep.review &&
-          jsonEncode(_part(s)) != jsonEncode(base._part(s)))
-        s,
+      if (s != DraftStep.review && _sig(_part(s)) != _sig(base._part(s))) s,
+  };
+
+  // JSON has no word for a number a box could not read (NaN).
+  static String _sig(Object? part) =>
+      jsonEncode(part, toEncodable: (o) => '$o');
+
+  /// No box holds a number it could not read (NaN): only then can the draft
+  /// be sent.
+  bool get readable => _finite(toJson());
+
+  static bool _finite(Object? v) => switch (v) {
+    num() => v.isFinite,
+    List() => v.every(_finite),
+    Map() => v.values.every(_finite),
+    _ => true,
   };
 
   /// Whether anything differs from [base].

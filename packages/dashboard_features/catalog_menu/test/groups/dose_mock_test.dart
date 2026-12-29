@@ -336,7 +336,7 @@ void main() {
   );
 
   group('named stops', () {
-    // Sweetness on the Turkish coffee, as Sash's sugar: 0 to 4 tsp in
+    // Sweetness on the Turkish coffee, as one shop's sugar: 0 to 4 tsp in
     // halves, optional.
     const sugar = GroupAmount(
       min: 0,

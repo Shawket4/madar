@@ -9,9 +9,9 @@ import 'dart:async';
 import 'package:dashboard_api/dashboard_api.dart'
     show ChoiceDoc, GroupOptionOut, GroupOut;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:design_system/design_system.dart' show foldForSearch;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../items/items_data.dart' show normalizeSearch;
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import 'choice_draft.dart';
@@ -42,10 +42,11 @@ String choiceName(Translator t, GroupOut g) {
 /// How many a customer picks, from what is stored: "required" with a least of
 /// 0 is a least of 1 (the till's own reading), so the rule says one thing once.
 DraftPick pickOf({
-  required int min,
-  required int? max,
+  required num min,
+  required num? max,
   required bool isRequired,
-}) => DraftPick(min: isRequired && min < 1 ? 1 : min, max: max);
+  bool typed = false,
+}) => DraftPick(min: isRequired && min < 1 ? 1 : min, max: max, typed: typed);
 
 /// The rule in words: "Exactly one", "1 to 3", "At least 2".
 String pickText(Translator t, DraftPick p) => switch (p.preset) {
@@ -77,10 +78,10 @@ List<ChoiceRow> searchChoices(
   List<GroupOut> choices,
   String query,
 ) {
-  final q = normalizeSearch(query);
+  final q = foldForSearch(query);
   if (q.isEmpty) return [for (final c in choices) (choice: c, found: const [])];
   bool hit(String name, Object? tr, [String shown = '']) =>
-      normalizeSearch('$name ${arOf(tr)} $shown').contains(q);
+      foldForSearch('$name ${arOf(tr)} $shown').contains(q);
   final rows = <ChoiceRow>[];
   for (final c in choices) {
     if (hit(c.name, c.nameTranslations, choiceName(t, c))) {

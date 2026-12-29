@@ -106,7 +106,11 @@ Future<(ProviderContainer, UpdateEngine)> bootReal() async {
   String? refusalWords(String code, Map<String, Object?> vars) {
     final t = container.read(tProvider);
     final key = 'errors.codes.$code';
-    return t.exists(key) ? t(key, args: vars) : null;
+    if (!t.exists(key)) return null;
+    return t(
+      key,
+      args: refusalArgs(code, vars, container.read(formatProvider)),
+    );
   }
 
   final transport = CoreTransport.bridge(

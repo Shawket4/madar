@@ -38,6 +38,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 part 'shell_order_messages.dart';
 part 'shell_tap_question.dart';
+part 'shell_till_close.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
@@ -457,7 +458,7 @@ const _movements = <CashMovementView>[
     id: 'cm-1',
     kind: 'pay_out',
     amountMinor: -9000,
-    note: 'Milk, Seoudi',
+    note: 'Milk, Blue Door',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
   ),
@@ -773,6 +774,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #isRtl) return rtl;
+    if (name == #tillCloseReport) return 'show';
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) return null;
     if (name == #formatTime) {
@@ -882,7 +884,7 @@ class _FakeBridge implements MadarBridge {
     }
     if (name == #deviceConfig) {
       return DeviceConfigView(
-        branchName: rtl ? 'شارع الزمالك' : 'Rue Zamalek',
+        branchName: rtl ? 'شارع الزمالك' : 'Zamalek St.',
         reconfiguring: false,
         configured: true,
       );
@@ -1048,7 +1050,11 @@ class _FakeBridge implements MadarBridge {
       final e = fireError;
       if (e != null) return Future<TicketFiredView>.error(e);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-new', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-new',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     if (name == #takePayOutNotices) {
@@ -1405,6 +1411,7 @@ void main() {
   group('one page shell', pageShellMain);
   group('spec board', specBoardMain);
   group('one till owner', tillStateMain);
+  group('a close always says so', tillCloseMain);
   group('order messages reach the screen', orderMessagesMain);
   group('the sell tile after a meal', mealTileMain);
   group('a customer tapped the stand', tapQuestionMain);
@@ -2333,15 +2340,15 @@ const _specPages = <String>{
 /// Each migrated page's content width, from SPEC §3 / §15.
 const _specWidths = <String, MadarContentWidth>{
   'till': MadarContentWidth.full,
-  'till-noshift': MadarContentWidth.form,
+  'till-noshift': MadarContentWidth.full,
   'past-orders': MadarContentWidth.full,
   'sale': MadarContentWidth.form,
   'close-shift': MadarContentWidth.full,
-  'shift-history': MadarContentWidth.reading,
-  'cash-in-out': MadarContentWidth.form,
-  'settings': MadarContentWidth.reading,
-  'sync': MadarContentWidth.reading,
-  'waiter-me': MadarContentWidth.reading,
+  'shift-history': MadarContentWidth.full,
+  'cash-in-out': MadarContentWidth.full,
+  'settings': MadarContentWidth.full,
+  'sync': MadarContentWidth.full,
+  'waiter-me': MadarContentWidth.full,
 };
 
 /// Pages still drawing the kit header by hand rather than through the

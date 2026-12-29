@@ -116,6 +116,7 @@ class OpsBarChart extends StatelessWidget {
                       final tp = TextPainter(
                         text: TextSpan(text: l, style: style),
                         textDirection: textDir,
+                        textScaler: MediaQuery.textScalerOf(context),
                         maxLines: 1,
                       )..layout();
                       final w = tp.width;
@@ -308,6 +309,7 @@ class OpsHBarChart extends StatelessWidget {
                         final tp = TextPainter(
                           text: TextSpan(text: l, style: style),
                           textDirection: textDir,
+                          textScaler: MediaQuery.textScalerOf(context),
                           maxLines: 1,
                         )..layout();
                         final w = tp.width;

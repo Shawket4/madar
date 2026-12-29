@@ -209,7 +209,16 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/accounting/orgs/{org_id}/export/journal',
     '/accounting/orgs/p-org-id/export/journal',
-    ['from', 'to', 'branch_id', 'account_id'],
+    [
+      'from',
+      'to',
+      'branch_id',
+      'account_id',
+      'source_type',
+      'kind',
+      'status',
+      'q',
+    ],
     [],
     'json',
     (api, s) => api.accounting.exportJournal(
@@ -218,6 +227,10 @@ final List<OperationCall> operationCalls = [
       to: '2026-10-08',
       branchId: 'text',
       accountId: 'text',
+      sourceType: SourceType.values.first,
+      kind: EntryKind.values.first,
+      status: EntryStatus.values.first,
+      q: 'text',
     ),
   ),
   OperationCall(

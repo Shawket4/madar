@@ -359,10 +359,12 @@ void main() {
       'PO_NOT_TO_APPROVE',
       'DOC_NOT_DRAFT',
       'PAYMENT_NOT_DRAFT',
+      'ACC_ENTRY_NOT_DRAFT',
+      'ACC_ALREADY_REVERSED',
     ]) {
       expect(isStaleRefusal(refusal(code)), isTrue, reason: code);
     }
-    expect(staleRefusalCodes, hasLength(30));
+    expect(staleRefusalCodes, hasLength(32));
     expect(isStaleRefusal(refusal('INSUFFICIENT_STOCK')), isFalse);
     expect(isStaleRefusal(refusal(null)), isFalse);
     expect(isStaleRefusal(StateError('ALREADY_DECIDED')), isFalse);

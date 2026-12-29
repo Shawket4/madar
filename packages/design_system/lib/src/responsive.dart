@@ -1,4 +1,5 @@
 import 'package:design_system/src/input.dart';
+import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -274,10 +275,10 @@ enum MadarContentWidth {
   /// Floor. Runs gutter to gutter.
   full(double.infinity),
 
-  /// Tables and settings: Past shifts, Settings, Me, Sync, Bills. 880.
+  /// A single column of reading: Metrics. 880.
   reading(880),
 
-  /// Forms: Cash in/out, Open shift. 560.
+  /// A form with nothing to sit beside it. 560.
   form(560);
 
   const MadarContentWidth(this.maxWidth);
@@ -476,6 +477,71 @@ class MadarKeyboardInset extends StatelessWidget {
         removeBottom: true,
         child: child,
       ),
+    );
+  }
+}
+
+/// A page's two panes: what the person came to do in [main], what they glance
+/// at beside it in [side]. Below [minWidth] of ROOM (not of screen: the rail
+/// and a split window take theirs first) it is one column, in [narrow]'s order
+/// or main then side.
+///
+/// Laid inside a vertical scroll view on a [MadarContentWidth.full] page. The
+/// panes start at the leading edge and stop at [maxWidth], so a wide desktop
+/// does not stretch a form across the room.
+class MadarSplit extends StatelessWidget {
+  /// Creates the panes.
+  const MadarSplit({
+    required this.main,
+    required this.side,
+    this.narrow,
+    this.spacing = Space.lg,
+    super.key,
+  });
+
+  /// The page's own work: the wider, leading pane.
+  final List<Widget> main;
+
+  /// The context beside it: the narrower, trailing pane.
+  final List<Widget> side;
+
+  /// The one-column order, when it is not [main] then [side].
+  final List<Widget>? narrow;
+
+  /// The gap between blocks in a column.
+  final double spacing;
+
+  /// The room two panes need: a money field and its card on one side, a
+  /// person's name, a figure and a button on the other.
+  static const double minWidth = 840;
+
+  /// Past this the panes stop growing.
+  static const double maxWidth = 1160;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget stack(List<Widget> children) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: spacing,
+      children: children,
+    );
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < minWidth
+          ? stack(narrow ?? [...main, ...side])
+          : Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: maxWidth),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.xl,
+                  children: [
+                    Expanded(flex: 3, child: stack(main)),
+                    Expanded(flex: 2, child: stack(side)),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

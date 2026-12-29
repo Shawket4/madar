@@ -179,22 +179,25 @@ jobs:
         shell: bash
         env:
           DIAG_CI_TOKEN: ${{ secrets.DIAG_CI_TOKEN }}
-        run: .github/scripts/diag-secret.sh android ${{ github.run_number }}
+        run: .github/scripts/diag-secret.sh android $((GITHUB_RUN_NUMBER + 3000))
 
       # Both artifacts share one build number so the APK you test and the AAB
       # you upload are the same versionCode. Play refuses a reused one.
+      # Flutter would add 2000 to the arm64 APK's by itself, and phones hold such
+      # numbers from before: a phone refuses a lower one, so both files count from 3000.
       - name: Build APKs (one per ABI — ~half the size each)
         working-directory: apps/madar
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm64,android-arm \
-            --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
+            -P force-version-code-ignoring-abi=true \
+            --build-number=$((GITHUB_RUN_NUMBER + 3000)) --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
 
       # Play accepts only an App Bundle. Built from the same signed config;
       # never published from CI — a human uploads it to the Play Console.
       - name: Build App Bundle (Play upload)
         working-directory: apps/madar
-        run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
+        run: flutter build appbundle --release --build-number=$((GITHUB_RUN_NUMBER + 3000)) --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
 
       # Catch a debug-signed "release" before it reaches a store or a customer.
       - name: Verify release signing
@@ -812,7 +815,7 @@ jobs:
             fi
             echo "## 🏪 Google Play"
             echo ""
-            echo "**app-release.aab** below is the Play upload (release-signed, versionCode ${{ github.run_number }}) — upload it from the Play Console."
+            echo "**app-release.aab** below is the Play upload (release-signed, versionCode $((GITHUB_RUN_NUMBER + 3000))) — upload it from the Play Console."
           } > notes.md
 
       - name: Create Release

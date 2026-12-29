@@ -5,6 +5,7 @@ library;
 
 import 'package:design_system/src/clipped_text.dart';
 import 'package:design_system/src/controls.dart';
+import 'package:design_system/src/format.dart';
 import 'package:design_system/src/glyphs.dart';
 import 'package:design_system/src/money.dart';
 import 'package:design_system/src/tokens/colors.dart';
@@ -54,7 +55,7 @@ class MadarStatus {
 const double _pillHeight = 26;
 
 /// THE status pill: glyph + word on the tone's wash, fully rounded, sentence
-/// case. Where [MadarTag] SHOUTS a transient state on a card ("NEW"), the pill
+/// case. Where [MadarTag] names a transient state on a card ("New"), the pill
 /// states a record's standing in a row or a table cell ("Closed", "Short").
 class MadarStatusPill extends StatelessWidget {
   const MadarStatusPill(this.status, {super.key});
@@ -98,7 +99,7 @@ class MadarStatusPill extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
                 style: MadarType.bodySm.copyWith(
-                  color: fg,
+                  color: status.tone.onTint(colors),
                   fontWeight: FontWeight.w600,
                   height: 1,
                 ),
@@ -135,7 +136,11 @@ class MadarSpinner extends StatelessWidget {
   }
 }
 
-/// THE stat card: a tracked label, one headline figure in mono, an optional
+/// A stat's figure: the dashboard's, large but not shouting.
+const double _statFigure = 26;
+const double _statTracking = -0.65;
+
+/// THE stat card: a quiet label, one headline figure in mono, an optional
 /// meta line and an optional pill. A Till's "Cash expected", a Z report's
 /// "Orders". Set [minor] for money (localised, grouped) or [value] for any
 /// other figure.
@@ -162,7 +167,7 @@ class MadarStatCard extends StatelessWidget {
          'a stat card shows exactly one of value or minor',
        );
 
-  /// Localised; drawn uppercase and tracked like a section label.
+  /// Localised, drawn as written.
   final String label;
 
   /// A non-money figure, set as given ("42", "1h 05m").
@@ -186,7 +191,7 @@ class MadarStatCard extends StatelessWidget {
 
   final VoidCallback? onTap;
 
-  /// 20 figure instead of 30 — a row of four on a phone.
+  /// 20 figure instead of 26 — a row of four on a phone.
   final bool compact;
 
   @override
@@ -194,7 +199,13 @@ class MadarStatCard extends StatelessWidget {
     final colors = context.madarColors;
     final figureColor = tone == null ? colors.textPrimary : tone!.color(colors);
     final figureStyle = (compact ? MadarType.moneyMd : MadarType.numXl)
-        .copyWith(color: figureColor, height: 1.1);
+        .copyWith(
+          color: figureColor,
+          height: 1.1,
+          fontSize: compact ? null : _statFigure,
+          fontWeight: FontWeight.w600,
+          letterSpacing: compact ? null : _statTracking,
+        );
     return MadarCard(
       onTap: onTap,
       padding: EdgeInsetsDirectional.all(compact ? Space.lg : Space.card),
@@ -217,18 +228,17 @@ class MadarStatCard extends StatelessWidget {
                       MadarGlyphIcon(
                         glyph!,
                         size: IconSize.sm,
-                        color: colors.textSecondary,
+                        color: colors.textMuted,
                       ),
                       const SizedBox(width: Space.sm),
                     ],
                     Flexible(
                       child: MadarClippedText(
-                        label.toUpperCase(),
+                        labelCase(label),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: MadarType.label.copyWith(
+                        style: MadarType.bodySm.copyWith(
                           color: colors.textSecondary,
-                          letterSpacing: MadarType.tracking,
                         ),
                       ),
                     ),
@@ -249,7 +259,14 @@ class MadarStatCard extends StatelessWidget {
                     style: figureStyle,
                     color: figureColor,
                   )
-                : Text(value!, maxLines: 1, style: figureStyle),
+                : Text(
+                    value!,
+                    maxLines: 1,
+                    // No tightening: in Arabic the marks around a figure take
+                    // it too, the line measures short of its digits, and "42"
+                    // lost its 2 to a second line nobody sees.
+                    style: figureStyle.copyWith(letterSpacing: 0),
+                  ),
           ),
           if (meta != null) ...[
             const SizedBox(height: Space.xs),

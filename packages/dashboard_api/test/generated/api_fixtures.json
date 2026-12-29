@@ -215,6 +215,7 @@
    "to_stage": "new"
   },
   "add_round": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -3884,6 +3885,7 @@
    ]
   },
   "create_open_ticket": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -8674,6 +8676,7 @@
    "since": "2026-10-08T07:00:00.000Z"
   },
   "get_open_ticket": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -12242,6 +12245,7 @@
   ],
   "list_open_tickets": [
    {
+    "added_after_payment": "text",
     "bill": {
      "deals_amount": 7,
      "discount_amount": 7,
@@ -14960,6 +14964,7 @@
    }
   },
   "move_ticket_table": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -17687,6 +17692,7 @@
    },
    "full": true,
    "has_more": true,
+   "kitchen_seen_at": "text",
    "ledger_retention_hours": 7,
    "ledger_window": {
     "from": "text"
@@ -24039,6 +24045,7 @@
    "variance_threshold_pct": 1.5
   },
   "void_open_ticket": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -24269,6 +24276,7 @@
    "yield_ratio": 1.5
   },
   "void_ticket_line": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -24473,6 +24481,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24484,6 +24493,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24495,6 +24505,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -24506,6 +24517,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",
@@ -32889,7 +32901,8 @@
    "name": "text",
    "notes": "text",
    "qty": 7,
-   "size_label": "text"
+   "size_label": "text",
+   "was_qty": 7
   },
   "KitchenStation": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -32910,6 +32923,7 @@
    "bumped": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "line": "any",
+   "open_ticket_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "qty": 7,
    "station_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "station_name": "text"
@@ -32925,6 +32939,7 @@
      "bumped": true,
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "line": "any",
+     "open_ticket_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "qty": 7,
      "station_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "station_name": "text"
@@ -34992,6 +35007,7 @@
    "voided": true
   },
   "OpenTicketView": {
+   "added_after_payment": "text",
    "bill": {
     "deals_amount": 7,
     "discount_amount": 7,
@@ -37215,6 +37231,9 @@
      "size_label": "text"
     }
    ],
+   "kitchen_notes": [
+    "text"
+   ],
    "order_note": "text",
    "payment_method_hint": "text",
    "prepaid_method": "text",
@@ -39404,6 +39423,7 @@
    },
    "full": true,
    "has_more": true,
+   "kitchen_seen_at": "text",
    "ledger_retention_hours": 7,
    "ledger_window": {
     "from": "text"
@@ -43880,9 +43900,22 @@
    "requester_shift_name": "text",
    "status": "text"
   },
+  "SwapParty": {
+   "bill": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "party": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "SwapTablesRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "moved_at": "2026-10-08T07:00:00.000Z",
+   "on_a": {
+    "bill": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "party": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
+   "on_b": {
+    "bill": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "party": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   },
    "table_a": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "table_b": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -46071,6 +46104,7 @@
    "configured": true,
    "connected": true,
    "has_qr": true,
+   "linked": true,
    "logged_in": true,
    "paused": true,
    "paused_at": "2026-10-08T07:00:00.000Z",

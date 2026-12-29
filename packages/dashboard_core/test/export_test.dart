@@ -103,6 +103,63 @@ void main() {
     ],
   );
 
+  group('money in a workbook', () {
+    List<double> widths(int piastres) {
+      final spec = exporter().workbookSpec(
+        ExcelConfig(
+          filename: 'audit',
+          sheets: [
+            ExcelSheet<int>(
+              name: 'Audit',
+              title: 'Audit',
+              rows: [piastres - 100, 100],
+              totals: true,
+              stats: [
+                const ExcelStat(label: 'Events', value: 2, type: 'number'),
+                ExcelStat(
+                  label: 'Total amount',
+                  value: piastres / 100,
+                  type: 'money',
+                ),
+              ],
+              columns: [
+                ExcelColumn(header: 'Reason', accessor: (_) => 'a', width: 24),
+                ExcelColumn(
+                  header: 'Events',
+                  accessor: (_) => 1,
+                  type: ExcelColumnType.integer,
+                  width: 14,
+                ),
+                ExcelColumn(
+                  header: 'Amount',
+                  accessor: (r) => r,
+                  type: ExcelColumnType.money,
+                  total: true,
+                  width: 15,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      return [for (final c in spec.sheets.single.columns) c.width];
+    }
+
+    test('keeps the columns\' own widths while every figure fits', () {
+      expect(widths(45000), [24, 14, 15]);
+    });
+
+    test('widens a column its total or the figure over it would fill with '
+        '#####', () {
+      // 1,234,567.00 EGP: 16 characters, at 12 points over Events and 10 in
+      // the totals row.
+      final [reason, events, amount] = widths(123456700);
+      expect(reason, 24);
+      expect(events, greaterThanOrEqualTo(20));
+      expect(amount, greaterThanOrEqualTo(17));
+    });
+  });
+
   group('ADM-APP-126: exportFile', () {
     test('builds the sheet exactly as buildSheet lays it out', () async {
       final out = await exporter().exportFile(

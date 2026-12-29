@@ -111,6 +111,7 @@ class _QrTableCodesState extends ConsumerState<QrTableCodes> {
     }
     final sheet = _hold.view(
       key == null ? null : ref.watch(qrTableSheetProvider(key)),
+      code: (key?.branchId, key?.rows),
     );
     final codes = sheet.data ?? const <QrTableCode>[];
     final making = enabled && sheet.busy;

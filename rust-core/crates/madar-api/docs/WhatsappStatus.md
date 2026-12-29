@@ -7,7 +7,8 @@ Name | Type | Description | Notes
 **configured** | **bool** | `WHATSAPP_SERVICE_URL` is set on the backend. | 
 **connected** | **bool** | Underlying socket is connected to WhatsApp. | 
 **has_qr** | **bool** | A pairing QR is currently available to scan. | 
-**logged_in** | **bool** | A number is linked and ready to send. | 
+**linked** | Option<**bool**> | A number is linked, whether or not it is connected right now. | [optional]
+**logged_in** | **bool** | The linked number is signed in to WhatsApp (false while it is offline). | 
 **paused** | **bool** | Sending is paused by an admin — the number stays linked but every outbound message (OTP + status) is suppressed until resumed. | 
 **paused_at** | Option<**String**> | When sending was last paused (audit). | [optional]
 **qr_image** | Option<**String**> | Current pairing QR as a `data:image/png;base64,…` URL (only when `has_qr`). | [optional]

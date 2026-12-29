@@ -20,6 +20,7 @@ const payslipPdfKeys = [
   'staff.pdf_period',
   'staff.pdf_net',
   'staff.pdf_waived',
+  'staff.waived_covered',
   'staff.pdf_paid',
   'staff.pdf_approved',
   'staff.pdf_carry',
@@ -50,6 +51,13 @@ String _method(PayMethod m, bool ar) => _w(switch (m) {
 /// A line's words in the PDF's language, with its day when it has one (AD-6).
 String payslipLineLabel(Line l, {required bool arabic}) => _label(l, arabic);
 
+/// Why a line was waived. The one reason the server writes itself reads in
+/// the reader's language; a person's own words as typed.
+String? waivedWhy(Line l, {required bool arabic}) =>
+    l.note == 'Covered by an approved request'
+    ? _w('staff.waived_covered', arabic)
+    : l.note;
+
 String _label(Line l, bool arabic) =>
     '${arabic ? l.ar : l.en}${l.date == null ? '' : ' · ${_day(l.date!)}'}';
 
@@ -62,13 +70,15 @@ String _day(DateTime d) =>
 /// warning and, in some viewers, a box.
 String _plain(String text) => text.replaceAll(RegExp('[\u2066-\u2069]'), '');
 
-/// The PDF bytes.
+/// The PDF bytes. [compress] off leaves the page's drawing readable (tests
+/// read it).
 Future<Uint8List> payslipPdf({
   required Slip slip,
   required String person,
   required String business,
   required bool arabic,
   PayMethod? paidWith,
+  bool compress = true,
 }) async {
   final regular = pw.Font.ttf(
     await rootBundle.load(
@@ -81,7 +91,13 @@ Future<Uint8List> payslipPdf({
     ),
   );
   final dir = arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr;
+  // Typed words (a name, a note) read in their own script's direction and keep
+  // the page's edge.
+  pw.TextDirection? direction(String text) =>
+      MadarFormat.hasArabic(text) ? pw.TextDirection.rtl : null;
+  final edge = arabic ? pw.TextAlign.right : pw.TextAlign.left;
   final doc = pw.Document(
+    compress: compress,
     theme: pw.ThemeData.withFont(base: regular, bold: bold),
   );
   pw.Widget row(
@@ -96,6 +112,8 @@ Future<Uint8List> payslipPdf({
         pw.Expanded(
           child: pw.Text(
             _plain(label),
+            textAlign: edge,
+            textDirection: direction(label),
             style: pw.TextStyle(
               fontWeight: strong ? pw.FontWeight.bold : null,
               decoration: struck ? pw.TextDecoration.lineThrough : null,
@@ -124,6 +142,8 @@ Future<Uint8List> payslipPdf({
         children: [
           pw.Text(
             _plain(business),
+            textAlign: edge,
+            textDirection: direction(business),
             style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700),
           ),
           pw.SizedBox(height: 4),
@@ -154,7 +174,7 @@ Future<Uint8List> payslipPdf({
             row(
               l.waived
                   ? '${_label(l, arabic)} (${_w('staff.pdf_waived', arabic)}'
-                        '${l.note == null ? '' : ': ${l.note}'})'
+                        '${l.note == null ? '' : ': ${waivedWhy(l, arabic: arabic)}'})'
                   : _label(l, arabic),
               _money(l.amount, arabic),
               struck: l.waived,

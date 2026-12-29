@@ -9,7 +9,7 @@ Method | HTTP request | Description
 [**delete_account**](AccountingApi.md#delete_account) | **DELETE** /accounting/accounts/{id} | 
 [**delete_journal_entry**](AccountingApi.md#delete_journal_entry) | **DELETE** /accounting/entries/{id} | 
 [**export_general_ledger**](AccountingApi.md#export_general_ledger) | **GET** /accounting/orgs/{org_id}/export/general-ledger | Every account's ledger lines from `from` to `to` (one account with `account_id`), flat, ordered by account code, date, entry number and position, with the running balance per account starting from its opening balance (profit and loss accounts from the fiscal year start). No row cap. With a `branch_id`, org-level lines are excluded.
-[**export_journal**](AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every posted or reversed entry from `from` to `to`, flat, ordered by date, entry number and line position. No row cap. With a `branch_id`, org-level lines are excluded.
+[**export_journal**](AccountingApi.md#export_journal) | **GET** /accounting/orgs/{org_id}/export/journal | Every line of every entry from `from` to `to` that matches the journal list's filters, flat, ordered by date, entry number and line position; with no `status`, the posted and reversed ones. No row cap. With a `branch_id`, org-level lines are excluded.
 [**get_account_mapping**](AccountingApi.md#get_account_mapping) | **GET** /accounting/orgs/{org_id}/mapping | 
 [**get_accounting_settings**](AccountingApi.md#get_accounting_settings) | **GET** /accounting/orgs/{org_id}/settings | 
 [**get_journal_entry**](AccountingApi.md#get_journal_entry) | **GET** /accounting/entries/{id} | 
@@ -179,8 +179,8 @@ Name | Type | Description  | Required | Notes
 
 ## export_journal
 
-> Vec<models::JournalExportRow> export_journal(org_id, from, to, branch_id, account_id)
-Every line of every posted or reversed entry from `from` to `to`, flat, ordered by date, entry number and line position. No row cap. With a `branch_id`, org-level lines are excluded.
+> Vec<models::JournalExportRow> export_journal(org_id, from, to, branch_id, account_id, source_type, kind, status, q)
+Every line of every entry from `from` to `to` that matches the journal list's filters, flat, ordered by date, entry number and line position; with no `status`, the posted and reversed ones. No row cap. With a `branch_id`, org-level lines are excluded.
 
 ### Parameters
 
@@ -191,7 +191,11 @@ Name | Type | Description  | Required | Notes
 **from** | **String** | First day. | [required] |
 **to** | **String** | Last day. | [required] |
 **branch_id** | Option<**uuid::Uuid**> | Only this location. |  |
-**account_id** | Option<**uuid::Uuid**> | Only this account (general-ledger export). |  |
+**account_id** | Option<**uuid::Uuid**> | Only entries with a line on this account. |  |
+**source_type** | Option<[**SourceType**](SourceType.md)> | Only this source type. |  |
+**kind** | Option<[**EntryKind**](EntryKind.md)> | Only this kind. |  |
+**status** | Option<[**EntryStatus**](EntryStatus.md)> | Only this status; drafts are left out unless they are asked for. |  |
+**q** | Option<**String**> | Search the reference, memo and source reference. |  |
 
 ### Return type
 

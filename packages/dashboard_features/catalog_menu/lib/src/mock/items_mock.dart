@@ -546,6 +546,8 @@ class ItemsBackend {
       if (existing is Map) ...existing.cast<String, Object?>(),
       if (incoming is Map) ...incoming.cast<String, Object?>(),
     };
+    // A language sent empty is cleared.
+    out.removeWhere((_, v) => v is String && v.trim().isEmpty);
     if (base != null) out['en'] = base;
     return out;
   }

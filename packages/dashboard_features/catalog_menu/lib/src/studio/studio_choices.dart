@@ -210,6 +210,7 @@ class StudioChoicesSection extends ConsumerWidget {
                       min: a.min,
                       max: a.max,
                       isRequired: a.isRequired,
+                      typed: a.typed,
                     ),
                     enabled: canEditGroups,
                     onChanged: (p) => update(
@@ -218,6 +219,7 @@ class StudioChoicesSection extends ConsumerWidget {
                         min: p.min,
                         max: () => p.max,
                         isRequired: p.min >= 1,
+                        typed: p.typed,
                       ),
                     ),
                   ),
@@ -463,7 +465,7 @@ class PickRuleSelect extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final preset = value.preset;
+    final preset = value.shown;
     Widget number(
       String name,
       double? now,
@@ -512,7 +514,9 @@ class PickRuleSelect extends ConsumerWidget {
           number(
             t('choices.options.least'),
             value.min.toDouble(),
-            (v) => onChanged(DraftPick(min: (v ?? 0).round(), max: value.max)),
+            (v) => onChanged(
+              DraftPick(min: dashWhole(v) ?? 0, max: value.max, typed: true),
+            ),
           ),
           Text(
             t('choices.options.and'),
@@ -523,7 +527,9 @@ class PickRuleSelect extends ConsumerWidget {
           number(
             t('choices.options.most'),
             value.max?.toDouble(),
-            (v) => onChanged(DraftPick(min: value.min, max: v?.round())),
+            (v) => onChanged(
+              DraftPick(min: value.min, max: dashWhole(v), typed: true),
+            ),
             mayBeEmpty: true,
           ),
         ],

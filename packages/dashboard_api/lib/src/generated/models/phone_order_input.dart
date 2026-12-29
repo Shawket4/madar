@@ -14,6 +14,7 @@ class PhoneOrderInput {
     this.deliveryFee,
     this.deliveryNotes,
     required this.items,
+    this.kitchenNotes,
     this.orderNote,
     required this.paymentMethodHint,
     this.prepaidMethod,
@@ -49,6 +50,11 @@ class PhoneOrderInput {
       json['items'],
       'PhoneOrderInput.items',
       (e) => decObject(e, 'PhoneOrderInput.items[]', CartLineInput.fromJson),
+    ),
+    kitchenNotes: decListN<String>(
+      json['kitchen_notes'],
+      'PhoneOrderInput.kitchen_notes',
+      (e) => decString(e, 'PhoneOrderInput.kitchen_notes[]'),
     ),
     orderNote: decStringN(json['order_note'], 'PhoneOrderInput.order_note'),
     paymentMethodHint: decString(
@@ -93,6 +99,10 @@ class PhoneOrderInput {
 
   final List<CartLineInput> items;
 
+  /// What the kitchen's screens say of each dish, one entry per item in the
+  /// order of `items` (blank for none): never on the bag or to the customer.
+  final List<String>? kitchenNotes;
+
   /// About this order alone ("gift wrap"). The rider reads it after their
   /// own; the saved address never gets it.
   final String? orderNote;
@@ -129,6 +139,8 @@ class PhoneOrderInput {
     if (deliveryNotes != null || explicitNulls.contains('delivery_notes'))
       'delivery_notes': deliveryNotes,
     'items': items.map((e) => e.toJson()).toList(),
+    if (kitchenNotes != null || explicitNulls.contains('kitchen_notes'))
+      'kitchen_notes': kitchenNotes,
     if (orderNote != null || explicitNulls.contains('order_note'))
       'order_note': orderNote,
     'payment_method_hint': paymentMethodHint,

@@ -425,9 +425,9 @@ void main() {
       final body = lastBody(h, 'PATCH', itemT);
       expect(body, {
         'name': 'Latte',
-        'name_translations': <String, Object?>{},
+        'name_translations': {'ar': ''},
         'description': null,
-        'description_translations': <String, Object?>{},
+        'description_translations': {'ar': ''},
         'category_id': MenuSeedIds.category('hot'),
         'is_active': true,
       });

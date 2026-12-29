@@ -46,7 +46,7 @@ void main() {
   }
 
   const list = '/integrations/credentials';
-  final rue = IntegrationsSeed.id('rue');
+  final corner = IntegrationsSeed.id('corner');
 
   test('SET-INT-005 the org\'s credentials, newest first, no secret', () async {
     as(Persona.owner);
@@ -55,7 +55,7 @@ void main() {
     final rows = (_json(r)! as List).cast<Map<String, Object?>>();
     expect(
       [for (final c in rows) c['name']],
-      ['Talabat Insights', 'Rue — One Ninety', 'Cairo Analytics Co.'],
+      ['Talabat Insights', 'Corner — Riverside', 'Cairo Analytics Co.'],
     );
     expect(rows[1]['branch_name'], 'Zamalek');
     expect(rows[0]['last_used_at'], isNull);
@@ -85,9 +85,9 @@ void main() {
       'username': 'xyz-abcdef',
     };
     expect(await _status(_send(s, 'POST', list, body: body)), 403);
-    expect(await _status(_send(s, 'POST', '$list/$rue/rotate')), 403);
-    expect(await _status(_send(s, 'DELETE', '$list/$rue')), 403);
-    expect(db[IntegrationsSeed.table].find(rue)!['revoked_at'], isNull);
+    expect(await _status(_send(s, 'POST', '$list/$corner/rotate')), 403);
+    expect(await _status(_send(s, 'DELETE', '$list/$corner')), 403);
+    expect(db[IntegrationsSeed.table].find(corner)!['revoked_at'], isNull);
   });
 
   test('SET-INT-019 create: 201 with the secret once; the next list shows '
@@ -129,16 +129,16 @@ void main() {
     expect(await post({...ok, 'username': 'ab'}), 400);
     expect(await post({...ok, 'username': 'a' * 65}), 400);
     expect(await post({...ok, 'branch_id': SeedIds.dokki}), 404);
-    expect(await post({...ok, 'username': 'RUE-ONE-NINETY-K7M2XQ'}), 409);
+    expect(await post({...ok, 'username': 'CORNER-RIVERSIDE-K7M2XQ'}), 409);
     expect(await post(ok), 201);
   });
 
   test('SET-INT-012 rotate: a new secret each time; a revoked or unknown '
       'credential is 404', () async {
     as(Persona.platform);
-    final a = _json(await _send(s, 'POST', '$list/$rue/rotate'))! as Map;
-    final b = _json(await _send(s, 'POST', '$list/$rue/rotate'))! as Map;
-    expect(a['id'], rue);
+    final a = _json(await _send(s, 'POST', '$list/$corner/rotate'))! as Map;
+    final b = _json(await _send(s, 'POST', '$list/$corner/rotate'))! as Map;
+    expect(a['id'], corner);
     expect(a['secret'], isNot(b['secret']));
     final revoked = IntegrationsSeed.id('cairo-analytics');
     expect(await _status(_send(s, 'POST', '$list/$revoked/rotate')), 404);
@@ -151,11 +151,11 @@ void main() {
   test('SET-INT-013 revoke: 204, idempotent, kept as a record; unknown '
       '404', () async {
     as(Persona.platform);
-    expect(await _status(_send(s, 'DELETE', '$list/$rue')), 204);
-    final at = db[IntegrationsSeed.table].find(rue)!['revoked_at'];
+    expect(await _status(_send(s, 'DELETE', '$list/$corner')), 204);
+    final at = db[IntegrationsSeed.table].find(corner)!['revoked_at'];
     expect(at, isNotNull);
-    expect(await _status(_send(s, 'DELETE', '$list/$rue')), 204);
-    expect(db[IntegrationsSeed.table].find(rue)!['revoked_at'], at);
+    expect(await _status(_send(s, 'DELETE', '$list/$corner')), 204);
+    expect(db[IntegrationsSeed.table].find(corner)!['revoked_at'], at);
     expect(await _status(_send(s, 'DELETE', '$list/${mockUuid('nope')}')), 404);
     final rows = _json(await _send(s, 'GET', list))! as List;
     expect(rows, hasLength(3));

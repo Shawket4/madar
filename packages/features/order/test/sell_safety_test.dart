@@ -245,6 +245,7 @@ class _Fake implements MadarBridge {
         return v;
       });
     }
+    if (name == #kitchenPapersPrintHere) return <KitchenPaperView>[];
     if (name == #kitchenPapersToPrint) {
       papersAskedAfter.add(fired);
       return <KitchenPaperView>[];
@@ -645,7 +646,11 @@ void main() {
     final first = cart.fireOrAddRound();
     final second = cart.fireOrAddRound();
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await Future.wait([first, second]);
 
@@ -653,12 +658,14 @@ void main() {
   });
 
   test('a round says whether it has gone, never both', () async {
-    for (final (waits, hub, word) in [
-      (false, false, 'waiter.fired'),
-      (true, false, 'waiter.not_sent'),
+    for (final (waits, refused, hub, word) in [
+      (false, false, false, 'waiter.fired'),
+      (true, false, false, 'waiter.not_sent'),
+      (true, true, false, 'waiter.refused'),
       // With a main device it waits for that, not for the internet.
-      (false, true, 'waiter.fired'),
-      (true, true, 'hub.not_sent'),
+      (false, false, true, 'waiter.fired'),
+      (true, false, true, 'hub.not_sent'),
+      (true, true, true, 'waiter.refused'),
     ]) {
       final bridge = _Fake()..hub = hub;
       final c = _container(bridge);
@@ -666,7 +673,11 @@ void main() {
       await cart.load();
 
       bridge.fireGate.complete(
-        TicketFiredView(ticketId: 'tk-1', queuedOffline: waits),
+        TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: waits,
+          refused: refused,
+        ),
       );
       await cart.fireOrAddRound();
 
@@ -686,7 +697,11 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(bridge.papersAskedAfter, isEmpty);
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await firing;
     await Future<void>.delayed(Duration.zero);

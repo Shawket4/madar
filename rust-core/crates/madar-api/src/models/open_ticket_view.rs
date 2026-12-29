@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpenTicketView {
-    /// "Added after payment": the bill was opened by a round that came after its party had paid. The table they paid at, else that bill's number. Left out of every other bill, as before there were any.
+    /// \"Added after payment\": the bill was opened by a round that came after its party had paid. The table they paid at, else that bill's number. Additive.
     #[serde(
         rename = "added_after_payment",
         default,

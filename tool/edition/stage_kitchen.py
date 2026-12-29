@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from stage import brand, centred, copy, rename, settle, shared, sub, write_blank
+from stage import absent, brand, centred, copy, rename, settle, shared, sub, write_blank
 
 FIREBASE = ('@react-native-firebase/', './plugins/with-firebase-pods')
 DESKTOP_LOCK = 'apps/kitchen/src-tauri/Cargo.lock'
@@ -102,6 +102,7 @@ def looks(tree, folder, b):
 
 def core(tree):
     """The core with the edition's words and nothing else, in every kind of build."""
+    absent(tree)
     app = tree / 'apps/kitchen'
     only = '  cargoExtras: ["--features", "edition"]\n'
     sub(app / 'modules/madar-kitchen-core/ubrn.config.yaml', (r'\nandroid:\n', '\nandroid:\n' + only), (r'\n\Z', '\nios:\n' + only))

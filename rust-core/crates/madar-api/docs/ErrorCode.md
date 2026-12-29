@@ -146,6 +146,7 @@
 | DeliveryPastPreparing | DELIVERY_PAST_PREPARING |
 | DeliveryTotalChanged | DELIVERY_TOTAL_CHANGED |
 | DeliveryZoneNotFound | DELIVERY_ZONE_NOT_FOUND |
+| DepartmentHasPeople | DEPARTMENT_HAS_PEOPLE |
 | DeviceCodeTaken | DEVICE_CODE_TAKEN |
 | DeviceCredentialRequired | DEVICE_CREDENTIAL_REQUIRED |
 | DeviceHasCredential | DEVICE_HAS_CREDENTIAL |
@@ -204,9 +205,13 @@
 | IdentityChoiceRequired | IDENTITY_CHOICE_REQUIRED |
 | IdentityLockedAfterMerge | IDENTITY_LOCKED_AFTER_MERGE |
 | IdentityReplaceLimit | IDENTITY_REPLACE_LIMIT |
+| IngredientCategoryNameTaken | INGREDIENT_CATEGORY_NAME_TAKEN |
 | IngredientInUse | INGREDIENT_IN_USE |
 | IngredientNameArchived | INGREDIENT_NAME_ARCHIVED |
+| IngredientNameTaken | INGREDIENT_NAME_TAKEN |
+| KitchenClosed | KITCHEN_CLOSED |
 | LastBranch | LAST_BRANCH |
+| LastOwner | LAST_OWNER |
 | LaterPeriodApproved | LATER_PERIOD_APPROVED |
 | LateArrivalTimeRequired | LATE_ARRIVAL_TIME_REQUIRED |
 | LeavePayRequired | LEAVE_PAY_REQUIRED |
@@ -278,6 +283,7 @@
 | OpenShiftNotFound | OPEN_SHIFT_NOT_FOUND |
 | OrderFullyRefunded | ORDER_FULLY_REFUNDED |
 | OrderRefunded | ORDER_REFUNDED |
+| OrderSentBillClosed | ORDER_SENT_BILL_CLOSED |
 | OrgCurrencyLocked | ORG_CURRENCY_LOCKED |
 | OrgFieldMadarOnly | ORG_FIELD_MADAR_ONLY |
 | OrgSuspended | ORG_SUSPENDED |
@@ -310,6 +316,7 @@
 | PaidByPayslips | PAID_BY_PAYSLIPS |
 | PartialReceiptsOff | PARTIAL_RECEIPTS_OFF |
 | PasswordTooShort | PASSWORD_TOO_SHORT |
+| PaymentMethodNameTaken | PAYMENT_METHOD_NAME_TAKEN |
 | PaymentMethodUnavailable | PAYMENT_METHOD_UNAVAILABLE |
 | PaymentNotDraft | PAYMENT_NOT_DRAFT |
 | PaymentNotPosted | PAYMENT_NOT_POSTED |
@@ -336,11 +343,13 @@
 | PickAColleague | PICK_A_COLLEAGUE |
 | PickSomeoneElse | PICK_SOMEONE_ELSE |
 | PinNotUnique | PIN_NOT_UNIQUE |
+| PinTaken | PIN_TAKEN |
 | PinThrottled | PIN_THROTTLED |
 | PinWrongBranch | PIN_WRONG_BRANCH |
 | PlanChanged | PLAN_CHANGED |
 | PlanNotFree | PLAN_NOT_FREE |
 | PoHasBill | PO_HAS_BILL |
+| PoHasReceipts | PO_HAS_RECEIPTS |
 | PoNeedsApproval | PO_NEEDS_APPROVAL |
 | PoNotEditable | PO_NOT_EDITABLE |
 | PoNotPartial | PO_NOT_PARTIAL |
@@ -377,6 +386,7 @@
 | RangeTooWide | RANGE_TOO_WIDE |
 | RateLimited | RATE_LIMITED |
 | ReasonRequired | REASON_REQUIRED |
+| RecipeBaseNameTaken | RECIPE_BASE_NAME_TAKEN |
 | ReconciliationAmountRequired | RECONCILIATION_AMOUNT_REQUIRED |
 | ReconciliationNoteRequired | RECONCILIATION_NOTE_REQUIRED |
 | RecordExists | RECORD_EXISTS |
@@ -391,6 +401,7 @@
 | RequestNotFound | REQUEST_NOT_FOUND |
 | ResolutionDoesntFit | RESOLUTION_DOESNT_FIT |
 | ReturnOrderNotHere | RETURN_ORDER_NOT_HERE |
+| ReturnOverOnHand | RETURN_OVER_ON_HAND |
 | ReturnOverReceived | RETURN_OVER_RECEIVED |
 | RewardInCombo | REWARD_IN_COMBO |
 | RiderAppOff | RIDER_APP_OFF |
@@ -403,6 +414,8 @@
 | RiderOrderMoved | RIDER_ORDER_MOVED |
 | RiderPageOff | RIDER_PAGE_OFF |
 | RiderSignedOut | RIDER_SIGNED_OUT |
+| RoleBuiltIn | ROLE_BUILT_IN |
+| RoleHasPeople | ROLE_HAS_PEOPLE |
 | RulesNotSet | RULES_NOT_SET |
 | RuleLineNotDeleted | RULE_LINE_NOT_DELETED |
 | RuleLineOrphaned | RULE_LINE_ORPHANED |
@@ -447,6 +460,7 @@
 | StaffDrinkInCombo | STAFF_DRINK_IN_COMBO |
 | StatusUnknown | STATUS_UNKNOWN |
 | SuggestionStale | SUGGESTION_STALE |
+| SupplierCodeTaken | SUPPLIER_CODE_TAKEN |
 | SwapExists | SWAP_EXISTS |
 | SwapOtherBranch | SWAP_OTHER_BRANCH |
 | SwapStale | SWAP_STALE |
@@ -461,11 +475,14 @@
 | TicketVoided | TICKET_VOIDED |
 | TillBoundToOtherDevice | TILL_BOUND_TO_OTHER_DEVICE |
 | TillEntityRemoved | TILL_ENTITY_REMOVED |
+| TillHasCashMoves | TILL_HAS_CASH_MOVES |
+| TillHasSales | TILL_HAS_SALES |
 | TillNotOpen | TILL_NOT_OPEN |
 | TillOnly | TILL_ONLY |
 | TillOpenAtOtherBranch | TILL_OPEN_AT_OTHER_BRANCH |
 | TillOpenElsewhere | TILL_OPEN_ELSEWHERE |
 | TillRequired | TILL_REQUIRED |
+| TillStillOpen | TILL_STILL_OPEN |
 | TimesBothOrNeither | TIMES_BOTH_OR_NEITHER |
 | TokenExpired | TOKEN_EXPIRED |
 | TooManyHashes | TOO_MANY_HASHES |

@@ -40,6 +40,9 @@ class TillReportSheet extends ConsumerStatefulWidget {
     this.onPrinted,
   });
 
+  /// The pop-up's cap: room for the tables with the drawer beside them.
+  static const double width = 1040;
+
   /// The header's i18n key instead of the report's own (Cash spot).
   final String? titleKey;
 
@@ -88,11 +91,11 @@ class _TillReportSheetState extends ConsumerState<TillReportSheet> {
 
     final Widget body;
     if (report == null && state.figuresHidden) {
-      // The till is open and its money is not this person's to see: the one
+      // The till's money is not this person's to see: the one
       // hidden panel, never a half-filled report.
-      body = const Padding(
-        padding: EdgeInsetsDirectional.all(Space.xl),
-        child: FiguresHiddenPanel(),
+      body = Padding(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: FiguresHiddenPanel(closed: widget.closed),
       );
     } else if (report == null && state.loadError != null) {
       body = ErrorState(
@@ -405,6 +408,265 @@ class _Report extends ConsumerWidget {
         MadarStatus(t('till.unverified_badge'), tone: MadarTone.warning),
     ];
 
+    final sales = <Widget>[
+      section(
+        t('till.payment_methods'),
+        MadarDataTable<TillReportPaymentLine>(
+          scrollable: false,
+          columns: [
+            MadarColumn(
+              id: 'method',
+              label: t('history.col_payment'),
+              text: (l) => bridge.paymentMethodLabel(code: l.method),
+              flex: 3,
+              emphasis: true,
+              phone: MadarPhoneRole.title,
+            ),
+            MadarColumn(
+              id: 'count',
+              label: t('till.orders_col'),
+              text: (l) => '${l.orderCount}',
+              width: 96,
+              align: MadarColumnAlign.end,
+              mono: true,
+              muted: true,
+              phone: MadarPhoneRole.meta,
+            ),
+            MadarColumn.money(
+              id: 'total',
+              label: t('order.total'),
+              minor: (l) => l.totalMinor,
+              currency: currency,
+              width: 160,
+            ),
+          ],
+          state: MadarTableState.data(r.paymentLines),
+          rowKey: (l) => l.method,
+          empty: MadarEmptyContent(title: t('till.report_no_sales')),
+        ),
+      ),
+      // "Who's serving?": the till's sales by the person picked at checkout
+      // (else whoever was signed in) — only on a till where someone was.
+      // The drawer is shared; this splits the attribution, not the cash.
+      if (r.byPerson.isNotEmpty)
+        section(
+          t('till.z_by_person'),
+          MadarDataTable<TillPersonLineView>(
+            scrollable: false,
+            columns: [
+              MadarColumn(
+                id: 'person',
+                label: t('receipt.served_by'),
+                text: (l) => l.name,
+                flex: 3,
+                emphasis: true,
+                phone: MadarPhoneRole.title,
+              ),
+              MadarColumn(
+                id: 'count',
+                label: t('till.orders_col'),
+                text: (l) => '${l.orderCount}',
+                width: 96,
+                align: MadarColumnAlign.end,
+                mono: true,
+                muted: true,
+                phone: MadarPhoneRole.meta,
+              ),
+              MadarColumn.money(
+                id: 'tips',
+                label: t('order.tip'),
+                minor: (l) => l.tipsMinor,
+                currency: currency,
+                width: 130,
+              ),
+              MadarColumn.money(
+                id: 'total',
+                label: t('order.total'),
+                minor: (l) => l.totalMinor,
+                currency: currency,
+                width: 160,
+              ),
+            ],
+            state: MadarTableState.data(r.byPerson),
+            rowKey: (l) => l.personId ?? l.name,
+            empty: MadarEmptyContent(title: t('till.report_no_sales')),
+          ),
+        ),
+    ];
+    final tax = <Widget>[
+      // Tax and service charge on the sales, net of what refunds took back
+      // (a partial refund takes back its share), and the waived charges.
+      if (r.totalTaxMinor != 0 ||
+          r.totalServiceChargeMinor != 0 ||
+          r.serviceChargeWaivedCount > 0)
+        section(
+          t('order.tax'),
+          Column(
+            children: [
+              MadarSummaryLine(
+                label: t('till.total_tax'),
+                minor: r.totalTaxMinor,
+                currency: currency,
+              ),
+              if (r.totalServiceChargeMinor != 0)
+                MadarSummaryLine(
+                  label: t('till.total_service'),
+                  minor: r.totalServiceChargeMinor,
+                  currency: currency,
+                ),
+              if (r.serviceChargeWaivedCount > 0)
+                MadarSummaryLine(
+                  label:
+                      '${t('till.service_waived')} '
+                      '(${r.serviceChargeWaivedCount})',
+                  minor: r.serviceChargeWaivedMinor,
+                  currency: currency,
+                  muted: true,
+                ),
+            ],
+          ),
+        ),
+    ];
+    final moves = <Widget>[
+      if (r.reconciliation.isNotEmpty)
+        section(
+          t('till.z_reconciliation'),
+          MadarDataTable<ReconciliationLineView>(
+            scrollable: false,
+            columns: [
+              MadarColumn(
+                id: 'method',
+                label: t('history.col_payment'),
+                text: (l) => [
+                  l.label,
+                  if ((l.note ?? '').trim().isNotEmpty) l.note!.trim(),
+                ].join(' · '),
+                flex: 3,
+                emphasis: true,
+                phone: MadarPhoneRole.title,
+              ),
+              MadarColumn.money(
+                id: 'system',
+                label: t('till.reconcile_system'),
+                minor: (l) => l.systemTotalMinor,
+                currency: currency,
+                width: 150,
+              ),
+              MadarColumn(
+                id: 'declared',
+                label: t('till.reconcile_amount'),
+                // Checked means it agreed with the system's figure, and only
+                // a disagreement records its own.
+                text: (l) => switch (l.declaredAmountMinor ??
+                    (kEdition && l.status == 'checked'
+                        ? l.systemTotalMinor
+                        : null)) {
+                  null => '—',
+                  final minor => bridge.formatMoney(
+                    minor: minor,
+                    currency: currency,
+                    signed: false,
+                  ),
+                },
+                width: 150,
+                align: MadarColumnAlign.end,
+                mono: true,
+                priority: 1,
+                phone: MadarPhoneRole.meta,
+              ),
+              MadarColumn.status(
+                id: 'status',
+                label: t('history.col_status'),
+                status: (l) => switch (l.status) {
+                  'checked' => MadarStatus(
+                    t('till.reconcile_checked'),
+                    tone: MadarTone.success,
+                  ),
+                  'disagreed' => MadarStatus(
+                    t('till.reconcile_disagree'),
+                    tone: MadarTone.danger,
+                  ),
+                  _ => MadarStatus(t('till.reconcile_unreviewed')),
+                },
+                width: 170,
+              ),
+            ],
+            state: MadarTableState.data(r.reconciliation),
+            rowKey: (l) => l.method,
+            empty: MadarEmptyContent(title: t('till.report_no_sales')),
+          ),
+        ),
+      if (r.cashMovements.isNotEmpty)
+        section(
+          t('cash.title'),
+          MadarDataTable<TillReportCashLine>(
+            scrollable: false,
+            columns: [
+              MadarColumn(
+                id: 'note',
+                label: t('cash.note_col'),
+                // A typed pay-out leads with its type and item (the core's
+                // rule, as the printed Z report).
+                text: (m) => bridge.cashLineLabel(
+                  payoutType: m.payoutType,
+                  item: m.payoutItemName,
+                  note: m.note,
+                  movedByName: m.movedByName,
+                ),
+                flex: 3,
+                phone: MadarPhoneRole.title,
+              ),
+              MadarColumn(
+                id: 'who',
+                label: t('till.teller'),
+                // Why it is struck through leads, as the ledger says it.
+                text: (m) => [?m.payout?.status, m.movedByName].join(' · '),
+                flex: 2,
+                muted: true,
+                priority: 2,
+                phone: MadarPhoneRole.meta,
+              ),
+              MadarColumn(
+                id: 'time',
+                label: t('history.col_time'),
+                text: (m) => bridge.formatStamp(rfc3339: m.createdAt),
+                width: 120,
+                mono: true,
+                muted: true,
+                priority: 1,
+                phone: MadarPhoneRole.meta,
+              ),
+              MadarColumn.money(
+                id: 'amount',
+                label: t('cash.amount_col'),
+                minor: (m) => m.amountMinor,
+                currency: currency,
+                width: 160,
+              ),
+            ],
+            state: MadarTableState.data(r.cashMovements),
+            rowKey: (m) => '${m.id}${m.createdAt}${m.amountMinor}${m.note}',
+            empty: MadarEmptyContent(title: t('cash.empty')),
+            struck: (m) => m.payout?.struck ?? false,
+            trailing: r.cashMovements.any((m) => m.payout.hasButton)
+                ? (context, m) => PayoutFixButton.maybe(
+                    m.payout,
+                    tile: true,
+                    onDone: ref
+                        .read(tillReportProvider(request).notifier)
+                        .reload,
+                  )
+                : null,
+          ),
+        ),
+      if (r.cashMovements.any((m) => m.payout.hasNote))
+        PayoutFixNote([for (final m in r.cashMovements) ?m.payout]),
+    ];
+    final drawer = section(
+      t('till.drawer'),
+      MadarCard.column(spacing: 0, children: lines),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.xl,
@@ -431,257 +693,13 @@ class _Report extends ConsumerWidget {
             spacing: Space.lg,
             children: [for (final c in cards) Expanded(child: c)],
           ),
-        section(
-          t('till.payment_methods'),
-          MadarDataTable<TillReportPaymentLine>(
-            scrollable: false,
-            columns: [
-              MadarColumn(
-                id: 'method',
-                label: t('history.col_payment'),
-                text: (l) => bridge.paymentMethodLabel(code: l.method),
-                flex: 3,
-                emphasis: true,
-                phone: MadarPhoneRole.title,
-              ),
-              MadarColumn(
-                id: 'count',
-                label: t('till.orders_col'),
-                text: (l) => '${l.orderCount}',
-                width: 96,
-                align: MadarColumnAlign.end,
-                mono: true,
-                muted: true,
-                phone: MadarPhoneRole.meta,
-              ),
-              MadarColumn.money(
-                id: 'total',
-                label: t('order.total'),
-                minor: (l) => l.totalMinor,
-                currency: currency,
-                width: 160,
-              ),
-            ],
-            state: MadarTableState.data(r.paymentLines),
-            rowKey: (l) => l.method,
-            empty: MadarEmptyContent(title: t('till.report_no_sales')),
-          ),
-        ),
-        // "Who's serving?": the till's sales by the person picked at checkout
-        // (else whoever was signed in) — only on a till where someone was.
-        // The drawer is shared; this splits the attribution, not the cash.
-        if (r.byPerson.isNotEmpty)
-          section(
-            t('till.z_by_person'),
-            MadarDataTable<TillPersonLineView>(
-              scrollable: false,
-              columns: [
-                MadarColumn(
-                  id: 'person',
-                  label: t('receipt.served_by'),
-                  text: (l) => l.name,
-                  flex: 3,
-                  emphasis: true,
-                  phone: MadarPhoneRole.title,
-                ),
-                MadarColumn(
-                  id: 'count',
-                  label: t('till.orders_col'),
-                  text: (l) => '${l.orderCount}',
-                  width: 96,
-                  align: MadarColumnAlign.end,
-                  mono: true,
-                  muted: true,
-                  phone: MadarPhoneRole.meta,
-                ),
-                MadarColumn.money(
-                  id: 'tips',
-                  label: t('order.tip'),
-                  minor: (l) => l.tipsMinor,
-                  currency: currency,
-                  width: 130,
-                ),
-                MadarColumn.money(
-                  id: 'total',
-                  label: t('order.total'),
-                  minor: (l) => l.totalMinor,
-                  currency: currency,
-                  width: 160,
-                ),
-              ],
-              state: MadarTableState.data(r.byPerson),
-              rowKey: (l) => l.personId ?? l.name,
-              empty: MadarEmptyContent(title: t('till.report_no_sales')),
-            ),
-          ),
-        // Tax and service charge on the sales, net of what refunds took back
-        // (a partial refund takes back its share), and the waived charges.
-        if (r.totalTaxMinor != 0 ||
-            r.totalServiceChargeMinor != 0 ||
-            r.serviceChargeWaivedCount > 0)
-          section(
-            t('order.tax'),
-            Column(
-              children: [
-                MadarSummaryLine(
-                  label: t('till.total_tax'),
-                  minor: r.totalTaxMinor,
-                  currency: currency,
-                ),
-                if (r.totalServiceChargeMinor != 0)
-                  MadarSummaryLine(
-                    label: t('till.total_service'),
-                    minor: r.totalServiceChargeMinor,
-                    currency: currency,
-                  ),
-                if (r.serviceChargeWaivedCount > 0)
-                  MadarSummaryLine(
-                    label:
-                        '${t('till.service_waived')} '
-                        '(${r.serviceChargeWaivedCount})',
-                    minor: r.serviceChargeWaivedMinor,
-                    currency: currency,
-                    muted: true,
-                  ),
-              ],
-            ),
-          ),
-        if (r.reconciliation.isNotEmpty)
-          section(
-            t('till.z_reconciliation'),
-            MadarDataTable<ReconciliationLineView>(
-              scrollable: false,
-              columns: [
-                MadarColumn(
-                  id: 'method',
-                  label: t('history.col_payment'),
-                  text: (l) => [
-                    l.label,
-                    if ((l.note ?? '').trim().isNotEmpty) l.note!.trim(),
-                  ].join(' · '),
-                  flex: 3,
-                  emphasis: true,
-                  phone: MadarPhoneRole.title,
-                ),
-                MadarColumn.money(
-                  id: 'system',
-                  label: t('till.reconcile_system'),
-                  minor: (l) => l.systemTotalMinor,
-                  currency: currency,
-                  width: 150,
-                ),
-                MadarColumn(
-                  id: 'declared',
-                  label: t('till.reconcile_amount'),
-                  // Checked means it agreed with the system's figure, and only
-                  // a disagreement records its own.
-                  text: (l) => switch (l.declaredAmountMinor ??
-                      (kEdition && l.status == 'checked'
-                          ? l.systemTotalMinor
-                          : null)) {
-                    null => '—',
-                    final minor => bridge.formatMoney(
-                      minor: minor,
-                      currency: currency,
-                      signed: false,
-                    ),
-                  },
-                  width: 150,
-                  align: MadarColumnAlign.end,
-                  mono: true,
-                  priority: 1,
-                  phone: MadarPhoneRole.meta,
-                ),
-                MadarColumn.status(
-                  id: 'status',
-                  label: t('history.col_status'),
-                  status: (l) => switch (l.status) {
-                    'checked' => MadarStatus(
-                      t('till.reconcile_checked'),
-                      tone: MadarTone.success,
-                    ),
-                    'disagreed' => MadarStatus(
-                      t('till.reconcile_disagree'),
-                      tone: MadarTone.danger,
-                    ),
-                    _ => MadarStatus(t('till.reconcile_unreviewed')),
-                  },
-                  width: 170,
-                ),
-              ],
-              state: MadarTableState.data(r.reconciliation),
-              rowKey: (l) => l.method,
-              empty: MadarEmptyContent(title: t('till.report_no_sales')),
-            ),
-          ),
-        if (r.cashMovements.isNotEmpty)
-          section(
-            t('cash.title'),
-            MadarDataTable<TillReportCashLine>(
-              scrollable: false,
-              columns: [
-                MadarColumn(
-                  id: 'note',
-                  label: t('cash.note_col'),
-                  // A typed pay-out leads with its type and item (the core's
-                  // rule, as the printed Z report).
-                  text: (m) => bridge.cashLineLabel(
-                    payoutType: m.payoutType,
-                    item: m.payoutItemName,
-                    note: m.note,
-                    movedByName: m.movedByName,
-                  ),
-                  flex: 3,
-                  phone: MadarPhoneRole.title,
-                ),
-                MadarColumn(
-                  id: 'who',
-                  label: t('till.teller'),
-                  // Why it is struck through leads, as the ledger says it.
-                  text: (m) => [?m.payout?.status, m.movedByName].join(' · '),
-                  flex: 2,
-                  muted: true,
-                  priority: 2,
-                  phone: MadarPhoneRole.meta,
-                ),
-                MadarColumn(
-                  id: 'time',
-                  label: t('history.col_time'),
-                  text: (m) => bridge.formatStamp(rfc3339: m.createdAt),
-                  width: 120,
-                  mono: true,
-                  muted: true,
-                  priority: 1,
-                  phone: MadarPhoneRole.meta,
-                ),
-                MadarColumn.money(
-                  id: 'amount',
-                  label: t('cash.amount_col'),
-                  minor: (m) => m.amountMinor,
-                  currency: currency,
-                  width: 160,
-                ),
-              ],
-              state: MadarTableState.data(r.cashMovements),
-              rowKey: (m) => '${m.id}${m.createdAt}${m.amountMinor}${m.note}',
-              empty: MadarEmptyContent(title: t('cash.empty')),
-              struck: (m) => m.payout?.struck ?? false,
-              trailing: r.cashMovements.any((m) => m.payout.hasButton)
-                  ? (context, m) => PayoutFixButton.maybe(
-                      m.payout,
-                      tile: true,
-                      onDone: ref
-                          .read(tillReportProvider(request).notifier)
-                          .reload,
-                    )
-                  : null,
-            ),
-          ),
-        if (r.cashMovements.any((m) => m.payout.hasNote))
-          PayoutFixNote([for (final m in r.cashMovements) ?m.payout]),
-        section(
-          t('till.drawer'),
-          MadarCard.column(spacing: 0, children: lines),
+        // What was sold and moved, with the drawer it leaves beside it, so
+        // the count is read without scrolling past every table.
+        MadarSplit(
+          spacing: Space.xl,
+          main: [...sales, ...moves],
+          side: [drawer, ...tax],
+          narrow: [...sales, ...tax, ...moves, drawer],
         ),
         _Orders(request: request),
       ],

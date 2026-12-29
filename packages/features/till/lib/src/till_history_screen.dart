@@ -35,7 +35,7 @@ class TillHistoryScreen extends ConsumerWidget {
     return MadarPageScaffold(
       title: t('tills.title'),
       subtitle: branch.isEmpty ? null : branch,
-      width: MadarContentWidth.reading,
+      width: MadarContentWidth.full,
       body: const Padding(
         padding: EdgeInsetsDirectional.only(bottom: Space.xl),
         // Loose, so the card hugs its rows instead of filling the page.
@@ -70,7 +70,10 @@ List<TillSummaryView> _rowsWithLocalOpen(
 }
 
 /// A till's state as a pill: open, force-closed, or — once counted —
-/// balanced, short or over by its declared difference.
+/// balanced, short or over by its declared difference. Where the branch hides
+/// the close report from this person, a counted till is just closed: the
+/// verdict would tell what the close kept back. The rule is the core's own,
+/// read from this device, so it holds offline too.
 MadarStatus tillStatus(MadarBridge bridge, TillSummaryView s) {
   String t(String key) => bridge.tr(key: key);
   if (s.isOpen) {
@@ -79,7 +82,8 @@ MadarStatus tillStatus(MadarBridge bridge, TillSummaryView s) {
   if (s.status == 'force_closed') {
     return MadarStatus(t('tills.force_closed'), tone: MadarTone.danger);
   }
-  final d = s.discrepancyMinor;
+  final hidden = bridge.tillCloseReport() == 'hide';
+  final d = hidden ? null : s.discrepancyMinor;
   if (d == null) return MadarStatus(t('tills.closed'));
   if (d == 0) {
     return MadarStatus(t('tills.balanced'), tone: MadarTone.success);
@@ -107,6 +111,7 @@ class _Tills extends ConsumerWidget {
       await showMadarSheet<void>(
         context,
         size: SheetSize.large,
+        maxWidth: TillReportSheet.width,
         builder: (_) => const TillReportSheet(),
       );
       return;
@@ -118,6 +123,7 @@ class _Tills extends ConsumerWidget {
     await showMadarSheet<void>(
       context,
       size: SheetSize.large,
+      maxWidth: TillReportSheet.width,
       builder: (_) => TillReportSheet(report: report, tillId: s.id),
     );
   }
@@ -135,6 +141,9 @@ class _Tills extends ConsumerWidget {
       tillHistoryProvider.select((s) => s.reportLoadingId),
     );
     final currency = bridge.currentSession()?.currencyCode ?? '';
+    // Where the branch hides the close report from this person, the list has
+    // no difference, no verdict and no way into the report.
+    final hidden = bridge.tillCloseReport() == 'hide';
     final notifier = ref.read(tillHistoryProvider.notifier);
     final rows = _rowsWithLocalOpen(tills, live);
 
@@ -170,6 +179,8 @@ class _Tills extends ConsumerWidget {
           label: t('till.opened_at'),
           text: (s) => bridge.formatStamp(rfc3339: s.openedAt),
           flex: 3,
+          // "Dec 28 · 08:05 AM", whole: the difference column goes first.
+          minWidth: 168,
           mono: true,
           muted: true,
           phone: MadarPhoneRole.meta,
@@ -199,17 +210,20 @@ class _Tills extends ConsumerWidget {
           priority: 1,
           phone: MadarPhoneRole.value,
         ),
-        MadarColumn(
-          id: 'difference',
-          label: t('till.difference'),
-          text: (s) => money(s.discrepancyMinor, signed: true),
-          width: 128,
-          align: MadarColumnAlign.end,
-          mono: true,
-          muted: true,
-          priority: 3,
-          phone: MadarPhoneRole.hidden,
-        ),
+        // A blind branch hides the difference at the close, so the list does
+        // not spell the amount out either.
+        if (!hidden)
+          MadarColumn(
+            id: 'difference',
+            label: t('till.difference'),
+            text: (s) => money(s.discrepancyMinor, signed: true),
+            width: 128,
+            align: MadarColumnAlign.end,
+            mono: true,
+            muted: true,
+            priority: 3,
+            phone: MadarPhoneRole.hidden,
+          ),
         MadarColumn.status(
           id: 'status',
           label: t('history.col_status'),
@@ -229,16 +243,18 @@ class _Tills extends ConsumerWidget {
         MadarTone.warning => MadarTone.warning,
         _ => null,
       },
-      trailing: (context, s) => reportLoadingId == s.id
-          ? const SizedBox.square(
-              dimension: Metrics.glyphTile,
-              child: Center(child: MadarSpinner()),
-            )
-          : MadarGlyphTile(
-              glyph: MadarGlyph.printer,
-              semanticLabel: t('till.report_title'),
-              onTap: () => unawaited(_openReport(context, ref, s)),
-            ),
+      trailing: hidden
+          ? null
+          : (context, s) => reportLoadingId == s.id
+                ? const SizedBox.square(
+                    dimension: Metrics.glyphTile,
+                    child: Center(child: MadarSpinner()),
+                  )
+                : MadarGlyphTile(
+                    glyph: MadarGlyph.printer,
+                    semanticLabel: t('till.report_title'),
+                    onTap: () => unawaited(_openReport(context, ref, s)),
+                  ),
       expandedBuilder: (context, s) => _TillOrders(tillId: s.id),
       onExpansionChanged: (s, {required expanded}) {
         final st = ref.read(tillHistoryProvider);

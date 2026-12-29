@@ -741,6 +741,12 @@ impl Store {
         Ok(self.outbox().list_active_of_types(op_types)?)
     }
 
+    /// This device's fires and rounds, whatever became of them (a sent one is
+    /// kept a while).
+    pub(crate) fn fires(&self) -> CoreResult<Vec<OutboxItem>> {
+        Ok(self.outbox().fires()?)
+    }
+
     pub(crate) fn dead_unanswered(&self) -> CoreResult<Vec<OutboxItem>> {
         Ok(self.outbox().dead_unanswered()?)
     }

@@ -4,7 +4,6 @@ import 'package:design_system/src/responsive.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/typography.dart';
-import 'package:design_system/src/touch.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lottie/lottie.dart';
 
@@ -84,7 +83,7 @@ class EmptyState extends StatelessWidget {
         const SizedBox(height: Space.md),
         Text(
           title,
-          style: MadarType.title.copyWith(color: colors.textSecondary),
+          style: MadarType.title.copyWith(color: colors.textPrimary),
           textAlign: TextAlign.center,
         ),
         if (message case final message?) ...[
@@ -97,24 +96,7 @@ class EmptyState extends StatelessWidget {
         ],
         if (actionLabel case final label?) ...[
           const SizedBox(height: Space.xl),
-          TactileScale(
-            onTap: () => onAction?.call(),
-            child: Container(
-              height: Metrics.buttonHeight,
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: Space.xxl,
-              ),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.accent,
-                borderRadius: BorderRadius.circular(Radii.md),
-              ),
-              child: Text(
-                label,
-                style: MadarType.title.copyWith(color: colors.textOnAccent),
-              ),
-            ),
-          ),
+          MadarButton(label: label, onTap: () => onAction?.call()),
         ],
       ],
     );
@@ -174,34 +156,7 @@ class ErrorState extends StatelessWidget {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: Space.xl),
-        TactileScale(
-          onTap: onRetry,
-          child: Container(
-            height: Metrics.buttonHeight,
-            padding: const EdgeInsetsDirectional.symmetric(
-              horizontal: Space.xxl,
-            ),
-            decoration: BoxDecoration(
-              color: colors.accent,
-              borderRadius: BorderRadius.circular(Radii.md),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                MadarIcon(
-                  'arrow.clockwise',
-                  tint: colors.textOnAccent,
-                  size: IconSize.lg,
-                ),
-                const SizedBox(width: Space.sm),
-                Text(
-                  retryLabel,
-                  style: MadarType.title.copyWith(color: colors.textOnAccent),
-                ),
-              ],
-            ),
-          ),
-        ),
+        MadarButton(label: retryLabel, icon: 'arrow.clockwise', onTap: onRetry),
         if (onSecondary case final onSecondary?) ...[
           const SizedBox(height: Space.md),
           MadarButton(

@@ -96,6 +96,10 @@ Map<String, String> _parse(String source, String lang) {
           .group(2)!
           .replaceAll(r'\"', '"')
           .replaceAll(r'\n', '\n')
+          .replaceAllMapped(
+            RegExp(r'\\u\{([0-9A-Fa-f]+)\}'),
+            (u) => String.fromCharCode(int.parse(u.group(1)!, radix: 16)),
+          )
           .replaceAll(r'\\', r'\'),
   };
 }

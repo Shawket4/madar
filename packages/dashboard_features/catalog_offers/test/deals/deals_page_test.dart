@@ -152,7 +152,9 @@ void main() {
       expect(
         inRow(
           'Buy 2 coffees, get a cookie free',
-          find.text('All Hot Coffee → Chocolate Chip Cookie'),
+          find.text(
+            '\u2068All Hot Coffee\u2069 → \u2068Chocolate Chip Cookie\u2069',
+          ),
         ),
         findsOneWidget,
       );
@@ -741,7 +743,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        inRow('Buy 2 coffees, get a cookie free', find.text('All — → —')),
+        inRow(
+          'Buy 2 coffees, get a cookie free',
+          find.text('\u2068All —\u2069 → \u2068—\u2069'),
+        ),
         findsOneWidget,
       );
       expect(

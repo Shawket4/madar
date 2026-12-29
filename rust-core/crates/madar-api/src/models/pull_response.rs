@@ -32,6 +32,14 @@ pub struct PullResponse {
     pub full: bool,
     #[serde(rename = "has_more")]
     pub has_more: bool,
+    /// When a kitchen screen of the branch last asked for its changes, for a client that names a protocol: a till tells whoever sent a round after it that the kitchen cannot see it.
+    #[serde(
+        rename = "kitchen_seen_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_seen_at: Option<Option<String>>,
     /// v2: how long (hours) a ledger row stays on the incremental feed; a cursor older than that is answered `resync_required`.
     #[serde(
         rename = "ledger_retention_hours",
@@ -98,6 +106,7 @@ impl PullResponse {
             data: None,
             full,
             has_more,
+            kitchen_seen_at: None,
             ledger_retention_hours: None,
             ledger_window: None,
             next: None,

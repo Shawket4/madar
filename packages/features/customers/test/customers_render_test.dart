@@ -263,8 +263,8 @@ void main() {
     expect(_plain('9 customers'), findsOneWidget);
     // The profile beside it: the usual with its Add, the colour-coded habits.
     expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
-    expect(find.text('Their usual'.toUpperCase()), findsOneWidget);
-    expect(find.textContaining('ALWAYS'), findsWidgets);
+    expect(find.text('Their usual'), findsOneWidget);
+    expect(find.textContaining('Always'), findsWidgets);
     expect(find.text('No longer on the menu'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('profile.add_usual')));
@@ -326,7 +326,6 @@ void main() {
       then: (t) => _openRow(t, 'Mona Adel'),
     );
     expect(find.text('Spent'), findsNothing);
-    expect(find.text('Spent'.toUpperCase()), findsNothing);
     expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
   });
 

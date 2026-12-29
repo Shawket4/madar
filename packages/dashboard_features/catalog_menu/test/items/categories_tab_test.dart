@@ -409,7 +409,7 @@ void main() {
     });
 
     testWidgets('MENU-ITEMS-070 / 071 edit sends is_active; MENU-ITEMS-115 '
-        'an emptied Arabic box omits translations', (tester) async {
+        'an emptied Arabic box is sent empty, to clear it', (tester) async {
       final h = await _open(tester);
       await openCardMenu(h, 'Bakery');
       await pickMenu(h, 'Edit');
@@ -419,6 +419,7 @@ void main() {
       expect(lastCall(h, 'PATCH', _category).body, {
         'is_active': false,
         'name': 'Bakery',
+        'name_translations': {'ar': ''},
       });
       await h.expectToast('Changes saved');
     });

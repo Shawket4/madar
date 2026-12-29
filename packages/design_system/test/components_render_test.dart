@@ -33,7 +33,7 @@ class _L {
 
   String get orders => s('Orders', 'الطلبات');
   String get pastShifts => s('Past shifts', 'الورديات السابقة');
-  String get branch => s('Rue Zamalek', 'شارع الزمالك');
+  String get branch => s('Zamalek St.', 'شارع الزمالك');
   String get search => s('Search by order number', 'ابحث برقم الطلب');
   String get thisShift => s('This shift', 'هذه الوردية');
   String get all => s('All', 'الكل');

@@ -223,7 +223,7 @@ void main() {
       expect(milk, contains('Full cream milk'));
       expect(milk, contains(egp(5000)));
       expect(milk, contains('1 pay-out'));
-      final unnamed = textsIn(tester, 'payouts-item:');
+      final unnamed = textsIn(tester, 'payouts-item:none');
       expect(unnamed, contains('Not named'));
       expect(unnamed, contains(egp(2500)));
       expect(find.byKey(const ValueKey('payouts-item:oat')), findsNothing);
@@ -466,6 +466,9 @@ void main() {
       expect(listed(tester), ['po-milk']);
       await h.tap(find.byKey(const ValueKey('payouts-filter-clear')));
       expect(listed(tester), hasLength(6));
+      await pickFilter(h, 'payouts-filter-item', 'Not named');
+      expect(listed(tester), ['po-bread']);
+      await h.tap(find.byKey(const ValueKey('payouts-filter-clear')));
       await pickFilter(h, 'payouts-filter-teller', 'Karim Adel');
       expect(listed(tester).toSet(), {'po-milk', 'po-old'});
       await h.tap(find.byKey(const ValueKey('payouts-filter-clear')));

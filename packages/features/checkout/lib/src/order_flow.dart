@@ -347,7 +347,7 @@ class _FlowChip extends ConsumerWidget {
           : bridge.tr(key: 'flow.hand_over'),
       excludeSemantics: true,
       child: Material(
-        color: unit.late_ ? colors.warningBg : colors.surfaceAlt,
+        color: unit.late_ ? colors.warningBg : colors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Radii.control),
           side: BorderSide(color: unit.late_ ? colors.warning : colors.border),

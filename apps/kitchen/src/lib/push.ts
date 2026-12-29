@@ -19,27 +19,55 @@ import type { Backend } from "@/data/backend";
  * on the server; this is registration and a nudge, nothing more.
  */
 
-let started = false;
+/** The system's own question, asked once a launch. */
+let allowed: Promise<boolean> | null = null;
+let listening = false;
+/** What the server has of this set-up: the token and the language it is worded in. */
+let sent: string | null = null;
+/** The screen's language now: a refreshed token is sent with it too. */
+let words = "ar";
+/** One send at a time, so the last language chosen is the one that stays. */
+let sending: Promise<void> = Promise.resolve();
 
-/** Ask once, register the token (and every refresh), re-read on a push. */
+async function ask(): Promise<boolean> {
+  if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
+    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  }
+  return (await requestPermission(getMessaging())) !== AuthorizationStatus.DENIED;
+}
+
+/**
+ * Register the token, and re-read on a push. Called at every start of the
+ * board and when its language changes: only what the server does not have yet
+ * is sent, and one that failed goes with the next call.
+ */
 export async function startPush(backend: Backend, locale: string, onPush: () => void): Promise<void> {
-  if (started) return;
-  started = true;
+  words = locale;
   try {
     const m = getMessaging();
-    if (Platform.OS === "android" && Number(Platform.Version) >= 33) {
-      await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+    allowed ??= ask();
+    if (!(await allowed)) return;
+    const send = (token: string) =>
+      (sending = sending.then(async () => {
+        const now = `${words} ${token}`;
+        if (now === sent) return;
+        await backend.setPushToken(token, words, Platform.OS).then(() => { sent = now; }, () => {});
+      }));
+    if (!listening) {
+      listening = true;
+      onTokenRefresh(m, (token) => void send(token));
+      onMessage(m, () => onPush());
     }
-    const status = await requestPermission(m);
-    if (status === AuthorizationStatus.DENIED) return;
-    const send = (token: string) => void backend.setPushToken(token, locale, Platform.OS).catch(() => {});
-    send(await getToken(m));
-    onTokenRefresh(m, send);
-    onMessage(m, () => onPush());
+    await send(await getToken(m));
   } catch {
-    // No Google services (a simulator without them) or offline: retried on the next launch.
-    started = false;
+    // No Google services (a simulator without them) or offline: retried on the next start.
+    allowed = null;
   }
+}
+
+/** The screen was set up again: to the server it is another device, with no token yet. */
+export function forgetPush(): void {
+  sent = null;
 }
 
 /**

@@ -49,6 +49,7 @@ class _Fake implements MadarBridge {
     if (name == #deviceConfig) {
       return const DeviceConfigView(reconfiguring: false, configured: true);
     }
+    if (name == #kitchenPapersPrintHere) return <KitchenPaperView>[];
     if (name == #kitchenPapersToPrint) {
       hadPrinter = a[#hasPrinter] as bool;
       final now = [

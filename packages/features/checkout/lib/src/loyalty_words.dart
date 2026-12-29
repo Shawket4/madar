@@ -27,11 +27,16 @@ String loyaltyProgress(Tr tr, LoyaltyMemberView m) =>
 String loyaltyCost(Tr tr, LoyaltyRewardView r) =>
     '${r.costAmount} ${loyaltyUnit(tr, r.costCurrency)}';
 
+/// Nothing went on the card. `pointsAwarded` is the first track's share only;
+/// the sale may have earned on another.
+bool loyaltyNothingEarned(LoyaltyAwardOutcome o) =>
+    o.pointsAwarded == 0 && o.tracks.every((t) => t.awarded == 0);
+
 /// The award sheet's headline: added, already collected, nothing, or queued.
 String loyaltyAwardHeadline(Tr tr, LoyaltyAwardOutcome o) => tr(switch (o) {
   LoyaltyAwardOutcome(queued: true) => 'loyalty.points_queued',
   LoyaltyAwardOutcome(alreadyCollected: true) => 'loyalty.already_collected',
-  LoyaltyAwardOutcome(pointsAwarded: 0) => 'loyalty.no_points',
+  _ when loyaltyNothingEarned(o) => 'loyalty.no_points',
   _ => 'loyalty.points_added',
 });
 

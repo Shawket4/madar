@@ -61,19 +61,19 @@ void main() {
 
   group('SET-BRD-012 shopAddresses', () {
     test('five, trailing slashes on the mounts', () {
-      expect(shopAddresses('drops', 'madar-pos.cloud'), [
-        (key: 'links', url: 'https://drops.madar-pos.cloud/'),
-        (key: 'menu', url: 'https://drops.madar-pos.cloud/order/menu'),
-        (key: 'order', url: 'https://drops.madar-pos.cloud/order/'),
-        (key: 'rewards', url: 'https://drops.madar-pos.cloud/rewards'),
-        (key: 'book', url: 'https://drops.madar-pos.cloud/book/'),
+      expect(shopAddresses('amber', 'madar-pos.cloud'), [
+        (key: 'links', url: 'https://amber.madar-pos.cloud/'),
+        (key: 'menu', url: 'https://amber.madar-pos.cloud/order/menu'),
+        (key: 'order', url: 'https://amber.madar-pos.cloud/order/'),
+        (key: 'rewards', url: 'https://amber.madar-pos.cloud/rewards'),
+        (key: 'book', url: 'https://amber.madar-pos.cloud/book/'),
       ]);
     });
 
     test('none without a slug or a root', () {
       expect(shopAddresses(null, 'madar-pos.cloud'), isEmpty);
       expect(shopAddresses('', 'madar-pos.cloud'), isEmpty);
-      expect(shopAddresses('drops', null), isEmpty);
+      expect(shopAddresses('amber', null), isEmpty);
     });
   });
 

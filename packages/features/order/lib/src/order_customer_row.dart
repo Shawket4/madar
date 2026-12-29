@@ -57,7 +57,9 @@ class OrderCustomerRow extends ConsumerWidget {
     final unknown = customer == null && id != null;
     if (customer == null && !may && !unknown) return const SizedBox.shrink();
     final phone = customer?.phone ?? customer?.phoneHint;
-    return MadarListRow.nav(
+    // Its own card: it stands on the paper beside the bill's other cards. No
+    // glyph: at large text a narrow pane needs that room for the two words.
+    final row = MadarListRow.nav(
       key: const ValueKey('order.customer'),
       title: bridge.tr(key: 'customers.attach'),
       valueText: unknown
@@ -100,6 +102,7 @@ class OrderCustomerRow extends ConsumerWidget {
             )
           : null,
     );
+    return MadarCard(flush: true, child: row);
   }
 }
 

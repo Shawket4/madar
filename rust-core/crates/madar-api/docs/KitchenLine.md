@@ -11,6 +11,7 @@ Name | Type | Description | Notes
 **notes** | Option<**String**> |  | [optional]
 **qty** | **i32** |  | 
 **size_label** | Option<**String**> |  | [optional]
+**was_qty** | Option<**i32**> | Not made yet, and the order asked for this amount before it changed. Older screens show the new amount and leave this out. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

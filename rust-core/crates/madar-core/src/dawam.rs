@@ -1100,6 +1100,10 @@ pub(crate) const PUNCH_CODES: &[&str] = &[
     // A colleague is covering this shift (owner decision #1): every way of
     // punching its owner in is refused, with the coverer's name.
     "SHIFT_COVERED",
+    // The till's PIN punch: the owner has not saved the attendance rules, or
+    // that shift was already worked today.
+    "RULES_NOT_SET",
+    "SHIFT_ALREADY_WORKED",
 ];
 
 /// The server's money refusals (E2E money BB2): the body is kept, and the
@@ -5875,6 +5879,21 @@ fn notice_text(locale: &str, key: &str, args: &Value) -> String {
             ("week_start", Value::String(x)) => day(x),
             ("kind", Value::String(x)) => {
                 let w = i18n::tr(locale, &format!("staff.kind_{x}"));
+                if w.starts_with("staff.") {
+                    x.clone()
+                } else {
+                    w
+                }
+            }
+            // The server's own reason by its code; a typed one as typed.
+            ("reason", Value::String(x)) => args
+                .get("reason_code")
+                .and_then(Value::as_str)
+                .map(|code| i18n::tr(locale, &format!("staff.pay_reason_{code}")))
+                .filter(|w| !w.starts_with("staff.") && !w.contains('{'))
+                .unwrap_or_else(|| x.clone()),
+            ("method", Value::String(x)) => {
+                let w = i18n::tr(locale, &format!("staff.paid_by_{x}"));
                 if w.starts_with("staff.") {
                     x.clone()
                 } else {
@@ -12431,6 +12450,44 @@ mod tests {
             "Your shifts on 3 Oct, 5 Oct changed"
         );
         assert!(n("ar", "staff.n_shift_changed", many).contains("3 أكتوبر، 5 أكتوبر"));
+    }
+
+    /// The way someone was paid is a code: the inbox says it in words, as the
+    /// server's push does (`push::render`).
+    #[test]
+    fn a_paid_notice_names_the_way_in_the_readers_language() {
+        let paid = |lang: &str, m: &str| notice_text(lang, "staff.n_paid", &json!({ "method": m }));
+        assert_eq!(paid("en", "bank"), "Your pay is marked paid (bank)");
+        assert_eq!(paid("ar", "cash"), "مرتبك اتعلّم إنه اتدفع (كاش)");
+        assert_eq!(paid("ar", "wallet"), "مرتبك اتعلّم إنه اتدفع (محفظة)");
+        assert_eq!(paid("ar", "cheque"), "مرتبك اتعلّم إنه اتدفع (cheque)");
+    }
+
+    /// A reason the server wrote itself carries a code and reads in the
+    /// reader's language; one a person typed, or a code this build has no
+    /// words for, reads as sent.
+    #[test]
+    fn a_deduction_notice_words_the_servers_own_reason() {
+        let added = |lang: &str, args: Value| notice_text(lang, "staff.n_deduction_added", &args);
+        let left =
+            json!({ "reason": "Left mid-shift", "reason_code": "left_mid_shift", "amount": 5000 });
+        assert_eq!(
+            added("en", left.clone()),
+            "A deduction was added: Left mid-shift (EGP 50.00)"
+        );
+        assert_eq!(
+            added("ar", left),
+            "اتضاف خصم: خرج أثناء الوردية (50.00 ج.م)"
+        );
+        for code in [Value::Null, json!("late"), json!("something_new")] {
+            assert_eq!(
+                added(
+                    "ar",
+                    json!({ "reason": "Broke a glass", "reason_code": code, "amount": 5000 })
+                ),
+                "اتضاف خصم: Broke a glass (50.00 ج.م)"
+            );
+        }
     }
 
     #[test]

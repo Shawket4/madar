@@ -186,12 +186,12 @@ class ProductsTable extends ConsumerWidget {
     final q = ref.watch(productionProductsProvider(key));
     final prep = ref.watch(activeBomsProvider(place)).value ?? const <String>{};
     final all = q.value ?? const <ProductionProduct>[];
-    final wanted = (context.pageParam('q') ?? '').trim().toLowerCase();
+    final wanted = context.pageParam('q') ?? '';
     return DashDataTable<ProductionProduct>(
       key: const ValueKey('products-table'),
       rows: [
         for (final p in all)
-          if (wanted.isEmpty || p.name.toLowerCase().contains(wanted)) p,
+          if (searchFinds(wanted, [p.name])) p,
       ],
       rowKey: (p) => p.orgIngredientId,
       loading: q.awaitingFirst,
@@ -241,6 +241,7 @@ class ProductsTable extends ConsumerWidget {
           id: 'extra',
           label: t.f('factory.products.cols.extraCost', 'Extra cost per batch'),
           searchable: false,
+          figure: (p) => f.fmtMoney(p.activeBom?.extraCostPerBatch),
           cell: (context, p) =>
               FigureText(f.fmtMoney(p.activeBom?.extraCostPerBatch)),
           numeric: true,

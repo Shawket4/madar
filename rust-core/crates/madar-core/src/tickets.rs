@@ -90,6 +90,9 @@ pub struct TicketFiredView {
     /// The server-minted human ref (`T-…`), once known (None while queued offline).
     pub ticket_ref: Option<String>,
     pub queued_offline: bool,
+    /// It does not go by itself: the server refused it, or the order it belongs
+    /// to. It stays in Sync until somebody tries it again or discards it.
+    pub refused: bool,
 }
 
 /// An open ticket for the waiter list / detail screens.
@@ -794,6 +797,7 @@ mod tests {
             added_after_payment: None,
             added_after_void: None,
             id: uuid::Uuid::new_v4(),
+            added_after_payment: None,
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
             table_id: None,
@@ -973,6 +977,7 @@ mod tests {
             added_after_payment: None,
             added_after_void: None,
             id: uuid::Uuid::new_v4(),
+            added_after_payment: None,
             branch_id: uuid::Uuid::new_v4(),
             booking_id: None,
             table_id: None,

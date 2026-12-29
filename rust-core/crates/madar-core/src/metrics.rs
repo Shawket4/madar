@@ -753,8 +753,10 @@ pub(crate) fn view(
         }
         None => tr("metrics.offline_nothing_held"),
     });
-    let items_note = (f.items_missing > 0)
-        .then(|| tr("metrics.items_missing").replace("{count}", &f.items_missing.to_string()));
+    let items_note = (f.items_missing > 0).then(|| {
+        crate::i18n::tr_count(ctx.locale, "metrics.items_missing", f.items_missing)
+            .replace("{count}", &f.items_missing.to_string())
+    });
     let tender_total: i64 = f.tenders.iter().map(|t| t.amount).sum();
     let top_qty = f.top_items.first().map(|i| i.quantity).unwrap_or(0);
     let peak = f.hourly.iter().map(|h| h.1).max().unwrap_or(0);

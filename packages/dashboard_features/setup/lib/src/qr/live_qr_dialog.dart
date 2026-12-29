@@ -99,7 +99,7 @@ class _LiveQrPreviewState extends ConsumerState<LiveQrPreview> {
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
     final o = ref.watch(qrOutputProvider(widget.orgId));
-    final live = _hold.view(widget.watch(ref, qrRenderParams(o)));
+    final live = _hold.view(widget.watch(ref, qrRenderParams(o)), code: null);
     final qr = live.data;
     if (qr == null) {
       // A switch flipped here and the new render failed: say why, close.

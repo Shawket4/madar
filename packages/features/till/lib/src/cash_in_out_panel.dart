@@ -109,10 +109,9 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
       cashMovementsProvider.select((s) => s.payoutItemName),
     );
     final notifier = ref.read(cashMovementsProvider.notifier);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return MadarSplit(
       spacing: Space.xl,
-      children: [
+      main: [
         // On a computer Enter records it, from the amount too.
         MadarEnterKey(
           onEnter: canRecord && !busy ? () => unawaited(_record()) : null,
@@ -187,8 +186,8 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
             ],
           ),
         ),
-        const CashLedger(),
       ],
+      side: const [CashLedger()],
     );
   }
 }
@@ -544,6 +543,9 @@ class CashLedger extends ConsumerWidget {
                 m.movedByName,
                 MadarFormat.isolate(bridge.formatStamp(rfc3339: m.createdAt)),
               ].join(' · '),
+              // Beside the form the list is narrow: what it was for, whole.
+              titleLines: 3,
+              metaLines: 2,
               minor: m.amountMinor,
               currency: currency,
               struck: m.payout?.struck ?? false,

@@ -93,6 +93,26 @@ void main() {
     expect(dashNiceCeil(272), 500);
   });
 
+  testWidgets('a point with no neighbour is a dot; a line has none', (
+    tester,
+  ) async {
+    Future<List<double>> dots(List<double> values) async {
+      await _pump(tester, _line(_months.sublist(0, values.length), values));
+      final bar = _lineData(tester).lineBarsData.single;
+      return [
+        for (final s in bar.spots)
+          if (s.isNotNull() &&
+              bar.dotData.show &&
+              bar.dotData.checkToShowDot(s, bar))
+            s.y,
+      ];
+    }
+
+    expect(await dots([1500]), [1500]);
+    expect(await dots([1500, 900]), isEmpty);
+    expect(await dots([1500, double.nan, 900, 700]), [1500]);
+  });
+
   testWidgets('the line chart takes Recharts ticks, below zero too', (
     tester,
   ) async {

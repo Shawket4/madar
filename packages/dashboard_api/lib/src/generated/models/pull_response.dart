@@ -12,6 +12,7 @@ class PullResponse {
     this.data,
     required this.full,
     required this.hasMore,
+    this.kitchenSeenAt,
     this.ledgerRetentionHours,
     this.ledgerWindow,
     this.next,
@@ -44,6 +45,10 @@ class PullResponse {
     data: decJsonMapN(json['data'], 'PullResponse.data'),
     full: decBool(json['full'], 'PullResponse.full'),
     hasMore: decBool(json['has_more'], 'PullResponse.has_more'),
+    kitchenSeenAt: decStringN(
+      json['kitchen_seen_at'],
+      'PullResponse.kitchen_seen_at',
+    ),
     ledgerRetentionHours: decIntN(
       json['ledger_retention_hours'],
       'PullResponse.ledger_retention_hours',
@@ -90,6 +95,11 @@ class PullResponse {
 
   final bool hasMore;
 
+  /// When a kitchen screen of the branch last asked for its changes, for a
+  /// client that names a protocol: a till tells whoever sent a round after it
+  /// that the kitchen cannot see it.
+  final String? kitchenSeenAt;
+
   /// v2: how long (hours) a ledger row stays on the incremental feed; a
   /// cursor older than that is answered `resync_required`.
   final int? ledgerRetentionHours;
@@ -131,6 +141,8 @@ class PullResponse {
     if (data != null || explicitNulls.contains('data')) 'data': data,
     'full': full,
     'has_more': hasMore,
+    if (kitchenSeenAt != null || explicitNulls.contains('kitchen_seen_at'))
+      'kitchen_seen_at': kitchenSeenAt,
     if (ledgerRetentionHours != null ||
         explicitNulls.contains('ledger_retention_hours'))
       'ledger_retention_hours': ledgerRetentionHours,

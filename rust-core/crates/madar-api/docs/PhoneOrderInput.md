@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **delivery_fee** | Option<**i64**> | The delivery fee, typed. Without it, the zone's. | [optional]
 **delivery_notes** | Option<**String**> | For the rider, about the address. Kept with it for the next call. | [optional]
 **items** | [**Vec<models::CartLineInput>**](CartLineInput.md) |  | 
+**kitchen_notes** | Option<**Vec<String>**> | What the kitchen's screens say of each dish, one entry per item in the order of `items` (blank for none): never on the bag or to the customer. | [optional]
 **order_note** | Option<**String**> | About this order alone (\"gift wrap\"). The rider reads it after their own; the saved address never gets it. | [optional]
 **payment_method_hint** | **String** | How they said they will pay: one of the shop's payment methods. | 
 **prepaid_method** | Option<**String**> | They already paid, by this method (an InstaPay the shop has seen): the rider collects nothing. Never cash. | [optional]

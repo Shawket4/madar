@@ -650,7 +650,11 @@ class _FakeBridge implements MadarBridge {
       _cartOf(invocation).clear();
       metas.remove(invocation.namedArguments[#tableId]);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     // No printer configured: a fired round prints nothing.
@@ -688,7 +692,11 @@ class _FakeBridge implements MadarBridge {
       _cartOf(invocation).clear();
       metas.remove(invocation.namedArguments[#tableId]);
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-new', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-new',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     if (name == #cartLines) {
@@ -1174,7 +1182,7 @@ void main() {
       await tester.tap(find.text('T6'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('PARTY SIZE'), findsOneWidget);
+      expect(find.text('Party size'), findsOneWidget);
       expect(find.text('Seat'), findsOneWidget);
       await _capture(tester, 'floor-phone-seat');
     });
@@ -1192,8 +1200,8 @@ void main() {
       await tester.tap(find.text('Open bill'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('ROUND 1'), findsOneWidget);
-      expect(find.text('ROUND 2'), findsOneWidget);
+      expect(find.text('Round 1'), findsOneWidget);
+      expect(find.text('Round 2'), findsOneWidget);
     });
   });
 
@@ -1379,8 +1387,8 @@ void main() {
         size: _phone,
         bridge: _FakeBridge(role: 'waiter'),
       );
-      expect(find.text('MINE'), findsOneWidget);
-      expect(find.text('OTHERS'), findsOneWidget);
+      expect(find.text('Mine'), findsOneWidget);
+      expect(find.text('Others'), findsOneWidget);
       await _capture(tester, 'bills-phone');
     });
 
@@ -1396,7 +1404,7 @@ void main() {
         size: _phone,
         bridge: bridge,
       );
-      expect(find.text('MINE'), findsNothing);
+      expect(find.text('Mine'), findsNothing);
       bridge.onSync = () => bridge.tickets = _tickets;
 
       final box = tester.getRect(find.byType(RefreshIndicator).first);
@@ -1412,7 +1420,7 @@ void main() {
       }
 
       expect(bridge.syncs, 1, reason: 'one manual sync per pull');
-      expect(find.text('MINE'), findsOneWidget, reason: 'the bills show');
+      expect(find.text('Mine'), findsOneWidget, reason: 'the bills show');
     });
   });
 }

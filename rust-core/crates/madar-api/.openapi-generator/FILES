@@ -1229,6 +1229,7 @@ docs/SupplierPriceLine.md
 docs/SupplierSpendRow.md
 docs/SupplierStatement.md
 docs/Swap.md
+docs/SwapParty.md
 docs/SwapTablesRequest.md
 docs/SyncApi.md
 docs/SyncIngredient.md
@@ -2637,6 +2638,7 @@ src/models/supplier_price_line.rs
 src/models/supplier_spend_row.rs
 src/models/supplier_statement.rs
 src/models/swap.rs
+src/models/swap_party.rs
 src/models/swap_tables_request.rs
 src/models/sync_ingredient.rs
 src/models/sync_item.rs

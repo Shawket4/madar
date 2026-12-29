@@ -433,6 +433,7 @@ class AttachDraft {
     this.legacyAddonType,
     this.max,
     this.includedOptionIds,
+    this.typed = false,
   });
 
   final String groupId;
@@ -440,20 +441,26 @@ class AttachDraft {
   final Object? nameTranslations;
   final String? legacyAddonType;
   final String selectionType;
-  final int min;
+
+  /// NaN when its box could not read it ([attachUnreadable]).
+  final num min;
 
   /// Null = unlimited.
-  final int? max;
+  final num? max;
   final bool isRequired;
+
+  /// How many was typed in its "Between" boxes (`DraftPick.typed`).
+  final bool typed;
 
   /// Null = every option of the group is offered.
   final List<String>? includedOptionIds;
   final List<AttachOption> allOptions;
 
   AttachDraft copyWith({
-    int? min,
-    int? Function()? max,
+    num? min,
+    num? Function()? max,
     bool? isRequired,
+    bool? typed,
     List<String>? Function()? includedOptionIds,
   }) => AttachDraft(
     groupId: groupId,
@@ -464,6 +471,7 @@ class AttachDraft {
     min: min ?? this.min,
     max: max == null ? this.max : max(),
     isRequired: isRequired ?? this.isRequired,
+    typed: typed ?? this.typed,
     includedOptionIds: includedOptionIds == null
         ? this.includedOptionIds
         : includedOptionIds(),
@@ -552,6 +560,10 @@ List<AttachDraft> toAttachDrafts(StudioAggregate s) {
 /// A per-drink Min above its Max (a blank Max is unlimited, so never above).
 bool attachMinOverMax(AttachDraft a) => a.max != null && a.min > a.max!;
 
+/// How many may be picked holds a number its box could not read.
+bool attachUnreadable(AttachDraft a) =>
+    !a.min.isFinite || !(a.max ?? 0).isFinite;
+
 /// Whether any attached group that shows Min/Max has a Min above its Max
 /// ([doseGroupIds]: dose groups hide those fields, so they are not asked).
 bool studioMinOverMax(
@@ -571,8 +583,9 @@ String modifiersSig(List<AttachDraft> attached) => jsonEncode([
   for (final a in attached)
     [
       a.groupId,
-      a.min,
-      a.max,
+      // As words: JSON has none for a number a box could not read (NaN).
+      '${a.min}',
+      '${a.max}',
       a.isRequired,
       a.includedOptionIds == null ? null : ([...a.includedOptionIds!]..sort()),
     ],
@@ -859,12 +872,11 @@ UpdateMenuItemRequest itemPayload(
   required bool descriptionArRead,
 }) => UpdateMenuItemRequest(
   name: v.name,
-  nameTranslations: v.nameAr.isEmpty ? {} : {'ar': v.nameAr},
+  // An emptied Arabic text is sent empty: that clears it.
+  nameTranslations: {'ar': v.nameAr},
   description: v.description.isEmpty ? null : v.description,
-  descriptionTranslations: v.descriptionAr.isNotEmpty
+  descriptionTranslations: v.descriptionAr.isNotEmpty || descriptionArRead
       ? {'ar': v.descriptionAr}
-      : descriptionArRead
-      ? {}
       : null,
   categoryId: v.categoryId.isEmpty ? null : v.categoryId,
   isActive: v.isActive,
@@ -939,8 +951,8 @@ PutModifierGroupsRequest modifiersPayload(List<AttachDraft> attached) =>
           GroupAttachInput(
             groupId: a.groupId,
             sort: i,
-            minOverride: a.min,
-            maxOverride: a.max,
+            minOverride: a.min.toInt(),
+            maxOverride: a.max?.toInt(),
             isRequiredOverride: a.isRequired,
             includedOptionIds: a.includedOptionIds,
             explicitNulls: const {'max_override', 'included_option_ids'},

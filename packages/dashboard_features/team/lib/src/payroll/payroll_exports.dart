@@ -7,6 +7,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:design_system/design_system.dart' show MadarFormat;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -258,8 +259,9 @@ Future<pw.Font> _font(String name) async => pw.Font.ttf(
 );
 
 /// [doc] as an A4 PDF, in the reader's direction, set in IBM Plex Sans
-/// Arabic (its Latin too).
-Future<List<int>> payslipPdf(PayslipDoc doc) async {
+/// Arabic (its Latin too). [compress] off leaves the page's drawing readable
+/// (tests read it).
+Future<List<int>> payslipPdf(PayslipDoc doc, {bool compress = true}) async {
   final base = await _font('IBMPlexSansArabic-Regular');
   final bold = await _font('IBMPlexSansArabic-Bold');
   const ink = PdfColor.fromInt(0xFF111111);
@@ -267,15 +269,22 @@ Future<List<int>> payslipPdf(PayslipDoc doc) async {
   const struck = PdfColor.fromInt(0xFF888888);
   const rule = PdfColor.fromInt(0xFFDDDDDD);
   final pdf = pw.Document(
+    compress: compress,
     title: '${doc.title} · ${doc.person}',
     theme: pw.ThemeData.withFont(base: base, bold: bold),
   );
+  // Typed words (a name, a note) read in their own script's direction and keep
+  // the page's edge.
+  pw.TextDirection? direction(String text) =>
+      MadarFormat.hasArabic(text) ? pw.TextDirection.rtl : null;
+  final edge = doc.rtl ? pw.TextAlign.right : pw.TextAlign.left;
   pw.Widget cell(String text, {bool end = false, pw.TextStyle? style}) =>
       pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 6),
         child: pw.Text(
           text,
           textAlign: end ? pw.TextAlign.right : pw.TextAlign.left,
+          textDirection: direction(text),
           style: style,
         ),
       );
@@ -289,6 +298,8 @@ Future<List<int>> payslipPdf(PayslipDoc doc) async {
         children: [
           pw.Text(
             doc.company,
+            textAlign: edge,
+            textDirection: direction(doc.company),
             style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 4),
@@ -316,7 +327,7 @@ Future<List<int>> payslipPdf(PayslipDoc doc) async {
                         style: const pw.TextStyle(color: muted),
                       ),
                     ),
-                    pw.Text(v),
+                    pw.Text(v, textAlign: edge, textDirection: direction(v)),
                   ],
                 ),
             ],

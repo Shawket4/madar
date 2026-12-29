@@ -43,15 +43,15 @@ Future<void> _next(DashHarness h) => h.tapKey(const ValueKey('wizard-next'));
 Future<void> _create(DashHarness h) =>
     h.tapKey(const ValueKey('wizard-create'));
 
-/// Step 1 filled in: Drops Coffee, a café, the rest as it starts.
-Future<void> _business(DashHarness h, {String name = 'Drops Coffee'}) async {
+/// Step 1 filled in: Amber Coffee, a café, the rest as it starts.
+Future<void> _business(DashHarness h, {String name = 'Amber Coffee'}) async {
   await _type(h, 'name', name);
   await h.tapKey(const ValueKey('wizard-template-cafe'));
 }
 
 Future<void> _branch(DashHarness h) => _type(h, 'branchName', 'Zamalek');
 
-Future<void> _owner(DashHarness h, {String email = 'mona@drops.test'}) async {
+Future<void> _owner(DashHarness h, {String email = 'mona@amber.test'}) async {
   await _type(h, 'ownerName', 'Mona Fawzy');
   await _type(h, 'email', email);
   await _type(h, 'password', 'secret123');
@@ -166,7 +166,7 @@ void main() {
       find.text('Counter service; the cashier marks items ready. No bookings.'),
       findsOneWidget,
     );
-    await _type(h, 'name', 'Drops');
+    await _type(h, 'name', 'Amber');
     await _next(h);
     expect(find.text('Choose a template'), findsOneWidget);
     await h.tapKey(const ValueKey('wizard-template-restaurant'));
@@ -371,7 +371,7 @@ void main() {
     await _create(h);
     final owner = lastBody(h.server, '/orgs/provision')['owner']! as Map;
     expect(owner, {
-      'email': 'mona@drops.test',
+      'email': 'mona@amber.test',
       'name': 'Mona Fawzy',
       'password': 'secret123',
       'pin': '123456',
@@ -417,7 +417,7 @@ void main() {
     expect(find.text('Cancel'), findsNothing);
     await h.tapText('Back');
     expect(find.text('Step 1 of 3 · Business'), findsOneWidget);
-    expect(_textOf(tester, 'name'), 'Drops Coffee');
+    expect(_textOf(tester, 'name'), 'Amber Coffee');
     await _next(h);
     await _branch(h);
     await _next(h);
@@ -443,7 +443,7 @@ void main() {
   testWidgets('ADM-ORG-039 Create: one call, then the logo, the list again, '
       'the toast, closed', (tester) async {
     final h = await _open(tester);
-    h.files.imageQueue.add(pngFile('drops.png'));
+    h.files.imageQueue.add(pngFile('amber.png'));
     await h.tapText('Choose Image');
     await _business(h);
     await _type(h, 'taxRate', '14');
@@ -459,25 +459,25 @@ void main() {
       'branch': {'name': 'Zamalek'},
       'currency_code': 'EGP',
       'modules': ['pos', 'dawam'],
-      'name': 'Drops Coffee',
+      'name': 'Amber Coffee',
       'owner': {
-        'email': 'mona@drops.test',
+        'email': 'mona@amber.test',
         'name': 'Mona Fawzy',
         'password': 'secret123',
       },
-      'slug': 'drops-coffee',
+      'slug': 'amber-coffee',
       'tax_rate': 0.14,
       'template': 'cafe',
       'timezone': 'Africa/Cairo',
     });
-    final created = orgNamed(h.db!, 'Drops Coffee');
+    final created = orgNamed(h.db!, 'Amber Coffee');
     final logo = h.server.callsTo('/orgs/{id}/logo', method: 'PUT').single;
     expect(logo.path, '/orgs/${created.id}/logo');
     expect(logo.files.single.field, 'logo');
-    expect(logo.files.single.filename, 'drops.png');
+    expect(logo.files.single.filename, 'amber.png');
     expect(find.text('New Organization'), findsNothing);
     expect(h.location.queryParameters.containsKey('edit'), isFalse);
-    expect(find.text('Drops Coffee'), findsOneWidget);
+    expect(find.text('Amber Coffee'), findsOneWidget);
     await h.expectToast('Organization created');
   });
 
@@ -498,7 +498,7 @@ void main() {
       before + 1,
       reason: 'the one /orgs entry (page and picker) asks once',
     );
-    expect(find.text('Drops Coffee'), findsOneWidget);
+    expect(find.text('Amber Coffee'), findsOneWidget);
     await h.flushTimers();
   });
 
@@ -517,7 +517,7 @@ void main() {
     expect(find.text(shown(h, refusal)), findsOneWidget);
     expect(find.text('Organization created'), findsOneWidget);
     expect(find.text('New Organization'), findsNothing);
-    expect(find.text('Drops Coffee'), findsOneWidget);
+    expect(find.text('Amber Coffee'), findsOneWidget);
     await h.flushTimers();
   });
 
@@ -621,7 +621,7 @@ void main() {
       'space is invalid', (tester) async {
     final h = await _open(tester);
     await _toOwner(h);
-    await _owner(h, email: ' mona@drops.test');
+    await _owner(h, email: ' mona@amber.test');
     await _create(h);
     expect(find.text('Enter a valid email'), findsOneWidget);
     expect(h.server.callsTo('/orgs/provision'), isEmpty);

@@ -69,7 +69,10 @@ class TicketDetailsSheet extends ConsumerWidget {
       if (ticket.customerName case final name? when name.isNotEmpty)
         ('person.fill', name),
       if (tableLabel case final table? when table.isNotEmpty)
-        ('square.grid.2x2', '${tr('order.table')} $table'),
+        (
+          'square.grid.2x2',
+          '${tr('order.table')} ${MadarFormat.isolate(table)}',
+        ),
       if (ticket.guestCount case final covers? when covers > 0)
         ('person.2.fill', '$covers ${tr('waiter.covers')}'),
     ];
@@ -537,11 +540,8 @@ class OrderLinesCard extends StatelessWidget {
         spacing: Space.md,
         children: [
           Text(
-            tr('order.items').toUpperCase(),
-            style: MadarType.label.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.textMuted,
-            ),
+            tr('queue.col_items'),
+            style: MadarType.title.copyWith(color: colors.textPrimary),
           ),
           if (lines.isEmpty)
             Text(

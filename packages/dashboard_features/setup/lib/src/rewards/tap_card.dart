@@ -144,7 +144,8 @@ class _BranchTapsState extends ConsumerState<_BranchTaps> {
   }
 
   Future<void> _add() async {
-    final name = cleanStandName(_newName);
+    final sent = _newName;
+    final name = cleanStandName(sent);
     if (name == null) {
       setState(() => _newInvalid = true);
       return;
@@ -154,7 +155,8 @@ class _BranchTapsState extends ConsumerState<_BranchTaps> {
         body: TapStandInput(branchId: widget.branchId, name: name),
       ),
     );
-    if (!ok || !mounted) return;
+    // What was typed on meanwhile is the next stand's name.
+    if (!ok || !mounted || _newName != sent) return;
     setState(() {
       _newName = '';
       _newInvalid = false;
@@ -341,7 +343,8 @@ class _StandRowState extends ConsumerState<_StandRow> {
   }
 
   Future<void> _saveName() async {
-    final name = cleanStandName(_name ?? _stand.name);
+    final sent = _name;
+    final name = cleanStandName(sent ?? _stand.name);
     if (name == null) {
       setState(() => _nameInvalid = true);
       return;
@@ -354,7 +357,8 @@ class _StandRowState extends ConsumerState<_StandRow> {
       ),
     );
     // The name follows the server's again: a saved rename is not "changed".
-    if (ok && mounted) setState(() => _name = null);
+    // One typed on meanwhile stays, still to be saved.
+    if (ok && mounted && _name == sent) setState(() => _name = null);
   }
 
   void _pickTill(String value) {

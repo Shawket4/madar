@@ -1096,7 +1096,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     // allowlist, constraints and swap pricing), EMPTY INCLUDED: an item with
     // nothing attached offers nothing. Falling through on an empty list drew
     // every add-on of the base types on a drink with no choices at all (a
-    // lemonade opened with the shop's coffee and extras; Sash, 2026-12-04).
+    // lemonade opened with the shop's coffee and extras; A shop, 2026-12-04).
     // Only "Show all" reaches the local full-catalog derivation below.
     if (!showAll) return _fromCoreGroups(bridge);
     final groups = <AddonGroup>[];
@@ -2227,7 +2227,7 @@ class ItemSheetHeader extends StatelessWidget {
                     height: Metrics.closeButton,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
+                      color: colors.surface,
                       borderRadius: BorderRadius.circular(Radii.sm),
                       border: Border.all(color: colors.borderLight),
                     ),
@@ -2331,7 +2331,7 @@ class ItemSheetFrame extends StatelessWidget {
               key: const ValueKey('item-sheet-scroll'),
               fit: fills ? FlexFit.tight : FlexFit.loose,
               child: ColoredBox(
-                color: colors.surfaceAlt,
+                color: colors.bg,
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -2716,7 +2716,7 @@ class _SummaryChip extends ConsumerWidget {
           bottom: (Metrics.chipHeight - Metrics.stepperDense) / 2,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: colors.surfaceAlt,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(Radii.pill),
               border: Border.all(color: colors.border),
             ),
@@ -3028,7 +3028,7 @@ class _RecipeRow extends StatelessWidget {
           ),
           const SizedBox(width: Space.md),
           StatusChip(
-            label: line.sourceLabel.toUpperCase(),
+            label: line.sourceLabel,
             tone: line.isBase ? ChipTone.accent : ChipTone.neutral,
           ),
         ],
@@ -3228,13 +3228,11 @@ class _ItemSheetGroupCardState extends ConsumerState<ItemSheetGroupCard> {
                             // the chips off the end edge.
                             Expanded(
                               child: MadarClippedText(
-                                g.title.toUpperCase(),
+                                g.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: MadarType.labelSm.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.textSecondary,
-                                  letterSpacing: MadarType.tracking,
+                                style: MadarType.title.copyWith(
+                                  color: colors.textPrimary,
                                 ),
                               ),
                             ),
@@ -3505,7 +3503,7 @@ class _UnavailableChip extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: kOptionChipMinHeight),
           padding: _chipPadding,
           decoration: BoxDecoration(
-            color: colors.surfaceAlt,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(Radii.xs),
             border: Border.all(color: colors.borderLight),
           ),
@@ -3561,7 +3559,7 @@ class _OptionalChip extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: kOptionChipMinHeight),
         padding: _chipPadding,
         decoration: BoxDecoration(
-          color: on ? colors.accent : colors.surfaceAlt,
+          color: on ? colors.accent : colors.surface,
           borderRadius: BorderRadius.circular(Radii.xs),
           border: on ? null : Border.all(color: colors.border),
         ),
@@ -3750,13 +3748,13 @@ const EdgeInsetsDirectional _chipPadding = EdgeInsetsDirectional.symmetric(
 );
 
 /// The sheet's option chip, picked or not: filled with the accent when
-/// picked, outlined on the sunk grey when not. One look for every choice on
+/// picked, a white tile with a hairline when not. One look for every choice on
 /// the sheet (add-ons, a dose's named stops).
 BoxDecoration _optionChipDecoration(
   MadarColors colors, {
   required bool selected,
 }) => BoxDecoration(
-  color: selected ? colors.accent : colors.surfaceAlt,
+  color: selected ? colors.accent : colors.surface,
   borderRadius: BorderRadius.circular(Radii.xs),
   border: selected ? null : Border.all(color: colors.border),
 );
@@ -4056,7 +4054,7 @@ class StepButton extends StatelessWidget {
         height: Metrics.stepper,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: colors.surfaceAlt,
+          color: colors.surface,
           shape: BoxShape.circle,
           border: Border.all(color: colors.border),
         ),

@@ -204,7 +204,7 @@ class _WasteScreenState extends ConsumerState<WasteScreen> {
     } on MadarError catch (e) {
       return MadarPageScaffold(
         title: t('waste.title'),
-        width: MadarContentWidth.form,
+        width: MadarContentWidth.full,
         body: NoticeBanner(
           text: UiText.error(e).of(bridge),
           tone: ChipTone.danger,
@@ -226,13 +226,14 @@ class _WasteScreenState extends ConsumerState<WasteScreen> {
     return MadarPageScaffold(
       title: t('waste.title'),
       subtitle: t('waste.subtitle'),
-      width: MadarContentWidth.form,
+      width: MadarContentWidth.full,
       body: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        // What was wasted, then how much and why, with what it takes beside
+        // the button that takes it.
+        child: MadarSplit(
           spacing: Space.xl,
-          children: [
+          main: [
             if (_done != null)
               NoticeBanner(
                 text: _done!,
@@ -300,6 +301,8 @@ class _WasteScreenState extends ConsumerState<WasteScreen> {
                 ],
               ],
             ),
+          ],
+          side: [
             MadarCard.column(
               children: [
                 MadarField(

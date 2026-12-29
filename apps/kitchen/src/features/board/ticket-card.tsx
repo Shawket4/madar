@@ -73,7 +73,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <SourceIcon size={16} color={h.fg} />
-          <Txt size={15} weight="semibold" color={h.fg}>{sourceLabel(t, part)}</Txt>
+          <Txt size={15} weight="semibold" color={h.fg} numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{sourceLabel(t, part)}</Txt>
           <Txt size={14} color={h.sub} numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{part.waiter ? `· ${part.waiter} ` : ""}· {formatClock(part.firedAtWall)}</Txt>
         </View>
       </View>

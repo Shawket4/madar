@@ -288,7 +288,7 @@ class _CloseButton extends StatelessWidget {
         width: _closeSize,
         height: _closeSize,
         decoration: BoxDecoration(
-          color: colors.surfaceAlt,
+          color: colors.surface,
           borderRadius: BorderRadius.circular(Radii.sm),
           border: Border.all(color: colors.border),
         ),

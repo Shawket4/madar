@@ -615,8 +615,8 @@ void main() {
       final rung = <Uri>[];
       await _openPane(tester, core, 'a', opens: (uri) async => rung.add(uri));
       await _tap(tester, _key('count-row:D42'));
-      expect(find.text('CUSTOMER SAID CASH'), findsOneWidget);
-      expect(find.text('AHMED SAID THE ADDRESS IS WRONG'), findsOneWidget);
+      expect(find.text('Customer said Cash'), findsOneWidget);
+      expect(find.text('Ahmed said the address is wrong'), findsOneWidget);
       await _tap(tester, _key('customer-call'));
       expect(rung.single, Uri(scheme: 'tel', path: '0100 123 4567'));
     });

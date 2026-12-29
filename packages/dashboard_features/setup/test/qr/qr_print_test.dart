@@ -2,6 +2,8 @@
 // prints true. An unbranded sheet is the server's images and nothing else (no
 // label, no title, no cut line, no frame, not even a font); a branded sheet
 // keeps each card's label and its dashed cut line.
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'qr_support.dart';
@@ -101,6 +103,29 @@ void main() {
         expect(facts.fonts, isTrue);
       },
     );
+
+    test('an Arabic table name prints in joined letters, in either '
+        'language', () async {
+      for (final rtl in [false, true]) {
+        final pdf = await qrPrintSheetPdf(
+          [
+            for (var i = 0; i < 2; i++)
+              (
+                src: _items(1, look: MockQrLook.card).single.src,
+                label: 'شرفة 12',
+              ),
+          ],
+          QrShape.card,
+          rtl: rtl,
+          compress: false,
+        );
+        // The joined forms are glyphs of their own in the PDF's font map.
+        expect(
+          RegExp('<F[BE][0-9A-Fa-f]{2}>').hasMatch(latin1.decode(pdf)),
+          isTrue,
+        );
+      }
+    });
 
     test('SET-QR-036 one branded card: labelled, never cut', () async {
       final facts = pdfFacts(

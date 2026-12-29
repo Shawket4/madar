@@ -88,7 +88,7 @@ void main() {
       expect(put['channel'], 'outside');
       expect(put['price'], 15000);
       expect(put['branch_id'], isNull);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
       expect(_bar, findsNothing);
     });
 
@@ -484,7 +484,7 @@ void main() {
         },
       ]);
       expect(rowsFor(h.db!, SeedIds.zamalek, _iced), isEmpty);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
 
     testWidgets('MENU-PRC-017/029 Remove override under a branch hide '
@@ -531,7 +531,7 @@ void main() {
       expect(rowsFor(s.db, SeedIds.zamalek, _icedL).map((r) => r['scope']), [
         'branch',
       ]);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
 
     testWidgets('MENU-PRC-017 an edit after Remove override is a normal '
@@ -543,7 +543,7 @@ void main() {
       await _save(h);
       expect(_writes(h, 'PUT').single['price'], 15000);
       expect(h.server.callsTo(overrideT, method: 'DELETE'), isEmpty);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
 
     testWidgets('MENU-PRC-018 a dirty cell is tinted; back to the server '
@@ -694,7 +694,7 @@ void main() {
       await h.shot('pricing/phone-expanded');
       await _save(h);
       expect(_writes(h, 'PUT').single['price'], 14000);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
 
     testWidgets('MENU-PRC-022 add-on cards', (tester) async {
@@ -786,7 +786,7 @@ void main() {
       gate.release();
       await h.settle();
       expect(_bar, findsNothing);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
 
     testWidgets('MENU-PRC-025 an invalid price: "Enter a valid price for '
@@ -870,7 +870,7 @@ void main() {
       final catalog = h.server.callsTo(catalogT).length;
       await typePrice(h, _iced, 'in_store', '135');
       await _save(h);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
       expect(_bar, findsNothing);
       expect(h.server.callsTo(studioT).length, studio + 1);
       expect(h.server.callsTo(branchAddonT).length, branch + 1);
@@ -929,7 +929,7 @@ void main() {
       expect(cellOf(_oat, 'in_store'), findsNothing);
       await _save(h);
       expect(_writes(h, 'PUT').single['target_id'], _oat);
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
   });
 
@@ -1102,7 +1102,7 @@ void main() {
         ).singleWhere((r) => r['scope'] == 'branch')['price'],
         13500,
       );
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
     });
 
     testWidgets('MENU-PRC-027 a save that fails after the page closed still '
@@ -1139,7 +1139,7 @@ void main() {
       await typePrice(h, _iced, 'umbrella', '140');
       gate.release();
       await h.settle();
-      await h.expectToast('Saved 1 changes');
+      await h.expectToast('Saved 1 change');
       expect(_bar, findsOneWidget);
       expect(priceText(tester, _icedL, 'in_store'), '155');
       expect(priceText(tester, _iced, 'in_store'), '135');

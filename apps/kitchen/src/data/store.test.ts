@@ -92,3 +92,32 @@ test("a section added: its orders are on its own screen only", async () => {
   assert.deepEqual(onScreen(), [], "control: after a restart the Bar does not have it");
   assert.deepEqual(live, [], "the Grill's order is on the Bar's screen too, so it is cooked twice");
 });
+
+test("a handed-off order is back on the pass when there is something to make again", async () => {
+  core.sections = [bar];
+  const line = order("kofta", "bar").items[0];
+  const reads = async (...items: Ticket["items"]) => {
+    core.tickets = [{ ...order("kofta", "bar"), items }];
+    await useKitchen.getState().refresh();
+  };
+  /** The orders the pass still shows. */
+  const onPass = () => {
+    const { parts, handedOff } = useKitchen.getState();
+    return parts.filter((p) => !handedOff[p.orderId]).map((p) => p.orderId);
+  };
+  await useKitchen.getState().boot();
+  const made = { ...line, bumped: true };
+  await reads(made);
+  useKitchen.getState().handOff("kofta");
+  await reads(made);
+  assert.deepEqual(onPass(), [], "handed off, and nothing new to make");
+
+  await reads(line); // the cook recalled it
+  assert.deepEqual(onPass(), ["kofta"], "recalled, so the pass waits for it again");
+  await reads(made);
+  assert.deepEqual(onPass(), ["kofta"], "made again, and not handed off yet");
+
+  useKitchen.getState().handOff("kofta");
+  await reads(made, { ...line, id: "kofta-2" }); // a dish added to it
+  assert.deepEqual(onPass(), ["kofta"], "a dish was added, so the pass waits for it");
+});

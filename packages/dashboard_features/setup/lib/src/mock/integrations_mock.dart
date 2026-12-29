@@ -13,7 +13,7 @@
 ///   idempotent revoke; unknown 404.
 ///
 /// Data ([IntegrationsSeed]): Sabah has three partners — Talabat Insights
-/// on Heliopolis (newest, never used), Rue — One Ninety on Zamalek (used two
+/// on Heliopolis (newest, never used), Corner — Riverside on Zamalek (used two
 /// hours ago) and Cairo Analytics Co. on Maadi (revoked).
 library;
 
@@ -71,10 +71,10 @@ abstract final class IntegrationsSeed {
 
   static List<MockRow> get rows => [
     _row(
-      'rue',
+      'corner',
       branch: 'zamalek',
-      name: 'Rue — One Ninety',
-      username: 'rue-one-ninety-k7m2xq',
+      name: 'Corner — Riverside',
+      username: 'corner-riverside-k7m2xq',
       age: const Duration(days: 41),
       lastUsed: const Duration(hours: 2),
     ),

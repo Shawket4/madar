@@ -61,7 +61,7 @@ void main() {
 
   group('ADM-ORG-027 slugify', () {
     test('lower case, dashes for spaces, nothing else', () {
-      expect(slugify('Drops Coffee'), 'drops-coffee');
+      expect(slugify('Amber Coffee'), 'amber-coffee');
       expect(slugify('  Layali   Bistro 2! '), 'layali-bistro-2');
       expect(slugify('Café Riche'), 'caf-riche');
     });
@@ -73,8 +73,8 @@ void main() {
 
   group('ADM-ORG-028..037 the wizard\'s checks and body', () {
     ProvisionForm valid() => ProvisionForm()
-      ..name = 'Drops'
-      ..slug = 'drops'
+      ..name = 'Amber'
+      ..slug = 'amber'
       ..template = 'cafe'
       ..currency = 'egp'
       ..taxRate = '14'
@@ -134,13 +134,13 @@ void main() {
         'branch': {'name': 'Zamalek'},
         'currency_code': 'EGP',
         'modules': ['pos'],
-        'name': 'Drops',
+        'name': 'Amber',
         'owner': {
           'email': 'mona@example.com',
           'name': 'Mona',
           'password': 'secret123',
         },
-        'slug': 'drops',
+        'slug': 'amber',
         'tax_rate': 0.14,
         'template': 'cafe',
         'timezone': 'Africa/Cairo',
@@ -192,12 +192,12 @@ void main() {
 
     test('ADM-ORG-040 where a provisioning conflict belongs', () {
       final slug = provisionConflictTarget(
-        _err(409, "Conflict: Slug 'drops' is already taken"),
+        _err(409, "Conflict: Slug 'amber' is already taken"),
         en,
       );
       expect(slug?.step, 0);
       expect(slug?.field, 'slug');
-      expect(slug?.message, "Slug 'drops' is already taken");
+      expect(slug?.message, "Slug 'amber' is already taken");
       final email = provisionConflictTarget(
         _err(409, 'Conflict: Email already in use'),
         en,

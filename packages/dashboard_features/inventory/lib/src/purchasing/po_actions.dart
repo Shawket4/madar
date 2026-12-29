@@ -346,7 +346,7 @@ class PoActions {
         ),
       for (final l in po.lines)
         '- ${l.ingredientName}: ${f.fmtNumber(l.quantityOrdered)} '
-            '${l.purchaseUnit}',
+            '${f.fmtUnit(l.purchaseUnit)}',
     ].join('\n');
     final doc = PrintDoc(
       filename: 'Madar-PO-$reference',
@@ -380,7 +380,7 @@ class PoActions {
                 for (final l in po.lines)
                   [
                     l.ingredientName,
-                    '${f.fmtNumber(l.quantityOrdered)} ${l.purchaseUnit}',
+                    '${f.fmtNumber(l.quantityOrdered)} ${f.fmtUnit(l.purchaseUnit)}',
                     if (isOrder) f.fmtMoney(l.lineCost),
                   ],
               ],

@@ -58,7 +58,10 @@ class StepPrices extends ConsumerWidget {
       'choices.prices.costs',
       args: {
         'amount': '${amountText(amount)} $unit'.trim(),
-        'price': money(((a?.pricePerUnit ?? 0) * amount).round()),
+        // An amount its box could not read has no price.
+        'price': amount.isFinite
+            ? money(((a?.pricePerUnit ?? 0) * amount).round())
+            : '—',
       },
     );
 

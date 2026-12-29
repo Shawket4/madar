@@ -119,7 +119,7 @@ Future<StayAnswer?> showStaySheet(
         spacing: Space.md,
         children: [
           Text(
-            '${word('tables.stay_longer')} · ${table.label}',
+            '${word('tables.stay_longer')} · ${MadarFormat.isolate(table.label)}',
             style: MadarType.h2.copyWith(color: sheet.madarColors.textPrimary),
           ),
           MadarButton(

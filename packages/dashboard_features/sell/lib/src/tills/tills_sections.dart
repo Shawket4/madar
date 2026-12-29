@@ -258,7 +258,7 @@ class OpenBillsLine extends ConsumerWidget {
             count: n.openBillsCount,
             args: {'since': fmt.fmtDateTime(n.since)},
           )
-        : t('tills.openBillsCount', args: {'count': n.openBillsCount});
+        : t('tills.openBillsCount', count: n.openBillsCount);
     return Padding(
       key: const ValueKey('open-bills-notice'),
       padding: const EdgeInsets.only(top: DashMetrics.hair),
@@ -555,11 +555,15 @@ class SessionsSection extends ConsumerWidget {
         numeric: true,
         minWidth: 130,
         text: (s) => fmt.fmtMoney(s.openingCash),
-        cell: (context, s) => Text(
-          dashFigure(fmt.fmtMoney(s.openingCash)),
-          maxLines: 1,
-          softWrap: false,
-          style: DashType.mono.copyWith(fontSize: 14, color: c.textPrimary),
+        figure: (s) => fmt.fmtMoney(s.openingCash),
+        cell: (context, s) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            dashFigure(fmt.fmtMoney(s.openingCash)),
+            maxLines: 1,
+            softWrap: false,
+            style: DashType.mono.copyWith(fontSize: 14, color: c.textPrimary),
+          ),
         ),
       ),
       DashColumn(
@@ -568,20 +572,27 @@ class SessionsSection extends ConsumerWidget {
         numeric: true,
         minWidth: 130,
         text: (s) => discrepancyText(fmt, s.cashDiscrepancy),
+        figure: (s) => discrepancyText(fmt, s.cashDiscrepancy),
         cell: (context, s) {
           final d = s.cashDiscrepancy;
           final strong = d != null && d != 0;
-          return Text(
-            d == null ? '—' : dashFigure(discrepancyText(fmt, d)),
-            key: ValueKey('discrepancy-${s.id}'),
-            maxLines: 1,
-            softWrap: false,
-            style: strong
-                ? DashType.monoStrong.copyWith(
-                    fontSize: 14,
-                    color: DashTone.danger.foreground(c),
-                  )
-                : DashType.mono.copyWith(fontSize: 14, color: c.textSecondary),
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              d == null ? '—' : dashFigure(discrepancyText(fmt, d)),
+              key: ValueKey('discrepancy-${s.id}'),
+              maxLines: 1,
+              softWrap: false,
+              style: strong
+                  ? DashType.monoStrong.copyWith(
+                      fontSize: 14,
+                      color: DashTone.danger.foreground(c),
+                    )
+                  : DashType.mono.copyWith(
+                      fontSize: 14,
+                      color: c.textSecondary,
+                    ),
+            ),
           );
         },
       ),

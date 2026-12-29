@@ -1020,7 +1020,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     // From the till's own list. A customer it does not hold yet (someone who
     // joined at the stand a minute ago) is taken from the tap queue, as the
     // tap itself described them: without that the sale went out with NO
-    // customer, so no name on the receipt and no points (Sash, 2026-12-04).
+    // customer, so no name on the receipt and no points (a shop, 2026-12-04).
     // Anyone else the till does not hold is simply not shown — the server
     // still has them on the bill.
     final linked = customerId == null
