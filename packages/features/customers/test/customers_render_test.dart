@@ -326,7 +326,6 @@ void main() {
       then: (t) => _openRow(t, 'Mona Adel'),
     );
     expect(find.text('Spent'), findsNothing);
-    expect(find.text('Spent'), findsNothing);
     expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
   });
 

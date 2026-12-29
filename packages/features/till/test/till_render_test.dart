@@ -1321,7 +1321,7 @@ void main() {
         theme: MadarTheme.light(),
         name: 'cash-payout-type-$label',
       );
-      // The section header shows its label in capitals.
+      // The section header shows its label as written.
       expect(find.text(w('cash.payout_type')), findsOneWidget);
       for (final t in [
         'expense',
