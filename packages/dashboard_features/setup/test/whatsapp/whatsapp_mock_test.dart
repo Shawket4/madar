@@ -62,6 +62,7 @@ void main() {
       'session': 'main',
       'connected': true,
       'logged_in': true,
+      'linked': true,
       'has_qr': false,
       'qr_image': null,
       'paused': false,
