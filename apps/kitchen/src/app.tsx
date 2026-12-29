@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { ActivityIndicator, AppState, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFonts } from "expo-font";
 import {
   IBMPlexSansArabic_400Regular,
@@ -73,12 +73,23 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       {/* Arabic mirrors here, live, without the app restart I18nManager.forceRTL needs. */}
-      <View key={lang} style={{ flex: 1, direction: lang === "ar" ? "rtl" : "ltr", backgroundColor: c.background }}>
+      <Sides key={lang} rtl={lang === "ar"}>
         {device.route === "setup" ? <SetupScreen />
           : device.route === "sections" ? <SectionsScreen />
           : device.mode === "expo" ? <ExpoScreen /> : <BoardScreen />}
         {device.route === "board" ? <SettingsSheet /> : null}
-      </View>
+      </Sides>
     </SafeAreaProvider>
   );
+}
+
+/**
+ * Everything stands clear of what the system puts down a side: a folded iPhone
+ * Duo's camera and clock, a phone's sensors when it lies on its side. That strip
+ * is the chrome's ink in both themes, so the light clock on it always reads.
+ */
+function Sides({ rtl, children }: { rtl: boolean; children: ReactNode }) {
+  const c = useColors();
+  const { left, right } = useSafeAreaInsets();
+  return <View style={{ flex: 1, direction: rtl ? "rtl" : "ltr", backgroundColor: c.chrome, paddingLeft: left, paddingRight: right }}>{children}</View>;
 }

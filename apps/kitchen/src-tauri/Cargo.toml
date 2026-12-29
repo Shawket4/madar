@@ -6,7 +6,7 @@
 # dependencies resolve to the same versions.
 [package]
 name = "madar-kitchen-desktop"
-version = "0.1.7"
+version = "0.1.8"
 description = "Madar Kitchen, Linux desktop"
 edition = "2021"
 publish = false
