@@ -343,6 +343,16 @@ abstract final class ExcelPalette {
   static const String muted = 'FF76828B';
 }
 
+/// Excel prints ##### for money wider than its column: the column width that
+/// shows [pounds] in bold at [size] points, as its format writes it
+/// (`moneyWidth`).
+double excelMoneyWidth(num pounds, int size) {
+  final figure = pounds.abs().toStringAsFixed(2);
+  final commas = (figure.length - 4) ~/ 3;
+  final length = figure.length + commas + (pounds < 0 ? 1 : 0) + ' EGP'.length;
+  return (length * size * 1.05 / 10 + 1).ceilToDouble();
+}
+
 /// `numFmt(type)`.
 String? excelNumFmt(ExcelColumnType? type) => switch (type) {
   ExcelColumnType.money || ExcelColumnType.moneyRaw => '#,##0.00 "EGP"',
@@ -1016,8 +1026,13 @@ class DashExporter {
   /// [columns] columns, and never fewer columns than there are pills: a recipe
   /// book whose widest drink has one size is three columns and four pills,
   /// and sharing three among four put two pills on one cell, which the writer
-  /// refused ("Export failed").
-  static List<StatSpec> _stats(List<ExcelStat> stats, int columns) {
+  /// refused ("Export failed"). The [widths] under a money pill grow to its
+  /// figure.
+  static List<StatSpec> _stats(
+    List<ExcelStat> stats,
+    int columns,
+    List<double> widths,
+  ) {
     final out = <StatSpec>[];
     if (stats.isEmpty) return out;
     final across = columns > stats.length ? columns : stats.length;
@@ -1026,6 +1041,16 @@ class DashExporter {
     for (var i = 0; i < stats.length; i++) {
       final stat = stats[i];
       final last = i * s + s - 1;
+      if ((stat.value, stat.type) case (final num pounds, 'money')) {
+        final under = [
+          for (var c = i * s; c <= last && c < widths.length; c++) c,
+        ];
+        final has = under.fold<double>(0, (a, c) => a + widths[c]);
+        final short = excelMoneyWidth(pounds, 12) - has;
+        for (final c in short > 0 ? under : const <int>[]) {
+          widths[c] += short / under.length;
+        }
+      }
       out.add(
         StatSpec(
           label: stat.label,
@@ -1047,7 +1072,6 @@ class DashExporter {
     final cols = sheet.columns;
     final types = sheet.columnTypes;
     final subtitle = _subtitle(sheet.subtitle, meta);
-    final stats = _stats(sheet.stats, cols.length);
     final rows = [
       for (final raw in sheet.rawRows())
         [
@@ -1083,19 +1107,46 @@ class DashExporter {
               : '',
       ];
     }
+    final widths = <double>[
+      for (final c in cols) c.width ?? 20,
+      for (var i = cols.length; i < 6; i++) 18,
+    ];
+    for (final (i, type) in types.indexed) {
+      if (type != ExcelColumnType.money && type != ExcelColumnType.moneyRaw) {
+        continue;
+      }
+      // The widest figures it prints: its totals, or its largest and smallest.
+      final sum = totals != null && cols[i].total;
+      var low = 0.0;
+      var high = 0.0;
+      for (final row in rows) {
+        final v = row[i];
+        if (v is! num) continue;
+        if (v > 0) {
+          high = sum ? high + v : math.max(high, v.toDouble());
+        } else {
+          low = sum ? low + v : math.min(low, v.toDouble());
+        }
+      }
+      widths[i] = math.max(
+        widths[i],
+        math.max(excelMoneyWidth(high, 10), excelMoneyWidth(low, 10)),
+      );
+    }
+    final stats = _stats(sheet.stats, cols.length, widths);
     return SheetSpec(
       name: cleanSheetName(sheet.name),
       title: sheet.title,
       subtitle: subtitle,
       columns: [
-        for (final c in cols)
+        for (final (i, c) in cols.indexed)
           ColumnSpec(
             header: c.header,
-            width: c.width ?? 20,
+            width: widths[i],
             numFmt: excelNumFmt(c.type),
           ),
       ],
-      paddingWidths: [for (var i = cols.length; i < 6; i++) 18],
+      paddingWidths: widths.sublist(cols.length),
       stats: stats,
       rows: rows,
       totalsRow: totals,
@@ -1197,7 +1248,7 @@ class DashExporter {
       title: sheet.title,
       subtitle: _subtitle(sheet.subtitle, meta),
       widths: widths,
-      stats: _stats(sheet.stats, sheet.widths.length),
+      stats: _stats(sheet.stats, sheet.widths.length, widths),
       rows: rows,
     );
   }
