@@ -10,6 +10,10 @@ import 'package:geolocator/geolocator.dart';
 /// AppDelegate's `requestAlways`), since iOS shows it only once and does not
 /// answer when it doesn't show it; after that the person can still turn it
 /// on in Settings.
+///
+/// Android goes the same way (MainActivity's `requestAlways`): from Android
+/// 11 the background permission has to be asked alone, after the foreground
+/// one, and geolocator asks for both at once, which Android drops silently.
 class AlwaysLocation {
   AlwaysLocation({
     required this.check,
