@@ -92,12 +92,7 @@ void main() {
       t,
     ) async {
       final a = Walk(t, core: FakeTayar(lang: lang));
-      await a.start(
-        size: const Size(320, 640),
-        theme: ThemeChoice.light,
-        text: 1.5,
-        inset: _bars,
-      );
+      await a.start(size: const Size(320, 640), text: 1.5);
       await a.open('D42');
       await a.shot('$lang-320-text150-20-order-cash');
       await a.finish();
