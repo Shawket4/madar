@@ -1510,35 +1510,6 @@ impl MadarCore {
         })
     }
 
-    /// Two tills were paid for this sale's bill: which payment is given back?
-    /// Shown as till, time and amount. One, once the sale's own is given back.
-    /// Empty: there is nothing to pick, and always where the branch has no hub.
-    pub fn hub_payments(&self, order_id: String) -> Vec<HubPaymentView> {
-        if self.hub_running().is_none() {
-            return Vec::new();
-        }
-        let okey = self.sale_key(&order_id);
-        let left = self.hub_payments_left(&okey);
-        if left.len() < 2 && left.iter().all(|(_, sale)| *sale) {
-            return Vec::new();
-        }
-        let locale = self.current_locale();
-        left.into_iter()
-            .map(|(p, sale)| {
-                let at = madar_time::wire::from_unix_millis(p.view.at)
-                    .unwrap_or(madar_time::OffsetDateTime::UNIX_EPOCH);
-                HubPaymentView {
-                    payment_id: p.payment.to_string(),
-                    device: self.hub_device_name(&p.view.device),
-                    time: timefmt::format(&self.store, at, timefmt::TimeStyle::Time, &locale),
-                    amount_minor: p.view.amount,
-                    left_minor: p.left,
-                    is_sale: sale,
-                }
-            })
-            .collect()
-    }
-
     /// The payment a refund of this sale gives back, and the drawer it leaves:
     /// the one there is, or the one the person picked (`named`). `None`: the
     /// shop's log has no payment of it, or the branch has no hub.
@@ -1830,17 +1801,6 @@ impl MadarCore {
         }
         let names: Vec<String> = tills.iter().map(|d| self.hub_device_name(d)).collect();
         self.hub_error("PHONE", "hub.charge_on", &names.join(" · "))
-    }
-
-    /// The bill on an open Charge sheet is being asked for through the server:
-    /// what to say meanwhile. The sheet can be left at any time. `None`
-    /// otherwise, and where the branch has no hub.
-    pub fn hub_asking(&self, ticket_id: String) -> Option<String> {
-        self.hub_running()?;
-        let bill = self.hub_bill_key(&ticket_id);
-        self.hub_questions_asked()
-            .is_asking(&bill)
-            .then(|| self.hub_words("hub.asking_far", ""))
     }
 
     pub(crate) fn hub_ready(&self) -> bool {
@@ -2611,6 +2571,46 @@ impl MadarCore {
     /// branch has no hub.
     pub fn hub_still_mine(&self, ticket_id: String) -> bool {
         !self.hub_on() || !self.hub_claim_ended(&self.hub_bill_key(&ticket_id))
+    }
+
+    /// The bill on an open Charge sheet is being asked for through the server:
+    /// what to say meanwhile. The sheet can be left at any time. `None`
+    /// otherwise, and where the branch has no hub.
+    pub fn hub_asking(&self, ticket_id: String) -> Option<String> {
+        self.hub_running()?;
+        let bill = self.hub_bill_key(&ticket_id);
+        self.hub_questions_asked()
+            .is_asking(&bill)
+            .then(|| self.hub_words("hub.asking_far", ""))
+    }
+
+    /// Two tills were paid for this sale's bill: which payment is given back?
+    /// Shown as till, time and amount. One, once the sale's own is given back.
+    /// Empty: there is nothing to pick, and always where the branch has no hub.
+    pub fn hub_payments(&self, order_id: String) -> Vec<HubPaymentView> {
+        if self.hub_running().is_none() {
+            return Vec::new();
+        }
+        let okey = self.sale_key(&order_id);
+        let left = self.hub_payments_left(&okey);
+        if left.len() < 2 && left.iter().all(|(_, sale)| *sale) {
+            return Vec::new();
+        }
+        let locale = self.current_locale();
+        left.into_iter()
+            .map(|(p, sale)| {
+                let at = madar_time::wire::from_unix_millis(p.view.at)
+                    .unwrap_or(madar_time::OffsetDateTime::UNIX_EPOCH);
+                HubPaymentView {
+                    payment_id: p.payment.to_string(),
+                    device: self.hub_device_name(&p.view.device),
+                    time: timefmt::format(&self.store, at, timefmt::TimeStyle::Time, &locale),
+                    amount_minor: p.view.amount,
+                    left_minor: p.left,
+                    is_sale: sale,
+                }
+            })
+            .collect()
     }
 
     /// "Paid on Till 2. Did you take this money too?" Yes: it is booked as it was
