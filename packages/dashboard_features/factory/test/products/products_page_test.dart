@@ -113,7 +113,7 @@ void main() {
               'category_id': 'c',
               'category_name': 'General',
               'category_slug': 'general',
-              'cost_per_unit': 10000,
+              'cost_per_unit': 11900,
               'is_active': true,
               'created_at': '2026-09-01T09:00:00Z',
               'updated_at': '2026-09-01T09:00:00Z',
@@ -123,7 +123,7 @@ void main() {
       ..on(
         'GET',
         '/inventory/branches/{branch_id}/stock',
-        (_) => MockResponse.ok([row('honey', 'Honey', 25000)]),
+        (_) => MockResponse.ok([row('honey', 'Honey', 27300)]),
       );
     final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
     await h.tap(_inTable(find.text('Carrot cake')));
@@ -131,8 +131,8 @@ void main() {
       tester.widget<DashSelectField<String>>(_key('recipe-add')).onChanged(id);
       await h.settle();
     }
-    expect(find.text('EGP 250.00 / kg at the factory'), findsOneWidget);
-    expect(find.text('EGP 100.00 / kg at the factory'), findsOneWidget);
+    expect(find.text('EGP 273.00 / kg at the factory'), findsOneWidget);
+    expect(find.text('EGP 119.00 / kg at the factory'), findsOneWidget);
   });
 
   testWidgets('a recipe shows and sends the amounts before yield loss', (
