@@ -316,9 +316,6 @@ const _drawers = <TillSummaryView>[
 /// A bridge that answers what the Till asks, from fixtures. [till] null is
 /// a till with no drawer open; [online] false drives the honest tags.
 class _FakeBridge implements MadarBridge {
-  /// The day stamps are read on; null: the stamp's own day.
-  DateTime? today;
-
   _FakeBridge({
     this.till = _till,
     this.role = 'teller',
@@ -338,6 +335,9 @@ class _FakeBridge implements MadarBridge {
     this.closeReport = 'show',
     this.people = const [],
   });
+
+  /// The day stamps are read on; null: the stamp's own day.
+  DateTime? today;
 
   /// The branch's riders, and what each still has.
   final List<RiderView> people;
