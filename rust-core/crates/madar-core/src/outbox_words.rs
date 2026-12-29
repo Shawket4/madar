@@ -103,6 +103,39 @@ mod tests {
     }
 
     #[test]
+    fn what_a_main_device_is_refused_has_words_in_both_languages() {
+        for code in [
+            "ACT_PERSON_MISMATCH",
+            "BILL_NOT_OPEN",
+            "BRANCH_HUB_NOT_READY",
+            "BRANCH_HUB_OFF",
+            "HUB_ASK_BUSY",
+            "HUB_GENERATION_TOO_HIGH",
+            "HUB_KEY_TAKEN",
+            "HUB_MAIL_TOO_LARGE",
+            "HUB_NOT_AS_LISTED",
+            "HUB_PUSH_TOO_LARGE",
+            "KEPT_FOR_REVIEW",
+            "NEVER_THE_HUB",
+            "NOT_A_HUB_PUSH",
+            "NOT_A_QUESTION",
+            "NOT_BY_MAIL",
+            "NOT_THE_HUB",
+            "TOO_LATE_TO_RESTORE",
+        ] {
+            let key = format!("sync.err_{}", code.to_lowercase());
+            let body = format!(r#"{{"error":"The server's English","code":"{code}"}}"#);
+            let said = ["en", "ar"].map(|locale| {
+                assert_ne!(tr(locale, &key), key, "{code} in {locale}");
+                let said = refusal(locale, "move_ticket_round", 409, &body);
+                assert_eq!(said, tr(locale, &key), "{code} in {locale}");
+                said
+            });
+            assert_ne!(said[0], said[1], "{code} has no Arabic");
+        }
+    }
+
+    #[test]
     fn a_refusal_without_words_is_a_plain_sentence_in_the_tills_language() {
         let conflict = r#"{"error":"Conflict: something English","code":"SOMETHING_NEW"}"#;
         assert_eq!(
