@@ -172,6 +172,8 @@ class _Tills extends ConsumerWidget {
           label: t('till.opened_at'),
           text: (s) => bridge.formatStamp(rfc3339: s.openedAt),
           flex: 3,
+          // "Dec 28 · 08:05 AM", whole: the difference column goes first.
+          minWidth: 168,
           mono: true,
           muted: true,
           phone: MadarPhoneRole.meta,

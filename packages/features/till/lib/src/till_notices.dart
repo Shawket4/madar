@@ -86,6 +86,7 @@ class TillElsewherePanel extends ConsumerWidget {
             glyph: MadarGlyph.wallet,
             title: deviceWords,
             subtitle: '${t('till.open_since')} ${MadarFormat.isolate(since)}',
+            subtitleLines: 2,
           ),
         ),
         if (canForceClose)

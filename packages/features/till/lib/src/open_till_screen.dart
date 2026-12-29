@@ -436,6 +436,9 @@ class _OpeningPerson extends ConsumerWidget {
   /// Off when switching is the screen's main action ([_SwitchPersonOnly]).
   final bool canSwitch;
 
+  /// The room, at normal letters, a name and the button need side by side.
+  static const double _besideRoom = 280;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.madarColors;
@@ -443,48 +446,66 @@ class _OpeningPerson extends ConsumerWidget {
     final name = bridge.currentSession()?.displayName ?? '';
     final branch = bridge.deviceConfig().branchName ?? '';
     final online = ref.watch(tillConnectionProvider.select((c) => c.isOnline));
-    return MadarCard(
-      child: Row(
-        spacing: Space.md,
-        children: [
-          MadarAvatar(
-            person: MadarPerson(
-              name: name,
-              initial: name.isEmpty ? '' : name.characters.first.toUpperCase(),
-              online: online,
-            ),
+    final who = Row(
+      spacing: Space.md,
+      children: [
+        MadarAvatar(
+          person: MadarPerson(
+            name: name,
+            initial: name.isEmpty ? '' : name.characters.first.toUpperCase(),
+            online: online,
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MadarClippedText(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MadarType.title.copyWith(color: colors.textPrimary),
+              ),
+              if (branch.isNotEmpty)
                 MadarClippedText(
-                  name,
+                  branch,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: MadarType.title.copyWith(color: colors.textPrimary),
+                  style: MadarType.bodySm.copyWith(color: colors.textSecondary),
                 ),
-                if (branch.isNotEmpty)
-                  MadarClippedText(
-                    branch,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: MadarType.bodySm.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
-          if (canSwitch)
-            MadarButton(
-              label: bridge.tr(key: 'till.switch_teller'),
-              variant: MadarButtonVariant.secondary,
-              size: MadarButtonSize.compact,
-              onTap: () =>
-                  unawaited(ref.read(openTillProvider.notifier).signOut()),
-            ),
-        ],
+        ),
+      ],
+    );
+    if (!canSwitch) return MadarCard(child: who);
+    final change = MadarButton(
+      label: bridge.tr(key: 'till.switch_teller'),
+      variant: MadarButtonVariant.secondary,
+      size: MadarButtonSize.compact,
+      onTap: () => unawaited(ref.read(openTillProvider.notifier).signOut()),
+    );
+    return MadarCard(
+      child: LayoutBuilder(
+        builder: (context, c) {
+          // On a small phone, or with large letters, the button would leave
+          // the name no room: it goes under it.
+          if (c.maxWidth <
+              MediaQuery.textScalerOf(context).scale(_besideRoom)) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.md,
+              children: [who, change],
+            );
+          }
+          return Row(
+            spacing: Space.md,
+            children: [
+              Expanded(child: who),
+              change,
+            ],
+          );
+        },
       ),
     );
   }

@@ -259,7 +259,14 @@ class MadarStatCard extends StatelessWidget {
                     style: figureStyle,
                     color: figureColor,
                   )
-                : Text(value!, maxLines: 1, style: figureStyle),
+                : Text(
+                    value!,
+                    maxLines: 1,
+                    // No tightening: in Arabic the marks around a figure take
+                    // it too, the line measures short of its digits, and "42"
+                    // lost its 2 to a second line nobody sees.
+                    style: figureStyle.copyWith(letterSpacing: 0),
+                  ),
           ),
           if (meta != null) ...[
             const SizedBox(height: Space.xs),

@@ -35,7 +35,8 @@ class TillClosedSheet extends ConsumerWidget {
     );
     final branch = bridge.deviceConfig().branchName?.trim() ?? '';
     final till = this.till;
-    return Padding(
+    // Scrolls when large letters outgrow a short window.
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -101,11 +102,8 @@ class TillClosedSheet extends ConsumerWidget {
               ),
               if (till != null) ...[
                 const MadarHairline(),
-                MadarSummaryLine(
-                  label: t('till.teller'),
-                  value: till.tellerName,
-                ),
-                MadarSummaryLine(
+                _Fact(label: t('till.teller'), value: till.tellerName),
+                _Fact(
                   label: t('till.opened_at'),
                   value: MadarFormat.isolate(
                     bridge.formatStamp(rfc3339: till.openedAt),
@@ -121,6 +119,38 @@ class TillClosedSheet extends ConsumerWidget {
           MadarButton(
             label: t('common.done'),
             onTap: () => MadarSheet.close<void>(context),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One fact about the closed till. The value drops under its label when both
+/// do not fit on a line (large letters on a phone), so neither is cut.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: MadarSummaryLine.height),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: Space.lg,
+        children: [
+          Text(
+            label,
+            style: MadarType.body.copyWith(color: colors.textSecondary),
+          ),
+          Text(
+            MadarFormat.ltr(value),
+            style: MadarType.money.copyWith(color: colors.textPrimary),
           ),
         ],
       ),

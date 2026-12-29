@@ -659,6 +659,7 @@ class _BranchTills extends ConsumerWidget {
                     MadarFormat.isolate(d),
                   '${t('till.open_since')} ${MadarFormat.isolate(bridge.formatStamp(rfc3339: b.openedAt))}',
                 ].join(' · '),
+                subtitleLines: 2,
                 glyph: MadarGlyph.wallet,
                 trailing:
                     !opening &&

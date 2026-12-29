@@ -80,11 +80,11 @@ class MadarListRow extends StatelessWidget {
     this.meta,
     this.onTap,
     this.trailing,
+    this.titleLines = 1,
+    this.metaLines = 1,
     this.struck = false,
     super.key,
   }) : variant = MadarListRowVariant.ledger,
-       titleLines = 1,
-       metaLines = 1,
        chevron = true,
        glyph = null,
        valueText = null,
@@ -156,7 +156,7 @@ class MadarListRow extends StatelessWidget {
   /// Localised; one line, ellipsised (a bill may allow [titleLines]).
   final String title;
 
-  /// Bill and nav: the lines the title may wrap to before it is ellipsised —
+  /// Bill, nav and ledger: the lines the title may wrap to before it is ellipsised —
   /// a record read in full (the staff app's inbox notice, the Payroll
   /// banner naming a month not fully paid). One elsewhere.
   final int titleLines;
@@ -165,7 +165,7 @@ class MadarListRow extends StatelessWidget {
   /// `' · '` between facts; isolate figures with `MadarFormat.ltr`.
   final String? meta;
 
-  /// Bill and nav: the lines [meta] may wrap to before it is ellipsised — a
+  /// Bill, nav and ledger: the lines [meta] may wrap to before it is ellipsised — a
   /// line that must be read in full (why a request was declined, how much a
   /// month still owes). One elsewhere.
   final int metaLines;

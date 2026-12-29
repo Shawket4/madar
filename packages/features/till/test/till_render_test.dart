@@ -1146,6 +1146,96 @@ void main() {
     }
   });
 
+  // What a narrow pane, a small phone or large letters must never cut or
+  // overflow: every word named here is read whole.
+  for (final (label, screen, open, size, letters, arabic, whole) in [
+    (
+      'the order count on the Till, in Arabic',
+      const TillScreen(),
+      true,
+      const Size(1106, 834),
+      1.0,
+      true,
+      ['42'],
+    ),
+    (
+      'the open tills and the person on a small phone',
+      const TillScreen(),
+      false,
+      const Size(320, 568),
+      1.3,
+      false,
+      ['Sara', 'open since'],
+    ),
+    (
+      'what a cash movement was for, beside the form',
+      const CashMovementsScreen(),
+      true,
+      const Size(1000, 600),
+      1.0,
+      false,
+      ['Seoudi'],
+    ),
+    (
+      'when a past till opened, on a narrow tablet',
+      const TillHistoryScreen(),
+      true,
+      const Size(1000, 600),
+      1.0,
+      false,
+      ['Sep 12', 'Sep 11'],
+    ),
+    (
+      'Till closed on a small phone, large letters',
+      const Scaffold(
+        body: TillClosedSheet(countedMinor: 123456789, till: _till),
+      ),
+      true,
+      const Size(320, 568),
+      1.6,
+      false,
+      ['Opened', 'Sep 12'],
+    ),
+    (
+      'Till closed in a short window, the largest letters, in Arabic',
+      const Scaffold(
+        body: TillClosedSheet(countedMinor: 123456789, till: _till),
+      ),
+      true,
+      const Size(1000, 600),
+      2.0,
+      true,
+      ['سبتمبر'],
+    ),
+  ]) {
+    testWidgets('whole at x$letters: $label', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = letters;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _shoot(
+        tester,
+        screen: screen,
+        bridge: _FakeBridge(
+          till: open ? _till : null,
+          arabic: arabic,
+          role: 'branch_manager',
+        )..today = DateTime(2026, 12, 29),
+        size: size,
+        theme: MadarTheme.light(),
+        name: 'whole',
+      );
+      final lines = tester.renderObjectList<RenderParagraph>(
+        find.byType(RichText),
+      );
+      for (final word in whole) {
+        final said = lines.where((p) => p.text.toPlainText().contains(word));
+        expect(said, isNotEmpty, reason: '$word is on screen');
+        for (final p in said) {
+          expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
+        }
+      }
+    });
+  }
+
   testWidgets('the Till on a phone, in Arabic', (tester) async {
     await _shoot(
       tester,
