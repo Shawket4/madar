@@ -82,6 +82,19 @@ void main() {
       );
     });
 
+    testWidgets('the export asks for what the list shows', (tester) async {
+      final h = await pumpAccounting(tester, path: '$rent&kind=manual');
+      await october(h);
+      await h.exportVia();
+      await h.expectToast('Exported 2 rows');
+      final asked = h.server
+          .callsTo('/accounting/orgs/{org_id}/export/journal')
+          .single;
+      expect(asked.query['q']?.single, 'October rent');
+      expect(asked.query['kind']?.single, 'manual');
+      expect(h.exports.built.single.sheets.single.rows, hasLength(2));
+    });
+
     testWidgets('Reverse needs accounting.entries.post', (tester) async {
       final s = accountingServer();
       grantWithout(s.server, Persona.owner, {'accounting.entries.post'});
