@@ -145,6 +145,11 @@ export const useKitchen = create<KitchenState>((set, get) => {
     reparts(get().tickets);
   };
 
+  /** The last of the three ways new work arrives (LAN, stream, push), in the screen's language. */
+  const startPush = () => {
+    if (!backend().mock) require("@/lib/push").startPush(backend(), get().lang, () => void get().refresh());
+  };
+
   const startLive = async () => {
     await loadSections();
     try {
@@ -162,10 +167,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
     lateTimer ??= setInterval(() => {
       if (get().chime && get().device.route === "board" && anyLate(mine(get().parts).filter((p) => !p.done), Date.now())) ring();
     }, LATE_REPEAT_MS);
-    if (!backend().mock) {
-      // The last of the three ways new work arrives (LAN, stream, push).
-      require("@/lib/push").startPush(backend(), get().lang, () => void get().refresh());
-    }
+    startPush();
     await get().refresh();
   };
 
@@ -250,6 +252,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
 
     async activate(code, staysInShop) {
       await backend().activate(code, staysInShop);
+      if (!backend().mock) require("@/lib/push").forgetPush();
       set({ error: null });
       await get().boot();
     },
@@ -297,6 +300,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
       }
       if (k === "lang") {
         backend().setLocale(v as string);
+        if (get().device.route === "board") startPush();
         if (get().device.route === "board" || get().device.route === "sections") {
           void loadSections();
           void get().refresh();
