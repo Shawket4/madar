@@ -908,9 +908,13 @@ class CartNotifier extends Notifier<CartState> {
       }
       final (word, tone, icon) = fired.refused
           ? ('waiter.refused', ChipTone.danger, 'xmark.circle')
-          : fired.queuedOffline
-          ? ('waiter.not_sent', ChipTone.warning, 'wifi.slash')
-          : ('waiter.fired', ChipTone.success, 'checkmark.circle');
+          : !fired.queuedOffline
+          ? ('waiter.fired', ChipTone.success, 'checkmark.circle')
+          // With a main device in the shop it waits for that, not for the
+          // internet.
+          : _bridge.hubStatus().isOn
+          ? ('hub.not_sent', ChipTone.warning, 'wifi.slash')
+          : ('waiter.not_sent', ChipTone.warning, 'wifi.slash');
       _order.showToast(_tr(word), tone: tone, icon: icon);
       ok = true;
     } on MadarError catch (e) {

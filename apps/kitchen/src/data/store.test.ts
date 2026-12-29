@@ -46,6 +46,8 @@ const core = { sections: [] as Section[], tickets: [] as Ticket[], own: "bar" };
   syncNow: async () => {},
   startRealtime: async () => {},
   setLocale: () => {},
+  hubEnsure: async () => {},
+  hubInFront: async () => {},
   lanStart: async () => {},
   lanStatus: () => ({ running: true, peerCount: 0 }),
 };

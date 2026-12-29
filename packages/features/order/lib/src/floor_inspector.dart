@@ -193,6 +193,7 @@ class FloorTableDetail extends StatefulWidget {
     this.showGuest = false,
     this.canMoveBooking = false,
     this.canCall = false,
+    this.paying,
     super.key,
   });
 
@@ -228,6 +229,10 @@ class FloorTableDetail extends StatefulWidget {
 
   /// This device dials, and there is a number to dial.
   final bool canCall;
+
+  /// Someone in the shop is charging this table's bill, or its payment has to
+  /// be looked at: the core's words. Null where the shop has no main device.
+  final String? paying;
 
   /// `covers` is the party size on [FloorAction.seat]; `takeOrder` goes
   /// straight to the order after seating.
@@ -327,7 +332,11 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
                   if (w.ticket?.addedAfterPayment != null)
                     MadarStatusPill(
                       MadarStatus(
-                        w.word('bill.after_payment'),
+                        w.word(
+                          w.ticket!.addedAfterVoid ?? false
+                              ? 'bill.after_void'
+                              : 'bill.after_payment',
+                        ),
                         tone: MadarTone.warning,
                         glyph: MadarGlyph.receipt,
                       ),
@@ -395,6 +404,14 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
           word: w.word,
           timeOf: w.timeOf,
           onLonger: () => w.onAction(FloorAction.stay),
+        ),
+      ],
+      if (w.paying case final words?) ...[
+        const SizedBox(height: Space.lg),
+        NoticeBanner(
+          key: const ValueKey('floor.paying'),
+          text: words,
+          icon: 'lock',
         ),
       ],
       const SizedBox(height: Space.lg),

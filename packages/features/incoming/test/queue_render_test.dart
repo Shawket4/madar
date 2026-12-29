@@ -170,6 +170,7 @@ TicketView _ticket({
   int? covers,
   bool queued = false,
   String? late,
+  bool? lateVoid,
 }) => TicketView(
   id: id,
   ticketRef: ref,
@@ -183,6 +184,7 @@ TicketView _ticket({
   openedAt: at,
   queuedOffline: queued,
   addedAfterPayment: late,
+  addedAfterVoid: lateVoid,
   lines: [_line('Coke', 1, 2500), _line('Grilled chicken', 2, 9000, round: 2)],
 );
 
@@ -414,8 +416,12 @@ class _FakeBridge implements MadarBridge {
   int syncs = 0;
   void Function()? onSync;
 
+  /// Bills somebody in the shop is being paid for.
+  List<HubBillView> paying = const [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #hubBills) return paying;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -857,33 +863,34 @@ void main() {
 
   // A round that came once its bill was paid: whoever charges it sees why the
   // bill is there, on the row and in the bill, and for which table.
-  testWidgets('a bill added after payment says so where it is charged', (
-    tester,
-  ) async {
-    await _shoot(
-      tester,
-      size: _ipad,
-      theme: MadarTheme.light(),
-      name: 'bills-ipad-after-payment',
-      bridge: _FakeBridge(
-        tickets: [
-          _ticket(
-            id: 'tk-12',
-            ref: 'T-112',
-            status: 'open',
-            subtotal: 6000,
-            at: '2026-09-10T19:35:00Z',
-            late: 'T3',
-          ),
-        ],
-      ),
-      segment: QueueSegment.bills,
-    );
-    expect(
-      find.text('${coreWord('bill.after_payment')} · T3'),
-      findsNWidgets(2),
-    );
-  });
+  for (final (voided, word) in [
+    (false, 'bill.after_payment'),
+    (true, 'bill.after_void'),
+  ]) {
+    testWidgets('$word is said where the bill is charged', (tester) async {
+      await _shoot(
+        tester,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'bills-ipad-${voided ? 'after-void' : 'after-payment'}',
+        bridge: _FakeBridge(
+          tickets: [
+            _ticket(
+              id: 'tk-12',
+              ref: 'T-112',
+              status: 'open',
+              subtotal: 6000,
+              at: '2026-09-10T19:35:00Z',
+              late: 'T3',
+              lateVoid: voided ? true : null,
+            ),
+          ],
+        ),
+        segment: QueueSegment.bills,
+      );
+      expect(find.text('${coreWord(word)} · T3'), findsNWidgets(2));
+    });
+  }
 
   testWidgets('Online on a phone in Arabic, mirrored', (tester) async {
     await _shoot(
@@ -896,6 +903,38 @@ void main() {
     );
     expect(find.text('قبول'), findsOneWidget);
   });
+
+  // Whose hands the bill is in, with a till's own (long) name in it.
+  for (final (tag, size) in [('phone', _phone), ('ipad', _ipad)]) {
+    for (final arabic in [false, true]) {
+      final name = 'bills-paying-$tag-${arabic ? 'ar' : 'en'}';
+      testWidgets(name, (tester) async {
+        final words = coreWord('hub.being_paid', arabic: arabic).replaceAll(
+          '{device}',
+          arabic ? 'كاشير الدور اللي تحت' : 'the downstairs till',
+        );
+        await _shoot(
+          tester,
+          size: size,
+          theme: MadarTheme.light(),
+          name: name,
+          bridge: _FakeBridge(arabic: arabic, tickets: _tickets)
+            ..paying = [
+              HubBillView(
+                billKey: _tickets.first.id,
+                ticketId: _tickets.first.id,
+                state: 'being_paid',
+                here: false,
+                card: false,
+                words: words,
+              ),
+            ],
+          segment: QueueSegment.bills,
+        );
+        expect(find.text(words), findsOneWidget);
+      });
+    }
+  }
 
   testWidgets('Bills on a phone in Arabic', (tester) async {
     await _shoot(

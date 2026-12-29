@@ -563,6 +563,16 @@ class _BillScreenState extends ConsumerState<BillScreen> {
           : MadarButtonVariant.primary,
       onTap: () => unawaited(_addRound(ticket, tableLabel)),
     );
+    // Being paid on another device, or a payment to look at: said here, and
+    // Charge says what can be done about it.
+    final paying = ref.watch(hubBillsProvider.select((m) => m[ticket.id]));
+    final payingNote = paying == null
+        ? null
+        : NoticeBanner(
+            key: const ValueKey('bill.paying'),
+            text: paying.words,
+            icon: 'lock',
+          );
     final charge = canCharge
         ? MadarMoneyBar(
             label: orderWord(bridge, 'sell.charge'),
@@ -603,7 +613,13 @@ class _BillScreenState extends ConsumerState<BillScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: Space.md,
-                      children: [customerRow, totals, ?charge, addRound],
+                      children: [
+                        customerRow,
+                        totals,
+                        ?payingNote,
+                        ?charge,
+                        addRound,
+                      ],
                     ),
                   ),
                 ),
@@ -622,6 +638,10 @@ class _BillScreenState extends ConsumerState<BillScreen> {
                     customerRow,
                     const SizedBox(height: Space.md),
                     totals,
+                    if (payingNote != null) ...[
+                      const SizedBox(height: Space.md),
+                      payingNote,
+                    ],
                   ],
                 ),
               ),

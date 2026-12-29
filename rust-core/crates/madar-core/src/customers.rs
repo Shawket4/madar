@@ -435,6 +435,30 @@ fn view(
     view_with_goal(row, may_see_phone, pending, mode, None, locale)
 }
 
+/// Queue `op` in place of the one of its id that waits: a new row, so a reader of
+/// the queue meets it as the act it is.
+fn queue_instead(
+    tx: &rusqlite::Connection,
+    op: &crate::store::NewOutboxOp,
+) -> rusqlite::Result<()> {
+    use rusqlite::OptionalExtension;
+    let old: Option<i64> = tx
+        .query_row(
+            "DELETE FROM outbox WHERE id=?1 AND status IN ('pending','dead','acked') RETURNING seq",
+            [&op.id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let seq = crate::store::enqueue_on(tx, op)?;
+    if let Some(old) = old {
+        tx.execute(
+            "UPDATE outbox SET depends_on_seq=?2 WHERE depends_on_seq=?1",
+            rusqlite::params![old, seq],
+        )?;
+    }
+    Ok(())
+}
+
 /// A member's balance in the programme's own terms: points as points; a
 /// visits programme as stamps, and as progress to its reward when the card
 /// has a goal ("6 / 8 to a reward"). Never a bare count of "orders" beside a
@@ -923,6 +947,10 @@ impl MadarCore {
             entity_id: Some(okey.clone()),
             ..Default::default()
         };
+        // Where the branch has a hub, what was chosen before may be in the shop's
+        // log already: every choice is a row of its own, and the last one stands.
+        let each = self.hub_on();
+        let reading = self.hub_not_following();
         self.store.with_tx_touch(|tx, touched| {
             // An attach this sale already SENT is history: the new choice is a
             // new op under the same key. One still waiting is simply replaced
@@ -943,6 +971,7 @@ impl MadarCore {
                         ..op.clone()
                     })?;
                 }
+                None if each => queue_instead(tx, &op)?,
                 None => {
                     crate::store::enqueue_on(tx, &op)?;
                     tx.execute(
@@ -966,6 +995,7 @@ impl MadarCore {
             touched.extend(crate::changes::tables_for_op("attach_customer"));
             Ok(())
         })?;
+        drop(reading);
         self.send_in_background(Vec::new());
         Ok(self.store.live_seq_of(&op_id)?.is_some())
     }
@@ -1067,6 +1097,9 @@ impl MadarCore {
             clock_offset_ms,
             ..Default::default()
         };
+        // The same: a row the shop's log has read is not changed under it.
+        let reading = self.hub_not_following();
+        let followed = self.hub_followed();
         self.store.with_tx_touch(|tx, touched| {
             let mut fire_carries = false;
             tx.execute(
@@ -1090,6 +1123,8 @@ impl MadarCore {
                 )
                 .optional()?
             };
+            // The shop knows the bill as it was fired: the choice follows it.
+            let waiting = waiting.filter(|(seq, ..)| followed.is_none_or(|at| *seq > at));
             if let Some((seq, payload, dep)) = waiting {
                 if let Ok(mut cmd) = serde_json::from_str::<serde_json::Value>(&payload) {
                     if let Some(req) = cmd.get_mut("request").and_then(|r| r.as_object_mut()) {
@@ -1135,6 +1170,9 @@ impl MadarCore {
                         depends_on_seq: Some(op.depends_on_seq.map_or(seq, |d| d.max(seq))),
                         ..op.clone()
                     })?;
+                } else if followed.is_some() {
+                    names_nobody = false; // an earlier choice may be in the log
+                    queue_instead(tx, &op)?;
                 } else if customer_id.is_none() && names_nobody {
                     // Nobody there and nobody chosen: a choice never sent is just dropped.
                     tx.execute(&format!("DELETE FROM outbox WHERE ({waiting_choice}) AND status IN ('pending','dead')"), [&op.id])?;
@@ -1155,6 +1193,7 @@ impl MadarCore {
             touched.extend(crate::changes::tables_for_op("set_ticket_customer"));
             Ok(())
         })?;
+        drop(reading);
         self.send_in_background(Vec::new());
         Ok(())
     }
@@ -1827,6 +1866,7 @@ mod tests {
     /// tracks by their own names; nothing for a non-member or from a server
     /// that sends no balance (the profile then says "Member" alone).
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_members_balance_reads_in_the_programmes_terms() {
         let omar = json!({"id": "c2", "name": "Omar", "is_member": true, "points_balance": 120, "visits_balance": 6});
         let points = json!({"enabled": true, "mode": "points", "card_size": 150});

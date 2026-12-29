@@ -148,6 +148,9 @@ pub struct Ticket {
     /// When it was fired, on the branch's wall clock (`2026-12-28T19:05:00`,
     /// no zone): the time a card shows. `created_at` is for ages only.
     pub fired_at_wall: Option<String>,
+    /// "Ordered at 2:05 PM", for a card older than 15 minutes; only where the
+    /// branch has a main device.
+    pub ordered_at: Option<String>,
     pub items: Vec<Line>,
     /// When the kitchen finished it (its last line bumped), for a ticket the
     /// board keeps a while after that: the Expo's Ready lane and Recall (sweep
@@ -484,6 +487,7 @@ impl KitchenCore {
                             &t.source_type,
                         ),
                         fired_at_wall: core.branch_wall_time(t.created_at.clone()),
+                        ordered_at: core.kitchen_ordered_at(&t.created_at),
                         id: t.id,
                         kitchen_ref: t.kitchen_ref,
                         table_label: t.table_label,
@@ -589,6 +593,57 @@ impl KitchenCore {
         }
     }
 
+    // ── The branch hub (phase A2) ───────────────────────────────────────────
+
+    /// What the screen must do for the branch's hub; all false where the branch
+    /// has none.
+    pub fn hub_setup(&self) -> HubSetup {
+        let s = self.core.hub_setup();
+        HubSetup {
+            asked: s.asked,
+            on: s.is_on,
+            needs_secret: s.needs_secret,
+            // A kitchen screen has only its screen to keep it running.
+            screen_on: s.screen_on || s.keep_awake,
+            links: s.links,
+        }
+    }
+
+    /// A new secret for the system's key storage: store it, read it back, give
+    /// what was read to [`Self::hub_unlock`]. Never log it.
+    pub fn hub_new_secret(&self) -> Result<String, KitchenError> {
+        self.core
+            .hub_new_secret()
+            .map_err(|e| human(&self.core, &e))
+    }
+
+    /// Open this screen's key with the secret the system's storage gave.
+    pub async fn hub_unlock(&self, secret: String) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move { core.hub_unlock(secret).await.map_err(|e| human(&core, &e)) }).await?
+    }
+
+    /// The same on Windows and Linux, where the core keeps the secret.
+    pub async fn hub_unlock_desktop(&self) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move {
+            core.hub_unlock_desktop()
+                .await
+                .map_err(|e| human(&core, &e))
+        })
+        .await?
+    }
+
+    /// The app went behind another one (`false`) or came back.
+    pub async fn hub_in_front(&self, front: bool) -> Result<(), KitchenError> {
+        let core = self.core.clone();
+        on_rt(async move {
+            core.hub_in_front(front).await;
+            Ok(())
+        })
+        .await?
+    }
+
     /// What to advertise over the system's Bonjour (`_madar._tcp`); `None`
     /// while the relay is down. iOS blocks the core's own multicast discovery
     /// without a restricted entitlement, so the host advertises and browses.
@@ -657,6 +712,17 @@ impl KitchenCore {
         );
         Some(message)
     }
+}
+
+/// What the screen must do for the branch's hub (`madar_core::branch_hub`).
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct HubSetup {
+    pub asked: bool,
+    pub on: bool,
+    pub needs_secret: bool,
+    /// Keep the screen on: the shop counts on this screen being there.
+    pub screen_on: bool,
+    pub links: u32,
 }
 
 #[derive(uniffi::Record)]

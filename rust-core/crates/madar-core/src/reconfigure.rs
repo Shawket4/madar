@@ -201,7 +201,7 @@ fn noun_of(op_type: &str) -> &'static str {
         "refund_order" => "refund",
         "void_order" | "void_ticket" | "void_ticket_line" => "void",
         "cash_movement" | "spot_report_view" => "cash",
-        "open_till" | "close_till" | "open_shift" | "close_shift" => "till",
+        "open_till" | "close_till" | "open_shift" | "close_shift" | "force_close_till" => "till",
         _ => "change",
     }
 }
@@ -634,6 +634,7 @@ impl MadarCore {
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = None;
         self.lan_stop();
+        self.hub_reset();
         self.api.set_bearer(None);
         *self.session.write().unwrap_or_else(|e| e.into_inner()) = None;
         // The in-memory store's asset dir is keyed by the OLD device id.

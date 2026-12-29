@@ -17,328 +17,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-const _methods = [
-  PaymentMethodView(
-    id: 'cash',
-    name: 'Cash',
-    isCash: true,
-    icon: 'cash',
-    color: '#178A4C',
-  ),
-  PaymentMethodView(
-    id: 'card',
-    name: 'Card',
-    isCash: false,
-    icon: 'card',
-    color: '#0F7A8A',
-  ),
-];
-
-const _session = SessionSnapshot(
-  userId: 'u1',
-  displayName: 'Sara',
-  role: 'teller',
-  currencyCode: 'EGP',
-  taxRate: 0,
-  taxInclusive: true,
-  serviceChargeRate: 0,
-  serviceChargeTaxable: false,
-  requireTableForOrders: false,
-  online: true,
-  permissionsLoaded: true,
-);
-
-const _openTill = TillView(
-  id: 'sh-1',
-  branchId: 'b1',
-  tellerId: 'u1',
-  tellerName: 'Sara',
-  openingCashMinor: 0,
-  openedAt: '2026-09-13T09:00:00Z',
-  status: 'open',
-  isOpen: true,
-  verification: 'server',
-  openedWhileAnotherOpen: false,
-);
-
-const _ticket = TicketView(
-  id: 'tk-1',
-  ticketRef: 'T-0001',
-  tableId: 't1',
-  status: 'ready',
-  ready: true,
-  subtotalMinor: 10000,
-  openedAt: '2026-09-13T10:00:00Z',
-  queuedOffline: false,
-  lines: [],
-);
-
-ReceiptView _receipt({bool isCash = true}) => ReceiptView(
-  deals: const [],
-  localOrderId: 'order-1',
-  isVoided: false,
-  lines: const [],
-  paymentLabel: isCash ? 'Cash' : 'Card',
-  subtotalMinor: 10000,
-  discountMinor: 0,
-  taxMinor: 0,
-  serviceChargeMinor: 0,
-  deliveryFeeMinor: 0,
-  totalMinor: 10000,
-  tipMinor: 0,
-  amountTenderedMinor: 10000,
-  changeMinor: 0,
-  isCash: isCash,
-  isDelivery: false,
-  queuedOffline: false,
-  createdAt: '2026-09-13T10:05:00Z',
-  payments: const [],
-  displayNumber: '',
-  serviceChargeWaivedMinor: 0,
-  taxInclusive: false,
-  taxRate: 0,
-);
-
-class _Fake implements MadarBridge {
-  /// Released by the test: the money call.
-  Completer<ReceiptView> checkoutGate = Completer<ReceiptView>();
-  Completer<String?> settleGate = Completer<String?>();
-
-  /// The core's till: open unless a test closes it.
-  bool tillOpen = true;
-
-  /// What the cart costs now.
-  int cartMinor = 10000;
-
-  /// Who the core says the cart is for.
-  CartMeta meta = const CartMeta(name: '');
-
-  /// The sale as the core was handed it.
-  CheckoutInput? input;
-
-  int checkoutCalls = 0;
-  int settleCalls = 0;
-  List<CheckoutSplit>? settledSplits;
-  Object? settledExpectedTotal;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    final can = fakeCanInvocation(invocation, () => currentSession()?.role);
-    if (can != null) return can;
-    // A branch that does not ask who's serving: the sheet as it always was.
-    final pick = fakeTellerPickInvocation(invocation);
-    if (pick != null) return pick;
-    final name = invocation.memberName;
-    final a = invocation.namedArguments;
-    if (name == #tr) return coreWord(a[#key] as String);
-    // The PIN user holds no `orders:waive_service` here.
-    if (name == #canWaiveServiceCharge) return false;
-    if (name == #decideBillDiscount) {
-      return const ActDecisionView(outcome: 'allow', reason: '');
-    }
-    if (name == #cartRewardLines || name == #ticketRewardLines) {
-      return const <RewardLineInput>[];
-    }
-    if (name == #isRtl) return false;
-    if (name == #locale) return 'en';
-    if (name == #currentSession) return _session;
-    if (name == #appRoute) return AppRoute.order;
-    if (name == #deviceConfig) {
-      return const DeviceConfigView(
-        branchName: 'Corner',
-        reconfiguring: false,
-        configured: true,
-      );
-    }
-    if (name == #orgLogoLocalPath) return null;
-    if (name == #receiptFooter) return 'Thank you!';
-    if (name == #humanMessage) return 'refused';
-    // The core's effective set (branch ∩ teller ∩ device); the full org
-    // list is never what Charge shows.
-    if (name == #availablePaymentMethods) {
-      return Future<List<PaymentMethodView>>.value(_methods);
-    }
-    if (name == #listPaymentMethods) {
-      throw StateError('Charge must list only available methods');
-    }
-    if (name == #listDiscounts) {
-      return Future<List<DiscountView>>.value(const []);
-    }
-    if (name == #loyaltySettings) {
-      return Future<LoyaltyProgrammeView>.value(
-        const LoyaltyProgrammeView(
-          enabled: true,
-          mode: 'points',
-          programName: 'Corner Rewards',
-          balanceLabel: 'points',
-        ),
-      );
-    }
-    if (name == #cartDiscount) {
-      return Future<CartDiscountView>.value(
-        const CartDiscountView(kind: '', offMinor: 0),
-      );
-    }
-    if (name == #cartDiscountId) return Future<String?>.value();
-    if (name == #cartTotals) {
-      return Future<CartTotals>.value(
-        CartTotals(
-          itemCount: 1,
-          subtotalMinor: cartMinor,
-          discountMinor: 0,
-          taxMinor: 0,
-          serviceChargeMinor: 0,
-          totalMinor: cartMinor,
-        ),
-      );
-    }
-    if (name == #cartMeta) return Future<CartMeta>.value(meta);
-    if (name == #cartLines) return Future<List<CartLineView>>.value(const []);
-    // The one owner's sync read: this person's OWN open till, or none.
-    if (name == #ownOpenTill) return tillOpen ? _openTill : null;
-    if (name == #currentTill) {
-      return Future<TillView?>.value(tillOpen ? _openTill : null);
-    }
-    if (name == #checkout) {
-      checkoutCalls += 1;
-      input = a[#input] as CheckoutInput;
-      return checkoutGate.future;
-    }
-    if (name == #settleTicket) {
-      settleCalls += 1;
-      settledSplits = a[#splits] as List<CheckoutSplit>;
-      settledExpectedTotal = a[#expectedTotalMinor];
-      return settleGate.future;
-    }
-    if (name == #cashDrawerKick) {
-      return Future<Uint8List>.value(Uint8List.fromList(_kick));
-    }
-    if (name == #orderReceiptView) return Future<ReceiptView>.value(_receipt());
-    if (name == #renderReceipt) {
-      return Future<Uint8List>.value(Uint8List.fromList([1, 2, 3]));
-    }
-    if (name == #splitRestHere) {
-      final legs = a[#legs] as List<CheckoutSplit>;
-      final sum = legs.fold(0, (x, l) => x + l.amountMinor);
-      final own = legs
-          .where((l) => l.paymentMethodId == a[#target])
-          .fold(0, (x, l) => x + l.amountMinor);
-      final rest = own + (a[#dueMinor] as int) - sum;
-      return rest < 0 ? 0 : rest;
-    }
-    if (name == #splitAutoFill) {
-      final legs = a[#legs] as List<CheckoutSplit>;
-      final typed = a[#typed] as List<String>;
-      final open = legs
-          .where(
-            (l) =>
-                l.paymentMethodId != a[#typedId] &&
-                !typed.contains(l.paymentMethodId),
-          )
-          .toList();
-      if (open.length != 1) return null;
-      final sum = legs.fold(0, (x, l) => x + l.amountMinor);
-      final rest = open.single.amountMinor + (a[#dueMinor] as int) - sum;
-      return CheckoutSplit(
-        paymentMethodId: open.single.paymentMethodId,
-        amountMinor: rest < 0 ? 0 : rest,
-      );
-    }
-    if (name == #tenderSummary) {
-      final due = a[#dueMinor] as int;
-      final tip = a[#tipMinor] as int;
-      final tendered = a[#tenderedMinor] as int;
-      final dueCash = due + ((a[#tipIsCash] as bool) ? tip : 0);
-      final allocated = (a[#splits] as List<CheckoutSplit>).fold(
-        0,
-        (sum, l) => sum + l.amountMinor,
-      );
-      return TenderSummaryView(
-        chargeTotalMinor: due + tip,
-        dueCashMinor: dueCash,
-        changeMinor: tendered > dueCash ? tendered - dueCash : 0,
-        shortMinor: dueCash > tendered ? dueCash - tendered : 0,
-        splitAllocatedMinor: allocated,
-        splitRemainingMinor: due - allocated,
-        dueLabelKey: (a[#duePriced] as bool) ? 'order.total' : 'order.subtotal',
-        dueIsSubtotal: !(a[#duePriced] as bool),
-        showsChange: (a[#duePriced] as bool) || !(a[#addsOnTop] as bool),
-      );
-    }
-    if (name == #cashQuickTenders) return const <CashQuickTenderView>[];
-    return null;
-  }
-}
-
-/// A printer bound to a transport that never answers.
-class _HangingPrinter extends PrinterService {
-  // The service's own parameter is private; a super parameter cannot match.
-  // ignore: matching_super_parameters
-  _HangingPrinter(super.bridge);
-
-  @override
-  PrinterTransport? activeTransport() => _Hang();
-}
-
-class _Hang implements PrinterTransport {
-  @override
-  Future<void> send(Uint8List bytes) => Completer<void>().future;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      fakeCanInvocation(invocation, () => null);
-}
-
-class _Host extends StatelessWidget {
-  const _Host();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(body: SizedBox());
-}
-
-Future<ProviderContainer> _mount(
-  WidgetTester tester,
-  _Fake bridge, {
-  PrinterService Function(MadarBridge)? printer,
-}) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1194, 834);
-  addTearDown(tester.view.reset);
-  final container = ProviderContainer(
-    overrides: [
-      bridgeProvider.overrideWithValue(bridge),
-      if (printer != null)
-        printerServiceProvider.overrideWithValue(printer(bridge)),
-    ],
-  );
-  addTearDown(container.dispose);
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp(theme: MadarTheme.light(), home: const _Host()),
-    ),
-  );
-  return container;
-}
-
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 6; i++) {
-    await tester.pump(const Duration(milliseconds: 120));
-  }
-}
+import 'charge_fake.dart';
 
 void main() {
   testWidgets('closing Charge mid-payment is blocked, and the sale still '
       'reaches the Done flow', (tester) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
-    final host = tester.element(find.byType(_Host));
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
+    final host = tester.element(find.byType(ChargeHost));
     final pending = showCharge(
       host,
       const ChargeTarget.cart(),
       presentDoneCard: false,
     );
-    await _settle(tester);
+    await settleCharge(tester);
     final session = container.read(checkoutProvider.notifier)
       ..selectMethod('cash')
       ..setTendered(10000);
@@ -349,16 +41,16 @@ void main() {
     // System back / the tablet scrim go through maybePop: refused.
     final sheet = tester.element(find.byType(ChargeSheet));
     await Navigator.of(sheet).maybePop();
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.byType(ChargeSheet), findsOneWidget);
 
     // Even a hard pop that bypasses the lock cannot lose the sale.
     Navigator.of(sheet).pop();
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.byType(ChargeSheet), findsNothing);
 
-    bridge.checkoutGate.complete(_receipt());
-    await _settle(tester);
+    bridge.checkoutGate.complete(chargeReceipt());
+    await settleCharge(tester);
     final outcome = await pending;
     expect(outcome, isNotNull, reason: 'the money was taken');
     expect(outcome!.orderKey, 'order-1');
@@ -367,26 +59,26 @@ void main() {
 
   testWidgets('nothing opens over a payment on its way, and Charge goes once '
       'it lands', (tester) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
     final pending = showCharge(
-      tester.element(find.byType(_Host)),
-      const ChargeTarget.bill(_ticket),
+      tester.element(find.byType(ChargeHost)),
+      const ChargeTarget.bill(chargeTicket),
       presentDoneCard: false,
     );
-    await _settle(tester);
+    await settleCharge(tester);
     container.read(checkoutProvider.notifier).selectMethod('card');
-    await _settle(tester);
+    await settleCharge(tester);
     final customer = find.text(coreWord('customers.search_hint'));
     expect(customer, findsOneWidget);
     await tester.tap(find.byType(MadarMoneyBar));
     await tester.pump();
     expect(bridge.settleCalls, 1);
     await tester.tap(customer, warnIfMissed: false);
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.byType(CustomerSheet), findsNothing);
     bridge.settleGate.complete(null);
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.byType(ChargeSheet), findsNothing);
     expect(await pending, isNotNull);
   });
@@ -394,54 +86,54 @@ void main() {
   testWidgets('a double tap on Charge opens one Charge on the bill', (
     tester,
   ) async {
-    await _mount(tester, _Fake());
-    final host = tester.element(find.byType(_Host));
+    await mountCharge(tester, ChargeFake());
+    final host = tester.element(find.byType(ChargeHost));
     Future<ChargeOutcome?> tap() => showCharge(
       host,
-      const ChargeTarget.bill(_ticket),
+      const ChargeTarget.bill(chargeTicket),
       presentDoneCard: false,
     );
     final first = tap();
     expect(await tap(), isNull);
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.byType(ChargeSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
-    await _settle(tester);
+    await settleCharge(tester);
     expect(await first, isNull);
     expect(find.byType(ChargeSheet), findsNothing);
   });
 
   testWidgets('a charge says it is open from the moment it is presented '
       'until it is put away', (tester) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
     expect(container.read(chargeOpenProvider), isFalse);
-    final host = tester.element(find.byType(_Host));
+    final host = tester.element(find.byType(ChargeHost));
     final pending = showCharge(
       host,
       const ChargeTarget.cart(),
       presentDoneCard: false,
     );
-    await _settle(tester);
+    await settleCharge(tester);
     expect(container.read(chargeOpenProvider), isTrue);
 
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
-    await _settle(tester);
+    await settleCharge(tester);
     expect(await pending, isNull);
     expect(container.read(chargeOpenProvider), isFalse);
   });
 
   testWidgets('on a split the method lit under the tip is the one it is '
       'booked on', (tester) async {
-    final container = await _mount(tester, _Fake());
+    final container = await mountCharge(tester, ChargeFake());
     unawaited(
       showCharge(
-        tester.element(find.byType(_Host)),
+        tester.element(find.byType(ChargeHost)),
         const ChargeTarget.cart(),
         presentDoneCard: false,
       ),
     );
-    await _settle(tester);
+    await settleCharge(tester);
     final session = container.read(checkoutProvider.notifier)
       ..selectMethod('cash')
       ..openTip()
@@ -450,12 +142,12 @@ void main() {
         .widgetList<MadarChip>(find.byType(MadarChip))
         .where((c) => c.selected)
         .map((c) => c.label);
-    await _settle(tester);
+    await settleCharge(tester);
     expect(lit(), ['Cash']);
     session
       ..toggleSplit()
       ..setSplitAmount('card', 8000);
-    await _settle(tester);
+    await settleCharge(tester);
     expect(container.read(checkoutProvider).effectiveTipMethodId, 'card');
     expect(lit(), ['Card']);
   });
@@ -463,46 +155,46 @@ void main() {
   testWidgets('a charge whose screen is taken away under it is put away', (
     tester,
   ) async {
-    final container = await _mount(tester, _Fake());
+    final container = await mountCharge(tester, ChargeFake());
     tester.view.physicalSize = const Size(500, 834);
-    await _settle(tester);
+    await settleCharge(tester);
     final pending = showCharge(
-      tester.element(find.byType(_Host)),
+      tester.element(find.byType(ChargeHost)),
       const ChargeTarget.cart(),
       presentDoneCard: false,
     );
-    await _settle(tester);
+    await settleCharge(tester);
     // A window made wide builds the sheet again: Charge is still up.
     tester.view.physicalSize = const Size(1194, 834);
-    await _settle(tester);
+    await settleCharge(tester);
     expect(container.read(chargeOpenProvider), isTrue);
     // The till closed, or a sign-out: the navigator goes, nothing is popped.
     await tester.pumpWidget(
       UncontrolledProviderScope(container: container, child: const SizedBox()),
     );
-    await _settle(tester);
+    await settleCharge(tester);
     expect(container.read(chargeOpenProvider), isFalse);
     expect(await pending, isNull);
   });
 
   testWidgets('a charge put away while the money is landing stays open '
       'until the sale is done', (tester) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
-    final host = tester.element(find.byType(_Host));
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
+    final host = tester.element(find.byType(ChargeHost));
     final pending = showCharge(
       host,
       const ChargeTarget.cart(),
       presentDoneCard: false,
     );
-    await _settle(tester);
+    await settleCharge(tester);
     final session = container.read(checkoutProvider.notifier)
       ..selectMethod('cash')
       ..setTendered(10000);
     unawaited(session.charge());
     await tester.pump();
     Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.byType(ChargeSheet), findsNothing);
     expect(
       container.read(chargeOpenProvider),
@@ -510,8 +202,8 @@ void main() {
       reason: 'the payment is still being taken',
     );
 
-    bridge.checkoutGate.complete(_receipt());
-    await _settle(tester);
+    bridge.checkoutGate.complete(chargeReceipt());
+    await settleCharge(tester);
     expect(await pending, isNotNull);
     expect(container.read(chargeOpenProvider), isFalse);
   });
@@ -519,24 +211,24 @@ void main() {
   testWidgets('a printer that never answers does not hold the sale', (
     tester,
   ) async {
-    final bridge = _Fake()..checkoutGate.complete(_receipt());
-    final container = await _mount(
+    final bridge = ChargeFake()..checkoutGate.complete(chargeReceipt());
+    final container = await mountCharge(
       tester,
       bridge,
-      printer: _HangingPrinter.new,
+      printer: HangingPrinter.new,
     );
-    final host = tester.element(find.byType(_Host));
+    final host = tester.element(find.byType(ChargeHost));
     final pending = showCharge(
       host,
       const ChargeTarget.cart(),
       presentDoneCard: false,
     );
-    await _settle(tester);
+    await settleCharge(tester);
     container.read(checkoutProvider.notifier)
       ..selectMethod('cash')
       ..setTendered(10000);
     await container.read(checkoutProvider.notifier).charge();
-    await _settle(tester);
+    await settleCharge(tester);
     final outcome = await pending;
     expect(outcome, isNotNull);
     expect(outcome!.printState, PrintState.printing);
@@ -550,11 +242,11 @@ void main() {
   test(
     'a print that throws an Error (not an Exception) still answers',
     () async {
-      final bridge = _Fake();
+      final bridge = ChargeFake();
       final result = await printReceiptView(
         bridge,
         _ThrowingPrinter(bridge),
-        _receipt(),
+        chargeReceipt(),
         kickDrawer: false,
       );
       expect(result, PrintState.failed);
@@ -564,12 +256,14 @@ void main() {
   testWidgets('split amounts typed and then switched off are not sent', (
     tester,
   ) async {
-    final bridge = _Fake()..settleGate.complete('order-9');
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake()..settleGate.complete('order-9');
+    final container = await mountCharge(tester, bridge);
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
-    await session.start(const ChargeTarget.bill(_ticket, tableLabel: 'T1'));
+    await session.start(
+      const ChargeTarget.bill(chargeTicket, tableLabel: 'T1'),
+    );
     session
       ..toggleSplit()
       ..setSplitAmount('cash', 4000)
@@ -585,12 +279,14 @@ void main() {
 
   testWidgets('a bill cannot charge without a till, and the bar follows the '
       'one owner the moment a till opens', (tester) async {
-    final bridge = _Fake()..tillOpen = false;
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake()..tillOpen = false;
+    final container = await mountCharge(tester, bridge);
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
-    await session.start(const ChargeTarget.bill(_ticket, tableLabel: 'T1'));
+    await session.start(
+      const ChargeTarget.bill(chargeTicket, tableLabel: 'T1'),
+    );
     session
       ..selectMethod('cash')
       ..setTendered(10000);
@@ -603,38 +299,38 @@ void main() {
     // and the drawer that is already up follows — no new session, no lookup.
     bridge.tillOpen = true;
     container.read(shellProvider.notifier).refresh();
-    expect(container.read(checkoutProvider).tillId, _openTill.id);
+    expect(container.read(checkoutProvider).tillId, chargeTill.id);
     expect(container.read(checkoutProvider).block, ChargeBlock.none);
   });
 
   test('no method is preselected; a shop with one has nothing to pick', () {
     // Owner, 2026-10-11: like a required option or a size, the teller picks.
     expect(
-      const CheckoutState(paymentMethods: _methods).effectiveMethodId,
+      const CheckoutState(paymentMethods: chargeMethods).effectiveMethodId,
       isNull,
     );
     expect(
       const CheckoutState(
-        paymentMethods: _methods,
+        paymentMethods: chargeMethods,
         selectedMethodId: 'card',
       ).effectiveMethodId,
       'card',
     );
     expect(
-      CheckoutState(paymentMethods: [_methods.first]).effectiveMethodId,
+      CheckoutState(paymentMethods: [chargeMethods.first]).effectiveMethodId,
       'cash',
     );
   });
 
   test('a customer this till does not hold yet is still named after the app '
       'was closed and opened', () async {
-    final bridge = _Fake()
+    final bridge = ChargeFake()
       ..meta = const CartMeta(
         name: 'Mona',
         customerId: 'c-mona',
         customerName: 'Mona',
       );
-    bridge.checkoutGate.complete(_receipt());
+    bridge.checkoutGate.complete(chargeReceipt());
     final c = ProviderContainer(
       overrides: [bridgeProvider.overrideWithValue(bridge)],
     );
@@ -653,8 +349,8 @@ void main() {
   testWidgets('the next sale inherits nothing from the last one', (
     tester,
   ) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
@@ -680,9 +376,9 @@ void main() {
   testWidgets('the Done card offers Add points from the outcome alone', (
     tester,
   ) async {
-    final bridge = _Fake();
-    await _mount(tester, bridge);
-    final host = tester.element(find.byType(_Host));
+    final bridge = ChargeFake();
+    await mountCharge(tester, bridge);
+    final host = tester.element(find.byType(ChargeHost));
     unawaited(
       showDoneCard(
         host,
@@ -699,13 +395,13 @@ void main() {
         ),
       ),
     );
-    await _settle(tester);
+    await settleCharge(tester);
     expect(find.text(coreWord('loyalty.add_points')), findsOneWidget);
   });
 
   testWidgets('in split mode the bar still carries the tip', (tester) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
@@ -722,9 +418,9 @@ void main() {
   testWidgets('a bill settled in cash while offline opens the drawer with '
       'nothing to print', (tester) async {
     // `null`: the settle is queued; no order, no receipt, no print.
-    final bridge = _Fake()..settleGate.complete(null);
+    final bridge = ChargeFake()..settleGate.complete(null);
     late _RecordingPrinter printer;
-    final container = await _mount(
+    final container = await mountCharge(
       tester,
       bridge,
       printer: (b) => printer = _RecordingPrinter(b),
@@ -732,16 +428,18 @@ void main() {
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
-    await session.start(const ChargeTarget.bill(_ticket, tableLabel: 'T1'));
+    await session.start(
+      const ChargeTarget.bill(chargeTicket, tableLabel: 'T1'),
+    );
     session
       ..selectMethod('cash')
       ..setTendered(10000);
     await session.charge();
-    await _settle(tester);
+    await settleCharge(tester);
     final outcome = container.read(checkoutProvider).outcome!;
     expect(outcome.queued, isTrue);
     // What Add points, and the card's turn from "Queued", find the sale by.
-    expect(outcome.orderKey, _ticket.id);
+    expect(outcome.orderKey, chargeTicket.id);
     expect(outcome.canAwardPoints, isTrue);
     expect(printer.kicked, isTrue, reason: 'cash went in; the drawer opens');
   });
@@ -749,11 +447,11 @@ void main() {
   testWidgets('a split with a cash leg under a card primary opens the drawer', (
     tester,
   ) async {
-    final bridge = _Fake()
+    final bridge = ChargeFake()
       // Booked under the larger card leg: the receipt says "not cash".
-      ..checkoutGate.complete(_receipt(isCash: false));
+      ..checkoutGate.complete(chargeReceipt(isCash: false));
     late _RecordingPrinter printer;
-    final container = await _mount(
+    final container = await mountCharge(
       tester,
       bridge,
       printer: (b) => printer = _RecordingPrinter(b),
@@ -767,15 +465,15 @@ void main() {
       ..setSplitAmount('card', 7000)
       ..setSplitAmount('cash', 3000);
     await session.charge();
-    await _settle(tester);
+    await settleCharge(tester);
     expect(bridge.checkoutCalls, 1);
     expect(printer.kicked, isTrue, reason: '30.00 in notes went in');
   });
 
   testWidgets('a cart refused because its price moved shows the new price, '
       'and the old cash no longer pays it', (tester) async {
-    final bridge = _Fake();
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake();
+    final container = await mountCharge(tester, bridge);
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
@@ -801,12 +499,14 @@ void main() {
   testWidgets('a bill is settled at the total the sheet showed', (
     tester,
   ) async {
-    final bridge = _Fake()..settleGate.complete('order-9');
-    final container = await _mount(tester, bridge);
+    final bridge = ChargeFake()..settleGate.complete('order-9');
+    final container = await mountCharge(tester, bridge);
     final session = container.read(checkoutProvider.notifier);
     final keep = container.listen(checkoutProvider, (_, _) {});
     addTearDown(keep.close);
-    await session.start(const ChargeTarget.bill(_ticket, tableLabel: 'T1'));
+    await session.start(
+      const ChargeTarget.bill(chargeTicket, tableLabel: 'T1'),
+    );
     session
       ..selectMethod('cash')
       ..setTendered(10000);
@@ -816,7 +516,6 @@ void main() {
 }
 
 /// The drawer-kick bytes this fake core renders.
-const _kick = [27, 112, 0];
 
 /// A printer that keeps every byte sent to it.
 class _RecordingPrinter extends PrinterService {
@@ -829,7 +528,7 @@ class _RecordingPrinter extends PrinterService {
   @override
   PrinterTransport? activeTransport() => _Record(sent);
 
-  bool get kicked => sent.any((b) => b.join(',') == _kick.join(','));
+  bool get kicked => sent.any((b) => b.join(',') == chargeKick.join(','));
 }
 
 class _Record implements PrinterTransport {

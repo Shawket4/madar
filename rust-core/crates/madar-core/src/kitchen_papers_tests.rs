@@ -22,6 +22,11 @@ fn station(id: &str, name: &str, default: bool, printer: Option<&str>) -> serde_
 /// grill's printer, everything else on the till's.
 async fn device(mode: &str) -> Arc<MadarCore> {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    kitchen(&core, mode);
+    core
+}
+
+fn kitchen(core: &MadarCore, mode: &str) {
     let row = serde_json::json!({ "id": testkit::BRANCH, "kitchen_routing_effective": mode,
         "kitchen_stations": [station("grill", "Grill", false, Some(GRILL)), station("bar", "Bar", true, None)],
         "kitchen_chit_print": kds::CHIT_AUTO,
@@ -41,7 +46,6 @@ async fn device(mode: &str) -> Arc<MadarCore> {
             ..Default::default()
         });
     }
-    core
 }
 
 async fn send(core: &MadarCore, dishes: &[&str]) -> String {
@@ -164,6 +168,35 @@ async fn a_round_that_did_not_print_is_offered_after_twenty_seconds_and_not_befo
     assert!(core
         .kitchen_papers_print_here(offered[0].act.clone(), 42, EPSON, true)
         .is_empty());
+}
+
+/// A round that was long on its way says on paper when it was ordered, in both
+/// languages; not a fresh one, and nowhere without a hub.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_paper_says_when_it_was_ordered_where_there_is_a_hub() {
+    let stub = crate::branch_hub_tests::server(Arc::default()).await;
+    let hub = crate::hub_run_tests::shop(&stub, 1).await.remove(0);
+    kitchen(&hub, "till");
+    let alone = device("till").await;
+    let mark = |core: &MadarCore, minutes: i64| {
+        age(core, minutes * 60_000);
+        let act = due(core, true)[0].act.clone();
+        let papers = core.kitchen_papers_print_here(act, 42, EPSON, true);
+        core.kitchen_paper_printed(papers[0].id.clone());
+        papers[0].chit.chit.mark.clone().unwrap()
+    };
+    send(&hub, &["cola"]).await;
+    assert!(!mark(&hub, 14).contains("Ordered at"));
+    send(&hub, &["cola"]).await;
+    let old = mark(&hub, 16);
+    assert!(old.contains(" · Ordered at "), "{old}");
+    hub.set_locale("ar".into());
+    send(&hub, &["cola"]).await;
+    let old = mark(&hub, 16);
+    assert!(old.contains(" · اتطلب الساعة "), "{old}");
+    send(&alone, &["cola"]).await;
+    assert!(!mark(&alone, 16).contains("Ordered at"));
+    assert_eq!(alone.kitchen_ordered_at("2026-01-01T12:00:00Z"), None);
 }
 
 /// The app closed between saving the round and printing it: opened again, it

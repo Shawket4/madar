@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Txt } from "@/components/ui/text";
 import { StatusPill } from "@/components/app/status-pill";
 import { formatClock } from "@/lib/hooks";
-import { ageMs, ageTone, formatAge, type AgeTone } from "./logic";
+import { ageMs, ageTone, formatAge, orderedLine, type AgeTone } from "./logic";
 
 export const SOURCE_ICON: Record<SourceType, LucideIcon> = { dine_in: Utensils, takeaway: ShoppingBag, online: Globe };
 
@@ -44,6 +44,7 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
   const h = headerLook(c, tone);
   const SourceIcon = SOURCE_ICON[part.sourceType];
   const done = tone === "done";
+  const ordered = orderedLine(part, now);
 
   return (
     <View
@@ -76,6 +77,12 @@ export function TicketCard({ part, now, width, sectionName, onLine, onBumpAll }:
           <Txt size={14} color={h.sub} numberOfLines={1} revealOn="press" style={{ flexShrink: 1 }}>{part.waiter ? `· ${part.waiter} ` : ""}· {formatClock(part.firedAtWall)}</Txt>
         </View>
       </View>
+
+      {ordered ? (
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
+          <Txt size={15} weight="bold">{ordered}</Txt>
+        </View>
+      ) : null}
 
       {sectionName ? (
         <View style={{ paddingHorizontal: space.lg, paddingVertical: 6, backgroundColor: c.muted, borderBottomWidth: 1, borderBottomColor: c.border }}>

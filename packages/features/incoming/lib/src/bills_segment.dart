@@ -143,6 +143,10 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
               : (b.ticketRef ?? bridge.trOr(QueueKeys.noTable)));
     }
 
+    // Being paid somewhere in the shop (hubBillsProvider): a sentence with a
+    // device's name in it, so it gets its own room, and only while there is one.
+    final paying = ref.watch(hubBillsProvider);
+    final somePaying = bills.any((b) => paying.containsKey(b.id));
     MadarStatus statusOf(TicketView b) {
       if (b.queuedOffline) {
         return MadarStatus(
@@ -226,6 +230,22 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           status: statusOf,
           width: 150,
         ),
+        if (somePaying)
+          MadarColumn(
+            id: 'paying',
+            label: '',
+            text: (b) => paying[b.id]?.words ?? '',
+            cell: (context, b) => Text(
+              paying[b.id]?.words ?? '',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: MadarType.bodySm.copyWith(
+                color: context.madarColors.textPrimary,
+              ),
+            ),
+            flex: 3,
+            phone: MadarPhoneRole.detail,
+          ),
         MadarColumn(
           id: 'waiter',
           label: t('order.waiter'),

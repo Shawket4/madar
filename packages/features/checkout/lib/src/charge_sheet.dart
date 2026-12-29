@@ -10,6 +10,8 @@ import 'package:feature_checkout/src/customer_card.dart';
 import 'package:feature_checkout/src/customer_sheet.dart';
 import 'package:feature_checkout/src/discount_sheet.dart';
 import 'package:feature_checkout/src/done_card.dart';
+import 'package:feature_checkout/src/hub_hold.dart';
+import 'package:feature_checkout/src/hub_hold_panel.dart';
 import 'package:feature_checkout/src/loyalty_scan_sheet.dart';
 import 'package:feature_checkout/src/loyalty_words.dart';
 import 'package:feature_checkout/src/manager_approval_sheet.dart';
@@ -126,6 +128,10 @@ Future<ChargeOutcome?> showCharge(
   // the button: one sale has one Charge.
   if (open._targets.any(target.sameSale)) return null;
   final hold = container.listen(checkoutProvider, (_, _) {});
+  // The bill is this device's while the sheet is up, where the shop has a main
+  // device.
+  final bill = container.listen(hubHoldProvider, (_, _) {});
+  final bridge = container.read(bridgeProvider);
   final session = container.read(checkoutProvider.notifier);
   final presented = session.present();
   // A payment is being taken from here until the money has landed or the
@@ -145,6 +151,7 @@ Future<ChargeOutcome?> showCharge(
   }
 
   ChargeOutcome? outcome;
+  var letGo = true;
   try {
     // A tablet's centred modal, unless the screen hosts its sheets in a
     // panel (the Sell screen's Fast mode): then Charge replaces the menu
@@ -163,9 +170,36 @@ Future<ChargeOutcome?> showCharge(
     ]);
     outcome ??= await session.settledOutcome(presented);
   } finally {
+    if (outcome == null) {
+      letGo = hubLetGoOf(bridge, target);
+    }
+    bill.close();
     session.putAway(presented);
     open._closed(target);
     hold.close();
+  }
+  // A card payment had started: what the machine did decides, and closing the
+  // sheet does not.
+  if (!letGo && context.mounted) {
+    final nothing = await showMadarConfirm(
+      context,
+      title: chargeTr(bridge, 'hub.check_machine'),
+      body: chargeTr(bridge, 'hub.payment_unknown_short'),
+      confirmLabel: chargeTr(bridge, 'hub.machine_did_not'),
+      cancelLabel: chargeTr(bridge, 'hub.machine_took'),
+    );
+    if (nothing) {
+      hubDeclinedOf(bridge, target);
+    } else if (context.mounted) {
+      return await showCharge(
+        context,
+        target,
+        presentDoneCard: presentDoneCard,
+        onPrinterSettings: onPrinterSettings,
+        onDone: onDone,
+      );
+    }
+    return null;
   }
   final landed = outcome;
   if (landed != null && presentDoneCard && context.mounted) {
@@ -401,7 +435,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           !s.splitMode &&
           s.takesTender &&
           n <= s.paymentMethods.length) {
-        notifier.selectMethod(s.paymentMethods[n - 1].id);
+        _pickMethod(notifier, s.paymentMethods[n - 1].id);
       }
       return KeyEventResult.handled;
     }
@@ -454,6 +488,15 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// A card picked for a bill this device holds: from here on only the card
+  /// machine's own answer lets the bill go.
+  void _pickMethod(CheckoutNotifier notifier, String id) {
+    notifier.selectMethod(id);
+    if (!ref.read(checkoutProvider).cashOnly) {
+      ref.read(hubHoldProvider.notifier).cardStarted();
+    }
   }
 
   /// Enter: the bar's own tap, when the bar could be tapped.
@@ -543,6 +586,11 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // whole-state watch; the leaf widgets receive plain data below.
     final s = ref.watch(checkoutProvider);
     final notifier = ref.read(checkoutProvider.notifier);
+    // Another till is being paid for this bill, or no main device yet.
+    final elsewhere = ref.watch(hubHoldProvider.select(hubBlocks));
+    final hubNote = ref.watch(hubHoldProvider.select(hubSpeaks))
+        ? const HubHoldPanel()
+        : null;
     final layout = MadarLayout.of(context);
     String tr(String key) => chargeTr(bridge, key);
 
@@ -641,7 +689,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           _MethodsRow(
             state: s,
             tr: tr,
-            onSelect: notifier.selectMethod,
+            onSelect: (id) => _pickMethod(notifier, id),
             onToggleSplit: notifier.toggleSplit,
           ),
         if (s.splitMode)
@@ -757,7 +805,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           label: tr('charge.title'),
           amountMinor: s.chargeTotalMinor,
           currency: s.currency,
-          enabled: block == ChargeBlock.none && !locked,
+          enabled: block == ChargeBlock.none && !locked && !elsewhere,
           loading: paying || block == ChargeBlock.loading,
           // Locked for a person: the figure stays on the bar (the total is
           // still in view) and the section above says what is missing — unless
@@ -850,6 +898,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                                   children: [
                                     ...figures,
                                     ?error,
+                                    ?hubNote,
                                     bar,
                                     ?oneMethod,
                                   ],
@@ -874,6 +923,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                                   ),
                                 ),
                                 ?error,
+                                ?hubNote,
                                 bar,
                                 ?oneMethod,
                               ],
@@ -897,6 +947,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
         final short = height < _chargeScrollsAsOneBelow;
         const gap = SizedBox(height: Space.lg);
         final foot = <Widget>[
+          // Pinned with the bar: money is not taken for a bill another till is
+          // being paid for, so it must be read without scrolling.
+          if (hubNote != null) ...[gap, hubNote],
           gap,
           bar,
           if (oneMethod != null) ...[gap, oneMethod],
@@ -967,6 +1020,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     BuildContext context,
     CheckoutNotifier notifier,
   ) async {
+    if (hubBlocks(ref.read(hubHoldProvider))) return;
     final decision = notifier.billDiscountDecision();
     if (decision != null && decision.outcome == 'deny') {
       notifier.showDiscountRefusal(decision.reason);
@@ -980,6 +1034,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       );
       if (approval == null || !mounted) return;
       notifier.setBillDiscountApproval(approval);
+    }
+    if (!ref.read(checkoutProvider).cashOnly) {
+      ref.read(hubHoldProvider.notifier).cardStarted();
     }
     final serving = ref.read(whoServingProvider);
     await notifier.charge(

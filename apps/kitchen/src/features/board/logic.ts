@@ -92,6 +92,7 @@ export function toParts(tickets: Ticket[], defaultSectionId: string | undefined,
         roundNumber: t.roundNumber,
         createdAt: t.createdAt,
         firedAtWall: t.firedAtWall,
+        orderedAt: t.orderedAt,
         finishedAt: t.finishedAt,
         items,
         done: isComplete(items),
@@ -99,6 +100,14 @@ export function toParts(tickets: Ticket[], defaultSectionId: string | undefined,
     }
   }
   return out;
+}
+
+/** A card older than this says when it was ordered: its round may have been long on its way. */
+export const ORDERED_AT_AFTER_MS = 15 * 60_000;
+
+/** "Ordered at 2:05 PM" on an old card, where the core gave the words. */
+export function orderedLine(p: Pick<KitchenPart, "orderedAt" | "createdAt" | "done">, now: number): string | undefined {
+  return !p.done && now - Date.parse(p.createdAt) > ORDERED_AT_AFTER_MS ? p.orderedAt : undefined;
 }
 
 /** The board: open parts for these sections, plus ones just finished here, oldest first (KB-2). */

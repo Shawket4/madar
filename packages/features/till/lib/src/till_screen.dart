@@ -17,6 +17,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show askManagerWith;
 import 'package:feature_till/src/cash_in_out_panel.dart';
 import 'package:feature_till/src/cash_movements_screen.dart';
 import 'package:feature_till/src/cash_spot_screen.dart';
@@ -620,6 +621,12 @@ class _BranchTills extends ConsumerWidget {
       final stuck = await notifier.forceClose(
         b.tillId,
         t('till.force_close_elsewhere'),
+        askManager: (why) => askManagerWith(
+          context,
+          reason: why,
+          approve: (pin) =>
+              bridge.approveAct(approverPin: pin, capKey: Cap.tillForceClose),
+        ),
       );
       if (stuck == null || !context.mounted) return;
       // A record of that till is stuck: say which, and where to deal with it.

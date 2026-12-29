@@ -690,6 +690,7 @@ async fn the_order_line_carries_exactly_what_the_contract_says() {
 // ── charge: the pool entry, offline, the LAN, the receipt ───────────────────
 
 #[tokio::test]
+#[cfg_attr(feature = "edition", ignore = "the edition: it has no staff drinks")]
 async fn charging_offline_writes_the_pool_entry_with_the_sale_and_tells_the_lan() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed(&core, 3);

@@ -1302,6 +1302,7 @@ fn en(key: &str) -> Option<&'static str> {
         "kitchen.note_changed" => "Note changed: {note}",
         "kitchen.note_removed" => "Note removed",
         "kitchen.slip_maybe_copy" => "MAY BE A COPY {time}",
+        "kitchen.ordered_at" => "Ordered at {time}",
         "kitchen.slip_moved" => "NOT NEW · NOW TABLE {table}",
         "kitchen.not_seen_table" => "The kitchen screen isn't answering. The kitchen can't see table {table}'s round",
         "kitchen.not_seen_order" => "The kitchen screen isn't answering. The kitchen can't see order {ref}",
@@ -1831,6 +1832,7 @@ fn en(key: &str) -> Option<&'static str> {
         "notif.new_ticket" => "New ticket fired",
         "notif.new_round" => "New round fired",
         "notif.after_payment" => "Added after payment. A new bill is open",
+        "notif.after_void" => "Added after the bill was voided. A new bill is open",
         "notif.new_kitchen" => "New kitchen order",
         "notif.ready" => "Order ready",
         "notif.new_booking" => "New booking",
@@ -2574,6 +2576,7 @@ fn en(key: &str) -> Option<&'static str> {
         "bill.ready" => "Ready",
         "bill.queued" => "Queued",
         "bill.after_payment" => "Added after payment",
+        "bill.after_void" => "Added after the bill was voided",
         "bill.voided" => "Voided",
         "bills.title" => "Bills",
         "bills.mine" => "Mine",
@@ -2677,6 +2680,130 @@ fn en(key: &str) -> Option<&'static str> {
         "review.why_value_unknown" => "A waste the server could not value was approved for the value the till showed.",
         "review.on_dashboard" => "Review this on the dashboard: a manager's PIN on the till does not clear it.",
         "review.why_bill_mismatch" => "The till charged a different total than the bill.",
+        "hub.another_device" => "another device",
+        "hub.not_ready" => {
+            "This device is looking for the shop's main device. Try again in a few seconds."
+        }
+        "hub.not_saved" => "This device could not save it. Free some space, then try again.",
+        "hub.not_known" => {
+            "The shop's main device does not know this person yet. Connect to the internet, then try again."
+        }
+        "hub.sign_in_again" => "Sign in again, then try once more.",
+        "hub.cannot_check_pin" => {
+            "No device here can check this PIN now. Try again in a moment."
+        }
+        "hub.being_paid" => "Being paid on {device}",
+        "hub.being_paid_far" => {
+            "Being paid on {device}, which is out of the shop's Wi-Fi. If nothing more is heard from it, a manager can free the bill in {minutes} min."
+        }
+        "hub.yours_for" => {
+            "{seconds} s left to take this payment. Asking the main device again."
+        }
+        "hub.being_paid_here" => "Being paid here",
+        "hub.payment_unknown" => {
+            "{device} is gone and may have taken a card payment. Check its card machine."
+        }
+        "hub.payment_unknown_short" => {
+            "A card payment may have gone through. Check the card machine."
+        }
+        "hub.check_first" => {
+            "{device} may have taken payment for this bill. Check before you charge."
+        }
+        "hub.bill_closed" => "This bill is already paid or voided.",
+        "hub.needs_till" => "Open a till on this device first.",
+        "hub.till_open" => "You already have a till open. Close it first.",
+        "hub.till_charging" => {
+            "A bill is being paid in this till. Finish it or cancel it first."
+        }
+        "hub.not_your_till" => "This till is someone else's.",
+        "hub.card_started" => {
+            "The card machine has started. Finish the payment, or say that it was declined."
+        }
+        "hub.reference_needed" => {
+            "Type the transaction number from the card machine's receipt."
+        }
+        "hub.device_here" => "That device is still working. Finish the payment there.",
+        "hub.refund_first" => "This bill has a payment on it. Refund it instead.",
+        "hub.pick_payment" => "Two tills were paid for this bill. Which payment are you giving back?",
+        "hub.pick_payment_hint" => "Pick the payment the guest gets back.",
+        "hub.leaves_drawer" => "The money leaves this drawer: {device}",
+        "hub.given_back_twice" => {
+            "More money was given back on this sale than was paid: two devices did it while they were cut off from each other. Tell a manager."
+        }
+        "hub.refund_too_big" => "That is more than what is left to refund.",
+        "hub.refused" => "The shop's main device did not allow it. Refresh, then try again.",
+        "hub.starting" => "Ready to charge in {seconds} s",
+        "hub.free_it" => "Make the bill free again",
+        "hub.free_it_hint" => {
+            "The other device is gone and had not started a card payment. If it took cash, count it first."
+        }
+        "hub.check_machine" => "Check the card machine",
+        "hub.machine_took" => "The machine took the payment",
+        "hub.machine_did_not" => "The machine took nothing",
+        "hub.machine_number" => "Transaction number",
+        "hub.i_checked" => "I checked, charge it",
+        "hub.card_going" => "The card is in the machine",
+        "hub.card_declined" => "The card was declined",
+        "hub.may_have_more" => "Offline, and may have more for this bill: {device}",
+        "hub.not_sent" => "Not sent yet. The kitchen and the till can't see this.",
+        "hub.mail_waiting" => {
+            "Sent, waiting for the shop. The kitchen and the till can't see this yet."
+        }
+        "hub.mail_refused" => "The shop did not take this. Tell the till.",
+        "hub.last_updated" => "Last updated {time}",
+        "hub.not_running" => {
+            "This device can't work with the shop's main device yet. Bring it online for a moment."
+        }
+        "hub.no_credential" => {
+            "This device is not registered with the shop. Sign in here once with internet."
+        }
+        "hub.charge_on_a_till" => {
+            "A phone can't charge a bill without the shop's main device. Charge it on a till."
+        }
+        "hub.charge_on" => {
+            "The shop's main device does not answer. Charge this bill on: {device}"
+        }
+        "hub.asking_far" => "Asking the main device through the internet...",
+        "hub.say_why" => "Say why, in a few words.",
+        "hub.charge_here" => "Charge it here anyway",
+        "hub.charge_here_hint" => {
+            "Another till may have taken this money. A manager's PIN and a reason are needed, and it is recorded."
+        }
+        "hub.paid_elsewhere" => {
+            "This bill was closed on {device}. Did you take this guest's money too?"
+        }
+        "hub.took_it_too" => "Yes, I took it too",
+        "hub.ran_out" => {
+            "This device could not check that this bill is still yours. Another till may have taken the money. Don't take it now, unless you have it already."
+        }
+        "hub.have_it" => "I already took this money",
+        "hub.sale_voided" => "This sale was voided, so its money already went back.",
+        "hub.claim_ended" => "This bill is no longer held here. Ask again before you take money.",
+        "hub.refund_given" => "This refund was allowed. Did you give the money back?",
+        "hub.void_given" => "Voiding this sale was allowed. Did you give the money back?",
+        "hub.gave_it" => "Yes, I gave it back",
+        "hub.gave_nothing" => "No, I gave nothing",
+        "hub.finish_first" => {
+            "An earlier refund of this sale is not finished. Say first if the money was given back."
+        }
+        "hub.let_in" => "Let them work here",
+        "hub.let_in_hint" => {
+            "A manager's PIN lets them work on this device. It is recorded."
+        }
+        "hub.close_other_till" => "Close the other till",
+        "hub.close_other_till_hint" => {
+            "It stays open on another device. A manager's PIN closes it, and it is recorded."
+        }
+        "hub.reason" => "Why?",
+        "review.why_card_marked_by_hand" => "A manager marked this card payment by hand.",
+        "review.why_payment_unknown" => "Nobody could say whether the card was charged.",
+        "review.why_refund_over_payment" => {
+            "More money was given back than was left of this payment."
+        }
+        "review.why_till_counted_twice" => "This till was counted twice, with different figures.",
+        "review.why_kept_for_review" => {
+            "The server could not book this. It is kept for the owner."
+        }
         "review.why_settled_twice" => "The same bill was paid on two tills.",
         "sync.discard_needs_manager" => "Throwing away a refused sale or cash record needs a manager.",
         "offline.needs_manager_setup" => "Offline sign-in is off on this till until a manager signs in on it once.",
@@ -2803,6 +2930,7 @@ fn en(key: &str) -> Option<&'static str> {
         "sync.see_all" => "See all",
         "sync.refused" => "The server refused it",
         // Why the server refused a queued op, in the till's language (B-POS-6).
+        "sync.err_kept_for_review" => "The server kept this for the owner to look at. Review it on the dashboard.",
         "sync.err_missing" => "The server doesn't have something this needs yet. Try again once everything has synced.",
         "sync.err_amount_out_of_range" => "A figure in this sale is too large to record (over 21,474,836.47 EGP). Ask a manager to discard it.",
         "sync.err_round_missing" => "This kitchen tap is for an order that never reached the server. Try again once everything has synced.",
@@ -4476,6 +4604,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "kitchen.note_changed" => "الملاحظة اتغيّرت: {note}",
         "kitchen.note_removed" => "الملاحظة اتشالت",
         "kitchen.slip_maybe_copy" => "قد تكون نسخة {time}",
+        "kitchen.ordered_at" => "اتطلب الساعة {time}",
         "kitchen.slip_moved" => "ليس طلباً جديداً · الآن لطاولة \u{2068}{table}\u{2069}",
         "kitchen.not_seen_table" => "شاشة المطبخ لا تستجيب. المطبخ لا يرى جولة طاولة \u{2068}{table}\u{2069}",
         "kitchen.not_seen_order" => "شاشة المطبخ لا تستجيب. المطبخ لا يرى الطلب {ref}",
@@ -4987,6 +5116,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "notif.new_ticket" => "تذكرة جديدة",
         "notif.new_round" => "جولة جديدة",
         "notif.after_payment" => "أُضيف بعد الدفع. فُتحت فاتورة جديدة",
+        "notif.after_void" => "أُضيف بعد إلغاء الفاتورة. فُتحت فاتورة جديدة",
         "notif.new_kitchen" => "طلب مطبخ جديد",
         "notif.ready" => "الطلب جاهز",
         "notif.new_booking" => "حجز جديد",
@@ -5707,6 +5837,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "bill.ready" => "جاهز",
         "bill.queued" => "في الانتظار",
         "bill.after_payment" => "أُضيف بعد الدفع",
+        "bill.after_void" => "أُضيف بعد إلغاء الفاتورة",
         // Feminine agreement: فاتورة is feminine, so the participle takes the
         // ة ending (compare `history.voided`, describing a بيع — masculine).
         "bill.voided" => "مُبطَلة",
@@ -5806,6 +5937,116 @@ fn ar(key: &str) -> Option<&'static str> {
         "review.why_value_unknown" => "هالك ماقدرش السيرفر يحسب قيمته اتوافق عليه بالقيمة اللي على الجهاز.",
         "review.on_dashboard" => "راجعه من لوحة التحكم: رقم المدير على الجهاز مش بيمسحه.",
         "review.why_bill_mismatch" => "الجهاز حصّل إجمالي غير الفاتورة.",
+        "hub.another_device" => "جهاز تاني",
+        "hub.not_ready" => "الجهاز بيدور على الجهاز الرئيسي للفرع. جرّب تاني بعد ثواني.",
+        "hub.not_saved" => "الجهاز ماقدرش يحفظ العملية. فضّي مساحة وجرّب تاني.",
+        "hub.not_known" => {
+            "الجهاز الرئيسي للفرع لسه مايعرفش الشخص ده. اتصل بالإنترنت وجرّب تاني."
+        }
+        "hub.sign_in_again" => "سجّل دخولك تاني وبعدين جرّب.",
+        "hub.cannot_check_pin" => {
+            "مفيش جهاز هنا يقدر يراجع الرقم السري دلوقتي. جرّب تاني بعد لحظة."
+        }
+        "hub.being_paid" => "بتتدفع على {device}",
+        "hub.being_paid_far" => {
+            "بتتدفع على {device}، وهو بره واي فاي الفرع. لو ماوصلش منه حاجة تاني، المدير يقدر يفك الفاتورة بعد {minutes} د."
+        }
+        "hub.yours_for" => {
+            "باقي {seconds} ث تقبض فيهم الفاتورة دي. بيسأل الجهاز الرئيسي تاني."
+        }
+        "hub.being_paid_here" => "بتتدفع هنا",
+        "hub.payment_unknown" => {
+            "{device} فصل، وممكن يكون أخد دفعة بالكارت. راجع ماكينة الكارت بتاعته."
+        }
+        "hub.payment_unknown_short" => "ممكن تكون دفعة الكارت تمت. راجع ماكينة الكارت.",
+        "hub.check_first" => "ممكن يكون {device} أخد فلوس الفاتورة دي. راجع قبل ما تقبض.",
+        "hub.bill_closed" => "الفاتورة دي اتدفعت أو اتلغت خلاص.",
+        "hub.needs_till" => "افتح درج على الجهاز ده الأول.",
+        "hub.till_open" => "عندك درج مفتوح بالفعل. اقفله الأول.",
+        "hub.till_charging" => "فيه فاتورة بتتدفع على الدرج ده. خلّصها أو الغيها الأول.",
+        "hub.not_your_till" => "الدرج ده بتاع حد تاني.",
+        "hub.card_started" => "ماكينة الكارت بدأت. كمّل الدفع، أو قول إن الكارت اترفض.",
+        "hub.reference_needed" => "اكتب رقم العملية من إيصال ماكينة الكارت.",
+        "hub.device_here" => "الجهاز ده لسه شغال. كمّل الدفع عليه.",
+        "hub.refund_first" => "الفاتورة دي عليها دفعة. اعمل استرجاع بدل الإلغاء.",
+        "hub.pick_payment" => "الفاتورة دي اتدفعت على كاشيرين. هترجّع أنهي دفعة؟",
+        "hub.pick_payment_hint" => "اختار الدفعة اللي هترجع للضيف.",
+        "hub.leaves_drawer" => "الفلوس هتطلع من درج: {device}",
+        "hub.given_back_twice" => {
+            "رجعت فلوس أكتر من اللي اتدفع في البيعة دي: جهازين رجّعوها وهما مش شايفين بعض. بلّغ المدير."
+        }
+        "hub.refund_too_big" => "المبلغ أكبر من اللي باقي للاسترجاع.",
+        "hub.refused" => "الجهاز الرئيسي للفرع ماسمحش بالعملية. حدّث الشاشة وجرّب تاني.",
+        "hub.starting" => "جاهز للقبض بعد {seconds} ث",
+        "hub.free_it" => "رجّع الفاتورة متاحة",
+        "hub.free_it_hint" => {
+            "الجهاز التاني فصل ومابدأش دفع بالكارت. لو أخد كاش، عدّه الأول."
+        }
+        "hub.check_machine" => "راجع ماكينة الكارت",
+        "hub.machine_took" => "الماكينة أخدت الدفعة",
+        "hub.machine_did_not" => "الماكينة ماأخدتش حاجة",
+        "hub.machine_number" => "رقم العملية",
+        "hub.i_checked" => "راجعت، اقبض",
+        "hub.card_going" => "الكارت في الماكينة",
+        "hub.card_declined" => "الكارت اترفض",
+        "hub.not_sent" => "لسه ما اتبعتش. المطبخ والكاشير مش شايفينه.",
+        "hub.mail_waiting" => {
+            "اتبعت، ومستني الفرع يستلمه. المطبخ والكاشير لسه مش شايفينه."
+        }
+        "hub.mail_refused" => "الفرع ماستلمش الطلب ده. بلّغ الكاشير.",
+        "hub.last_updated" => "آخر تحديث {time}",
+        "hub.may_have_more" => "مش متصل، وممكن يكون عليه طلبات تانية للفاتورة دي: {device}",
+        "hub.not_running" => {
+            "الجهاز ده لسه مش شغال مع الجهاز الرئيسي للفرع. وصّله بالإنترنت شوية."
+        }
+        "hub.no_credential" => {
+            "الجهاز ده مش متسجل في الفرع. سجّل دخولك عليه مرة والإنترنت شغال."
+        }
+        "hub.charge_on_a_till" => {
+            "الموبايل مايقدرش يقبض فاتورة من غير الجهاز الرئيسي للفرع. اقبضها على الكاشير."
+        }
+        "hub.charge_on" => {
+            "الجهاز الرئيسي للفرع مابيردش. اقبض الفاتورة دي على: {device}"
+        }
+        "hub.asking_far" => "بيسأل الجهاز الرئيسي عن طريق الإنترنت...",
+        "hub.say_why" => "اكتب السبب في كلمتين.",
+        "hub.charge_here" => "اقبض هنا برضه",
+        "hub.charge_here_hint" => {
+            "ممكن يكون كاشير تاني أخد الفلوس دي. محتاج رقم المدير السري وسبب، وبيتسجل."
+        }
+        "hub.paid_elsewhere" => {
+            "الفاتورة دي اتقفلت على {device}. إنت كمان أخدت فلوسها من الضيف؟"
+        }
+        "hub.took_it_too" => "أيوه، أخدتها كمان",
+        "hub.ran_out" => {
+            "الجهاز ماقدرش يتأكد إن الفاتورة لسه معاك. ممكن كاشير تاني يكون أخد فلوسها. ماتقبضش دلوقتي، إلا لو الفلوس معاك خلاص."
+        }
+        "hub.have_it" => "الفلوس دي معايا خلاص",
+        "hub.sale_voided" => "البيعة دي اتلغت، وفلوسها رجعت خلاص.",
+        "hub.claim_ended" => "الفاتورة مابقتش محجوزة هنا. اطلبها تاني قبل ما تقبض.",
+        "hub.refund_given" => "الاسترجاع ده اتسمح بيه. رجّعت الفلوس للضيف؟",
+        "hub.void_given" => "إلغاء البيعة دي اتسمح بيه. رجّعت الفلوس للضيف؟",
+        "hub.gave_it" => "أيوه، رجّعتها",
+        "hub.gave_nothing" => "لأ، مارجّعتش حاجة",
+        "hub.finish_first" => {
+            "فيه استرجاع قبل كده للبيعة دي لسه ماخلصش. قول الأول الفلوس رجعت ولا لأ."
+        }
+        "hub.let_in" => "اسمح له يشتغل هنا",
+        "hub.let_in_hint" => "رقم المدير السري يخليه يشتغل على الجهاز ده. وبيتسجل.",
+        "hub.close_other_till" => "اقفل الدرج التاني",
+        "hub.close_other_till_hint" => {
+            "لسه مفتوح على جهاز تاني. رقم المدير السري يقفله، وبيتسجل."
+        }
+        "hub.reason" => "ليه؟",
+        "review.why_card_marked_by_hand" => "المدير سجّل دفعة الكارت دي بإيده.",
+        "review.why_payment_unknown" => "محدش قدر يأكد إذا كان الكارت اتخصم.",
+        "review.why_refund_over_payment" => {
+            "اترجعت فلوس أكتر من اللي باقي من الدفعة دي."
+        }
+        "review.why_till_counted_twice" => "الدرج ده اتعد مرتين بأرقام مختلفة.",
+        "review.why_kept_for_review" => {
+            "السيرفر ماقدرش يسجّل العملية دي. محفوظة لصاحب المحل."
+        }
         "review.why_settled_twice" => "نفس الفاتورة اتدفعت على جهازين.",
         "sync.discard_needs_manager" => "شيل بيعة أو حركة فلوس مرفوضة محتاج مدير.",
         "offline.needs_manager_setup" => "الدخول من غير نت مقفول على الجهاز ده لحد ما مدير يسجّل دخول عليه مرة.",
@@ -5923,6 +6164,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "sync.more" => "أخرى",
         "sync.see_all" => "عرض الكل",
         "sync.refused" => "رفضه الخادم",
+        "sync.err_kept_for_review" => "الخادم حفظ العملية دي عشان صاحب المكان يراجعها من لوحة التحكم.",
         "sync.err_missing" => "الخادم لسه ماعندوش حاجة العملية دي محتاجاها. جرّب تاني بعد ما كل حاجة تتزامن.",
         "sync.err_amount_out_of_range" => "رقم في هذا البيع أكبر من أن يُسجَّل (أكثر من 21,474,836.47 جنيه). اطلب من المدير حذفه.",
         "sync.err_round_missing" => "اللمسة دي في المطبخ لطلب عمره ما وصل للخادم. جرّب تاني بعد ما كل حاجة تتزامن.",

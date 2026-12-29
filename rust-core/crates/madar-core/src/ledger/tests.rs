@@ -1595,3 +1595,90 @@ fn a_reused_receipt_number_never_folds_a_pending_sale_into_another() {
     );
     assert_eq!(expected(&store), 1_000);
 }
+
+/// A refund that names a payment and is more than the sale has left: the server
+/// books it as cash that left the drawer, under the refund's own key, and
+/// answers with no refund. The money is out of the drawer once, in whatever
+/// order this device hears of it: its own answer first; the feed first, while
+/// this device was offline with the refund still queued; or a peer's copy of
+/// the refund after both.
+#[test]
+fn a_refund_booked_as_cash_leaves_the_drawer_once() {
+    const R: &str = "33333333-3333-3333-3333-333333333333";
+    const SALE: &str = "44444444-4444-4444-4444-444444444444";
+    let payload = json!({"request": {"amount": 500, "method": "cash", "order_id": SALE, "client_ref": R,
+        "reason": "other"}, "payment_id": "p-1"});
+    let refund = |store: &Store| {
+        let row = json!({"id": R, "client_ref": R, "order_id": SALE, "till_id": TILL, "amount": 500,
+            "method": "cash", "is_cash": true, "issued_at": "2026-09-14T10:00:00Z"});
+        let op = NewOutboxOp {
+            id: format!("{SALE}:refund:{R}"),
+            op_type: "refund_order".into(),
+            idempotency_key: R.into(),
+            payload: payload.to_string(),
+            event_at: "2026-09-14T10:00:00Z".into(),
+            till_id: Some(TILL.into()),
+            entity_type: Some(T_REFUND.into()),
+            entity_id: Some(R.into()),
+            ..Default::default()
+        };
+        store
+            .with_tx(|tx| local::commit_refund(tx, &op, &row))
+            .unwrap();
+    };
+    let cash = |store: &Store| {
+        let row = json!({"id": "srv-cash", "client_ref": R, "till_id": TILL, "amount": -500,
+            "kind": "pay_out", "created_at": "2026-09-14T10:00:00Z"});
+        feed_full(store, &[(T_CASH, row, 40)]).unwrap();
+    };
+    let answer = |store: &Store| {
+        ack(
+            store,
+            &format!("{SALE}:refund:{R}"),
+            Some(json!({"ok": true})),
+        )
+    };
+    let rows = |store: &Store, ty: &str| {
+        store
+            .with_conn(|c| Ok(stored(c, ty, R)?.is_some()))
+            .unwrap()
+    };
+    let listed = |store: &Store| {
+        crate::orders::pending_refunds(store, SALE, "Sara")
+            .unwrap()
+            .len()
+    };
+    type Step<'a> = (&'a str, &'a dyn Fn(&Store));
+    let orders: [&[Step<'_>]; 4] = [
+        &[("made", &refund), ("answer", &answer), ("feed", &cash)],
+        &[("made", &refund), ("feed", &cash), ("answer", &answer)],
+        &[("feed", &cash), ("copy", &refund), ("feed again", &cash)],
+        &[("feed", &cash), ("copy", &refund), ("answer", &answer)],
+    ];
+    for steps in orders {
+        let store = Store::open("").unwrap();
+        open_till(&store, 1_000);
+        let mut done = Vec::new();
+        for (name, step) in steps {
+            step(&store);
+            done.push(*name);
+            assert_eq!(expected(&store), 500, "{done:?}");
+            assert!(
+                !(rows(&store, T_REFUND) && rows(&store, T_CASH)),
+                "{done:?}"
+            );
+        }
+        assert!(rows(&store, T_CASH), "{done:?}");
+        assert_eq!(listed(&store), 0, "{done:?}: no refund of the sale");
+    }
+    // A refund the server took as one stays one, and so does a shop's with no
+    // main device, whatever the answer looks like.
+    let store = Store::open("").unwrap();
+    open_till(&store, 1_000);
+    refund(&store);
+    let row = json!({"id": "srv-r", "client_ref": R, "order_id": SALE, "till_id": TILL, "amount": 500,
+        "method": "cash", "is_cash": true, "issued_at": "2026-09-14T10:00:00Z"});
+    ack(&store, &format!("{SALE}:refund:{R}"), Some(row));
+    assert!(rows(&store, T_REFUND) && !rows(&store, T_CASH));
+    assert_eq!(expected(&store), 500);
+}

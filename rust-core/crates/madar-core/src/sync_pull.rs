@@ -1009,7 +1009,7 @@ fn mirror_local(
     Ok(())
 }
 
-fn put_kv(tx: &rusqlite::Connection, k: &str, v: &str) -> CoreResult<()> {
+pub(crate) fn put_kv(tx: &rusqlite::Connection, k: &str, v: &str) -> CoreResult<()> {
     tx.execute(
         "INSERT INTO kv(k,v,updated_at) VALUES(?1,?2,?3)
          ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
@@ -1484,6 +1484,20 @@ pub(crate) fn rows_of_type(store: &Store, branch: &str, ty: &str) -> Vec<serde_j
         .collect()
 }
 
+/// The row `ty`/`id` as the feed brought it, whole.
+pub(crate) fn row_of(store: &Store, branch: &str, ty: &str, id: &str) -> Option<serde_json::Value> {
+    use rusqlite::OptionalExtension;
+    let raw = store.with_conn(|c| {
+        Ok(c.query_row(
+            "SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+            [branch, ty, id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?)
+    });
+    serde_json::from_str(&raw.ok()??).ok()
+}
+
 /// Which copy of the row `ty`/`id` this device holds: the feed's sequence, a new
 /// one with every change the server makes. `None`: it holds none.
 pub(crate) fn held_seq(store: &Store, branch: &str, ty: &str, id: &str) -> Option<i64> {
@@ -1788,6 +1802,7 @@ impl MadarCore {
                 paging.as_mut(),
                 &mut |_| Ok(()),
             )?;
+            self.hub_heard_from_server(&resp);
             drop(raw);
             drop(body);
             if resp.full {

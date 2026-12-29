@@ -96,7 +96,7 @@ impl MadarCore {
             .filter(|t| !t.is_empty())
     }
 
-    async fn fetch_authz_keys(&self) -> Option<String> {
+    pub(crate) async fn fetch_authz_keys(&self) -> Option<String> {
         let keys = self
             .api
             .get_with_headers("/auth/authz-keys", &[])

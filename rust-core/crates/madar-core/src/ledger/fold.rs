@@ -242,6 +242,28 @@ pub(crate) fn fold(
             }
             touched.extend([c::REFUNDS, c::ORDERS, c::TILLS]);
         }
+        // Not a refund of the sale: it named a payment and was more than the
+        // sale had left. Cash given is a cash movement, which the feed brings.
+        ("refund_order", Some(b))
+            if b["ok"] == true
+                && ty == T_REFUND
+                && crate::hub_run::payment_of(&item.payload).is_some() =>
+        {
+            let key = key.unwrap_or_default();
+            if let Some(refund) = stored(conn, T_REFUND, &key)? {
+                if refund.raw["is_cash"] == true && stored(conn, T_CASH, &key)?.is_none() {
+                    let r = &refund.raw;
+                    let row = json!({
+                        "id": key, "client_ref": key, "till_id": r["till_id"],
+                        "amount": -super::i(r, "amount"), "kind": "pay_out", "note": r["note"],
+                        "moved_by_name": r["issued_by_name"], "created_at": r["issued_at"],
+                    });
+                    write_row(conn, T_CASH, &key, &row, Origin::Ack, None)?;
+                }
+                super::cash_took_refunds_place(conn, &key)?;
+            }
+            touched.extend([c::REFUNDS, c::CASH_MOVEMENTS, c::ORDERS, c::TILLS]);
+        }
         ("attach_customer", Some(b)) if b.get("customer_id").is_some() => {
             // The server answered with who the sale is for now. The sale's row
             // says so at once, rather than showing the settle's own customer

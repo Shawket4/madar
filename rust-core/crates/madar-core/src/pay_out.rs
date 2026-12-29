@@ -479,6 +479,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no pay-out types")]
     fn every_type_has_words_in_both_languages() {
         for t in till::PAYOUT_TYPES.iter().map(|t| Some(*t)).chain([None]) {
             let key = payout_type_key(t);

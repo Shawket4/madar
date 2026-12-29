@@ -131,6 +131,9 @@ export function tauriBackend(): Backend {
     setLocale(locale) {
       void call("kitchen_set_locale", { locale }).catch(() => {});
     },
+    // The core keeps the key itself on a desktop, and a window is always there.
+    hubEnsure: () => call<void>("kitchen_hub_ensure").catch(() => {}),
+    hubInFront: async () => {},
     lanStart: () => then(call<void>("kitchen_lan_start")),
     lanStop() {
       snap = { ...snap, lan: { running: false, peerCount: 0 } };

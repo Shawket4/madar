@@ -151,6 +151,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
         .toList(growable: false);
     final others = live.where((t) => !mine.contains(t)).toList(growable: false);
     final now = serverNow(ref.watch(tillConnectionProvider)).toUtc();
+    final paying = ref.watch(hubBillsProvider);
 
     Widget group(String? title, List<TicketView> list) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,6 +177,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
                 if (i > 0) const MadarHairline(light: true),
                 _BillRow(
                   ticket: t,
+                  paying: paying[t.id],
                   tableLabel: state.floorLayout?.tables
                       .where((x) => x.id == t.tableId)
                       .firstOrNull
@@ -245,6 +247,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
 class _BillRow extends StatelessWidget {
   const _BillRow({
     required this.ticket,
+    required this.paying,
     required this.tableLabel,
     required this.currency,
     required this.now,
@@ -253,6 +256,9 @@ class _BillRow extends StatelessWidget {
   });
 
   final TicketView ticket;
+
+  /// Someone in the shop is charging it.
+  final HubBillView? paying;
   final String? tableLabel;
   final String currency;
   final DateTime now;
@@ -289,6 +295,9 @@ class _BillRow extends StatelessWidget {
       // What the party owes, as the server priced it — not the lines alone.
       minor: total > 0 ? total : null,
       currency: currency,
+      // A sentence with a device's name in it: a line of its own, so a phone
+      // shows all of it and the bill keeps its status.
+      detail: paying?.words,
       status: ready
           ? MadarStatus(
               orderWord(bridge, 'bill.ready'),

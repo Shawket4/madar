@@ -155,8 +155,14 @@ class _Fake implements MadarBridge {
   /// How many times the till was reconciled with the server.
   int reconciles = 0;
 
+  /// The shop has a main device.
+  bool hub = false;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #hubStatus) {
+      return HubStatusView(isOn: hub, here: false, ready: hub, problem: '');
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -652,12 +658,16 @@ void main() {
   });
 
   test('a round says whether it has gone, never both', () async {
-    for (final (waits, refused, word) in [
-      (false, false, 'waiter.fired'),
-      (true, false, 'waiter.not_sent'),
-      (true, true, 'waiter.refused'),
+    for (final (waits, refused, hub, word) in [
+      (false, false, false, 'waiter.fired'),
+      (true, false, false, 'waiter.not_sent'),
+      (true, true, false, 'waiter.refused'),
+      // With a main device it waits for that, not for the internet.
+      (false, false, true, 'waiter.fired'),
+      (true, false, true, 'hub.not_sent'),
+      (true, true, true, 'waiter.refused'),
     ]) {
-      final bridge = _Fake();
+      final bridge = _Fake()..hub = hub;
       final c = _container(bridge);
       final cart = c.read(cartProvider('t1').notifier);
       await cart.load();

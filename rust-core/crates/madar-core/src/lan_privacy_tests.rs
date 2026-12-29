@@ -768,6 +768,7 @@ fn relay_of(core: &Arc<MadarCore>, device: &str) -> crate::LanCloudRelay {
         store: core.store.clone(),
         device_id: device.into(),
         skew: core.clock_skew_secs.clone(),
+        core: std::sync::Weak::new(),
     }
 }
 

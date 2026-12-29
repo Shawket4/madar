@@ -540,6 +540,7 @@ async fn a_cloud_event_under_a_reused_sse_id_still_reaches_a_lan_only_tablet() {
         store: till.store.clone(),
         device_id: "till-1".into(),
         skew: till.clock_skew_secs.clone(),
+        core: std::sync::Weak::new(),
     };
     let ev = |t: &str, d: &str| crate::realtime::RealtimeEvent {
         event_type: t.into(),
@@ -1269,6 +1270,7 @@ async fn relay_stamps_and_done_times_use_the_corrected_clock() {
         store: core.store.clone(),
         device_id: "till-1".into(),
         skew: core.clock_skew_secs.clone(),
+        core: std::sync::Weak::new(),
     };
     let ev = crate::realtime::RealtimeEvent {
         event_type: "booking.created".into(),
@@ -1392,6 +1394,8 @@ async fn a_round_the_server_already_holds_is_acked() {
     waiter
         .cart_add(None, uid("fries"), "Fries".into(), 2_000)
         .unwrap();
+    // Read while it waits: online, it goes before the call answers.
+    waiter.set_online(false);
     waiter
         .add_ticket_round(None, bill.ticket_id.clone())
         .await
@@ -2821,7 +2825,7 @@ async fn a_dish_not_made_yet_shows_its_new_amount_as_changed() {
     hears(&b, "m-2", &cart_sent(t0 + 1_000, &[("Latte", 1, "")]));
     assert_eq!(plates(&screen).await, [dish("Latte", 1, "", false)]);
     let changed = Some("Changed, was 2".to_string());
-    assert_eq!(notes(&screen).await, [changed.clone()]);
+    assert_eq!(notes(&screen).await, std::slice::from_ref(&changed));
     hears(&b, "m-3", &cart_sent(t0 + 2_000, &[("Latte", 1, "")]));
     assert_eq!(notes(&screen).await, [changed], "sent twice");
 

@@ -13,7 +13,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
-import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
+import 'package:feature_checkout/feature_checkout.dart'
+    show hubCodeOf, openCashDrawer;
 import 'package:feature_till/src/figures_hidden.dart' show figuresHiddenKey;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -178,7 +179,7 @@ class TillNotifier extends Notifier<TillState> {
     unawaited(Future<void>.microtask(refresh));
     return TillState(
       isManager: _bridge.can(cap: Cap.tillReadBranch),
-      canForceClose: _bridge.can(cap: Cap.tillForceClose),
+      canForceClose: mayForceClose(_bridge),
     );
   }
 
@@ -225,7 +226,7 @@ class TillNotifier extends Notifier<TillState> {
       queuedOrders: orders?.where((o) => o.queued).length ?? 0,
       movements: movements ?? const [],
       isManager: isManager,
-      canForceClose: _bridge.can(cap: Cap.tillForceClose),
+      canForceClose: mayForceClose(_bridge),
       // Open drawers first — the manager is here to see who is on a till
       // right now; the closed ones are history.
       drawers: [
@@ -293,13 +294,21 @@ class TillNotifier extends Notifier<TillState> {
   /// behind one it refused), the core names it instead of closing on figures
   /// that miss it: those words come back for the screen to show with a way to
   /// Sync, where it is retried or discarded (P1 review S5). Otherwise null.
-  Future<String?> forceClose(String tillId, String reason) async {
+  ///
+  /// [askManager]: this person may not do it alone, and the shop has a main
+  /// device to check a manager's PIN: asked for once, on the same screen.
+  Future<String?> forceClose(
+    String tillId,
+    String reason, {
+    Future<ApprovalView?> Function(String why)? askManager,
+  }) async {
     if (state.forceClosingId != null) return null;
     state = state.copyWith(forceClosingId: tillId);
     try {
-      await _bridge.forceCloseTill(tillId: tillId, reason: reason);
+      final done = await forceCloseAsking(_bridge, tillId, reason, askManager);
       if (_disposed) return null;
       state = state.copyWith(forceClosingId: null);
+      if (!done) return null;
       await refresh();
       return null;
     } on MadarError_Forbidden catch (e) {
@@ -437,6 +446,7 @@ class OpenTillState {
     this.carryoverUnknown = false,
     this.busy = false,
     this.error,
+    this.hubCode,
     this.elsewhere,
     this.notice,
     this.isManager = false,
@@ -481,6 +491,9 @@ class OpenTillState {
   /// The last submit error (human message), or null.
   final UiText? error;
 
+  /// The shop's main device said no (`HUB_…`): a manager may go past it.
+  final String? hubCode;
+
   /// The count deviates from the drawer's last declared close (0 included)
   /// → a reason is required, exactly when the server records it as edited.
   /// A float-only suggestion never asks: the server has nothing to compare.
@@ -496,6 +509,7 @@ class OpenTillState {
     bool? carryoverUnknown,
     bool? busy,
     Object? error = _unset,
+    Object? hubCode = _unset,
     Object? elsewhere = _unset,
     Object? notice = _unset,
     bool? isManager,
@@ -516,6 +530,7 @@ class OpenTillState {
       carryoverUnknown: carryoverUnknown ?? this.carryoverUnknown,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
+      hubCode: hubCode == _unset ? this.hubCode : hubCode as String?,
     );
   }
 }
@@ -602,13 +617,25 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
 
   /// A manager closes the till left open on the other device, from here, so
   /// this person can open one on this device. [reason] goes on the record.
-  Future<void> forceCloseElsewhere(String reason) async {
+  Future<void> forceCloseElsewhere(
+    String reason, {
+    Future<ApprovalView?> Function(String why)? askManager,
+  }) async {
     final other = state.elsewhere;
     if (other == null || state.forceClosing) return;
     state = state.copyWith(forceClosing: true, error: null);
     try {
-      await _bridge.forceCloseTill(tillId: other.tillId, reason: reason);
+      final done = await forceCloseAsking(
+        _bridge,
+        other.tillId,
+        reason,
+        askManager,
+      );
       if (_disposed) return;
+      if (!done) {
+        state = state.copyWith(forceClosing: false);
+        return;
+      }
       state = state.copyWith(forceClosing: false, elsewhere: null);
       await _checkElsewhere();
     } on MadarError catch (e) {
@@ -702,7 +729,7 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
       shell.refresh();
       return;
     }
-    state = state.copyWith(busy: true, error: null);
+    state = state.copyWith(busy: true, error: null, hubCode: null);
     try {
       final outcome = await _bridge.openTill(
         openingCashMinor: state.openingMinor,
@@ -723,7 +750,11 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
       shell.refresh();
     } on MadarError catch (e) {
       if (_disposed) return;
-      state = state.copyWith(busy: false, error: UiText.error(e));
+      state = state.copyWith(
+        busy: false,
+        error: UiText.error(e),
+        hubCode: hubCodeOf(e),
+      );
     } on Exception catch (_) {
       if (_disposed) return;
       state = state.copyWith(
@@ -2016,3 +2047,34 @@ tillReportProvider = NotifierProvider.autoDispose
     .family<TillReportNotifier, TillReportSheetState, TillReportRequest>(
       TillReportNotifier.new,
     );
+
+/// Closing somebody else's till: the person's own right, or — where the shop
+/// has a main device, which checks a manager's PIN itself — a manager beside
+/// them.
+bool mayForceClose(MadarBridge bridge) =>
+    bridge.can(cap: Cap.tillForceClose) ||
+    (bridge.hubStatus().isOn && bridge.canAskManager(cap: Cap.tillForceClose));
+
+/// Close it; refused for want of a right, ask a manager's PIN and close it
+/// again with that. `false`: nobody gave one.
+Future<bool> forceCloseAsking(
+  MadarBridge bridge,
+  String tillId,
+  String reason,
+  Future<ApprovalView?> Function(String why)? askManager,
+) async {
+  try {
+    await bridge.forceCloseTill(tillId: tillId, reason: reason);
+    return true;
+  } on MadarError_Forbidden catch (e) {
+    if (e.resource != 'approval' || askManager == null) rethrow;
+    final approval = await askManager(e.action);
+    if (approval == null) return false;
+    await bridge.forceCloseTillApproved(
+      tillId: tillId,
+      reason: reason,
+      approval: approval,
+    );
+    return true;
+  }
+}

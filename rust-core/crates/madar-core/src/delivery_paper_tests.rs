@@ -255,6 +255,7 @@ async fn a_dish_taken_off_the_menu_since_still_prints() {
 }
 
 #[tokio::test]
+#[cfg_attr(feature = "edition", ignore = "the edition: it has no delivery")]
 async fn the_kitchen_reads_the_menus_names_in_its_own_language() {
     let k = Kitchen::open("ar").await;
     k.set("till", "auto_after_receipt", json!([]), no_routes());

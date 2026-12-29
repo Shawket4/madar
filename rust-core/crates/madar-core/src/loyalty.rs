@@ -1685,6 +1685,7 @@ mod tests {
     ];
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn each_award_refusal_code_has_words_in_both_languages() {
         for (code, en) in EXPECTED_EN {
             let body = format!(r#"{{"error":"Conflict: whatever","code":"{code}"}}"#);
@@ -1749,6 +1750,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_programme_names_itself_in_the_tills_language() {
         let s = madar_api::models::LoyaltySettings {
             enabled: true,
@@ -1986,6 +1988,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn two_rewards_that_outrun_the_balance_keep_the_first() {
         let lines = [line("latte", 1, 5_000), line("latte", 1, 5_000)];
         let b = reward_board(
@@ -2162,6 +2165,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_member_shows_each_track_in_the_tills_language() {
         let en = three_tracks("en", None);
         let names: Vec<_> = en.member.tracks.iter().map(|t| t.name.as_str()).collect();
@@ -2233,6 +2237,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_mixed_basket_spends_each_tracks_own_balance() {
         let s = three_tracks("en", None);
         let picks = [

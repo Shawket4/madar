@@ -136,10 +136,11 @@ fn alert_for(event_type: &str, data: &str, locale: &str, tz: &str) -> Option<Ale
             .filter(|s| !s.is_empty())
     };
     let paid_table = opened_after_payment(event_type, &v);
-    let key = if paid_table.is_some() {
-        "notif.after_payment"
-    } else {
-        key
+    let voided = v.get("added_after_void").and_then(|x| x.as_bool()) == Some(true);
+    let key = match &paid_table {
+        Some(_) if voided => "notif.after_void",
+        Some(_) => "notif.after_payment",
+        None => key,
     };
     if event_type.starts_with("booking.") {
         // "Ahmed · 4 · 07:30 PM · T12" — who, how many, when (branch zone), where.
@@ -1766,6 +1767,12 @@ mod tests {
             });
             assert_eq!(pings(&player), 1, "{device}");
         }
+        let voided = late.replacen('{', r#"{"added_after_void":true,"#, 1);
+        let a = alert_for("ticket.fired", &voided, "en", "Africa/Cairo").unwrap();
+        assert_eq!(
+            a.title,
+            "Added after the bill was voided. A new bill is open"
+        );
         let next = alert_for("ticket.round_added", late, "en", "Africa/Cairo").unwrap();
         assert_eq!(next.title, "New round fired");
     }

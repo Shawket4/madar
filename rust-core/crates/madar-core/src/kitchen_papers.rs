@@ -43,6 +43,9 @@ const KEEP_MS: i64 = 12 * 3_600_000;
 /// A sale voided later than this was eaten long ago: the kitchen is not told. Nor
 /// of a bill's dish this device has no paper of, sent longer ago than this.
 const SALE_VOID_MS: i64 = 2 * 3_600_000;
+/// Where the branch has a hub, a paper older than this says when it was ordered:
+/// its round may have been a long time on its way.
+const ORDERED_AT_AFTER_MS: i64 = 15 * 60_000;
 const K_PAPER: &str = "kitchen:paper:";
 /// A change heard before its paper.
 const K_EARLY: &str = "kitchen:paper-early:";
@@ -711,6 +714,9 @@ impl MadarCore {
             .store
             .with_conn(|c| lan_sync::log_insert(c, &branch, &entry, at))
             .unwrap_or(false);
+        if self.hub_tells(&msg_id, "kitchen", event, &data) {
+            return;
+        }
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         // A screen's tap may come from outside the runtime; catch-up still
         // carries what is logged.
@@ -843,6 +849,7 @@ impl MadarCore {
             timefmt::TimeStyle::Time,
             &loc,
         );
+        let (now, hub_on) = (self.corrected_now_ms(), self.hub_on());
         let ids: Vec<String> = rows.iter().map(|p| p.id.clone()).collect();
         let out = rows
             .into_iter()
@@ -863,6 +870,14 @@ impl MadarCore {
                     };
                     marks.push(i18n::tr(&loc, key).replace("{time}", &time));
                 }
+                let late = p.kind == Kind::Make && now - p.made > ORDERED_AT_AFTER_MS;
+                if let Some(words) = (hub_on && late)
+                    .then(|| madar_time::wire::from_unix_millis(p.made))
+                    .flatten()
+                    .and_then(|at| self.kitchen_ordered_at(&at.rfc3339()))
+                {
+                    marks.push(words);
+                }
                 slip.mark = (!marks.is_empty()).then(|| marks.join(" · "));
                 KitchenPaperView {
                     chit: self.routed_slip(slip, p.target, width, till_brand),
@@ -872,6 +887,17 @@ impl MadarCore {
             .collect();
         self.set_papers(|p| ids.contains(&p.id), State::Waiting, true);
         out
+    }
+
+    /// "Ordered at 2:05 PM", for a kitchen screen or paper that shows it once the
+    /// order is old. `None` where the branch has no hub.
+    pub fn kitchen_ordered_at(&self, created_at: &str) -> Option<String> {
+        if !self.hub_on() {
+            return None;
+        }
+        let loc = self.current_locale();
+        let time = timefmt::format(&self.store, created_at, timefmt::TimeStyle::Time, &loc);
+        Some(i18n::tr(&loc, "kitchen.ordered_at").replace("{time}", &time))
     }
 
     /// A printer took it.

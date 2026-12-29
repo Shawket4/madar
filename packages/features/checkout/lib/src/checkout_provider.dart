@@ -436,6 +436,14 @@ class CheckoutState {
 
   bool get canCharge => block == ChargeBlock.none;
 
+  /// Cash alone, by what is picked now: no card goes into a machine.
+  bool get cashOnly => splitMode
+      ? splitLegs.every(
+          (l) =>
+              paymentMethods.any((m) => m.id == l.paymentMethodId && m.isCash),
+        )
+      : isCash;
+
   /// Exact cash is the lit primary: it needs only a till and cash to be
   /// the method.
   bool get canChargeExact =>

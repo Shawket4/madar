@@ -142,6 +142,7 @@ mod tests {
     /// Every loyalty award code is worded for a stuck row, in both languages,
     /// from the same keys the teller who pressed the button was shown.
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_stuck_award_says_why_in_both_languages() {
         for (code, key) in crate::loyalty::AWARD_REFUSAL_CODES {
             let body = format!(r#"{{"error":"Conflict: x","code":"{code}"}}"#);
@@ -166,6 +167,7 @@ mod tests {
     /// The birthday-gift and stamp-track refusals a sale can meet are worded
     /// in both languages (the server's 409 codes).
     #[test]
+    #[cfg_attr(feature = "edition", ignore = "the edition: it has no loyalty")]
     fn a_gift_or_track_refusal_says_why_in_both_languages() {
         for code in [
             "LOYALTY_GIFT_NONE",

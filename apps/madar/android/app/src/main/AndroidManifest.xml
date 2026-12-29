@@ -6,6 +6,12 @@
     <!-- LAN discovery: NsdManager (bonsoir) + the core's mDNS. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <!-- A till that stays in the shop keeps running for the branch's other
+         devices with its screen off (HubService), only where the branch hub is
+         switched on. WAKE_LOCK is what a Wi-Fi lock needs. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Bluetooth Classic (SPP) receipt printing. The legacy BLUETOOTH /
          BLUETOOTH_ADMIN are capped at API 30; API 31+ uses the runtime
@@ -56,6 +62,10 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/usb_device_filter"/>
         </activity>
+        <service
+            android:name=".HubService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

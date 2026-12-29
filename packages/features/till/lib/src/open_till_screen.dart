@@ -27,6 +27,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show HubWayOn, askManagerWith;
 import 'package:feature_till/src/brand_panel.dart';
 import 'package:feature_till/src/till_notices.dart';
 import 'package:feature_till/src/till_providers.dart';
@@ -341,6 +343,14 @@ class _FormColumn extends ConsumerWidget {
                   icon: 'exclamationmark.circle',
                 ),
                 const SizedBox(height: Space.md),
+                HubWayOn(
+                  code: ref.watch(openTillProvider.select((s) => s.hubCode)),
+                  onDone: () => unawaited(
+                    ref
+                        .read(openTillProvider.notifier)
+                        .submit(reason: reason.text),
+                  ),
+                ),
               ] else
                 const SizedBox(height: Space.xl),
               // ── Primary action ────────────────────────────────────────────
@@ -625,6 +635,11 @@ class _OpeningForm extends ConsumerWidget {
               tone: ChipTone.danger,
               icon: 'exclamationmark.circle',
             ),
+          if (error != null)
+            HubWayOn(
+              code: ref.watch(openTillProvider.select((s) => s.hubCode)),
+              onDone: () => unawaited(notifier.submit(reason: reason.text)),
+            ),
           MadarButton(
             label: t('till.open_button'),
             glyph: MadarGlyph.wallet,
@@ -653,13 +668,26 @@ class _ElsewhereNotice extends ConsumerWidget {
       openTillProvider.select((s) => s.forceClosing),
     );
     if (elsewhere == null) return const SizedBox.shrink();
+    final bridge = ref.bridge;
     return TillElsewherePanel(
       elsewhere: elsewhere,
-      canForceClose: isManager,
+      canForceClose: isManager || mayForceClose(bridge),
       forceClosing: forceClosing,
       action: action,
       onForceClose: (reason) => unawaited(
-        ref.read(openTillProvider.notifier).forceCloseElsewhere(reason),
+        ref
+            .read(openTillProvider.notifier)
+            .forceCloseElsewhere(
+              reason,
+              askManager: (why) => askManagerWith(
+                context,
+                reason: why,
+                approve: (pin) => bridge.approveAct(
+                  approverPin: pin,
+                  capKey: Cap.tillForceClose,
+                ),
+              ),
+            ),
       ),
     );
   }
