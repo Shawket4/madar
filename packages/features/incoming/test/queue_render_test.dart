@@ -412,8 +412,12 @@ class _FakeBridge implements MadarBridge {
   int syncs = 0;
   void Function()? onSync;
 
+  /// Bills somebody in the shop is being paid for.
+  List<HubBillView> paying = const [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #hubBills) return paying;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -864,6 +868,38 @@ void main() {
     );
     expect(find.text('قبول'), findsOneWidget);
   });
+
+  // Whose hands the bill is in, with a till's own (long) name in it.
+  for (final (tag, size) in [('phone', _phone), ('ipad', _ipad)]) {
+    for (final arabic in [false, true]) {
+      final name = 'bills-paying-$tag-${arabic ? 'ar' : 'en'}';
+      testWidgets(name, (tester) async {
+        final words = coreWord('hub.being_paid', arabic: arabic).replaceAll(
+          '{device}',
+          arabic ? 'كاشير الدور اللي تحت' : 'the downstairs till',
+        );
+        await _shoot(
+          tester,
+          size: size,
+          theme: MadarTheme.light(),
+          name: name,
+          bridge: _FakeBridge(arabic: arabic, tickets: _tickets)
+            ..paying = [
+              HubBillView(
+                billKey: _tickets.first.id,
+                ticketId: _tickets.first.id,
+                state: 'being_paid',
+                here: false,
+                card: false,
+                words: words,
+              ),
+            ],
+          segment: QueueSegment.bills,
+        );
+        expect(find.text(words), findsOneWidget);
+      });
+    }
+  }
 
   testWidgets('Bills on a phone in Arabic', (tester) async {
     await _shoot(

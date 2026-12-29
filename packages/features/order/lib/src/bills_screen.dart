@@ -293,13 +293,10 @@ class _BillRow extends StatelessWidget {
       // What the party owes, as the server priced it — not the lines alone.
       minor: total > 0 ? total : null,
       currency: currency,
-      status: paying != null
-          ? MadarStatus(
-              paying!.words,
-              tone: MadarTone.warning,
-              glyph: MadarGlyph.lock,
-            )
-          : ready
+      // A sentence with a device's name in it: a line of its own, so a phone
+      // shows all of it and the bill keeps its status.
+      detail: paying?.words,
+      status: ready
           ? MadarStatus(
               orderWord(bridge, 'bill.ready'),
               tone: MadarTone.success,

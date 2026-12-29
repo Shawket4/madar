@@ -62,6 +62,7 @@ Future<_Recorder> _pumpDetail(
   required FloorTableStateView table,
   TicketView? ticket,
   bool canCharge = true,
+  String? paying,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 1200);
@@ -79,6 +80,7 @@ Future<_Recorder> _pumpDetail(
           locale: 'en',
           word: (k) => k,
           canCharge: canCharge,
+          paying: paying,
           onAction: rec.call,
         ),
       ),
@@ -118,6 +120,21 @@ void main() {
         'floor.action.openBill',
         'floor.action.unseat',
       ]);
+    });
+
+    testWidgets('a bill being paid on another till is said on its table', (
+      tester,
+    ) async {
+      final table = _table(status: 'seated');
+      await _pumpDetail(tester, table: table, ticket: _ticket());
+      expect(find.byKey(const ValueKey('floor.paying')), findsNothing);
+      await _pumpDetail(
+        tester,
+        table: table,
+        ticket: _ticket(),
+        paying: 'Being paid on Till 2',
+      );
+      expect(find.text('Being paid on Till 2'), findsOneWidget);
     });
 
     testWidgets('who sits there: a walk-in is not the party still to come', (
