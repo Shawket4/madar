@@ -17,11 +17,26 @@ use crate::{session, MadarCore};
 pub(crate) const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
+/// Both clocks go on together, and nothing looks at them in between. Moved
+/// alone, the one people set is a second ahead of the other at every turn: just
+/// what the rules still take for time, or a millisecond more and nobody was
+/// silent for that second, by how the two happen to round on this machine.
+fn a_second(core: &MadarCore) {
+    let both = || {
+        core.clock_skew_secs.fetch_add(1, Ordering::Relaxed);
+        core.hub.slept_ms.fetch_add(1_000, Ordering::Relaxed);
+    };
+    match core.hub_running() {
+        Some(hub) => hub.with(|_| both()),
+        None => both(),
+    }
+}
+
 /// Time passes on every device, a second at a time.
 pub(crate) async fn pass(cores: &[&MadarCore], seconds: i64) {
     for _ in 0..seconds {
         for core in cores {
-            core.clock_skew_secs.fetch_add(1, Ordering::Relaxed);
+            a_second(core);
             core.hub_tick();
         }
         // What was said crosses the links meanwhile.

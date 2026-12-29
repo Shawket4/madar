@@ -3,6 +3,8 @@
 // clock-in was marked "tracking off" and the manager told. The upgrade is
 // asked once, through the host; "Always" already, or asked before, asks
 // nothing.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:madar_staff/always_location.dart';
@@ -68,5 +70,27 @@ void main() {
     status = LocationPermission.deniedForever;
     expect(await make()(), isFalse);
     expect(asks, 0);
+  });
+
+  // Accepting the notice opens Home: both ask at once, and Android answers
+  // only one request.
+  test('two asks at once share one prompt, and both get the answer', () async {
+    var prompts = 0;
+    var answers = Completer<LocationPermission>();
+    final ask = SharedAsk(() {
+      prompts += 1;
+      return answers.future;
+    });
+    final notice = ask();
+    final home = ask();
+    expect(prompts, 1);
+    answers.complete(LocationPermission.whileInUse);
+    expect(await notice, LocationPermission.whileInUse);
+    expect(await home, LocationPermission.whileInUse);
+
+    // Answered: the next ask is a new one.
+    answers = Completer()..complete(LocationPermission.always);
+    expect(await ask(), LocationPermission.always);
+    expect(prompts, 2);
   });
 }

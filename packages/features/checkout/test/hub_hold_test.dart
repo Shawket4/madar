@@ -413,7 +413,7 @@ void main() {
       final hub = _Hub()..no.add(_no(code, 'No'));
       await _open(tester, hub);
       expect(_barOn(tester), isFalse);
-      expect(find.text(coreWord('staff.try_again')), findsOneWidget);
+      expect(find.text(coreWord('metrics.retry')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('charge.hub.act')));
       await settleCharge(tester);
       expect(hub.asked, ['charge', 'charge']);

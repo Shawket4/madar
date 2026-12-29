@@ -84,6 +84,9 @@ jobs:
       - name: Its till reads every answer its server sends
         run: python3 tool/edition/test_answers.py
 
+      - name: Labels in keys and signatures keep their bytes
+        run: python3 tool/edition/test_labels.py
+
       # Laid out and read, not built: nothing it does not have in our own code of the kitchen screens' app.
       - name: The kitchen app's build tree
         run: |

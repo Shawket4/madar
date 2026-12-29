@@ -46,6 +46,7 @@ final class ErrorCode {
     'ACTIVATION_CODE_OTHER_APP',
   );
   static const aCTIVATIONCODEUSED = ErrorCode._('ACTIVATION_CODE_USED');
+  static const aCTPERSONMISMATCH = ErrorCode._('ACT_PERSON_MISMATCH');
   static const aDDONONPAID = ErrorCode._('ADDON_ON_PAID');
   static const aDJUSTMENTKINDINVALID = ErrorCode._('ADJUSTMENT_KIND_INVALID');
   static const aDJUSTMENTNOTFOUND = ErrorCode._('ADJUSTMENT_NOT_FOUND');
@@ -78,6 +79,7 @@ final class ErrorCode {
   static const bATCHTOOLARGE = ErrorCode._('BATCH_TOO_LARGE');
   static const bILLMIXEDSUPPLIERS = ErrorCode._('BILL_MIXED_SUPPLIERS');
   static const bILLNEEDSAPPROVAL = ErrorCode._('BILL_NEEDS_APPROVAL');
+  static const bILLNOTOPEN = ErrorCode._('BILL_NOT_OPEN');
   static const bILLONHOLD = ErrorCode._('BILL_ON_HOLD');
   static const bOMCYCLE = ErrorCode._('BOM_CYCLE');
   static const bOMEMPTY = ErrorCode._('BOM_EMPTY');
@@ -104,6 +106,8 @@ final class ErrorCode {
   static const bOOKINGTOOFAR = ErrorCode._('BOOKING_TOO_FAR');
   static const bOOKINGTOOSOON = ErrorCode._('BOOKING_TOO_SOON');
   static const bRANCHESREQUIRED = ErrorCode._('BRANCHES_REQUIRED');
+  static const bRANCHHUBNOTREADY = ErrorCode._('BRANCH_HUB_NOT_READY');
+  static const bRANCHHUBOFF = ErrorCode._('BRANCH_HUB_OFF');
   static const bRANCHINUSE = ErrorCode._('BRANCH_IN_USE');
   static const bRANCHNOTFOUND = ErrorCode._('BRANCH_NOT_FOUND');
   static const bRANCHNOLOCATION = ErrorCode._('BRANCH_NO_LOCATION');
@@ -246,6 +250,12 @@ final class ErrorCode {
   static const hANDINCHANGED = ErrorCode._('HAND_IN_CHANGED');
   static const hANDINOVER = ErrorCode._('HAND_IN_OVER');
   static const hANDINSHORT = ErrorCode._('HAND_IN_SHORT');
+  static const hUBASKBUSY = ErrorCode._('HUB_ASK_BUSY');
+  static const hUBGENERATIONTOOHIGH = ErrorCode._('HUB_GENERATION_TOO_HIGH');
+  static const hUBKEYTAKEN = ErrorCode._('HUB_KEY_TAKEN');
+  static const hUBMAILTOOLARGE = ErrorCode._('HUB_MAIL_TOO_LARGE');
+  static const hUBNOTASLISTED = ErrorCode._('HUB_NOT_AS_LISTED');
+  static const hUBPUSHTOOLARGE = ErrorCode._('HUB_PUSH_TOO_LARGE');
   static const iDEMPOTENCYKEYREUSED = ErrorCode._('IDEMPOTENCY_KEY_REUSED');
   static const iDENTITYCHOICEREQUIRED = ErrorCode._('IDENTITY_CHOICE_REQUIRED');
   static const iDENTITYLOCKEDAFTERMERGE = ErrorCode._(
@@ -258,6 +268,7 @@ final class ErrorCode {
   static const iNGREDIENTINUSE = ErrorCode._('INGREDIENT_IN_USE');
   static const iNGREDIENTNAMEARCHIVED = ErrorCode._('INGREDIENT_NAME_ARCHIVED');
   static const iNGREDIENTNAMETAKEN = ErrorCode._('INGREDIENT_NAME_TAKEN');
+  static const kEPTFORREVIEW = ErrorCode._('KEPT_FOR_REVIEW');
   static const kITCHENCLOSED = ErrorCode._('KITCHEN_CLOSED');
   static const lASTBRANCH = ErrorCode._('LAST_BRANCH');
   static const lASTOWNER = ErrorCode._('LAST_OWNER');
@@ -328,13 +339,18 @@ final class ErrorCode {
   static const mODULEOFF = ErrorCode._('MODULE_OFF');
   static const nAMEREQUIRED = ErrorCode._('NAME_REQUIRED');
   static const nAMETAKEN = ErrorCode._('NAME_TAKEN');
+  static const nEVERTHEHUB = ErrorCode._('NEVER_THE_HUB');
   static const nOTHINGTOBILL = ErrorCode._('NOTHING_TO_BILL');
   static const nOTHINGTOCOMBINE = ErrorCode._('NOTHING_TO_COMBINE');
   static const nOTANEMPLOYEE = ErrorCode._('NOT_AN_EMPLOYEE');
+  static const nOTAHUBPUSH = ErrorCode._('NOT_A_HUB_PUSH');
+  static const nOTAQUESTION = ErrorCode._('NOT_A_QUESTION');
   static const nOTARUNNINGLINE = ErrorCode._('NOT_A_RUNNING_LINE');
+  static const nOTBYMAIL = ErrorCode._('NOT_BY_MAIL');
   static const nOTCLOCKEDIN = ErrorCode._('NOT_CLOCKED_IN');
   static const nOTIMPLEMENTED = ErrorCode._('NOT_IMPLEMENTED');
   static const nOTROSTERED = ErrorCode._('NOT_ROSTERED');
+  static const nOTTHEHUB = ErrorCode._('NOT_THE_HUB');
   static const nOTWAIVED = ErrorCode._('NOT_WAIVED');
   static const nOTYOURBRANCH = ErrorCode._('NOT_YOUR_BRANCH');
   static const nOBRANCHYET = ErrorCode._('NO_BRANCH_YET');
@@ -567,6 +583,7 @@ final class ErrorCode {
   static const tILLSTILLOPEN = ErrorCode._('TILL_STILL_OPEN');
   static const tIMESBOTHORNEITHER = ErrorCode._('TIMES_BOTH_OR_NEITHER');
   static const tOKENEXPIRED = ErrorCode._('TOKEN_EXPIRED');
+  static const tOOLATETORESTORE = ErrorCode._('TOO_LATE_TO_RESTORE');
   static const tOOMANYHASHES = ErrorCode._('TOO_MANY_HASHES');
   static const tRANSFERCANCELLED = ErrorCode._('TRANSFER_CANCELLED');
   static const tRANSFERCHANGED = ErrorCode._('TRANSFER_CHANGED');
@@ -636,6 +653,7 @@ final class ErrorCode {
     aCTIVATIONCODEINVALID,
     aCTIVATIONCODEOTHERAPP,
     aCTIVATIONCODEUSED,
+    aCTPERSONMISMATCH,
     aDDONONPAID,
     aDJUSTMENTKINDINVALID,
     aDJUSTMENTNOTFOUND,
@@ -664,6 +682,7 @@ final class ErrorCode {
     bATCHTOOLARGE,
     bILLMIXEDSUPPLIERS,
     bILLNEEDSAPPROVAL,
+    bILLNOTOPEN,
     bILLONHOLD,
     bOMCYCLE,
     bOMEMPTY,
@@ -688,6 +707,8 @@ final class ErrorCode {
     bOOKINGTOOFAR,
     bOOKINGTOOSOON,
     bRANCHESREQUIRED,
+    bRANCHHUBNOTREADY,
+    bRANCHHUBOFF,
     bRANCHINUSE,
     bRANCHNOTFOUND,
     bRANCHNOLOCATION,
@@ -804,6 +825,12 @@ final class ErrorCode {
     hANDINCHANGED,
     hANDINOVER,
     hANDINSHORT,
+    hUBASKBUSY,
+    hUBGENERATIONTOOHIGH,
+    hUBKEYTAKEN,
+    hUBMAILTOOLARGE,
+    hUBNOTASLISTED,
+    hUBPUSHTOOLARGE,
     iDEMPOTENCYKEYREUSED,
     iDENTITYCHOICEREQUIRED,
     iDENTITYLOCKEDAFTERMERGE,
@@ -812,6 +839,7 @@ final class ErrorCode {
     iNGREDIENTINUSE,
     iNGREDIENTNAMEARCHIVED,
     iNGREDIENTNAMETAKEN,
+    kEPTFORREVIEW,
     kITCHENCLOSED,
     lASTBRANCH,
     lASTOWNER,
@@ -864,13 +892,18 @@ final class ErrorCode {
     mODULEOFF,
     nAMEREQUIRED,
     nAMETAKEN,
+    nEVERTHEHUB,
     nOTHINGTOBILL,
     nOTHINGTOCOMBINE,
     nOTANEMPLOYEE,
+    nOTAHUBPUSH,
+    nOTAQUESTION,
     nOTARUNNINGLINE,
+    nOTBYMAIL,
     nOTCLOCKEDIN,
     nOTIMPLEMENTED,
     nOTROSTERED,
+    nOTTHEHUB,
     nOTWAIVED,
     nOTYOURBRANCH,
     nOBRANCHYET,
@@ -1089,6 +1122,7 @@ final class ErrorCode {
     tILLSTILLOPEN,
     tIMESBOTHORNEITHER,
     tOKENEXPIRED,
+    tOOLATETORESTORE,
     tOOMANYHASHES,
     tRANSFERCANCELLED,
     tRANSFERCHANGED,
