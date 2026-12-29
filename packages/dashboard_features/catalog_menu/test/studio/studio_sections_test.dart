@@ -880,6 +880,27 @@ void main() {
       await h.flushTimers();
     });
 
+    testWidgets('how many may be picked, left empty or not a number, is '
+        'refused, never saved as before', (tester) async {
+      final h = await pumpStudio(tester);
+      Finder count(String key) => find.descendant(
+        of: groupCard('extras'),
+        matching: find.bySemanticsLabel(h.t(key)),
+      );
+      await pickRule(h, 'Extras', 'Between');
+      for (final (box, typed) in [
+        ('choices.options.least', ''),
+        ('choices.options.most', 'two'),
+      ]) {
+        await h.enterText(count(box), typed);
+        await tapSave(h);
+        await h.expectToast(h.t('inputs.unreadable'));
+        await h.enterText(count(box), '2');
+      }
+      expect(h.server.callsTo(groupsT, method: 'PUT'), isEmpty);
+      await h.flushTimers();
+    });
+
     testWidgets('M0 Min above Max: an inline error, nothing written; '
         'fixed, it saves', (tester) async {
       final h = await pumpStudio(tester);

@@ -368,6 +368,10 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     final attached = _attached;
     final rows = _rows;
 
+    if (attached.any(attachUnreadable)) {
+      DashToast.error(context, t('inputs.unreadable'));
+      return;
+    }
     if (studioMinOverMax(attached, _doseGroupIds())) {
       DashToast.error(context, t('choices.problem.pick_min_above_max'));
       return;

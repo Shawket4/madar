@@ -42,8 +42,8 @@ String choiceName(Translator t, GroupOut g) {
 /// How many a customer picks, from what is stored: "required" with a least of
 /// 0 is a least of 1 (the till's own reading), so the rule says one thing once.
 DraftPick pickOf({
-  required int min,
-  required int? max,
+  required num min,
+  required num? max,
   required bool isRequired,
 }) => DraftPick(min: isRequired && min < 1 ? 1 : min, max: max);
 

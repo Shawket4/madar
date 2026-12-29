@@ -264,6 +264,12 @@ class _ChoiceEditorDialogState extends ConsumerState<ChoiceEditorDialog> {
                   ),
               ],
             ),
+          if (ctl.unreadable)
+            Text(
+              t('inputs.unreadable'),
+              key: const ValueKey('choice-unreadable'),
+              style: DashType.small.copyWith(color: c.errorText),
+            ),
           // Enter in a field of a step is not "Save the whole choice".
           Focus(
             canRequestFocus: false,

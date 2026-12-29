@@ -217,7 +217,7 @@ class StepOptions extends ConsumerWidget {
                       grouped: false,
                       semanticLabel: t('choices.options.between'),
                       onChanged: (v) => setPick(
-                        DraftPick(min: (v ?? 0).round(), max: pick.max),
+                        DraftPick(min: dashWhole(v) ?? 0, max: pick.max),
                       ),
                     ),
                   ),
@@ -237,7 +237,7 @@ class StepOptions extends ConsumerWidget {
                       emptyLabel: t('choices.options.noMax'),
                       semanticLabel: t('choices.options.and'),
                       onChanged: (v) =>
-                          setPick(DraftPick(min: pick.min, max: v?.round())),
+                          setPick(DraftPick(min: pick.min, max: dashWhole(v))),
                     ),
                   ),
                 ],

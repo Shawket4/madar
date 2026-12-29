@@ -199,6 +199,28 @@ void main() {
     expect(inside(list, find.text(people[1]['name']! as String)), findsNothing);
   });
 
+  testWidgets('hours a bill is old after, left empty or not a number, are '
+      'refused, never saved as before', (tester) async {
+    final m = _backend();
+    final h = await _pump(tester, m);
+    final hours = inside(
+      _key('old-bills-${SeedIds.zamalek}'),
+      find.byType(EditableText),
+    );
+    for (final typed in ['', '9 hours']) {
+      await h.enterText(hours, typed);
+      await h.tap(saveButton);
+      await h.expectToast(h.t('inputs.unreadable'));
+    }
+    expect(m.server.callsTo(_branch, method: 'PATCH'), isEmpty);
+    await h.enterText(hours, '9');
+    await h.tap(saveButton);
+    await h.expectToast('Saved');
+    expect(m.server.callsTo(_branch, method: 'PATCH').single.body, {
+      'old_bill_hours': 9,
+    });
+  });
+
   testWidgets('a refusal names the branch and keeps what is still to save', (
     tester,
   ) async {

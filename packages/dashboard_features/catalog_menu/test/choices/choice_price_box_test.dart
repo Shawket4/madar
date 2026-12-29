@@ -89,4 +89,30 @@ void main() {
     await _typeKeys(h, 'choice-price-0', '7');
     expect(await _saved(h), 700);
   });
+
+  testWidgets('Save waits while "how many" or an amount cannot be read', (
+    tester,
+  ) async {
+    final h = await pumpChoices(
+      tester,
+      path: '/menu/groups?edit=${MenuSeedIds.group('milk')}',
+    );
+    await press(h, 'choice-review-edit-options');
+    await h.tap(find.text(h.t('choices.options.between')));
+    for (final (box, typed) in [
+      ('choice-pick-min', ''),
+      ('choice-pick-max', 'two'),
+    ]) {
+      await typeIn(h, box, typed);
+      await previewSettles(h);
+      expect(canPress(h, 'choice-save'), isFalse, reason: box);
+      expect(find.text(h.t('inputs.unreadable')), findsOneWidget);
+      await typeIn(h, box, box == 'choice-pick-min' ? '1' : '2');
+    }
+    await previewSettles(h);
+    await press(h, 'choice-save');
+    final put = h.server.callsTo('/choices/{id}', method: 'PUT').single;
+    expect(bodyOf(put)['pick'], {'min': 1, 'max': 2});
+    await h.tester.pump(const Duration(seconds: 5));
+  });
 }

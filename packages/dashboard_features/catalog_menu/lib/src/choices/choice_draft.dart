@@ -148,8 +148,9 @@ class DraftPick {
         PickPreset.between => DraftPick(min: min, max: max),
       };
 
-  final int min;
-  final int? max;
+  /// NaN when its box could not read it ([ChoiceDraft.readable]).
+  final num min;
+  final num? max;
 
   /// The radio this rule reads as.
   PickPreset get preset {
@@ -1107,9 +1108,22 @@ class ChoiceDraft {
   /// choice that has typed anything is left to the caller).
   Set<DraftStep> changedSteps(ChoiceDraft base) => {
     for (final s in DraftStep.values)
-      if (s != DraftStep.review &&
-          jsonEncode(_part(s)) != jsonEncode(base._part(s)))
-        s,
+      if (s != DraftStep.review && _sig(_part(s)) != _sig(base._part(s))) s,
+  };
+
+  // JSON has no word for a number a box could not read (NaN).
+  static String _sig(Object? part) =>
+      jsonEncode(part, toEncodable: (o) => '$o');
+
+  /// No box holds a number it could not read (NaN): only then can the draft
+  /// be sent.
+  bool get readable => _finite(toJson());
+
+  static bool _finite(Object? v) => switch (v) {
+    num() => v.isFinite,
+    List() => v.every(_finite),
+    Map() => v.values.every(_finite),
+    _ => true,
   };
 
   /// Whether anything differs from [base].
