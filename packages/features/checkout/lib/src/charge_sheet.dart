@@ -127,6 +127,7 @@ Future<ChargeOutcome?> showCharge(
   // The bill is this device's while the sheet is up, where the shop has a main
   // device.
   final bill = container.listen(hubHoldProvider, (_, _) {});
+  final bridge = container.read(bridgeProvider);
   final session = container.read(checkoutProvider.notifier);
   final presented = session.present();
   // A payment is being taken from here until the money has landed or the
@@ -166,7 +167,7 @@ Future<ChargeOutcome?> showCharge(
     outcome ??= await session.settledOutcome(presented);
   } finally {
     if (outcome == null) {
-      letGo = hubLetGoOf(container.read(bridgeProvider), target);
+      letGo = hubLetGoOf(bridge, target);
     }
     bill.close();
     session.putAway(presented);
@@ -176,7 +177,6 @@ Future<ChargeOutcome?> showCharge(
   // A card payment had started: what the machine did decides, and closing the
   // sheet does not.
   if (!letGo && context.mounted) {
-    final bridge = container.read(bridgeProvider);
     final nothing = await showMadarConfirm(
       context,
       title: chargeTr(bridge, 'hub.check_machine'),
@@ -943,6 +943,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
         final short = height < _chargeScrollsAsOneBelow;
         const gap = SizedBox(height: Space.lg);
         final foot = <Widget>[
+          // Pinned with the bar: money is not taken for a bill another till is
+          // being paid for, so it must be read without scrolling.
+          if (hubNote != null) ...[gap, hubNote],
           gap,
           bar,
           if (oneMethod != null) ...[gap, oneMethod],
@@ -974,7 +977,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                             IgnorePointer(ignoring: paying, child: quiet),
                           if (tender.isNotEmpty) lockedTender(Space.lg),
                           ?error,
-                          ?hubNote,
                         ],
                       ),
                       if (short) ...foot,

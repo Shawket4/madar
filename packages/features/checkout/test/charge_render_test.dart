@@ -386,6 +386,8 @@ class _FakeBridge implements MadarBridge {
     this.tracks = false,
     this.gift = false,
     this.pick = kTellerPickOff,
+    this.hubSays,
+    this.hubSeconds,
     List<PaymentMethodView>? methods,
   }) : methods = methods ?? _methods;
 
@@ -415,8 +417,28 @@ class _FakeBridge implements MadarBridge {
   /// to stand up a shop with many, long, and Arabic-named methods.
   final List<PaymentMethodView> methods;
 
+  /// The main device refuses this bill, with its `state` as the code.
+  final HubBillView? hubSays;
+  final int? hubSeconds;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    if (hubSays case final bill?) {
+      switch (invocation.memberName) {
+        case #hubStatus:
+          return const HubStatusView(on: true, here: false, ready: true);
+        case #hubBills:
+          return [bill];
+        case #hubStartingSeconds:
+          return hubSeconds;
+        case #hubCharge:
+          return Future<void>.error(
+            MadarError.forbidden(resource: bill.state, action: bill.words),
+          );
+        case #hubLetGo:
+          return null;
+      }
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     // A branch that does not ask who's serving unless the scene says so.
@@ -1223,6 +1245,73 @@ ChargeOutcome _queuedOutcome() => ChargeOutcome(
 
 void main() {
   setUpAll(_loadFonts);
+
+  // The bill is another till's, or its payment has to be looked at: why Charge
+  // waits and the way out of it, on a phone and a tablet, in both languages.
+  for (final (name, code, key, wayOut, seconds) in [
+    ('paying', 'HUB_BEING_PAID', 'hub.being_paid', null, null),
+    ('gone', 'HUB_BEING_PAID', 'hub.being_paid', 'release', null),
+    (
+      'card',
+      'HUB_PAYMENT_UNKNOWN',
+      'hub.payment_unknown',
+      'check_machine',
+      null,
+    ),
+    ('check', 'HUB_CHECK_FIRST', 'hub.check_first', null, null),
+    ('starting', 'HUB_NOT_READY', 'hub.not_ready', null, 12),
+  ]) {
+    for (final (device, size) in [('phone', _phone), ('ipad', _ipad)]) {
+      for (final rtl in [false, true]) {
+        final shot = 'charge-hub-$name-$device-${rtl ? 'ar' : 'en'}';
+        testWidgets(shot, (tester) async {
+          final bridge = _FakeBridge(
+            rtl: rtl,
+            hubSeconds: seconds,
+            hubSays: HubBillView(
+              billKey: _ticket.id,
+              ticketId: _ticket.id,
+              state: code,
+              here: false,
+              card: false,
+              wayOut: wayOut,
+              words: coreWord(
+                key,
+                arabic: rtl,
+              ).replaceAll('{device}', rtl ? 'الدرج ٢' : 'Till 2'),
+            ),
+          );
+          await _mount(tester, size: size, bridge: bridge, rtl: rtl);
+          unawaited(
+            showCharge(
+              tester.element(find.byType(_Host)),
+              ChargeTarget.bill(_ticket, tableLabel: 'T5'),
+              presentDoneCard: false,
+            ),
+          );
+          await _settle(tester);
+          await _pickCash(tester);
+          // Read without scrolling: money is taken by what it says.
+          expect(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('charge.hub')),
+                  matching: find.byType(NoticeBanner),
+                )
+                .hitTestable(),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget<MadarMoneyBar>(find.byType(MadarMoneyBar)).enabled,
+            isFalse,
+          );
+          await _capture(tester, shot);
+          Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+          await _settle(tester);
+        });
+      }
+    }
+  }
 
   testWidgets('a discount picked on a BILL moves the due', (tester) async {
     final bridge = _FakeBridge();

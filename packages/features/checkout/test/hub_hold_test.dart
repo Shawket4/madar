@@ -2,8 +2,6 @@
 // sheet is up, let go when it closes, and never charged while another till is
 // being paid for it. And in every other shop: not one word asked of it.
 
-import 'dart:async';
-
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
