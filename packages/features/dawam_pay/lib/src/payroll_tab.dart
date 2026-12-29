@@ -106,16 +106,13 @@ class _PayrollTabState extends ConsumerState<PayrollTab> {
               onTap: () => setState(() => _periodId = null),
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${dayMonth(p.start)} – ${dayMonth(p.end)}',
-                style: MadarType.h2,
-              ),
-            ),
-            MadarStatusPill(status),
-          ],
+        MadarLineEnds(
+          spacing: 0,
+          start: Text(
+            '${dayMonth(p.start)} – ${dayMonth(p.end)}',
+            style: MadarType.h2,
+          ),
+          end: MadarStatusPill(status),
         ),
         LayoutBuilder(
           builder: (context, box) {
