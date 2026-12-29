@@ -125,8 +125,17 @@ class BasiraController extends Notifier<BasiraState> {
   /// cache: the web reads a conversation fresh on every press.
   (String, Future<wire.ConversationDetail>, DateTime)? _warm;
 
+  /// Counts the shops looked at: a read made for the last one is dropped.
+  int _shop = 0;
+
   @override
   BasiraState build() {
+    // Another shop starts the page again: its own list, none of the last
+    // one's conversations.
+    ref.watch(orgIdProvider);
+    _shop++;
+    _openSeq++;
+    _warm = null;
     ref.onDispose(() => _abort(dispose: true));
     Future.microtask(() {
       if (ref.mounted) refreshList();
@@ -147,20 +156,23 @@ class BasiraController extends Notifier<BasiraState> {
   /// The 30 most recent conversations (REP-BAS-003/017). A failure leaves the
   /// list as it was and toasts; with no list held, it says so in its place.
   Future<void> refreshList() async {
+    final shop = _shop;
     if (state.listError != null) {
       _set((s) => s.copyWith(listError: null, loadingList: true));
     }
     try {
       final list = await _ai.listConversations(limit: 30);
+      if (shop != _shop) return;
       _set((s) => s.copyWith(conversations: list.conversations));
     } on Object catch (e) {
+      if (shop != _shop) return;
       if (state.conversations.isEmpty) {
         _set((s) => s.copyWith(listError: e));
       } else {
         _toast(e);
       }
     } finally {
-      _set((s) => s.copyWith(loadingList: false));
+      if (shop == _shop) _set((s) => s.copyWith(loadingList: false));
     }
   }
 
