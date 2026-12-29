@@ -458,7 +458,7 @@ const _movements = <CashMovementView>[
     id: 'cm-1',
     kind: 'pay_out',
     amountMinor: -9000,
-    note: 'Milk, Seoudi',
+    note: 'Milk, Blue Door',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
   ),

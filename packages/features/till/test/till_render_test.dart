@@ -249,7 +249,7 @@ const _movements = <CashMovementView>[
     id: 'cm-1',
     kind: 'pay_out',
     amountMinor: -9000,
-    note: 'Seoudi',
+    note: 'Blue Door',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
     payoutType: 'stock_purchase',
@@ -1174,7 +1174,7 @@ void main() {
       const Size(1000, 600),
       1.0,
       false,
-      ['Seoudi'],
+      ['Blue Door'],
     ),
     (
       'when a past till opened, on a narrow tablet',
@@ -1344,7 +1344,7 @@ void main() {
       // A typed pay-out in the list leads with its type and item.
       expect(
         find.textContaining(
-          '${w('cash.payout_type.stock_purchase')} · Milk · Seoudi',
+          '${w('cash.payout_type.stock_purchase')} · Milk · Blue Door',
         ),
         findsOneWidget,
       );
