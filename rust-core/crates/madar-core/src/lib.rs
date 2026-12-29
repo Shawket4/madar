@@ -4898,7 +4898,10 @@ impl LanBridge {
         // now, not when the void lands.
         if let Some(op) = &e.replay_op {
             let off = called_off_by(&self.store, &self.branch_id, op);
-            lan_kds_call_off(&self.store, &self.branch_id, &off);
+            if !off.is_empty() {
+                lan_kds_call_off(&self.store, &self.branch_id, &off);
+                self.store.emit_changes([changes::KITCHEN]);
+            }
         }
         if announce {
             if let Some(l) = self
