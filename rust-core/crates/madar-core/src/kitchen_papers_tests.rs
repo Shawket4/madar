@@ -622,6 +622,48 @@ async fn a_voided_sale_calls_off_what_the_kitchen_was_given() {
     assert_eq!(now(&core, true), []);
 }
 
+/// Two of three colas were sent ahead: the paper after the receipt asks for one,
+/// and a void calls off three. A note changed since says so, and is no food.
+#[tokio::test]
+async fn a_sales_paper_asks_only_for_what_the_kitchen_has_not_had() {
+    let core = device("till").await;
+    let brand = PrinterBrand::Epson;
+    let lines = sale(&core, &["cola"]);
+    let key = lines[0].key.clone();
+    core.cart_set_qty(None, key.clone(), 2).unwrap();
+    core.cart_kitchen_chit(None, None, None, false, 42, brand, None)
+        .unwrap();
+    core.cart_mark_kitchen_sent(None).unwrap();
+    let keep = |id: &str| {
+        let (lines, left) = (
+            core.cart_lines(None).unwrap(),
+            core.cart_lines_unsent_to_kitchen(None).unwrap(),
+        );
+        core.keep_sale_papers(id.into(), None, lines, left, None, false, None, None, None)
+            .unwrap();
+        core.kitchen_papers_to_print(42, brand, true)
+    };
+    core.cart_set_qty(None, key.clone(), 3).unwrap();
+    let papers = keep("sale-1");
+    assert_eq!(papers.len(), 1);
+    assert_eq!(papers[0].chit.chit.items[0].qty, 1);
+    assert_eq!(papers[0].chit.chit.mark, None);
+    core.kitchen_paper_printed(papers[0].id.clone());
+    core.cancel_sale_papers("sale-1");
+    let off = core.kitchen_papers_to_print(42, brand, true);
+    let off = off.iter().flat_map(|p| &p.chit.chit.items).map(|i| i.qty);
+    assert_eq!(off.sum::<i64>(), 3);
+
+    core.cart_set_qty(None, key.clone(), 2).unwrap();
+    core.cart_set_line_kitchen_note(None, key, some("nuts"))
+        .unwrap();
+    let papers = keep("sale-2");
+    assert_eq!(papers.len(), 1);
+    let slip = &papers[0].chit.chit;
+    assert!(slip.mark.as_deref().unwrap().starts_with("NOTE CHANGED"));
+    assert!(slip.items[0].note.as_deref().unwrap().contains("nuts"));
+}
+
 /// A void slip is read across a pass: its word is the largest thing on it.
 #[test]
 fn the_mark_is_large_and_over_the_table() {

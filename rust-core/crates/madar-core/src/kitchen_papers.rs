@@ -502,7 +502,7 @@ impl MadarCore {
             .into_iter()
             .map(|p| {
                 let mut slip = p.slip;
-                let mut marks = Vec::new();
+                let mut marks: Vec<String> = slip.mark.take().into_iter().collect();
                 if p.kind == Kind::Cancelled {
                     marks.push(i18n::tr(&loc, "kitchen.slip_cancelled"));
                 }
@@ -589,8 +589,9 @@ impl MadarCore {
     }
 
     /// A counter sale's papers, once it has landed. `lines` are the whole sale;
-    /// the ones not in `unsent` the kitchen already had ("Send to kitchen"),
-    /// so they are remembered as printed and only a void speaks of them. Empty
+    /// what is not in `unsent` the kitchen already had ("Send to kitchen"), so it
+    /// is remembered as printed and only a void speaks of it. Of a line it had
+    /// some of, or had with another note, `unsent` has that part alone. Empty
     /// when this till prints no chits by itself.
     #[allow(
         clippy::too_many_arguments,
@@ -611,8 +612,27 @@ impl MadarCore {
         let act = self.sale_act(&order_id);
         let (now, by) = (self.corrected_now_ms(), self.lan_device_id());
         let mut new = Vec::new();
+        let changed = i18n::tr(&self.current_locale(), "kitchen.slip_note_changed")
+            .replace("{time}", &self.chit_time());
+        let mut parts = Vec::new();
         for (line, l) in lines.into_iter().enumerate() {
-            let printed = !unsent.iter().any(|u| u.key == l.key);
+            let left: Vec<_> = unsent.iter().filter(|u| u.key == l.key).cloned().collect();
+            let mut had = l.clone();
+            had.qty -= left.iter().map(|u| u.qty).sum::<i64>();
+            for u in left {
+                // Not food: it is there already, with another note.
+                let mark = (u.kitchen_note != l.kitchen_note).then(|| changed.clone());
+                parts.push((line, u, false, mark));
+            }
+            if had.qty > 0 {
+                parts.push((line, had, true, None));
+            }
+        }
+        let mut last = None;
+        let mut part = 0;
+        for (line, l, printed, mark) in parts {
+            part = if last == Some(line) { part + 1 } else { 0 };
+            last = Some(line);
             let (item_id, name, size, qty) = (
                 l.item_id.clone(),
                 l.name.clone(),
@@ -633,8 +653,16 @@ impl MadarCore {
             )?;
             for (dish, c) in chits.into_iter().enumerate() {
                 let printer = c.target.host.as_deref().unwrap_or("till");
+                // A line in two parts has two papers for one printer.
+                let of = if part == 0 {
+                    String::new()
+                } else {
+                    format!("+{part}")
+                };
+                let mut slip = c.chit;
+                slip.mark.clone_from(&mark);
                 new.push(Paper {
-                    id: format!("{act}:{line}.{dish}@{printer}"),
+                    id: format!("{act}:{line}.{dish}{of}@{printer}"),
                     act: act.clone(),
                     kind: Kind::Make,
                     bill: None,
@@ -644,7 +672,7 @@ impl MadarCore {
                     name: name.clone(),
                     size: size.clone(),
                     qty,
-                    slip: c.chit,
+                    slip,
                     target: c.target,
                     needed: true,
                     by: by.clone(),

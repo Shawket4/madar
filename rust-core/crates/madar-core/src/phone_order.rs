@@ -289,7 +289,7 @@ impl MadarCore {
         let key = cart::kitchen_key_or_new(&self.store, None)?;
         let ring = Ring {
             key,
-            unsent: cart::lines_unsent_to_kitchen(&self.store, None)?,
+            unsent: self.unsent_to_kitchen(None)?,
             kitchen_notes: receipt::top_notes(
                 order_note.clone(),
                 cart::kitchen_note(&self.store, None)?,

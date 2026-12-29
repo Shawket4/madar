@@ -2485,8 +2485,7 @@ pub struct CartLineChit {
 pub struct CartKitchenChit {
     pub slip: KitchenSlip,
     /// The cart-level kitchen note, if any (never the order note, never the
-    /// receipt) — surfaced separately so the host can clear it after print
-    /// without re-deriving it from `slip.top_notes`.
+    /// receipt).
     pub cart_note: Option<String>,
     pub bytes: Vec<u8>,
     pub preview: Vec<ChitLineView>,

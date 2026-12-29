@@ -6861,6 +6861,26 @@ impl MadarCore {
         (recipe, steps)
     }
 
+    /// The time a kitchen paper made now carries.
+    fn chit_time(&self) -> String {
+        timefmt::format(
+            &self.store,
+            &self.corrected_now().rfc3339(),
+            timefmt::TimeStyle::Time,
+            &self.current_locale(),
+        )
+    }
+
+    /// The cart's lines the kitchen has not had yet, as its papers word them.
+    pub(crate) fn unsent_to_kitchen(
+        &self,
+        table_id: Option<&str>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        let loc = self.current_locale();
+        let again = i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &self.chit_time());
+        Ok(cart::unsent_to_kitchen(&self.store, table_id, &loc, &again)?.all())
+    }
+
     /// Shared by [`Self::cart_line_chit`] and [`Self::cart_kitchen_chit`]: one
     /// line, resolved and rendered with the kitchen chit renderer, routed and
     /// worded exactly the same way whichever button asked for it. Same
@@ -7168,9 +7188,9 @@ impl MadarCore {
 
     /// The WHOLE cart as ONE continuous kitchen slip — one header, the order
     /// note and the cart-level kitchen note once at the top, then every
-    /// line with only its own note. After one printed, the next has what was
-    /// added since only. It changes nothing about checkout/fire printing, and
-    /// nothing is marked sent.
+    /// line with only its own note. After one printed, the next has only what was
+    /// added since, and the dishes whose note changed, which say so. It changes
+    /// nothing about checkout/fire printing, and nothing is marked sent.
     ///
     /// Printed to the device's own till printer — a whole-cart copy is a
     /// backup/manual pass, not a per-station routing decision, so it does
@@ -7193,33 +7213,21 @@ impl MadarCore {
         till_brand: receipt::PrinterBrand,
         sold_by: Option<String>,
     ) -> Result<receipt::CartKitchenChit, CoreError> {
-        let loc = self.current_locale();
-        let at = timefmt::format(
-            &self.store,
-            &self.corrected_now().rfc3339(),
-            timefmt::TimeStyle::Time,
-            &loc,
-        );
+        let (loc, at) = (self.current_locale(), self.chit_time());
+        let marked = |key: &str| i18n::tr(&loc, key).replace("{time}", &at);
+        let again = marked("kitchen.slip_reprint");
+        cart::chit_built(&self.store, table_id.as_deref())?;
         // After a change, only what the kitchen has no paper of; the whole order
         // again, asked for on purpose, says that it is a copy.
-        let copy = || i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &at);
-        let mut lines = cart::lines_not_on_paper(&self.store, table_id.as_deref())?;
+        let left = cart::not_on_paper(&self.store, table_id.as_deref(), &loc, &again)?;
+        let only_notes = left.new.is_empty();
+        let mut lines = left.all();
         let mut mark = None;
         if lines.is_empty() {
             lines = cart::lines(&self.store, table_id.as_deref())?;
-            mark = (!lines.is_empty()).then(copy);
-        } else {
-            // A note written since on a dish that is on paper already goes with
-            // the rest, and says the dish is not asked for again.
-            for mut l in cart::lines(&self.store, table_id.as_deref())? {
-                if lines.iter().any(|new| new.key == l.key) {
-                    continue;
-                }
-                if let Some(note) = l.kitchen_note.take() {
-                    l.kitchen_note = Some(format!("{} · {note}", copy()));
-                    lines.push(l);
-                }
-            }
+            mark = (!lines.is_empty()).then_some(again);
+        } else if only_notes {
+            mark = Some(marked("kitchen.slip_note_changed"));
         }
         let teller = self.chit_teller(sold_by.as_deref());
         let order_note = cart::note(&self.store, table_id.as_deref())?;
@@ -9355,7 +9363,7 @@ impl MadarCore {
     /// Set or clear (None / blank) ONE cart line's KITCHEN-ONLY note, by its
     /// line key ([`cart::CartLineView::key`]). Local only: never rides the
     /// checkout payload, never prints on the customer receipt — a scribble
-    /// for the cook, meant to be read on that line's chit and then gone.
+    /// for the cook, the order's until it is over, however often it prints.
     pub fn cart_set_line_kitchen_note(
         &self,
         table_id: Option<String>,
@@ -9383,8 +9391,7 @@ impl MadarCore {
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         cart::clear_line_modes(&self.store, table_id.as_deref())
     }
-    /// Clear one line's kitchen note — call once that line's chit has
-    /// actually printed (not on preview alone).
+    /// Clear one line's kitchen note. Never because its chit printed.
     pub fn cart_clear_line_kitchen_note(
         &self,
         table_id: Option<String>,
@@ -9406,14 +9413,12 @@ impl MadarCore {
     pub fn cart_kitchen_note(&self, table_id: Option<String>) -> Result<Option<String>, CoreError> {
         cart::kitchen_note(&self.store, table_id.as_deref())
     }
-    /// Clear the cart-level kitchen note — call once the whole-cart chit has
-    /// actually printed.
+    /// Clear the cart-level kitchen note. Never because a chit printed.
     pub fn cart_clear_kitchen_note(&self, table_id: Option<String>) -> Result<(), CoreError> {
         cart::clear_kitchen_note(&self.store, table_id.as_deref())
     }
     /// Clear EVERY kitchen note in this cart — the cart-level one and every
-    /// line's own — in one go. Call once the whole-cart kitchen print has
-    /// actually printed.
+    /// line's own — in one go. Never because a chit printed.
     pub fn cart_clear_all_kitchen_notes(&self, table_id: Option<String>) -> Result<(), CoreError> {
         cart::clear_all_kitchen_notes(&self.store, table_id.as_deref())
     }
@@ -14694,7 +14699,7 @@ impl MadarCore {
             ..Default::default()
         })?;
         // What went: the automatic chits after the receipt leave these out.
-        cart::mark_kitchen_sent(&self.store, None, false)?;
+        cart::mark_kitchen_sent(&self.store, None)?;
         self.watch_projection(&t.id);
         // The board's copy only: the op stays this till's to send.
         self.lan_publish("kitchen", "kitchen.fired", serde_json::to_string(&t)?, None)
@@ -14707,16 +14712,17 @@ impl MadarCore {
     /// kitchen"): what it carried is sent, so the automatic chits after the
     /// receipt leave it out (Release B; no line reaches the kitchen twice).
     pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), CoreError> {
-        cart::mark_kitchen_sent(&self.store, table_id.as_deref(), true)
+        cart::mark_kitchen_paper(&self.store, table_id.as_deref())
     }
 
-    /// The cart's lines the kitchen has not had yet ([`cart::lines_unsent_to_kitchen`]):
-    /// what the automatic chits after a counter sale's receipt print.
+    /// The cart's lines the kitchen has not had yet, or had with another note
+    /// ([`cart::unsent_to_kitchen`]): what the automatic chits after a counter
+    /// sale's receipt print.
     pub fn cart_lines_unsent_to_kitchen(
         &self,
         table_id: Option<String>,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
-        cart::lines_unsent_to_kitchen(&self.store, table_id.as_deref())
+        self.unsent_to_kitchen(table_id.as_deref())
     }
 
     /// Bump a kitchen line (mark it done at its station). OUTBOX-FIRST (Phase E §2):

@@ -1934,7 +1934,7 @@ async fn the_chits_after_the_receipt_leave_out_what_was_sent() {
     let core = kitchen_branch_core("till", false).await;
     core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
         .unwrap();
-    core.cart_mark_kitchen_sent(None).unwrap();
+    paper(&core);
     assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
     // Charged: the next cart has nothing sent.
     core.checkout(None, checkout_input()).await.unwrap();
@@ -2654,6 +2654,14 @@ async fn a_till_that_sends_a_cart_again_says_it_is_later_and_prints_nothing_twic
 
 // ── More of a dish that was made ────────────────────────────────────────────
 
+/// The whole-cart kitchen paper, printed.
+fn paper(core: &MadarCore) -> crate::receipt::KitchenSlip {
+    let brand = crate::receipt::PrinterBrand::Epson;
+    let chit = core.cart_kitchen_chit(None, None, None, false, 42, brand, None);
+    core.cart_mark_kitchen_sent(None).unwrap();
+    chit.unwrap().slip
+}
+
 fn hears(b: &crate::LanBridge, key: &str, t: &kds::KdsTicketView) {
     let entry = fired_entry(key, t, kds::sent_ms(t));
     lan::LanInbound::lan_sync(b, &offer(vec![entry]));
@@ -2790,13 +2798,9 @@ async fn a_second_paper_has_only_what_was_added() {
         .unwrap();
     let press = || async {
         till.kitchen_send_cart(None).await.unwrap();
-        let brand = crate::receipt::PrinterBrand::Epson;
-        let chit = till
-            .cart_kitchen_chit(None, None, None, false, 42, brand, None)
-            .unwrap();
-        till.cart_mark_kitchen_sent(None).unwrap();
-        let items = chit.slip.items.into_iter().map(|i| (i.item, i.qty));
-        (items.collect::<Vec<_>>(), chit.slip.mark.is_some())
+        let slip = paper(&till);
+        let items = slip.items.into_iter().map(|i| (i.item, i.qty));
+        (items.collect::<Vec<_>>(), slip.mark.is_some())
     };
     let cola = |qty: i64| vec![("Cola".to_string(), qty)];
     assert_eq!(press().await, (cola(1), false));
@@ -2871,32 +2875,204 @@ async fn a_dish_put_on_again_is_made_again() {
     }
 }
 
-/// A note written on a dish that is on paper already goes with what was added,
-/// and says that the dish is not asked for again.
+// ── The kitchen's notes ─────────────────────────────────────────────────────
+
+/// "Send to kitchen": the screens and the paper. What each says of every dish:
+/// the paper's big word, its notes for the whole order, and (dish, amount, note);
+/// the screens' (dish, note).
+#[allow(clippy::type_complexity)]
+async fn to_kitchen(
+    till: &MadarCore,
+) -> (
+    Option<String>,
+    Vec<String>,
+    Vec<(String, i64, String)>,
+    Vec<(String, String)>,
+) {
+    assert!(till.kitchen_send_cart(None).await.unwrap());
+    let sent = cart_sends(till).pop().unwrap();
+    let on_screen = sent["lines"].as_array().unwrap().iter().map(|l| {
+        let said = |k: &str| l[k].as_str().unwrap_or_default().to_string();
+        (said("name"), said("notes"))
+    });
+    let slip = paper(till);
+    let items = slip.items.into_iter();
+    (
+        slip.mark,
+        slip.top_notes,
+        items
+            .map(|i| (i.item, i.qty, i.note.unwrap_or_default()))
+            .collect(),
+        on_screen.collect(),
+    )
+}
+
+fn write_on(till: &MadarCore, dish: &str, note: Option<&str>) {
+    let lines = till.cart_lines(None).unwrap();
+    let key = lines.into_iter().find(|l| l.name == dish).unwrap().key;
+    till.cart_set_line_kitchen_note(None, key, note.map(Into::into))
+        .unwrap();
+}
+
+/// An allergy is written in a kitchen note: it is on every paper and every send
+/// of the order, printed before or not, parked and brought back, or with the till
+/// started again in between; never on the next order. All of it with the internet
+/// off. A changed one prints again and says so; a deleted one is gone.
 #[tokio::test]
-async fn a_note_written_after_the_paper_goes_with_the_next_one() {
+async fn a_kitchen_note_stays_with_its_order_until_it_is_over() {
+    for between in ["nothing", "parked", "restarted"] {
+        let db = std::env::temp_dir().join(format!("madar_notes_{}.sqlite", uuid::Uuid::new_v4()));
+        let db = db.to_string_lossy().to_string();
+        let open = || testkit::offline_core("http://127.0.0.1:1", &db);
+        let mut till = open().await;
+        seed_methods(&till);
+        seed_kitchen(&till, "both");
+        seed_kitchen_screen(&till);
+        till.open_till(0, None).await.unwrap();
+        let cola = |qty: i64, note: &str| ("Cola".to_string(), qty, note.to_string());
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        write_on(&till, "Cola", Some("no ice"));
+        till.cart_set_kitchen_note(None, Some("nuts".into()))
+            .unwrap();
+        let (mark, top, dishes, screen) = to_kitchen(&till).await;
+        assert_eq!((mark, top), (None, vec!["nuts".to_string()]));
+        assert_eq!(dishes, [cola(1, "no ice")]);
+        assert!(screen[0].1.contains("no ice") && screen[0].1.contains("nuts"));
+
+        match between {
+            "parked" => {
+                till.hold_cart(None, "Sara".into(), None, None).unwrap();
+                till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+                    .unwrap();
+                assert_eq!(till.cart_lines(None).unwrap()[0].kitchen_note, None);
+                assert_eq!(till.cart_kitchen_note(None).unwrap(), None);
+                till.cart_clear(None).unwrap();
+                let id = till.list_drafts().unwrap().remove(0).id;
+                till.restore_draft(None, id).unwrap();
+            }
+            "restarted" => {
+                drop(till);
+                till = open().await;
+            }
+            _ => {}
+        }
+
+        // A dish added: the paper has it alone, the screens have every note.
+        till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+        let (mark, top, dishes, screen) = to_kitchen(&till).await;
+        assert_eq!((mark, top), (None, vec!["nuts".to_string()]), "{between}");
+        assert_eq!(dishes, [("Tea".to_string(), 1, String::new())], "{between}");
+        assert!(screen[0].1.contains("no ice"), "{between}");
+        assert!(screen.iter().all(|d| d.1.contains("nuts")), "{between}");
+
+        // Printed again: the whole order, a copy, its notes as they were.
+        let (mark, top, dishes, _) = to_kitchen(&till).await;
+        assert!(mark.unwrap().starts_with("REPRINT"));
+        assert_eq!((top.len(), dishes.len()), (1, 2));
+        assert_eq!(dishes[0], cola(1, "no ice"));
+
+        // Changed after printing, on one dish; then the order's.
+        write_on(&till, "Cola", Some("no ice, no sugar"));
+        let (mark, _, dishes, screen) = to_kitchen(&till).await;
+        assert!(mark.unwrap().starts_with("NOTE CHANGED"));
+        assert_eq!(dishes.len(), 1, "that dish alone");
+        assert!(dishes[0].2.starts_with("REPRINT"));
+        assert!(dishes[0].2.ends_with("Note changed: no ice, no sugar"));
+        assert!(screen[0].1.contains("no ice, no sugar"));
+        till.cart_set_kitchen_note(None, Some("nuts, milk".into()))
+            .unwrap();
+        let (mark, top, dishes, _) = to_kitchen(&till).await;
+        assert!(mark.unwrap().starts_with("NOTE CHANGED"));
+        assert_eq!((top, dishes.len()), (vec!["nuts, milk".to_string()], 2));
+        assert!(dishes[0].2.ends_with("nuts, milk · no ice, no sugar"));
+
+        // Changed with one more of the dish: the new one is food, the other not.
+        write_on(&till, "Cola", Some("extra ice"));
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        let (mark, _, dishes, _) = to_kitchen(&till).await;
+        assert_eq!((mark, &dishes[0]), (None, &cola(1, "extra ice")));
+        assert_eq!((dishes.len(), dishes[1].1), (2, 1));
+        assert!(dishes[1].2.starts_with("REPRINT"));
+
+        // Deleted: gone everywhere, and the paper that has it is put right.
+        write_on(&till, "Cola", None);
+        let (_, _, dishes, screen) = to_kitchen(&till).await;
+        assert!(dishes[0].2.ends_with("Note removed"));
+        assert!(!format!("{dishes:?}{screen:?}").contains("ice"));
+        let (_, _, dishes, _) = to_kitchen(&till).await;
+        assert_eq!(dishes[0], cola(2, ""));
+
+        // Changed and charged at once: the papers after the receipt carry it.
+        write_on(&till, "Tea", Some("oat milk"));
+        let left = till.cart_lines_unsent_to_kitchen(None).unwrap();
+        assert_eq!(left.len(), 1);
+        assert!(left[0]
+            .kitchen_note
+            .as_deref()
+            .unwrap()
+            .contains("oat milk"));
+        till.checkout(None, checkout_input()).await.unwrap();
+        till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+        let (mark, top, dishes, screen) = to_kitchen(&till).await;
+        assert_eq!((mark, top), (None, vec![]), "the next customer's");
+        assert_eq!(dishes, [("Tea".to_string(), 1, String::new())]);
+        assert_eq!(screen, [("Tea".to_string(), String::new())]);
+        drop(till);
+        let _ = std::fs::remove_file(&db);
+    }
+}
+
+/// What is typed while the printer works is not on that paper: it goes next. And
+/// an order that took the place of the printed one is not on paper at all.
+#[tokio::test]
+async fn a_note_written_while_the_printer_works_is_not_taken_as_printed() {
+    let till = kitchen_branch_core("both", true).await;
+    let brand = crate::receipt::PrinterBrand::Epson;
+    let build = || till.cart_kitchen_chit(None, None, None, false, 42, brand, None);
+    till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    build().unwrap();
+    write_on(&till, "Cola", Some("nuts"));
+    till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+    till.cart_mark_kitchen_sent(None).unwrap();
+    let slip = build().unwrap().slip;
+    let dishes: Vec<_> = slip.items.iter().map(|i| i.item.as_str()).collect();
+    assert_eq!(dishes, ["Tea", "Cola"]);
+    assert!(slip.items[1].note.as_deref().unwrap().contains("nuts"));
+
+    till.cart_clear(None).unwrap();
+    till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+    till.cart_mark_kitchen_sent(None).unwrap();
+    let slip = build().unwrap().slip;
+    assert_eq!((slip.mark, slip.items.len()), (None, 1));
+}
+
+/// A cart that printed and becomes a table's bill takes its notes along: to the
+/// server, to the screens and on the round's papers.
+#[tokio::test]
+async fn a_tables_bill_has_the_kitchen_notes_that_printed_before() {
     let till = kitchen_branch_core("both", true).await;
     till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
         .unwrap();
-    till.cart_mark_kitchen_sent(None).unwrap();
-    let key = till.cart_lines(None).unwrap().remove(0).key;
-    till.cart_set_line_kitchen_note(None, key, Some("no ice".into()))
+    write_on(&till, "Cola", Some("no ice"));
+    till.cart_set_kitchen_note(None, Some("nuts".into()))
         .unwrap();
-    till.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
-    let brand = crate::receipt::PrinterBrand::Epson;
-    let slip = till
-        .cart_kitchen_chit(None, None, None, false, 42, brand, None)
-        .unwrap()
-        .slip;
-    assert!(slip.mark.is_none(), "the tea is new");
-    let dishes: Vec<_> = slip.items.iter().map(|i| i.item.as_str()).collect();
-    assert_eq!(dishes, ["Tea", "Cola"]);
-    assert!(slip.items[0].note.is_none());
-    let note = slip.items[1].note.clone().unwrap();
-    assert!(
-        note.contains("REPRINT") && note.contains("no ice"),
-        "{note}"
-    );
+    paper(&till);
+    till.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let pending = till.store.pending().unwrap();
+    let fire = pending.iter().find(|i| i.op_type == "open_ticket").unwrap();
+    let cmd: serde_json::Value = serde_json::from_str(&fire.payload).unwrap();
+    let screen = logged(&till, "kitchen.fired").pop().unwrap().data;
+    let papers = till.kitchen_papers_to_print(42, crate::receipt::PrinterBrand::Epson, true);
+    let paper = format!("{:?}", papers[0].chit.chit);
+    for said in [cmd["request"]["kitchen_notes"].to_string(), screen, paper] {
+        assert!(said.contains("no ice") && said.contains("nuts"), "{said}");
+    }
+    assert_eq!(till.cart_kitchen_note(None).unwrap(), None);
 }
 
 // ── A combo's chits after its receipt ───────────────────────────────────────
