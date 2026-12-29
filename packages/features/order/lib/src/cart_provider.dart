@@ -906,11 +906,12 @@ class CartNotifier extends Notifier<CartState> {
         );
         _order._dropPendingCovers(arg);
       }
-      _order.showToast(
-        _tr(fired.queuedOffline ? 'waiter.not_sent' : 'waiter.fired'),
-        tone: fired.queuedOffline ? ChipTone.warning : ChipTone.success,
-        icon: fired.queuedOffline ? 'wifi.slash' : 'checkmark.circle',
-      );
+      final (word, tone, icon) = fired.refused
+          ? ('waiter.refused', ChipTone.danger, 'xmark.circle')
+          : fired.queuedOffline
+          ? ('waiter.not_sent', ChipTone.warning, 'wifi.slash')
+          : ('waiter.fired', ChipTone.success, 'checkmark.circle');
+      _order.showToast(_tr(word), tone: tone, icon: icon);
       ok = true;
     } on MadarError catch (e) {
       _order._fail(e);

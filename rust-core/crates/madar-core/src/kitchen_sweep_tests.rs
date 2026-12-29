@@ -403,6 +403,53 @@ async fn a_round_says_whether_it_has_gone() {
     }
 }
 
+/// A round the server refuses, and one on a bill it refused, never go by
+/// themselves: the waiter is told so, not "Not sent yet".
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_round_the_server_refuses_says_so() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            StubResponse::json(
+                409,
+                serde_json::json!({ "error": "Conflict: Ticket is voided", "code": "TICKET_VOIDED" }),
+            )
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    let burger = || {
+        waiter
+            .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+            .unwrap();
+    };
+    burger();
+    let round = waiter
+        .add_ticket_round(None, uid("voided-bill"))
+        .await
+        .unwrap();
+    assert!(round.refused && round.queued_offline);
+    burger();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    assert!(fired.refused);
+    burger();
+    let next = waiter
+        .add_ticket_round(None, fired.ticket_id)
+        .await
+        .unwrap();
+    assert!(next.refused, "held behind the refused bill");
+
+    waiter.set_online(false);
+    burger();
+    let waits = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    assert!(waits.queued_offline && !waits.refused);
+}
+
 /// Throwing away a dead fire withdraws it too (the refusal may have come
 /// before this build, or the op died while the relay was down).
 #[tokio::test]

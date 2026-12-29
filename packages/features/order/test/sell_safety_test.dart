@@ -639,7 +639,11 @@ void main() {
     final first = cart.fireOrAddRound();
     final second = cart.fireOrAddRound();
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await Future.wait([first, second]);
 
@@ -647,21 +651,26 @@ void main() {
   });
 
   test('a round says whether it has gone, never both', () async {
-    for (final waits in [false, true]) {
+    for (final (waits, refused, word) in [
+      (false, false, 'waiter.fired'),
+      (true, false, 'waiter.not_sent'),
+      (true, true, 'waiter.refused'),
+    ]) {
       final bridge = _Fake();
       final c = _container(bridge);
       final cart = c.read(cartProvider('t1').notifier);
       await cart.load();
 
       bridge.fireGate.complete(
-        TicketFiredView(ticketId: 'tk-1', queuedOffline: waits),
+        TicketFiredView(
+          ticketId: 'tk-1',
+          queuedOffline: waits,
+          refused: refused,
+        ),
       );
       await cart.fireOrAddRound();
 
-      expect(
-        c.read(appToastProvider)?.text,
-        coreWord(waits ? 'waiter.not_sent' : 'waiter.fired'),
-      );
+      expect(c.read(appToastProvider)?.text, coreWord(word));
     }
   });
 
@@ -677,7 +686,11 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(bridge.papersAskedAfter, isEmpty);
     bridge.fireGate.complete(
-      const TicketFiredView(ticketId: 'tk-1', queuedOffline: false),
+      const TicketFiredView(
+        ticketId: 'tk-1',
+        queuedOffline: false,
+        refused: false,
+      ),
     );
     await firing;
     await Future<void>.delayed(Duration.zero);

@@ -901,7 +901,11 @@ class _FakeBridge implements MadarBridge {
     if (name == #fireTicket) {
       _cartOf(invocation).clear();
       return Future<TicketFiredView>.value(
-        const TicketFiredView(ticketId: 'tk-new', queuedOffline: false),
+        const TicketFiredView(
+          ticketId: 'tk-new',
+          queuedOffline: false,
+          refused: false,
+        ),
       );
     }
     // One cart line's chit: the core routes it to the Grill's printer, so a

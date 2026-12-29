@@ -1377,14 +1377,17 @@ impl MadarCore {
 
     /// Send now, and say whether op `id` still waits here: the screen tells the
     /// waiter at once. Online it gives the send a moment, or every round read
-    /// as waiting though it went a blink later; offline it never waits. A
-    /// refused op has not gone either.
-    async fn waits_after_sending(&self, id: &str) -> Result<bool, CoreError> {
+    /// as waiting though it went a blink later; offline it never waits.
+    /// `(waits, refused)`: a refused op, or one behind a refused op, waits too,
+    /// but it does not go by itself.
+    async fn waits_after_sending(&self, id: &str) -> Result<(bool, bool), CoreError> {
         if self.current_session().is_some_and(|s| s.online) {
             let _ = tokio::time::timeout(K_ROUND_SENT_WAIT, self.drain_outbox()).await;
         }
         self.send_in_background(Vec::new());
-        Ok(self.store.list_active()?.iter().any(|i| i.id == id))
+        let op = self.list_outbox()?.into_iter().find(|i| i.id == id);
+        let refused = op.as_ref().is_some_and(|i| i.blocked || i.status == "dead");
+        Ok((op.is_some(), refused))
     }
 
     /// ONE pass over the outbox: every op due now, in FIFO order. Only the
@@ -13718,11 +13721,12 @@ impl MadarCore {
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
             .await;
         let tid = ticket_id.to_string();
-        let queued_offline = self.waits_after_sending(&tid).await?;
+        let (queued_offline, refused) = self.waits_after_sending(&tid).await?;
         Ok(tickets::TicketFiredView {
             ticket_id: tid,
             ticket_ref: None,
             queued_offline,
+            refused,
         })
     }
 
@@ -13822,11 +13826,12 @@ impl MadarCore {
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
             .await;
-        let queued_offline = self.waits_after_sending(&round_id.to_string()).await?;
+        let (queued_offline, refused) = self.waits_after_sending(&round_id.to_string()).await?;
         Ok(tickets::TicketFiredView {
             ticket_id,
             ticket_ref: None,
             queued_offline,
+            refused,
         })
     }
 
