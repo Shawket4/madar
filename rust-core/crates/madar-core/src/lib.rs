@@ -12210,6 +12210,7 @@ impl MadarCore {
         for p in &mut r.payments {
             p.label = self.payment_method_label(std::mem::take(&mut p.label));
         }
+        r.payment_hint = r.payment_hint.take().map(|h| self.payment_method_label(h));
     }
 
     /// Search the branch's orders ACROSS shifts (history lookup) with optional
