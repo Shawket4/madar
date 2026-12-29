@@ -27611,6 +27611,7 @@ const _: fn() = || {
         let _: String = TicketFiredView.ticket_id;
         let _: Option<String> = TicketFiredView.ticket_ref;
         let _: bool = TicketFiredView.queued_offline;
+        let _: bool = TicketFiredView.refused;
     }
     {
         let TicketLineView = None::<crate::api::tickets::TicketLineView>.unwrap();
@@ -27645,6 +27646,7 @@ const _: fn() = || {
         let _: String = TicketView.opened_at;
         let _: bool = TicketView.queued_offline;
         let _: Vec<crate::api::tickets::TicketLineView> = TicketView.lines;
+        let _: Option<String> = TicketView.added_after_payment;
     }
     {
         let TillElsewhereView = None::<crate::api::till::TillElsewhereView>.unwrap();
@@ -35577,10 +35579,12 @@ impl SseDecode for crate::api::tickets::TicketFiredView {
         let mut var_ticketId = <String>::sse_decode(deserializer);
         let mut var_ticketRef = <Option<String>>::sse_decode(deserializer);
         let mut var_queuedOffline = <bool>::sse_decode(deserializer);
+        let mut var_refused = <bool>::sse_decode(deserializer);
         return crate::api::tickets::TicketFiredView {
             ticket_id: var_ticketId,
             ticket_ref: var_ticketRef,
             queued_offline: var_queuedOffline,
+            refused: var_refused,
         };
     }
 }
@@ -35636,6 +35640,7 @@ impl SseDecode for crate::api::tickets::TicketView {
         let mut var_openedAt = <String>::sse_decode(deserializer);
         let mut var_queuedOffline = <bool>::sse_decode(deserializer);
         let mut var_lines = <Vec<crate::api::tickets::TicketLineView>>::sse_decode(deserializer);
+        let mut var_addedAfterPayment = <Option<String>>::sse_decode(deserializer);
         return crate::api::tickets::TicketView {
             id: var_id,
             ticket_ref: var_ticketRef,
@@ -35653,6 +35658,7 @@ impl SseDecode for crate::api::tickets::TicketView {
             opened_at: var_openedAt,
             queued_offline: var_queuedOffline,
             lines: var_lines,
+            added_after_payment: var_addedAfterPayment,
         };
     }
 }
@@ -44665,6 +44671,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::tickets::TicketFir
             self.0.ticket_id.into_into_dart().into_dart(),
             self.0.ticket_ref.into_into_dart().into_dart(),
             self.0.queued_offline.into_into_dart().into_dart(),
+            self.0.refused.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -44731,6 +44738,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::tickets::TicketVie
             self.0.opened_at.into_into_dart().into_dart(),
             self.0.queued_offline.into_into_dart().into_dart(),
             self.0.lines.into_into_dart().into_dart(),
+            self.0.added_after_payment.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -50546,6 +50554,7 @@ impl SseEncode for crate::api::tickets::TicketFiredView {
         <String>::sse_encode(self.ticket_id, serializer);
         <Option<String>>::sse_encode(self.ticket_ref, serializer);
         <bool>::sse_encode(self.queued_offline, serializer);
+        <bool>::sse_encode(self.refused, serializer);
     }
 }
 
@@ -50586,6 +50595,7 @@ impl SseEncode for crate::api::tickets::TicketView {
         <String>::sse_encode(self.opened_at, serializer);
         <bool>::sse_encode(self.queued_offline, serializer);
         <Vec<crate::api::tickets::TicketLineView>>::sse_encode(self.lines, serializer);
+        <Option<String>>::sse_encode(self.added_after_payment, serializer);
     }
 }
 

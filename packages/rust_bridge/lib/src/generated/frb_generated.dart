@@ -26706,12 +26706,13 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TicketFiredView dco_decode_ticket_fired_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return TicketFiredView(
       ticketId: dco_decode_String(arr[0]),
       ticketRef: dco_decode_opt_String(arr[1]),
       queuedOffline: dco_decode_bool(arr[2]),
+      refused: dco_decode_bool(arr[3]),
     );
   }
 
@@ -26741,8 +26742,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TicketView dco_decode_ticket_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return TicketView(
       id: dco_decode_String(arr[0]),
       ticketRef: dco_decode_opt_String(arr[1]),
@@ -26760,6 +26761,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       openedAt: dco_decode_String(arr[13]),
       queuedOffline: dco_decode_bool(arr[14]),
       lines: dco_decode_list_ticket_line_view(arr[15]),
+      addedAfterPayment: dco_decode_opt_String(arr[16]),
     );
   }
 
@@ -35077,10 +35079,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_ticketId = sse_decode_String(deserializer);
     var var_ticketRef = sse_decode_opt_String(deserializer);
     var var_queuedOffline = sse_decode_bool(deserializer);
+    var var_refused = sse_decode_bool(deserializer);
     return TicketFiredView(
       ticketId: var_ticketId,
       ticketRef: var_ticketRef,
       queuedOffline: var_queuedOffline,
+      refused: var_refused,
     );
   }
 
@@ -35134,6 +35138,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_openedAt = sse_decode_String(deserializer);
     var var_queuedOffline = sse_decode_bool(deserializer);
     var var_lines = sse_decode_list_ticket_line_view(deserializer);
+    var var_addedAfterPayment = sse_decode_opt_String(deserializer);
     return TicketView(
       id: var_id,
       ticketRef: var_ticketRef,
@@ -35151,6 +35156,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       openedAt: var_openedAt,
       queuedOffline: var_queuedOffline,
       lines: var_lines,
+      addedAfterPayment: var_addedAfterPayment,
     );
   }
 
@@ -41991,6 +41997,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_String(self.ticketId, serializer);
     sse_encode_opt_String(self.ticketRef, serializer);
     sse_encode_bool(self.queuedOffline, serializer);
+    sse_encode_bool(self.refused, serializer);
   }
 
   @protected
@@ -42032,6 +42039,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_String(self.openedAt, serializer);
     sse_encode_bool(self.queuedOffline, serializer);
     sse_encode_list_ticket_line_view(self.lines, serializer);
+    sse_encode_opt_String(self.addedAfterPayment, serializer);
   }
 
   @protected
