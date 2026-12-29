@@ -10,24 +10,78 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// Whether this device has a printer of its own.
 bool hasOwnPrinter(PrinterService printer) => printer.activeTransport() != null;
 
+/// What the core is asked for when a whole-cart chit did not come out: the
+/// dishes of it whose order was sold or put on a bill meanwhile (`FAILED_CHIT`
+/// in the core's `kitchen_papers.rs`).
+const kFailedChit = 'failed-chit';
+
+/// The whole-cart chits at the printer now, and whether the last one failed.
+final Set<Future<PrintState>> _chits = {};
+bool _chitFailed = false;
+
+/// Print the whole cart's chit and tell the core that it came out, so nothing on
+/// it reaches the kitchen twice. The order may be sold or put on a bill before
+/// the printer is done: [printOwnKitchenPapers] waits for this.
+Future<PrintState> printCartToKitchen(
+  MadarBridge bridge,
+  PrinterService printer,
+  Future<CartKitchenChit> Function() build, {
+  String? tableId,
+}) async {
+  Future<PrintState> run() async {
+    try {
+      final result = await printCartKitchenChit(printer, await build());
+      if (result == PrintState.printed) {
+        await bridge.cartMarkKitchenSent(tableId: tableId);
+      }
+      return result;
+      // Printing never throws at anybody.
+    } on Object {
+      return PrintState.failed;
+    }
+  }
+
+  final job = run();
+  _chits.add(job);
+  final result = await job;
+  _chitFailed = result == PrintState.failed;
+  _chits.remove(job);
+  return result;
+}
+
 /// Print what this device sent to the kitchen and has not printed yet: a
 /// round, a sale's dishes, a cancelled slip. The core hands each paper out
-/// once, so calling this twice prints nothing twice. Returns the ones that did
-/// not come out. Never throws: printing never gates anything.
+/// once, so calling this twice prints nothing twice. A whole-cart chit still at
+/// the printer comes first: what is on it prints here only when it fails, and
+/// says REPRINT. Returns the ones that did not come out. Never throws: printing
+/// never gates anything.
 Future<List<KitchenPaperView>> printOwnKitchenPapers(
   MadarBridge bridge,
   PrinterService printer,
 ) async {
   try {
-    return await printKitchenPapers(
-      bridge,
-      printer,
-      bridge.kitchenPapersToPrint(
+    while (_chits.isNotEmpty) {
+      await Future.wait(_chits.toList());
+    }
+    final brand = printerBrandOf(bridge.deviceConfig().printerBrand);
+    final hasPrinter = hasOwnPrinter(printer);
+    final again = _chitFailed
+        ? bridge.kitchenPapersPrintHere(
+            act: kFailedChit,
+            width: kReceiptChars,
+            tillBrand: brand,
+            hasPrinter: hasPrinter,
+          )
+        : const <KitchenPaperView>[];
+    if (again.isNotEmpty) _chitFailed = false;
+    return await printKitchenPapers(bridge, printer, [
+      ...again,
+      ...bridge.kitchenPapersToPrint(
         width: kReceiptChars,
-        tillBrand: printerBrandOf(bridge.deviceConfig().printerBrand),
-        hasPrinter: hasOwnPrinter(printer),
+        tillBrand: brand,
+        hasPrinter: hasPrinter,
       ),
-    );
+    ]);
     // Any failure: printing never gates the sale.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {
