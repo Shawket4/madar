@@ -173,7 +173,9 @@ typedef EditorKey = ({
   String branchId,
   String productId,
   String? bomId,
-  String shelf,
+
+  /// As the panel was opened, for a product without a recipe.
+  int? shelf,
 });
 
 /// The editor's state, started from the version shown.
@@ -185,6 +187,9 @@ class ProductEditor extends Notifier<ProductEdit> {
   /// The saves of this opening (see [FormCell.keys]).
   final AttemptKeys keys = AttemptKeys();
 
+  /// The shelf life last read or saved.
+  int? savedShelf;
+
   @override
   ProductEdit build() {
     final bomId = key.bomId;
@@ -193,20 +198,31 @@ class ProductEditor extends Notifier<ProductEdit> {
         : ref
               .read(productionBomProvider((id: bomId, branchId: key.branchId)))
               .value;
+    // The product's own, the same on every version: from the list, which is
+    // read again after a save (a version opened before may not be yet).
+    final versions = ref
+        .read(
+          productionBomsProvider((
+            orgId: key.orgId,
+            branchId: key.branchId,
+            outputItemId: key.productId,
+            includeInactive: true,
+          )),
+        )
+        .value;
+    savedShelf = versions == null || versions.isEmpty
+        ? key.shelf
+        : versions.first.shelfLifeDays;
+    final shelf = '${savedShelf ?? ''}';
     if (bom == null) {
-      return ProductEdit(
-        outQty: '1',
-        extra: '',
-        shelf: key.shelf,
-        lines: const [],
-      );
+      return ProductEdit(outQty: '1', extra: '', shelf: shelf, lines: const []);
     }
     return ProductEdit(
       outQty: '${bom.outputQty}',
       extra: bom.extraCostPerBatch == 0
           ? ''
           : piastresToEgpText(bom.extraCostPerBatch),
-      shelf: key.shelf,
+      shelf: shelf,
       lines: [
         for (final l in bom.lines)
           EditLine(
@@ -334,7 +350,6 @@ class _EditorBody extends ConsumerWidget {
     };
     edit.set((x) => x.copyWith(busy: true));
     try {
-      final shelfChanged = s.shelfDays != product.shelfLifeDays;
       if (shown == null) {
         await api.createProductionBom(
           orgId: place.orgId,
@@ -348,7 +363,7 @@ class _EditorBody extends ConsumerWidget {
           ),
         );
       } else {
-        if (shelfChanged) {
+        if (s.shelfDays != edit.savedShelf) {
           await api.updateProductionItem(
             orgIngredientId: product.id,
             body: UpdateProductionItemRequest(
@@ -358,6 +373,7 @@ class _EditorBody extends ConsumerWidget {
                   : const {},
             ),
           );
+          edit.savedShelf = s.shelfDays;
         }
         await api.createProductionBomVersion(
           id: shown!.id,
@@ -459,7 +475,7 @@ class _EditorBody extends ConsumerWidget {
       branchId: place.branchId,
       productId: product.id,
       bomId: shown?.id,
-      shelf: product.shelfLifeDays?.toString() ?? '',
+      shelf: product.shelfLifeDays,
     );
     final s = ref.watch(productEditorProvider(key));
     final edit = ref.read(productEditorProvider(key).notifier);

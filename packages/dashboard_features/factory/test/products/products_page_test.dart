@@ -50,6 +50,39 @@ void main() {
     expect(_inTable(find.text('Version 2 · active')), findsNWidgets(2));
   });
 
+  testWidgets('a saved shelf life stays on show, and can be put back from '
+      'the same panel', (tester) async {
+    final s = factoryServer();
+    final h = await pumpFactory(tester, path: path, server: s.server, db: s.db);
+    await h.tap(_inTable(find.text('Carrot cake')));
+    String box() => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: _key('recipe-shelf'),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .controller
+        .text;
+    expect(box(), '3');
+    for (final days in ['7', '3']) {
+      await h.enterText(_key('recipe-shelf'), days);
+      await h.tap(_key('recipe-save'));
+      await h.flushTimers();
+      expect(box(), days);
+    }
+    expect(
+      [
+        for (final c in h.server.callsTo(
+          '/production/items/{org_ingredient_id}',
+          method: 'PATCH',
+        ))
+          (c.body! as Map)['shelf_life_days'],
+      ],
+      [7, 3],
+    );
+  });
+
   testWidgets('a recipe shows and sends the amounts before yield loss', (
     tester,
   ) async {
