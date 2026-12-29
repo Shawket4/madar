@@ -1,0 +1,55 @@
+name: Hub tests, tried
+
+# The hub's core tests alone, on a quiet machine and on a busy one.
+
+on:
+  push:
+    branches: [try/hub-tests]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  race:
+    name: Hub tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: code }
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          base=https://github.com/Shawket4/madar-shared
+          git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+          {
+            echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+            echo GIT_CONFIG_COUNT=1
+            echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+            echo "GIT_CONFIG_VALUE_0=$base"
+          } >> "$GITHUB_ENV"
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: code/rust-core
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: code/rust-core
+          key: settle-race-next with the hub
+          cache-on-failure: true
+      - run: cargo test -p madar-core --locked --lib --no-run
+        working-directory: code/rust-core
+      - name: Once, quiet
+        working-directory: code/rust-core
+        run: cargo test -p madar-core --locked --lib -- hub_ where_there with_no_hub
+      - name: Five times, busy
+        if: always()
+        working-directory: code/rust-core
+        run: |
+          for i in $(seq $(( $(nproc) * 3 ))); do (while :; do :; done) & done
+          for i in $(seq 5); do cargo test -p madar-core --locked --lib hub_ 2>&1 | grep -E "FAILED|panicked|^assertion|^ +(left|right)|^test result" | cut -c1-300; done
