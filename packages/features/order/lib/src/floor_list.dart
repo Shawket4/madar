@@ -125,6 +125,8 @@ class FloorTableModel {
     ],
     FloorUrgency.reserved => const [
       FloorAction.seatBooking,
+      FloorAction.seatElsewhere,
+      FloorAction.moveBooking,
       FloorAction.noShow,
       FloorAction.walkIn,
       FloorAction.history,
@@ -136,10 +138,12 @@ class FloorTableModel {
         FloorAction.addRound,
         FloorAction.move,
         FloorAction.openBill,
+        FloorAction.stay,
         FloorAction.voidBill,
       ] else ...[
         FloorAction.takeOrder,
         FloorAction.move,
+        FloorAction.stay,
         FloorAction.unseat,
         // A bill this device has not heard of yet (the list is stale or
         // offline) is still reachable: the door re-reads the bills.
@@ -182,8 +186,15 @@ enum FloorAction {
   addRound,
   move,
   unseat,
+
+  /// "Staying longer": the party's end is later than the usual one.
+  stay,
   cleared,
   seatBooking,
+  seatElsewhere,
+  notHereYet,
+  moveBooking,
+  callGuest,
   noShow,
   walkIn,
   voidBill,
@@ -536,7 +547,11 @@ class FloorListView extends StatelessWidget {
     };
     final guest = (r.ticket?.customerName ?? r.table.heldOrderName)?.trim();
     final meta = <String>[
-      if (seated != null) MadarFormat.elapsed(seated, locale: locale),
+      // Past their time, that is what the clock has to say.
+      if (r.table.overBy ?? r.table.neededBy case final s?)
+        s
+      else if (seated != null)
+        MadarFormat.elapsed(seated, locale: locale),
       if (model.covers case final n? when model.occupied)
         '$n ${words.guests}'
       else if (!model.occupied)

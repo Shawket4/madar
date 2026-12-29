@@ -9,6 +9,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/table_glyph.dart';
+import 'package:feature_order/src/table_stay.dart';
 import 'package:feature_order/src/tables_screen.dart' show tableBookingSeated;
 import 'package:feature_order/src/walk_in_warning.dart';
 import 'package:flutter/material.dart';
@@ -190,6 +191,8 @@ class FloorTableDetail extends StatefulWidget {
     this.scrollable = true,
     this.walkIn,
     this.showGuest = false,
+    this.canMoveBooking = false,
+    this.canCall = false,
     super.key,
   });
 
@@ -219,6 +222,12 @@ class FloorTableDetail extends StatefulWidget {
 
   /// The person may read a booked guest's notes and phone (`bookings.read`).
   final bool showGuest;
+
+  /// The person may move a booking (`bookings.edit`).
+  final bool canMoveBooking;
+
+  /// This device dials, and there is a number to dial.
+  final bool canCall;
 
   /// `covers` is the party size on [FloorAction.seat]; `takeOrder` goes
   /// straight to the order after seating.
@@ -251,8 +260,12 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
     final state = tableGlyphState(t, w.ticket, now: w.now);
     final seated = model.seatedFor(w.now);
     final covers = model.covers ?? w.pendingCovers;
-    final guest = (w.ticket?.customerName ?? t.heldOrderName ?? t.bookingGuest)
-        ?.trim();
+    // Somebody sits where a party is still to come: the next booking's name is
+    // not theirs.
+    final booked = model.occupied && t.bookingStatus != 'seated'
+        ? null
+        : t.bookingGuest;
+    final guest = (w.ticket?.customerName ?? t.heldOrderName ?? booked)?.trim();
     final bookedAt = t.bookingStartsAt == null
         ? null
         : w.timeOf?.call(t.bookingStartsAt!);
@@ -367,6 +380,15 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
           onOpen: () => w.onAction(FloorAction.openBill),
         ),
       ],
+      if (model.occupied && t.plannedEndAt != null) ...[
+        const SizedBox(height: Space.lg),
+        TableStayCard(
+          table: t,
+          word: w.word,
+          timeOf: w.timeOf,
+          onLonger: () => w.onAction(FloorAction.stay),
+        ),
+      ],
       const SizedBox(height: Space.lg),
       ..._actions(context, model, state),
       const SizedBox(height: Space.lg),
@@ -442,6 +464,17 @@ extension on _FloorTableDetailState {
     );
     final acts = model.actions(canCharge: w.canCharge);
     final out = <Widget>[];
+    // A booked party marked seated by mistake: it waits again.
+    final notHereYet = [
+      if (tableBookingSeated(w.table)) ...[
+        const SizedBox(height: Space.sm),
+        button(
+          FloorAction.notHereYet,
+          word('tables.not_here'),
+          glyph: MadarGlyph.calendar,
+        ),
+      ],
+    ];
 
     switch (state) {
       case TableGlyphState.free || TableGlyphState.held:
@@ -530,15 +563,34 @@ extension on _FloorTableDetailState {
           )
           ..add(const SizedBox(height: Space.sm))
           ..add(
-            pair(
-              button(FloorAction.noShow, word('tables.no_show')),
-              button(
-                FloorAction.walkIn,
-                word('floor.walk_in_here'),
-                variant: MadarButtonVariant.ghost,
-              ),
-            ),
+            button(FloorAction.seatElsewhere, word('tables.seat_elsewhere')),
+          )
+          ..add(const SizedBox(height: Space.sm));
+        if (w.canMoveBooking || w.canCall) {
+          final move = button(FloorAction.moveBooking, word('bookings.move'));
+          final call = button(
+            FloorAction.callGuest,
+            word('bookings.call'),
+            glyph: MadarGlyph.phone,
           );
+          out
+            ..add(
+              w.canMoveBooking && w.canCall
+                  ? pair(move, call)
+                  : (w.canCall ? call : move),
+            )
+            ..add(const SizedBox(height: Space.sm));
+        }
+        out.add(
+          pair(
+            button(FloorAction.noShow, word('tables.no_show')),
+            button(
+              FloorAction.walkIn,
+              word('floor.walk_in_here'),
+              variant: MadarButtonVariant.ghost,
+            ),
+          ),
+        );
       case TableGlyphState.seated:
         out
           ..add(
@@ -557,6 +609,7 @@ extension on _FloorTableDetailState {
               glyph: MadarGlyph.move,
             ),
           )
+          ..addAll(notHereYet)
           ..add(const SizedBox(height: Space.sm))
           ..add(
             pair(
@@ -610,6 +663,7 @@ extension on _FloorTableDetailState {
               ),
             ),
           )
+          ..addAll(notHereYet)
           ..add(const SizedBox(height: Space.sm))
           ..add(
             pair(

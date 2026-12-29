@@ -685,8 +685,10 @@ async fn the_boards_read_offline_from_the_synced_rows() {
     let arrivals = core.list_arrivals().unwrap();
     assert_eq!(
         arrivals.iter().map(|b| b.id.clone()).collect::<Vec<_>>(),
-        vec![uid("b-today")]
+        vec![uid("b-today"), uid("b-no-show")],
+        "a no-show stays, last: they may still walk in"
     );
+    assert_eq!(arrivals[1].status, "no_show");
 
     let notice = core
         .open_bills_notice()

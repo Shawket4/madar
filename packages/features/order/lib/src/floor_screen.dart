@@ -20,12 +20,15 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_order/src/arrival_extras.dart';
 import 'package:feature_order/src/bill_screen.dart';
+import 'package:feature_order/src/booking_sheets.dart';
+import 'package:feature_order/src/clash_alert.dart';
 import 'package:feature_order/src/floor_inspector.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/table_clear_prompt.dart';
 import 'package:feature_order/src/table_history_sheet.dart';
+import 'package:feature_order/src/table_stay.dart';
 import 'package:feature_order/src/tables_screen.dart'
     show
         FloorCanvas,
@@ -92,6 +95,13 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
 
   /// A booked guest's notes and phone are for people who may read bookings.
   bool get _mayReadGuests => _bridge.can(cap: Cap.bookingsRead);
+  bool get _mayMoveBookings => _bridge.can(cap: Cap.bookingsEdit);
+
+  /// A phone dials the guest; a till shows the number.
+  bool _mayCall(String? phone) =>
+      _mayReadGuests &&
+      MadarLayout.of(context).isPhone &&
+      (phone?.trim().isNotEmpty ?? false);
 
   @override
   void initState() {
@@ -101,7 +111,10 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       unawaited(_notifier.ensureInit().then((_) => _notifier.syncFloor()));
     });
     _clock = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      // "Over by" is worked out on each read of the floor: local, no network.
+      unawaited(_notifier.loadFloor());
     });
   }
 
@@ -231,10 +244,12 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
           .firstOrNull
           ?.name,
       pendingCovers: s.pendingCovers[t.id],
-      hasArrivals: s.arrivals.isNotEmpty,
+      hasArrivals: s.arrivals.any((b) => b.status != 'seated' || b.needsTable),
       timeOf: (iso) => _bridge.formatTime(rfc3339: iso, style: TimeStyle.time),
       walkIn: _bridge.walkInCheck(tableId: t.id),
       showGuest: _mayReadGuests,
+      canMoveBooking: _mayMoveBookings,
+      canCall: _mayCall(t.bookingPhone),
       onClose: onClose,
       onAction: onAction,
     );
@@ -265,25 +280,31 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     final ticket = _ticketOn(ref.read(orderProvider).openTickets, t.id);
     switch (a) {
       case FloorAction.seat:
-        if (!await _walkInMaySit(t)) return;
+        final at = await _maySit(t, covers: covers ?? t.seats);
+        if (at == null) return;
         if (_walkInId == t.id) setState(() => _walkInId = null);
         // Takes the table on every device.
-        await _notifier.seatTable(t, covers: covers ?? t.seats);
+        await _notifier.seatTable(at, covers: covers ?? t.seats);
         if (!takeOrder || !mounted) return;
-        await _toTable(t.id);
+        await _toTable(at.id);
       case FloorAction.seatBooking:
         if (tableHasBooking(t) &&
             tableIsReserved(
               t,
               now: serverNow(ref.read(tillConnectionProvider)),
             )) {
-          if (t.bookingParty case final n? when n > 0) {
-            _notifier.setPendingCovers(t.id, n);
-          }
-          await _notifier.seatBooking(t);
+          await _seatParty(t.bookingId!);
         } else {
           await _pickArrivalFor(t);
         }
+      case FloorAction.seatElsewhere:
+        if (t.bookingId case final id?) await _seatElsewhere(id);
+      case FloorAction.notHereYet:
+        if (t.bookingId case final id?) await _notHereYet(id);
+      case FloorAction.moveBooking:
+        if (t.bookingId case final id?) await _moveBooking(id);
+      case FloorAction.callGuest:
+        if (t.bookingPhone case final p?) callGuest(ref, p);
       case FloorAction.noShow:
         final id = t.bookingId;
         if (id != null) await _notifier.noShowBooking(id);
@@ -304,6 +325,14 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
         await _chargeOn(t);
       case FloorAction.move:
         setState(() => _moveFrom = t.id);
+      case FloorAction.stay:
+        final said = await showStaySheet(
+          context,
+          table: t,
+          times: _bridge.stayTimes(tableId: t.id),
+          word: _tr,
+        );
+        if (said != null) await _notifier.setStay(t.id, said);
       case FloorAction.unseat:
         await _confirmUnseat(t);
       case FloorAction.cleared:
@@ -315,27 +344,192 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
     }
   }
 
-  /// Seating someone at [t] who did not book it: when the table's next
-  /// booking is soon, say so and let the teller choose. "Pick another table"
-  /// lets go of this one so they can point at another; no answer seats
-  /// nobody. A table with nothing booked soon is not asked about.
-  Future<bool> _walkInMaySit(FloorTableStateView t) async {
-    final warning = _bridge.walkInCheck(tableId: t.id);
-    if (warning == null) return true;
-    final answer = await showWalkInWarning(
-      context,
-      warning: warning,
-      word: _tr,
-      showGuest: _mayReadGuests,
-    );
-    if (!mounted) return false;
-    if (answer == WalkInAnswer.pickAnother) {
-      setState(() {
-        if (_selectedId == t.id) _selectedId = null;
-        _walkInId = null;
-      });
+  /// Where a booked party can sit, or null when the core cannot say (said).
+  Future<SeatOptionsView?> _optionsFor(String bookingId) async {
+    try {
+      return await _bridge.seatOptions(bookingId: bookingId);
+    } on MadarError catch (e) {
+      _notifier.showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+      return null;
     }
-    return answer == WalkInAnswer.seatAnyway;
+  }
+
+  /// The party is here: at [pointedAt] when staff pointed at a table, else at their
+  /// own. Theirs is taken, not cleared, or was never picked: the free tables
+  /// open instead, and nobody is seated on top of anybody.
+  /// Back from a no-show they wait again first, and their table may have gone.
+  /// Another table that is booked soon is asked about.
+  Future<void> _seatParty(
+    String bookingId, {
+    FloorTableStateView? pointedAt,
+  }) async {
+    final b = ref
+        .read(orderProvider)
+        .arrivals
+        .where((b) => b.id == bookingId)
+        .firstOrNull;
+    var at = pointedAt;
+    if (at == null && b?.status == 'no_show') {
+      if (await _sayHere(bookingId) || !mounted) return;
+    }
+    if (at != null && b != null && !b.tableIds.contains(at.id)) {
+      at = await _maySit(at, covers: b.partySize, bookingId: bookingId);
+      if (at == null || !mounted) return;
+    }
+    final o = await _optionsFor(bookingId);
+    if (o == null || !mounted) return;
+    final ids = at == null ? o.tableIds : [at.id];
+    if (ids.isEmpty || (at == null && o.busy != null)) {
+      return await _seatElsewhere(bookingId);
+    }
+    final went = await _notifier.seatBookingAt(
+      bookingId,
+      tableIds: ids,
+      tableLabel: at?.label ?? o.tableLabel,
+      guest: o.guestName,
+      partySize: o.partySize,
+    );
+    if (went == SeatOutcome.busy) await _seatElsewhere(bookingId);
+  }
+
+  /// "Seat at another table". Asked again when the table picked was taken in
+  /// the meantime.
+  Future<void> _seatElsewhere(String bookingId) async {
+    while (mounted) {
+      final o = await _optionsFor(bookingId);
+      if (o == null || !mounted) return;
+      final choice = await showSeatOptions(
+        context,
+        options: o,
+        word: _tr,
+        // A party that sits already is not coming at another time.
+        canMove:
+            _mayMoveBookings &&
+            !ref
+                .read(orderProvider)
+                .arrivals
+                .any((b) => b.id == bookingId && b.status == 'seated'),
+      );
+      switch (choice) {
+        case null:
+          return;
+        case MoveInstead():
+          return await _moveBooking(bookingId);
+        case SeatAt(:final option, :final alreadyHere):
+          final went = await _notifier.seatBookingAt(
+            bookingId,
+            tableIds: option.tableIds,
+            tableLabel: option.label,
+            guest: o.guestName,
+            partySize: o.partySize,
+            alreadyHere: alreadyHere,
+          );
+          if (went != SeatOutcome.busy) return;
+        case SeatWhereTheyLeft(:final table):
+          await _notifier.seatBookingAt(
+            bookingId,
+            tableIds: table.tableIds,
+            tableLabel: table.label,
+            guest: o.guestName,
+            partySize: o.partySize,
+            theyLeft: true,
+          );
+          return;
+      }
+    }
+  }
+
+  /// Seated by mistake: they wait again. One tap, unless something is on the
+  /// table by now; then whose it is comes first. When their table was taken
+  /// meanwhile, Arrivals opens, where they can be given another.
+  Future<void> _notHereYet(String bookingId) async {
+    final UnseatView at;
+    try {
+      at = await _bridge.unseatCheck(bookingId: bookingId);
+    } on MadarError catch (e) {
+      return _notifier.showToast(
+        _bridge.humanMessage(e),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+    }
+    if (!mounted) return;
+    final keep = at.owed == null
+        ? false
+        : await showNotHereYet(context, at: at, word: _tr);
+    if (keep == null) return;
+    final hasTable = await _notifier.unseatBooking(bookingId, keepTable: keep);
+    if (hasTable == false && mounted) await _pickArrivalFor(null);
+  }
+
+  Future<void> _moveBooking(String bookingId) async {
+    final b = ref
+        .read(orderProvider)
+        .arrivals
+        .where((b) => b.id == bookingId)
+        .firstOrNull;
+    if (b == null) {
+      return _notifier.showToast(
+        _tr('bookings.unknown'),
+        tone: ChipTone.warning,
+        icon: 'calendar',
+      );
+    }
+    await showBookingSheet(context, moving: b);
+  }
+
+  /// Seating someone at [t]: when its next booking is soon, say so and let
+  /// staff choose. The table to seat them at, [t] or the one suggested; null
+  /// seats nobody. "Pick another table" lets go of this one so they can point
+  /// at another. A table with nothing booked soon is not asked about.
+  Future<FloorTableStateView?> _maySit(
+    FloorTableStateView t, {
+    int? covers,
+    String? bookingId,
+  }) async {
+    final at = await askBeforeSeating(
+      context,
+      ref,
+      tableId: t.id,
+      covers: covers,
+      bookingId: bookingId,
+      onPickAnother: () {
+        if (!mounted) return;
+        setState(() {
+          if (_selectedId == t.id) _selectedId = null;
+          _walkInId = null;
+        });
+      },
+    );
+    if (at == null || !mounted) return null;
+    if (at == t.id) return t;
+    final other = ref
+        .read(orderProvider)
+        .floorLayout
+        ?.tables
+        .where((x) => x.id == at)
+        .firstOrNull;
+    if (other != null) setState(() => _selectedId = at);
+    return other;
+  }
+
+  /// "They're here", however late. When their table is not free, what can be
+  /// done comes up at once; true when it did.
+  Future<bool> _sayHere(String bookingId, {VoidCallback? before}) async {
+    await _notifier.bookingArrived(bookingId);
+    final clash = ref
+        .read(orderProvider)
+        .floorLayout
+        ?.clashes
+        ?.any((a) => a.bookingId == bookingId);
+    if (clash != true || !mounted) return false;
+    before?.call();
+    await answerClash(context, ref, bookingId);
+    return true;
   }
 
   /// Void the whole bill, with the reason the bill screen asks for.
@@ -453,7 +647,6 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
 
   /// Today's arrivals; tapping one seats it on [at] (or on its own table).
   Future<void> _pickArrivalFor(FloorTableStateView? at) async {
-    final mayRead = _mayReadGuests;
     await showMadarSheet<void>(
       context,
       size: SheetSize.hug,
@@ -490,22 +683,25 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                             ?arrivalSource(sheetRef, b.id),
                           ].join(' · '),
                           subtitleLines: arrivalLines,
-                          // The guest's own words and number, as typed.
-                          below:
-                              mayRead && GuestNote.hasAny(b.notes, b.guestPhone)
-                              ? GuestNote(
-                                  key: ValueKey('floor.arrival_note.${b.id}'),
-                                  notes: b.notes,
-                                  phone: b.guestPhone,
-                                  phoneLabel: _tr('tables.guest_phone'),
-                                )
-                              : null,
+                          below: _arrivalBelow(
+                            b,
+                            sheetRef,
+                            mayRead: _mayReadGuests,
+                            close: () => MadarSheet.close<void>(sheetContext),
+                          ),
                           value: arrivalPill(sheetRef, b.id),
                           glyph: MadarGlyph.calendar,
                           // Already sitting: nobody to seat again, and no
                           // no-show.
-                          trailing: b.status == 'seated'
+                          trailing: _sitsNowhere(b)
+                              ? MadarTag(
+                                  label: _tr('tables.no_table_yet'),
+                                  tone: MadarTone.warning,
+                                )
+                              : b.status == 'seated'
                               ? MadarTag(label: _tr('tables.seated'))
+                              : b.status == 'no_show'
+                              ? MadarTag(label: _tr('tables.no_show'))
                               : MadarButton(
                                   label: _tr('tables.no_show'),
                                   variant: MadarButtonVariant.ghost,
@@ -514,16 +710,30 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
                                       unawaited(_notifier.noShowBooking(b.id)),
                                 ),
                           onTap: b.status == 'seated'
-                              ? null
+                              ? _sitsNowhere(b)
+                                    ? () => _giveATable(sheetContext, b)
+                                    : null
                               : () {
                                   MadarSheet.close<void>(sheetContext);
-                                  unawaited(
-                                    at == null
-                                        ? _notifier.seatArrival(b)
-                                        : _notifier.seatArrivalAt(b, at),
-                                  );
+                                  unawaited(_seatParty(b.id, pointedAt: at));
                                 },
                         ),
+                        if (b.status != 'seated') _waysOn(sheetContext, b),
+                        if (_sitsNowhere(b))
+                          _noTable(sheetContext, b)
+                        else if (b.status == 'seated')
+                          Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              Space.lg,
+                              0,
+                              Space.lg,
+                              Space.md,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: _notHereButton(sheetContext, b),
+                            ),
+                          ),
                       ],
                     ],
                   ),
@@ -531,6 +741,144 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Under a booking in the list: whether they are here, on the way, or chose
+  /// their table, then the guest's own words and number, as typed.
+  Widget? _arrivalBelow(
+    BookingView b,
+    WidgetRef sheetRef, {
+    required bool mayRead,
+    required VoidCallback close,
+  }) {
+    // One marked a no-show may still walk in.
+    final gone = b.status == 'no_show';
+    final waiting = gone || b.status == 'confirmed';
+    final here = !gone && b.arrivedAt != null;
+    final note = mayRead && GuestNote.hasAny(b.notes, b.guestPhone);
+    final says = <Widget>[
+      if (b.chosen case final s?) MadarTag(label: s, tone: MadarTone.accent),
+      if (waiting && here)
+        MadarTag(label: _tr('tables.waiting_here'), tone: MadarTone.success),
+      if (waiting && !here) ...[
+        // The edition's own pill says how far they are.
+        if (b.onTheWay case final s? when arrivalPill(sheetRef, b.id) == null)
+          MadarTag(label: s, tone: MadarTone.success),
+        MadarButton(
+          key: ValueKey('arrival.here.${b.id}'),
+          label: _tr('tables.here'),
+          variant: MadarButtonVariant.secondary,
+          size: MadarButtonSize.compact,
+          onTap: () => unawaited(_sayHere(b.id, before: close)),
+        ),
+      ],
+    ];
+    if (says.isEmpty && !note) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.sm,
+      children: [
+        if (says.isNotEmpty)
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: says,
+          ),
+        if (note)
+          GuestNote(
+            key: ValueKey('floor.arrival_note.${b.id}'),
+            notes: b.notes,
+            phone: b.guestPhone,
+            phoneLabel: _tr('tables.guest_phone'),
+          ),
+      ],
+    );
+  }
+
+  /// Seated, and at no table by what the system knows: somebody else had the
+  /// one a queued seating named, or theirs was freed since.
+  bool _sitsNowhere(BookingView b) => b.status == 'seated' && b.needsTable;
+
+  void _giveATable(BuildContext sheet, BookingView b) {
+    MadarSheet.close<void>(sheet);
+    unawaited(_seatElsewhere(b.id));
+  }
+
+  Widget _noTable(BuildContext sheet, BookingView b) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      Space.lg,
+      0,
+      Space.lg,
+      Space.md,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.sm,
+      children: [
+        Text(
+          _tr('tables.no_table_hint'),
+          style: MadarType.bodySm.copyWith(
+            color: sheet.madarColors.textSecondary,
+          ),
+        ),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            MadarButton(
+              key: ValueKey('arrival.pick_table.${b.id}'),
+              label: _tr('tables.pick_table'),
+              size: MadarButtonSize.compact,
+              onTap: () => _giveATable(sheet, b),
+            ),
+            _notHereButton(sheet, b),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _notHereButton(BuildContext sheet, BookingView b) => MadarButton(
+    key: ValueKey('arrival.not_here.${b.id}'),
+    label: _tr('tables.not_here'),
+    variant: MadarButtonVariant.secondary,
+    size: MadarButtonSize.compact,
+    onTap: () {
+      MadarSheet.close<void>(sheet);
+      unawaited(_notHereYet(b.id));
+    },
+  );
+
+  /// Under an arrival, whatever state the room is in: another table, another
+  /// time, a call. A party already sitting is moved on the floor, like any
+  /// other.
+  Widget _waysOn(BuildContext sheet, BookingView b) {
+    void leaveFor(Future<void> Function() act) {
+      MadarSheet.close<void>(sheet);
+      unawaited(act());
+    }
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        Space.lg,
+        0,
+        Space.lg,
+        Space.md,
+      ),
+      child: BookingWaysOn(
+        bookingId: b.id,
+        word: _tr,
+        onSeatElsewhere: () => leaveFor(() => _seatElsewhere(b.id)),
+        onMove: _mayMoveBookings && b.status == 'confirmed'
+            ? () => leaveFor(() => _moveBooking(b.id))
+            : null,
+        onCall: _mayCall(b.guestPhone)
+            ? () => callGuest(ref, b.guestPhone)
+            : null,
       ),
     );
   }
@@ -677,13 +1025,40 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       onChanged: (v) => setState(() => _view = v),
     );
 
+    // Who is still to come or to be given a table. No-shows are listed too, and
+    // the seated, to be put back when that was a mistake.
+    final expected = state.arrivals
+        .where((b) => b.status == 'confirmed' || _sitsNowhere(b))
+        .length;
     final headerActions = <Widget>[
+      if (allTables.isNotEmpty &&
+          _mayReadGuests &&
+          _bridge.can(cap: Cap.bookingsCreate))
+        MadarChip(
+          key: const ValueKey('floor.new_booking'),
+          label: _tr('bookings.new'),
+          glyph: MadarGlyph.plus,
+          onTap: () => unawaited(showBookingSheet(context)),
+        ),
       if (state.arrivals.isNotEmpty)
         MadarChip(
           key: const ValueKey('floor.arrivals'),
           label: _tr('tables.arrivals'),
           glyph: MadarGlyph.calendar,
-          count: state.arrivals.length,
+          count: expected == 0 ? null : expected,
+          onTap: () => unawaited(_pickArrivalFor(null)),
+        ),
+      // A party the server seated with no table: staff say where. One whose
+      // table was freed here is only in Arrivals: it may have left.
+      if (state.arrivals
+              .where((b) => _sitsNowhere(b) && b.tableIds.isEmpty)
+              .length
+          case final n when n > 0)
+        MadarChip(
+          key: const ValueKey('floor.no_table'),
+          label: _tr('tables.no_table_yet'),
+          glyph: MadarGlyph.users,
+          count: n,
           onTap: () => unawaited(_pickArrivalFor(null)),
         ),
       if (state.transferQueue.isNotEmpty)
@@ -753,6 +1128,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
+        if (state.floorLayout?.clashes case final c?) ClashBanners(clashes: c),
         if (layout.isPhone && allTables.isNotEmpty) segment,
         if (allTables.isNotEmpty) chipRow,
       ],

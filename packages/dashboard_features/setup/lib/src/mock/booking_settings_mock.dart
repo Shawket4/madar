@@ -33,6 +33,9 @@ abstract final class BookingSettingsMock {
     ],
     'slot_minutes': 30,
     'default_duration_minutes': 90,
+    'usual_stay_minutes': 90,
+    'clearing_minutes': 10,
+    'early_warning_minutes': 15,
     'min_party': 1,
     'max_party': 12,
     'lead_time_minutes': 60,
@@ -51,7 +54,7 @@ abstract final class BookingSettingsMock {
   /// The branch's settings as the API states them.
   static Map<String, Object?> wire(MockDb db, String branchId) {
     final r = row(db, branchId);
-    return r == null ? defaults(branchId) : Map.of(r);
+    return {...defaults(branchId), ...?r};
   }
 }
 
@@ -72,6 +75,19 @@ void registerBookingSettingsMocks(MockServer server, MockDb db) {
     final duration = n('default_duration_minutes');
     if (duration < 15 || duration > 600) {
       req.badRequest('default_duration_minutes must be between 15 and 600');
+    }
+    bool out(String k, int lo, int hi) {
+      final v = opt(k);
+      return v != null && (v < lo || v > hi);
+    }
+
+    if (out('usual_stay_minutes', 15, 600) ||
+        out('clearing_minutes', 0, 120) ||
+        out('early_warning_minutes', 0, 120)) {
+      req.badRequest(
+        'usual_stay_minutes must be between 15 and 600, clearing_minutes and '
+        'early_warning_minutes between 0 and 120',
+      );
     }
     if (n('min_party') < 1 || n('max_party') < n('min_party')) {
       req.badRequest('party limits must satisfy 1 <= min_party <= max_party');

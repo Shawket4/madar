@@ -20,7 +20,7 @@ String roleLabel(MadarBridge bridge, String role) {
     'branch_manager' => 'role.branch_manager',
     'org_admin' => 'role.org_admin',
     'super_admin' => 'role.super_admin',
-    'kitchen' when !kEdition => 'role.kitchen',
+    'kitchen' => 'role.kitchen',
     _ => null,
   };
   if (key == null) return role.replaceAll('_', ' ');

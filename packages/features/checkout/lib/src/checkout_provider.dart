@@ -1636,13 +1636,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The kitchen chits follow the receipt (whatever it ends as; at once
       // with no receipt), after the sale has landed. Each failure says so on
       // its own; none of it can reach the sale.
-      final outcome = kEdition || autoChits == null
+      final outcome = autoChits == null || receipt == null
           ? withReceipt
           : withReceipt.withKitchenChitsJob(
               runAutoKitchenChits(
                 bridge: bridge,
                 printer: printer,
                 capture: autoChits,
+                sale: receipt,
                 receiptJob: withReceipt.printJob,
                 soldBy: soldBy,
                 onFailure: (message) => toasts.show(

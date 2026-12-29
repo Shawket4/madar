@@ -6,6 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **height** | Option<**f64**> |  | [optional]
 **is_active** | Option<**bool**> |  | [optional]
+**joins_with** | Option<**Vec<uuid::Uuid>**> | Every table this one can be pushed together with (replaces the list; each named table lists this one back). Empty: none. | [optional]
 **label** | Option<**String**> |  | [optional]
 **pos_x** | Option<**f64**> |  | [optional]
 **pos_y** | Option<**f64**> |  | [optional]

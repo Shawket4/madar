@@ -96,7 +96,8 @@ fn queued(core: &MadarCore, op_type: &str) -> Vec<store::OutboxItem> {
 async fn a_bill_or_a_line_comes_off_only_with_tickets_void_or_a_managers_approval() {
     let core = core();
     sign_in(&core, TELLER, &["open_tickets.create"]);
-    assert_ne!(core.decide_ticket_void().outcome, "allow");
+    let d = core.decide_ticket_void(TICKET.into(), Some(LINE.into()));
+    assert_ne!(d.outcome, "allow");
     let e = core
         .void_ticket_line(TICKET.into(), LINE.into(), None, None)
         .await
@@ -145,6 +146,142 @@ async fn a_bill_or_a_line_comes_off_only_with_tickets_void_or_a_managers_approva
     let item = queued(&core, "void_ticket").pop().unwrap();
     let (env, _) = core.replay_envelope(&item).ok().unwrap();
     assert!(env.get("approval").is_none());
+}
+
+/// A waiter's grant as every shop has it since 2026-12-28 (`own`, nothing
+/// alone): a manager is asked for a bill and for a line, offline, and nothing
+/// comes off before they answer. A cashier voids as before, and a limit the
+/// owner sets in money is read from the bill on this device.
+#[tokio::test]
+async fn a_waiter_asks_a_manager_before_a_bill_comes_off() {
+    let core = core();
+    let limited = |l: Limits| {
+        let mut g = core.session.write().unwrap();
+        let grants = g.as_mut().unwrap().authz.as_mut().unwrap();
+        grants.limits = [("tickets.void".to_string(), l)].into_iter().collect();
+    };
+    let bill = serde_json::json!({
+        "id": TICKET, "branch_id": BRANCH, "status": "open", "opened_at": "2026-12-28T09:00:00Z",
+        "opened_by": TELLER, "subtotal": 4000, "items": [
+            {"id": LINE, "line": {"name": "Tea", "qty": 1}, "line_total": 800, "round_number": 1,
+             "round_fired_at": "2026-12-28T09:00:00Z", "voided": false}
+        ]
+    });
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('open_ticket',?1,?2,1,?3)",
+                rusqlite::params![TICKET, BRANCH, bill.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    sign_in(&core, TELLER, &["tickets.void"]);
+    let line = || Some(LINE.to_string());
+
+    limited(Limits {
+        own: true,
+        max_amount: Some(0),
+        ..Default::default()
+    });
+    for item in [None, line()] {
+        let d = core.decide_ticket_void(TICKET.into(), item);
+        assert_eq!(d.outcome, "needs_approval");
+        assert_eq!(d.reason, "A manager's PIN is needed to void this.");
+    }
+    // A bill this device does not hold: still asked, never let through.
+    let d = core.decide_ticket_void("elsewhere".into(), None);
+    assert_eq!(d.outcome, "needs_approval");
+    assert!(core.void_ticket(TICKET.into(), None, None).await.is_err());
+    assert!(core
+        .void_ticket_line(TICKET.into(), LINE.into(), None, None)
+        .await
+        .is_err());
+    assert!(queued(&core, "void_ticket").is_empty());
+    assert!(queued(&core, "void_ticket_line").is_empty());
+
+    // The owner lets waiters take off up to 10.00: the line, not the bill.
+    limited(Limits {
+        max_amount: Some(1000),
+        ..Default::default()
+    });
+    let d = core.decide_ticket_void(TICKET.into(), line());
+    assert_eq!(d.outcome, "allow");
+    let d = core.decide_ticket_void(TICKET.into(), None);
+    assert_eq!(d.outcome, "needs_approval");
+
+    // No limit (a cashier, a manager): as before.
+    limited(Limits::UNLIMITED);
+    let d = core.decide_ticket_void(TICKET.into(), None);
+    assert_eq!(d.outcome, "allow");
+}
+
+/// "A manager's PIN" (owner, 2026-12-28), with the internet off: a cashier, who
+/// may void alone, approves no waiter's void; a manager does, also by a role the
+/// owner made (its kind is what counts), and so does the owner. Any other act is
+/// approved by whoever may do it, as before.
+#[test]
+fn offline_only_a_manager_or_the_owner_approves_a_waiters_void() {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let hash = |pin: &str| {
+        let salt = SaltString::encode_b64(b"0123456789abcdef").unwrap();
+        argon2::Argon2::default()
+            .hash_password(pin.as_bytes(), &salt)
+            .unwrap()
+            .to_string()
+    };
+    let core = core();
+    sign_in(&core, TELLER, &["tickets.void"]);
+    // PIN, the kinds the server's row names, the owner's mark, may approve.
+    let people = [
+        ("1111", serde_json::json!(["teller"]), false, false),
+        (
+            "2222",
+            serde_json::json!(["waiter", "teller"]),
+            false,
+            false,
+        ),
+        ("3333", serde_json::json!(["branch_manager"]), false, true),
+        ("4444", serde_json::json!(["org_admin"]), true, true),
+        ("5555", serde_json::Value::Null, false, false),
+    ];
+    let id = |pin: &str| format!("00000000-0000-0000-0000-00000000{pin}");
+    let bundle = serde_json::json!({
+        "org_id": ORG, "generated_at": "2026-12-28T10:00:00Z", "lan_secret": "00",
+        "tellers": people.iter().map(|(pin, ..)| serde_json::json!({
+            "user_id": id(pin), "name": pin, "role": "teller", "is_active": true, "offline_pin_hash": hash(pin),
+        })).collect::<Vec<_>>(),
+    });
+    core.store
+        .kv_put(crate::session::BUNDLE_KEY, &bundle.to_string())
+        .unwrap();
+    for (pin, kinds, owner, _) in &people {
+        let row = serde_json::json!({
+            "id": id(pin), "role_kinds": kinds, "is_owner": owner,
+            "capabilities": ["tickets.void", "orders.void", "pos.sign_in"],
+        });
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                    rusqlite::params![BRANCH, id(pin), row.to_string()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+    for (pin, kinds, _, may) in &people {
+        let got = core.approve_ticket_void((*pin).into(), TICKET.into(), None);
+        assert_eq!(got.is_ok(), *may, "{kinds}: {got:?}");
+        if let Err(e) = got {
+            assert!(
+                format!("{e:?}").contains("This needs a manager's approval."),
+                "{e:?}"
+            );
+        }
+        let sale = core.approve_act((*pin).into(), "orders.void".into(), None, None, Some(false));
+        assert!(sale.is_ok(), "{kinds}: {sale:?}");
+    }
 }
 
 // ── CORE-W2-3 ───────────────────────────────────────────────────────────────
@@ -953,4 +1090,30 @@ async fn a_kitchen_screen_reads_its_lan_key_from_a_bundle_with_nobody_on_it() {
     assert!(core
         .unlock_offline(String::new(), "1234".into(), BRANCH.into())
         .is_err());
+}
+
+/// A screen removed from its branch: the server no longer takes its key, and
+/// answers its old session "not allowed" rather than "signed out". The people
+/// on it go at once, and it is due for a new session, which sends it to setup.
+#[tokio::test]
+async fn a_removed_screen_keeps_nobody() {
+    let stub = keying_server().await;
+    let core = crate::testkit::online_core(&stub.base, "").await;
+    core.store
+        .kv_put(crate::K_DEVICE_CREDENTIAL, "a key of a removed screen")
+        .unwrap();
+    sign_in(&core, "00000000-0000-0000-0000-0000000000d5", &[]);
+    core.store
+        .kv_put(
+            crate::session::BUNDLE_KEY,
+            &serde_json::json!({ "org_id": ORG, "generated_at": "2026-12-28T10:00:00Z",
+                "lan_secret": "", "tellers": [{ "user_id": MANAGER, "name": "Mona",
+                "role": "branch_manager", "is_active": true, "offline_pin_hash": "$argon2id$x" }] })
+            .to_string(),
+        )
+        .unwrap();
+    assert!(core.holds_people());
+    core.refresh_people().await;
+    assert!(!core.holds_people());
+    assert!(core.device_session_due());
 }

@@ -55,6 +55,7 @@ docs/ApproverRequest.md
 docs/ApproverResponse.md
 docs/ArchiveFilter.md
 docs/ArchiveIngredientRequest.md
+docs/ArrivedRequest.md
 docs/AskSwap.md
 docs/AssetBundleRef.md
 docs/AssetGroupRef.md
@@ -1241,6 +1242,7 @@ docs/TableHistory.md
 docs/TableOrderRequest.md
 docs/TablePosition.md
 docs/TableSitting.md
+docs/TableStayRequest.md
 docs/TapAnswer.md
 docs/TapLinkInput.md
 docs/TapLinkResult.md
@@ -1305,6 +1307,7 @@ docs/TrialBalanceTotals.md
 docs/TypeChecksum.md
 docs/UnpostedDocument.md
 docs/UnregisterPushDevice.md
+docs/UnseatBookingRequest.md
 docs/UnsettledPeriod.md
 docs/Untouched.md
 docs/UpdateAccount.md
@@ -1513,6 +1516,7 @@ src/models/approver_request.rs
 src/models/approver_response.rs
 src/models/archive_filter.rs
 src/models/archive_ingredient_request.rs
+src/models/arrived_request.rs
 src/models/ask_swap.rs
 src/models/asset_bundle_ref.rs
 src/models/asset_group_ref.rs
@@ -2645,6 +2649,7 @@ src/models/table_history.rs
 src/models/table_order_request.rs
 src/models/table_position.rs
 src/models/table_sitting.rs
+src/models/table_stay_request.rs
 src/models/tap_answer.rs
 src/models/tap_link_input.rs
 src/models/tap_link_result.rs
@@ -2708,6 +2713,7 @@ src/models/trial_balance_totals.rs
 src/models/type_checksum.rs
 src/models/unposted_document.rs
 src/models/unregister_push_device.rs
+src/models/unseat_booking_request.rs
 src/models/unsettled_period.rs
 src/models/untouched.rs
 src/models/update_account.rs

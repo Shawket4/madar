@@ -166,7 +166,12 @@ fn kitchen_snapshot(k: State<'_, Kitchen>) -> Snapshot {
 }
 
 #[tauri::command]
-async fn kitchen_activate(k: State<'_, Kitchen>, code: String) -> Answer<Branch> {
+async fn kitchen_activate(
+    k: State<'_, Kitchen>,
+    code: String,
+    stays_in_shop: bool,
+) -> Answer<Branch> {
+    k.core.set_stays_in_shop(stays_in_shop)?;
     let b = k.core.activate(code).await?;
     Ok(Branch {
         id: b.id,

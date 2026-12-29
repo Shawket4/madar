@@ -305,6 +305,43 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
             ),
           ],
         ),
+        if (widget.saved.usualStayMinutes != null)
+          DashFormSection(
+            title: t('bookings.sectionStay'),
+            hint: t('bookings.sectionStayHint'),
+            children: [
+              FieldGrid(
+                children: [
+                  _number(
+                    'usual_stay_minutes',
+                    t('bookings.usualStay'),
+                    min: 15,
+                    max: 600,
+                    step: 15,
+                    suffix: min,
+                    hint: t('bookings.usualStayHint'),
+                  ),
+                  _number(
+                    'clearing_minutes',
+                    t('bookings.clearing'),
+                    min: 0,
+                    max: 120,
+                    step: 5,
+                    suffix: min,
+                  ),
+                  _number(
+                    'early_warning_minutes',
+                    t('bookings.earlyWarning'),
+                    min: 0,
+                    max: 120,
+                    step: 5,
+                    suffix: min,
+                    hint: t('bookings.earlyWarningHint'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         DashFormSection(
           title: t('bookings.sectionLimits'),
           children: [

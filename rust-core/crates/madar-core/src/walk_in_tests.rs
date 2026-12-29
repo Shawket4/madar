@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use madar_time::ext::*;
 use serde_json::json;
 
-use crate::held::{self, BookingHintWire};
+use crate::held;
 use crate::testkit;
 
 const T4: &str = "00000000-0000-0000-0000-00000000a004";
@@ -21,158 +21,7 @@ const NOON: &str = "00000000-0000-0000-0000-0000000000c3";
 const NOTES: &str = "Birthday, high chair 🎂 — حساسية من الفول السوداني";
 const PHONE: &str = "+20 100 123 4567";
 
-fn at(s: &str) -> madar_time::OffsetDateTime {
-    crate::time_compat::api_instant(s).expect("an instant")
-}
-
-fn hint(status: &str, starts: &str, ends: &str, held_from: &str) -> BookingHintWire {
-    BookingHintWire {
-        booking_id: NADINE.into(),
-        status: status.into(),
-        guest_name: "Nadine".into(),
-        party_size: 4,
-        starts_at: starts.into(),
-        ends_at: ends.into(),
-        held_from: held_from.into(),
-    }
-}
-
-/// Nadine's booking at 20:00 for 90 minutes, held from 19:45.
-fn eight() -> BookingHintWire {
-    hint(
-        "confirmed",
-        "2026-12-28T20:00:00Z",
-        "2026-12-28T21:30:00Z",
-        "2026-12-28T19:45:00Z",
-    )
-}
-
-fn window() -> madar_time::Duration {
-    madar_time::Duration::minutes(held::WALK_IN_WINDOW_MINUTES)
-}
-
-// ── the rule, by itself ──────────────────────────────────────────────────────
-
-#[test]
-fn the_window_is_ninety_minutes() {
-    assert_eq!(held::WALK_IN_WINDOW_MINUTES, 90);
-}
-
-#[test]
-fn a_walk_in_half_an_hour_before_a_booking_is_warned() {
-    let w = held::walk_in_clash(Some(&eight()), at("2026-12-28T19:30:00Z"), window())
-        .expect("a warning");
-    assert_eq!(w.booking_id, NADINE);
-    assert_eq!(w.guest_name, "Nadine");
-    assert_eq!(w.starts_at, at("2026-12-28T20:00:00Z"));
-    assert_eq!(w.free_minutes, 30);
-    assert!(!w.reserved, "the hold begins at 19:45");
-}
-
-#[test]
-fn a_booking_further_than_the_window_says_nothing() {
-    let ten = hint(
-        "confirmed",
-        "2026-12-28T22:00:00Z",
-        "2026-12-28T23:30:00Z",
-        "2026-12-28T21:45:00Z",
-    );
-    assert_eq!(
-        held::walk_in_clash(Some(&ten), at("2026-12-28T19:30:00Z"), window()),
-        None
-    );
-    // The edge: exactly 90 minutes ahead still warns; a minute more does not.
-    assert!(held::walk_in_clash(Some(&eight()), at("2026-12-28T18:30:00Z"), window()).is_some());
-    assert_eq!(
-        held::walk_in_clash(Some(&eight()), at("2026-12-28T18:29:00Z"), window()),
-        None
-    );
-}
-
-#[test]
-fn a_reserved_table_is_warned_and_marked_reserved() {
-    let w = held::walk_in_clash(Some(&eight()), at("2026-12-28T19:50:00Z"), window())
-        .expect("a warning");
-    assert!(
-        w.reserved,
-        "past held_from the table already reads Reserved"
-    );
-    assert_eq!(w.free_minutes, 10);
-    // At the hold's own minute.
-    assert!(
-        held::walk_in_clash(Some(&eight()), at("2026-12-28T19:45:00Z"), window())
-            .expect("a warning")
-            .reserved
-    );
-}
-
-#[test]
-fn a_late_party_still_holds_the_table_with_no_free_minutes() {
-    let w = held::walk_in_clash(Some(&eight()), at("2026-12-28T20:10:00Z"), window())
-        .expect("still kept for them");
-    assert_eq!(w.free_minutes, 0);
-    assert!(w.reserved);
-    // Once the booking's own time is over, it no longer keeps the table.
-    assert_eq!(
-        held::walk_in_clash(Some(&eight()), at("2026-12-28T21:30:00Z"), window()),
-        None
-    );
-}
-
-#[test]
-fn only_a_confirmed_booking_warns() {
-    let now = at("2026-12-28T19:30:00Z");
-    for status in ["seated", "cancelled", "no_show", "completed", ""] {
-        let mut h = eight();
-        h.status = status.into();
-        assert_eq!(
-            held::walk_in_clash(Some(&h), now, window()),
-            None,
-            "{status}"
-        );
-    }
-    assert_eq!(held::walk_in_clash(None, now, window()), None);
-}
-
-#[test]
-fn a_booking_after_midnight_warns_across_the_day_line() {
-    let late = hint(
-        "confirmed",
-        "2026-12-29T00:30:00Z",
-        "2026-12-29T02:00:00Z",
-        "2026-12-29T00:15:00Z",
-    );
-    let w =
-        held::walk_in_clash(Some(&late), at("2026-12-28T23:30:00Z"), window()).expect("a warning");
-    assert_eq!(w.free_minutes, 60);
-    assert!(!w.reserved);
-}
-
-#[test]
-fn minutes_are_whole_minutes_left_never_rounded_up() {
-    let w = held::walk_in_clash(Some(&eight()), at("2026-12-28T19:30:40Z"), window())
-        .expect("a warning");
-    assert_eq!(w.free_minutes, 29, "29 min 20 s is 29 free minutes, not 30");
-}
-
-#[test]
-fn a_hint_whose_times_do_not_read_says_nothing() {
-    let broken = hint("confirmed", "", "", "");
-    assert_eq!(
-        held::walk_in_clash(Some(&broken), at("2026-12-28T19:30:00Z"), window()),
-        None
-    );
-    // No hold time: warns, never reserved.
-    let no_hold = hint(
-        "confirmed",
-        "2026-12-28T20:00:00Z",
-        "2026-12-28T21:30:00Z",
-        "",
-    );
-    let w = held::walk_in_clash(Some(&no_hold), at("2026-12-28T19:50:00Z"), window())
-        .expect("a warning");
-    assert!(!w.reserved);
-}
+// The rule by itself is `madar_stay::walk_in`, pinned by its own vectors.
 
 // ── on the till ──────────────────────────────────────────────────────────────
 
@@ -244,7 +93,8 @@ fn grant(core: &crate::MadarCore, caps: &[&str]) {
 
 /// Nadine booked T4 for half an hour (and 30 s) from now on the corrected
 /// clock. Mona booked for noon of the branch's today, so today's arrivals hold
-/// her whatever the hour the test runs at.
+/// her whatever the hour the test runs at. She has no table yet: at T4 she
+/// would rightly be the next to warn about in the two hours before noon.
 async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetDateTime) {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     core.store
@@ -255,6 +105,9 @@ async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetD
     let utc = crate::time_compat::testing::zone("UTC");
     let today = madar_time::today_in(utc, core.corrected_now());
     let noon = madar_time::testing::wall(utc, today, "12:00");
+    let mut mona = booking_row(NOON, "Mona", noon, Some(NOTES));
+    mona["table_ids"] = json!([]);
+    mona["table_labels"] = json!([]);
     seed_rows(
         &core,
         &[
@@ -262,7 +115,7 @@ async fn booked_soon() -> (std::sync::Arc<crate::MadarCore>, madar_time::OffsetD
                 "booking",
                 booking_row(NADINE, "Nadine", starts, Some(NOTES)),
             ),
-            ("booking", booking_row(NOON, "Mona", noon, Some(NOTES))),
+            ("booking", mona),
         ],
     );
     floor(&core, Some(hint_json(NADINE, "Nadine", starts)));
@@ -459,7 +312,29 @@ async fn blank_notes_and_phone_are_none_and_words_are_never_trimmed() {
     floor(&core, Some(hint_json(NADINE, "Nadine", starts)));
     let w = core.walk_in_check(T4.into()).expect("a warning");
     assert_eq!((w.notes, w.guest_phone), (None, None));
+    // Nadine called it off: the table's next party is Omar.
+    let mut off = booking_row(NADINE, "Nadine", starts, None);
+    off["status"] = json!("cancelled");
+    seed_rows(&core, &[("booking", off)]);
     floor(&core, Some(hint_json(LATER, "Omar", starts)));
     let w = core.walk_in_check(T4.into()).expect("a warning");
     assert_eq!(w.notes.as_deref(), Some(spaced), "kept as typed");
+}
+
+/// A hint this till cannot read is no warning, never a crash; one that sends no
+/// hold time and no end still warns.
+#[tokio::test]
+async fn a_broken_hint_never_warns_and_a_bare_one_does() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let starts = core.corrected_now() + madar_time::Duration::seconds(30 * 60 + 30);
+    let mut broken = hint_json(NADINE, "Nadine", starts);
+    broken["starts_at"] = json!("soon");
+    floor(&core, Some(broken));
+    assert_eq!(core.walk_in_check(T4.into()), None);
+    floor(
+        &core,
+        Some(json!({ "booking_id": NADINE, "status": "confirmed", "guest_name": "Nadine", "starts_at": starts.rfc3339() })),
+    );
+    let w = core.walk_in_check(T4.into()).expect("a warning");
+    assert_eq!((w.free_minutes, w.reserved), (30, false));
 }

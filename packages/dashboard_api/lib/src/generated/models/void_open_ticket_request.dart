@@ -14,6 +14,7 @@ part of '../models.dart';
 @immutable
 class VoidOpenTicketRequest {
   const VoidOpenTicketRequest({
+    this.liveApproval,
     this.note,
     this.reason,
     this.explicitNulls = const {},
@@ -21,6 +22,11 @@ class VoidOpenTicketRequest {
 
   factory VoidOpenTicketRequest.fromJson(Map<String, Object?> json) =>
       VoidOpenTicketRequest(
+        liveApproval: decObjectN(
+          json['live_approval'],
+          'VoidOpenTicketRequest.live_approval',
+          ReplayApproval.fromJson,
+        ),
         note: decStringN(json['note'], 'VoidOpenTicketRequest.note'),
         reason: decEnumN(
           json['reason'],
@@ -28,6 +34,8 @@ class VoidOpenTicketRequest {
           VoidReason.fromJson,
         ),
       );
+
+  final ReplayApproval? liveApproval;
 
   final String? note;
 
@@ -38,6 +46,8 @@ class VoidOpenTicketRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (liveApproval != null || explicitNulls.contains('live_approval'))
+      'live_approval': liveApproval?.toJson(),
     if (note != null || explicitNulls.contains('note')) 'note': note,
     if (reason != null || explicitNulls.contains('reason'))
       'reason': reason?.toJson(),

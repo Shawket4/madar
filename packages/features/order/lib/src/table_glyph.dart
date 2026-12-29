@@ -561,13 +561,34 @@ extension on _TableGlyphState {
         ? null
         : MadarFormat.elapsed(seated, locale: widget.locale);
     final amount = model.billTotalMinor;
+    // Past their time: "Over by 10 min", amber, instead of the clock. On a
+    // table too small for the words "+10m", down to "+1h": it always says so.
+    void sitting() {
+      if (t.overBy case final over?) {
+        final by = Duration(minutes: t.overByMinutes ?? 0);
+        final short = '+${MadarFormat.elapsed(by, locale: widget.locale)}';
+        final h = by.inHours;
+        for (final (text, glyph) in [
+          (over, null),
+          (short, MadarGlyph.clock),
+          (short, null),
+          if (h > 0)
+            (MadarFormat.isArabic(widget.locale) ? '+$h س' : '+${h}h', null),
+        ]) {
+          final before = chips.length;
+          chip(text, glyph: glyph, tone: MadarTone.warning);
+          if (chips.length > before) break;
+        }
+      } else if (clock != null) {
+        chip(clock, glyph: MadarGlyph.clock, tone: waitTone(seated));
+      }
+    }
+
     switch (state) {
       case TableGlyphState.free:
         chip('${t.seats}', glyph: MadarGlyph.users);
       case TableGlyphState.seated:
-        if (clock != null) {
-          chip(clock, glyph: MadarGlyph.clock, tone: waitTone(seated));
-        }
+        sitting();
       case TableGlyphState.bill:
       case TableGlyphState.ready:
         if (amount != null) {
@@ -577,9 +598,7 @@ extension on _TableGlyphState {
             strong: true,
           );
         }
-        if (clock != null) {
-          chip(clock, glyph: MadarGlyph.clock, tone: waitTone(seated));
-        }
+        sitting();
       case TableGlyphState.needsClearing:
         chip(widget.semanticsState, tone: MadarTone.danger);
       case TableGlyphState.reserved:
@@ -744,6 +763,8 @@ extension on _TableGlyphState {
       if (who.isNotEmpty) who,
       if (state == TableGlyphState.reserved) ?widget.reservedChip,
       if (seated != null) MadarFormat.elapsed(seated, locale: widget.locale),
+      ?t.overBy,
+      ?t.neededBy,
       if (model.billTotalMinor case final a?) MadarFormat.groupAmount(a),
       if (state == TableGlyphState.free) '${t.seats} ${widget.seatsWord}',
     ].join(', ');

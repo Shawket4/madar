@@ -6,6 +6,72 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// A day's times for a party, as the server offers them.
+class BookingDayView {
+  /// `YYYY-MM-DD`, the branch's day.
+  final String date;
+  final List<BookingTimeView> times;
+
+  const BookingDayView({required this.date, required this.times});
+
+  @override
+  int get hashCode => date.hashCode ^ times.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookingDayView &&
+          runtimeType == other.runtimeType &&
+          date == other.date &&
+          times == other.times;
+}
+
+/// One time of the day.
+class BookingTimeView {
+  final String startsAt;
+
+  /// "06:00 PM", in the branch's zone and the till's language.
+  final String label;
+  final bool available;
+
+  /// The best fit, as the server would pick it.
+  final List<String> tableIds;
+  final String tableLabel;
+
+  /// Two tables nobody has said can be pushed together: look first.
+  final String? note;
+
+  const BookingTimeView({
+    required this.startsAt,
+    required this.label,
+    required this.available,
+    required this.tableIds,
+    required this.tableLabel,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      startsAt.hashCode ^
+      label.hashCode ^
+      available.hashCode ^
+      tableIds.hashCode ^
+      tableLabel.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookingTimeView &&
+          runtimeType == other.runtimeType &&
+          startsAt == other.startsAt &&
+          label == other.label &&
+          available == other.available &&
+          tableIds == other.tableIds &&
+          tableLabel == other.tableLabel &&
+          note == other.note;
+}
+
 /// One of today's bookings, as the floor staff see it.
 class BookingView {
   final String id;
@@ -32,6 +98,15 @@ class BookingView {
   /// `public` | `host`.
   final String source;
 
+  /// "Chose this table", when the guest did: ask them before moving them.
+  final String? chosen;
+
+  /// RFC3339: when staff said the guest is here, still to be seated.
+  final String? arrivedAt;
+
+  /// "On the way, about 08:10 PM", when the guest said so.
+  final String? onTheWay;
+
   const BookingView({
     required this.id,
     required this.status,
@@ -46,6 +121,9 @@ class BookingView {
     required this.tableLabels,
     required this.needsTable,
     required this.source,
+    this.chosen,
+    this.arrivedAt,
+    this.onTheWay,
   });
 
   @override
@@ -62,7 +140,10 @@ class BookingView {
       tableIds.hashCode ^
       tableLabels.hashCode ^
       needsTable.hashCode ^
-      source.hashCode;
+      source.hashCode ^
+      chosen.hashCode ^
+      arrivedAt.hashCode ^
+      onTheWay.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -81,7 +162,341 @@ class BookingView {
           tableIds == other.tableIds &&
           tableLabels == other.tableLabels &&
           needsTable == other.needsTable &&
-          source == other.source;
+          source == other.source &&
+          chosen == other.chosen &&
+          arrivedAt == other.arrivedAt &&
+          onTheWay == other.onTheWay;
+}
+
+/// A booking whose table is not free for it.
+class ClashAlertView {
+  final String bookingId;
+  final String guestName;
+  final int partySize;
+  final String tableId;
+  final String tableLabel;
+
+  /// The guest is here. Else their time is near.
+  final bool urgent;
+  final String headline;
+  final String detail;
+
+  /// "Chose this table", when the guest did.
+  final String? chosen;
+
+  /// Staff picked "Wait" on this device: say it quietly.
+  final bool waiting;
+
+  /// Best first; the last is always `wait`.
+  final List<ClashChoiceView> choices;
+
+  const ClashAlertView({
+    required this.bookingId,
+    required this.guestName,
+    required this.partySize,
+    required this.tableId,
+    required this.tableLabel,
+    required this.urgent,
+    required this.headline,
+    required this.detail,
+    this.chosen,
+    required this.waiting,
+    required this.choices,
+  });
+
+  @override
+  int get hashCode =>
+      bookingId.hashCode ^
+      guestName.hashCode ^
+      partySize.hashCode ^
+      tableId.hashCode ^
+      tableLabel.hashCode ^
+      urgent.hashCode ^
+      headline.hashCode ^
+      detail.hashCode ^
+      chosen.hashCode ^
+      waiting.hashCode ^
+      choices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClashAlertView &&
+          runtimeType == other.runtimeType &&
+          bookingId == other.bookingId &&
+          guestName == other.guestName &&
+          partySize == other.partySize &&
+          tableId == other.tableId &&
+          tableLabel == other.tableLabel &&
+          urgent == other.urgent &&
+          headline == other.headline &&
+          detail == other.detail &&
+          chosen == other.chosen &&
+          waiting == other.waiting &&
+          choices == other.choices;
+}
+
+/// One way out of a clash, ready to press.
+class ClashChoiceView {
+  /// `move_booking` | `move_party` | `ask_then_move_booking` | `wait`.
+  final String kind;
+
+  /// In the till's language.
+  final String label;
+
+  /// The table it leads to; `None` for `wait`.
+  final String? tableId;
+  final String? tableLabel;
+
+  const ClashChoiceView({
+    required this.kind,
+    required this.label,
+    this.tableId,
+    this.tableLabel,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^ label.hashCode ^ tableId.hashCode ^ tableLabel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClashChoiceView &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          label == other.label &&
+          tableId == other.tableId &&
+          tableLabel == other.tableLabel;
+}
+
+/// What was typed for a new booking.
+class NewBookingInput {
+  /// A uuid made once per booking: saved twice, it is one.
+  final String clientRef;
+  final String guestName;
+  final String guestPhone;
+  final int partySize;
+
+  /// A time from [`BookingDayView`].
+  final String startsAt;
+
+  /// Empty: the server picks the best fit.
+  final List<String> tableIds;
+  final String? notes;
+
+  /// "Book anyway" when no table fits (`bookings.force`).
+  final bool force;
+
+  const NewBookingInput({
+    required this.clientRef,
+    required this.guestName,
+    required this.guestPhone,
+    required this.partySize,
+    required this.startsAt,
+    required this.tableIds,
+    this.notes,
+    required this.force,
+  });
+
+  @override
+  int get hashCode =>
+      clientRef.hashCode ^
+      guestName.hashCode ^
+      guestPhone.hashCode ^
+      partySize.hashCode ^
+      startsAt.hashCode ^
+      tableIds.hashCode ^
+      notes.hashCode ^
+      force.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NewBookingInput &&
+          runtimeType == other.runtimeType &&
+          clientRef == other.clientRef &&
+          guestName == other.guestName &&
+          guestPhone == other.guestPhone &&
+          partySize == other.partySize &&
+          startsAt == other.startsAt &&
+          tableIds == other.tableIds &&
+          notes == other.notes &&
+          force == other.force;
+}
+
+/// A table (or two pushed together) a party could have.
+class SeatOptionView {
+  final List<String> tableIds;
+
+  /// "T5", or "T2 + T6".
+  final String label;
+  final int seats;
+
+  /// Fewer seats than the party: allowed, and said.
+  final bool tooSmall;
+
+  /// "Booked at 08:00 PM for Omar.", when someone else has it soon.
+  final String? note;
+
+  const SeatOptionView({
+    required this.tableIds,
+    required this.label,
+    required this.seats,
+    required this.tooSmall,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      tableIds.hashCode ^
+      label.hashCode ^
+      seats.hashCode ^
+      tooSmall.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeatOptionView &&
+          runtimeType == other.runtimeType &&
+          tableIds == other.tableIds &&
+          label == other.label &&
+          seats == other.seats &&
+          tooSmall == other.tooSmall &&
+          note == other.note;
+}
+
+/// Where a booked party can sit, from what this device holds.
+class SeatOptionsView {
+  final String bookingId;
+  final String guestName;
+  final int partySize;
+
+  /// The tables booked for them; empty when none was.
+  final List<String> tableIds;
+  final String tableLabel;
+
+  /// Why their own table cannot be used now; `None` when it is free.
+  final String? busy;
+
+  /// Every other free table, best fit first.
+  final List<SeatOptionView> options;
+
+  /// Tables with a party at them, for "They're already here".
+  final List<SeatOptionView> sitting;
+
+  /// Taken by what the till knows: their own table, or every taken one when
+  /// none is free.
+  final List<SeatTakenView> taken;
+
+  const SeatOptionsView({
+    required this.bookingId,
+    required this.guestName,
+    required this.partySize,
+    required this.tableIds,
+    required this.tableLabel,
+    this.busy,
+    required this.options,
+    required this.sitting,
+    required this.taken,
+  });
+
+  @override
+  int get hashCode =>
+      bookingId.hashCode ^
+      guestName.hashCode ^
+      partySize.hashCode ^
+      tableIds.hashCode ^
+      tableLabel.hashCode ^
+      busy.hashCode ^
+      options.hashCode ^
+      sitting.hashCode ^
+      taken.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeatOptionsView &&
+          runtimeType == other.runtimeType &&
+          bookingId == other.bookingId &&
+          guestName == other.guestName &&
+          partySize == other.partySize &&
+          tableIds == other.tableIds &&
+          tableLabel == other.tableLabel &&
+          busy == other.busy &&
+          options == other.options &&
+          sitting == other.sitting &&
+          taken == other.taken;
+}
+
+/// A table the system calls taken that may be empty, given in one tap.
+class SeatTakenView {
+  final List<String> tableIds;
+  final String label;
+
+  /// "They've left, seat here", or "It's cleared, seat here".
+  final String action;
+
+  /// An unpaid bill stays open.
+  final String? note;
+
+  const SeatTakenView({
+    required this.tableIds,
+    required this.label,
+    required this.action,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      tableIds.hashCode ^ label.hashCode ^ action.hashCode ^ note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeatTakenView &&
+          runtimeType == other.runtimeType &&
+          tableIds == other.tableIds &&
+          label == other.label &&
+          action == other.action &&
+          note == other.note;
+}
+
+/// What "Not here yet" finds before it changes anything.
+class UnseatView {
+  final String bookingId;
+  final String guestName;
+
+  /// "T6"; empty when they are at no table.
+  final String tableLabel;
+
+  /// "T6 has an unpaid bill or an order.", when it has: ask whose it is.
+  final String? owed;
+
+  const UnseatView({
+    required this.bookingId,
+    required this.guestName,
+    required this.tableLabel,
+    this.owed,
+  });
+
+  @override
+  int get hashCode =>
+      bookingId.hashCode ^
+      guestName.hashCode ^
+      tableLabel.hashCode ^
+      owed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnseatView &&
+          runtimeType == other.runtimeType &&
+          bookingId == other.bookingId &&
+          guestName == other.guestName &&
+          tableLabel == other.tableLabel &&
+          owed == other.owed;
 }
 
 /// Before a walk-in sits at a table booked soon: who, when, how long it is
@@ -110,6 +525,10 @@ class WalkInWarningView {
   final String? notes;
   final String? guestPhone;
 
+  /// A free table that seats them and nobody has booked soon, if any.
+  final String? suggestedTableId;
+  final String? suggestedTableLabel;
+
   const WalkInWarningView({
     required this.tableId,
     required this.bookingId,
@@ -121,6 +540,8 @@ class WalkInWarningView {
     required this.detail,
     this.notes,
     this.guestPhone,
+    this.suggestedTableId,
+    this.suggestedTableLabel,
   });
 
   @override
@@ -134,7 +555,9 @@ class WalkInWarningView {
       headline.hashCode ^
       detail.hashCode ^
       notes.hashCode ^
-      guestPhone.hashCode;
+      guestPhone.hashCode ^
+      suggestedTableId.hashCode ^
+      suggestedTableLabel.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -150,5 +573,7 @@ class WalkInWarningView {
           headline == other.headline &&
           detail == other.detail &&
           notes == other.notes &&
-          guestPhone == other.guestPhone;
+          guestPhone == other.guestPhone &&
+          suggestedTableId == other.suggestedTableId &&
+          suggestedTableLabel == other.suggestedTableLabel;
 }

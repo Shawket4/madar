@@ -73,6 +73,10 @@ fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
         ("open_ticket" | "fire_open_ticket", "BOOKING_NOT_ACTIVE") => {
             Some("sync.err_fire_booking_not_active")
         }
+        // A booked party seated at a table somebody else has.
+        ("seat_booking", "TABLE_HELD" | "TABLE_OCCUPIED" | "TABLE_DIRTY") => {
+            Some("sync.err_seat_table_busy")
+        }
         _ => None,
     }
 }
@@ -228,6 +232,14 @@ mod tests {
                 "seat_booking",
                 "BOOKING_SEATED_ELSEWHERE",
                 "sync.err_booking_seated_elsewhere",
+            ),
+            ("seat_booking", "TABLE_HELD", "sync.err_seat_table_busy"),
+            ("seat_booking", "TABLE_OCCUPIED", "sync.err_seat_table_busy"),
+            ("seat_booking", "TABLE_DIRTY", "sync.err_seat_table_busy"),
+            (
+                "booking_arrived",
+                "BOOKING_NOT_ACTIVE",
+                "sync.err_booking_not_active",
             ),
             (
                 "no_show_booking",

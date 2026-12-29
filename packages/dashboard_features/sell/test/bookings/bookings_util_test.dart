@@ -26,7 +26,15 @@ BookingView _b({
   String status = 'confirmed',
   int party = 2,
   bool needsTable = false,
+  bool? chosen,
+  DateTime? arrived,
+  DateTime? onTheWay,
+  DateTime? undone,
 }) => BookingView(
+  tableChosen: chosen,
+  arrivedAt: arrived,
+  onTheWayAt: onTheWay,
+  noShowUndoneAt: undone,
   id: '1',
   branchId: 'b',
   status: status,
@@ -209,6 +217,26 @@ void main() {
         ),
         isFalse,
       );
+    });
+    test("a booking's story, and a guest who waits is not late", () {
+      final at = DateTime.parse('2026-09-10T16:28:00Z');
+      final now = DateTime.parse('2026-09-10T16:40:00Z');
+      expect(isLateBooking(_b(arrived: at), now), isFalse);
+      expect(isLateBooking(_b(onTheWay: at), now), isTrue);
+      expect(bookingStory(_b()), isEmpty);
+      expect(bookingStory(_b(chosen: true, onTheWay: at)), [
+        BookingStory.chosen,
+        BookingStory.onTheWay,
+      ]);
+      expect(bookingStory(_b(onTheWay: at, arrived: at)), [BookingStory.here]);
+      expect(
+        bookingStory(
+          _b(status: 'seated', chosen: true, arrived: at, undone: at),
+        ),
+        [BookingStory.chosen, BookingStory.cameAfterAll],
+      );
+      expect(bookingStory(_b(status: 'no_show', onTheWay: at)), isEmpty);
+      expect(bookingStory(_b(chosen: true, needsTable: true)), isEmpty);
     });
     test('SELL-BKG-010 the filters', () {
       final all = [

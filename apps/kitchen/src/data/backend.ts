@@ -13,8 +13,9 @@ export interface Backend extends LanBackend {
   /**
    * Device setup (DV-1), the only sign-in a kitchen does: the activation code
    * made for this screen in the dashboard's branch plan. No person, no account.
+   * `staysInShop`: a fixed screen checks a manager's PIN by itself, and may take over when the shop's main device is off.
    */
-  activate(code: string): Promise<Branch>;
+  activate(code: string, staysInShop: boolean): Promise<Branch>;
   /** Re-mint the screen's session from its device credential when it is due. */
   ensureSession(): Promise<void>;
   /** Firebase's token, for the push that reaches a screen off the LAN and stream. */

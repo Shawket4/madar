@@ -447,6 +447,11 @@ export type Ticket = {
      */
     status: string,
     createdAt: string,
+    /**
+     * When it was fired, on the branch's wall clock (`2026-12-28T19:05:00`,
+     * no zone): the time a card shows. `created_at` is for ages only.
+     */
+    firedAtWall?: string,
     items: Array<Line>,
     /**
      * When the kitchen finished it (its last line bumped), for a ticket the
@@ -485,6 +490,7 @@ const FfiConverterTypeTicket = (() => {
                 sourceType: FfiConverterString.readFromCursor(c), 
                 status: FfiConverterString.readFromCursor(c), 
                 createdAt: FfiConverterString.readFromCursor(c), 
+                firedAtWall: FfiConverterOptionalString.readFromCursor(c), 
                 items: FfiConverterSequenceTypeLine.readFromCursor(c), 
                 finishedAt: FfiConverterOptionalString.readFromCursor(c)
             };
@@ -498,6 +504,7 @@ const FfiConverterTypeTicket = (() => {
             FfiConverterString.writeIntoCursor(value.sourceType, c);
             FfiConverterString.writeIntoCursor(value.status, c);
             FfiConverterString.writeIntoCursor(value.createdAt, c);
+            FfiConverterOptionalString.writeIntoCursor(value.firedAtWall, c);
             FfiConverterSequenceTypeLine.writeIntoCursor(value.items, c);
             FfiConverterOptionalString.writeIntoCursor(value.finishedAt, c);
         }
@@ -510,6 +517,7 @@ const FfiConverterTypeTicket = (() => {
              FfiConverterString.allocationSize(value.sourceType) +
              FfiConverterString.allocationSize(value.status) +
              FfiConverterString.allocationSize(value.createdAt) +
+             FfiConverterOptionalString.allocationSize(value.firedAtWall) +
              FfiConverterSequenceTypeLine.allocationSize(value.items) +
              FfiConverterOptionalString.allocationSize(value.finishedAt);
             
@@ -913,6 +921,13 @@ export interface KitchenCoreLike {
  */
     setSections(mode: string, sectionIds: Array<string>) /*throws*/: void;
 /**
+ * "Does this screen stay in the shop?", asked while it is set up and sent
+ * with its code. One that stays checks a manager's PIN by itself, and may
+ * take over when the shop's main device is off. A manager can change the
+ * answer later, on the device's page.
+ */
+    setStaysInShop(stays: boolean) /*throws*/: void;
+/**
  * Subscribe to the branch's realtime stream. Idempotent in the core.
  */
     startRealtime(listener: KitchenListener, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
@@ -1261,6 +1276,23 @@ export class KitchenCore extends UniffiAbstractObject implements KitchenCoreLike
                 uniffiTypeKitchenCoreObjectFactory.clonePointer(this),
         FfiConverterString.lower(mode, nativeModule().rustbuffer_alloc),
         FfiConverterSequenceString.lower(sectionIds, nativeModule().rustbuffer_alloc),
+                callStatus);
+            },
+            /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    );
+    }
+    
+/**
+ * "Does this screen stay in the shop?", asked while it is set up and sent
+ * with its code. One that stays checks a manager's PIN by itself, and may
+ * take over when the shop's main device is off. A manager can change the
+ * answer later, on the device's page.
+ */
+    setStaysInShop(stays: boolean): void /*throws*/ {uniffiCaller.rustCallWithError(
+            /*liftError:*/ FfiConverterTypeKitchenError.lift.bind(FfiConverterTypeKitchenError),
+            /*caller:*/ (callStatus) => { nativeModule().ubrn_uniffi_madar_kitchen_ffi_fn_method_kitchencore_set_stays_in_shop(
+                uniffiTypeKitchenCoreObjectFactory.clonePointer(this),
+        FfiConverterBool.lower(stays, nativeModule().rustbuffer_alloc),
                 callStatus);
             },
             /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
@@ -1619,6 +1651,9 @@ function uniffiEnsureInitialized() {
     }
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections() !== 41166) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_sections");
+    }
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop() !== 19426) {
+        throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_set_stays_in_shop");
     }
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime() !== 32481) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_start_realtime");

@@ -15,6 +15,7 @@ class CreateOpenTicketRequest {
     this.guestCount,
     this.idempotencyKey,
     required this.items,
+    this.kitchenNotes,
     this.notes,
     this.roundIdempotencyKey,
     this.tableId,
@@ -66,6 +67,11 @@ class CreateOpenTicketRequest {
         OrderItemInput.fromJson,
       ),
     ),
+    kitchenNotes: decListN<String>(
+      json['kitchen_notes'],
+      'CreateOpenTicketRequest.kitchen_notes',
+      (e) => decString(e, 'CreateOpenTicketRequest.kitchen_notes[]'),
+    ),
     notes: decStringN(json['notes'], 'CreateOpenTicketRequest.notes'),
     roundIdempotencyKey: decStringN(
       json['round_idempotency_key'],
@@ -103,6 +109,10 @@ class CreateOpenTicketRequest {
   /// Client-priced items (same shape as a POS order line) — recorded verbatim.
   final List<OrderItemInput> items;
 
+  /// What only the kitchen reads, one entry per item in the order of `items`
+  /// (blank for none). It is on the kitchen's screens and never on the bill.
+  final List<String>? kitchenNotes;
+
   final String? notes;
 
   /// Per-round dedup key for the first round.
@@ -133,6 +143,8 @@ class CreateOpenTicketRequest {
     if (idempotencyKey != null || explicitNulls.contains('idempotency_key'))
       'idempotency_key': idempotencyKey,
     'items': items.map((e) => e.toJson()).toList(),
+    if (kitchenNotes != null || explicitNulls.contains('kitchen_notes'))
+      'kitchen_notes': kitchenNotes,
     if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
     if (roundIdempotencyKey != null ||
         explicitNulls.contains('round_idempotency_key'))

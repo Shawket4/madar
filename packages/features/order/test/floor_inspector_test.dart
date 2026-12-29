@@ -19,6 +19,7 @@ FloorTableStateView _table({
   double x = 0,
   double y = 0,
   String id = 't1',
+  String bookingStatus = 'confirmed',
 }) => FloorTableStateView(
   id: id,
   label: id.toUpperCase(),
@@ -34,7 +35,7 @@ FloorTableStateView _table({
   seatedAt: status == 'seated' ? _ago(20) : null,
   bookingId: booking == null ? null : 'b1',
   bookingGuest: booking,
-  bookingStatus: booking == null ? null : 'confirmed',
+  bookingStatus: booking == null ? null : bookingStatus,
   bookingHeldFrom: booking == null ? null : _ago(5),
   bookingStartsAt: booking == null ? null : _ago(-10),
 );
@@ -119,6 +120,28 @@ void main() {
       ]);
     });
 
+    testWidgets('who sits there: a walk-in is not the party still to come', (
+      tester,
+    ) async {
+      final said = find.textContaining('Nadine');
+      await _pumpDetail(
+        tester,
+        table: _table(status: 'seated', booking: 'Nadine'),
+      );
+      expect(said, findsNothing);
+      await _pumpDetail(tester, table: _table(booking: 'Nadine'));
+      expect(said, findsWidgets, reason: 'nobody there yet: kept for her');
+      await _pumpDetail(
+        tester,
+        table: _table(
+          status: 'seated',
+          booking: 'Nadine',
+          bookingStatus: 'seated',
+        ),
+      );
+      expect(said, findsWidgets, reason: 'her own party');
+    });
+
     testWidgets('a bill: charge first, then round, move, open, void', (
       tester,
     ) async {
@@ -160,6 +183,7 @@ void main() {
       await _pumpDetail(tester, table: _table(booking: 'Omar'));
       expect(_actionKeys(tester), [
         'floor.action.seatBooking',
+        'floor.action.seatElsewhere',
         'floor.action.noShow',
         'floor.action.walkIn',
       ]);

@@ -259,6 +259,17 @@ pub(crate) async fn offline_core(base: &str, db_path: &str) -> Arc<MadarCore> {
     core
 }
 
+/// A zone where it is ten in the morning now: what a test puts an hour or two
+/// either side of now is today there, whenever it runs.
+pub(crate) fn morning_zone() -> String {
+    match madar_time::OffsetDateTime::now_utc().hour() {
+        10 => "UTC".into(),
+        h @ 0..=9 => format!("Etc/GMT-{}", 10 - h),
+        h @ 11..=22 => format!("Etc/GMT+{}", h - 10),
+        _ => "Etc/GMT-11".into(),
+    }
+}
+
 /// [`offline_core`] holding a bearer, so it drains and pulls.
 pub(crate) async fn online_core(base: &str, db_path: &str) -> Arc<MadarCore> {
     let core = offline_core(base, db_path).await;

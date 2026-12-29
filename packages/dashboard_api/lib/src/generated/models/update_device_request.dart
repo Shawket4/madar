@@ -9,6 +9,7 @@ class UpdateDeviceRequest {
     this.code,
     this.label,
     this.retired,
+    this.staysInShop,
     this.explicitNulls = const {},
   });
 
@@ -21,6 +22,10 @@ class UpdateDeviceRequest {
         code: decStringN(json['code'], 'UpdateDeviceRequest.code'),
         label: decStringN(json['label'], 'UpdateDeviceRequest.label'),
         retired: decBoolN(json['retired'], 'UpdateDeviceRequest.retired'),
+        staysInShop: decBoolN(
+          json['stays_in_shop'],
+          'UpdateDeviceRequest.stays_in_shop',
+        ),
       );
 
   final String? branchId;
@@ -30,6 +35,9 @@ class UpdateDeviceRequest {
   final String? label;
 
   final bool? retired;
+
+  /// Does it stay in the shop? Left out: unchanged.
+  final bool? staysInShop;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
@@ -42,6 +50,8 @@ class UpdateDeviceRequest {
     if (label != null || explicitNulls.contains('label')) 'label': label,
     if (retired != null || explicitNulls.contains('retired'))
       'retired': retired,
+    if (staysInShop != null || explicitNulls.contains('stays_in_shop'))
+      'stays_in_shop': staysInShop,
   };
 
   @override

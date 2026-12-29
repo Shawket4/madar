@@ -20,7 +20,7 @@ pub struct UpdateBookingRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub duration_minutes: Option<Option<i32>>,
-    /// Keep the booking when no table fits after a move (default true).
+    /// Keep the booking when no table fits after a move (default true, for older dashboards). Sent `true` without `bookings.force`, it counts as `false`.
     #[serde(
         rename = "force",
         default,

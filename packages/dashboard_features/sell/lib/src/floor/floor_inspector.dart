@@ -24,6 +24,7 @@ import '../shared/error_text.dart';
 class FloorInspector extends ConsumerWidget {
   const FloorInspector({
     required this.tables,
+    required this.all,
     required this.sections,
     required this.editable,
     this.canEdit = true,
@@ -36,6 +37,9 @@ class FloorInspector extends ConsumerWidget {
 
   /// The selected tables visible in the current area.
   final List<FloorTable> tables;
+
+  /// Every table of the branch, whatever its area.
+  final List<FloorTable> all;
   final List<FloorSection> sections;
   final bool editable;
 
@@ -52,8 +56,9 @@ class FloorInspector extends ConsumerWidget {
   /// The open bill at the one selected table that names its customer.
   final OpenTicketView? sittingNow;
 
-  /// Blueprint patch — label / seats / shape. Not geometry, never status.
-  Future<void> _patch(
+  /// Blueprint patch — label / seats / shape / joins. Not geometry, never
+  /// status. False when it was refused (said).
+  Future<bool> _patch(
     BuildContext context,
     WidgetRef ref,
     FloorTable table,
@@ -68,8 +73,10 @@ class FloorInspector extends ConsumerWidget {
           .updateFloorTable(id: table.id, body: body);
       adoptToken(row.id, row.updatedAt);
       bus.invalidate(SellInvalidate.floor);
+      return true;
     } on Object catch (e) {
       if (context.mounted) DashToast.error(context, sellErrorText(e, t));
+      return false;
     }
   }
 
@@ -154,6 +161,18 @@ class FloorInspector extends ConsumerWidget {
                         UpdateFloorTableRequest(shape: s),
                       );
                     },
+                  ),
+                ),
+                _JoinsField(
+                  key: ValueKey('floor-joins-${single.id}'),
+                  table: single,
+                  all: all,
+                  enabled: editable,
+                  onSave: (ids) => _patch(
+                    context,
+                    ref,
+                    single,
+                    UpdateFloorTableRequest(joinsWith: ids),
                   ),
                 ),
                 Text(
@@ -299,6 +318,95 @@ class _Labelled extends StatelessWidget {
       child,
     ],
   );
+}
+
+/// Which tables can be pushed together with this one for a big party. Saved on
+/// each tap, on both tables. Until the branch lists any pair the best fit
+/// still joins any two tables of an area, and the host is told to check.
+class _JoinsField extends ConsumerStatefulWidget {
+  const _JoinsField({
+    required this.table,
+    required this.all,
+    required this.enabled,
+    required this.onSave,
+    super.key,
+  });
+
+  final FloorTable table;
+  final List<FloorTable> all;
+  final bool enabled;
+  final Future<bool> Function(List<String> ids) onSave;
+
+  @override
+  ConsumerState<_JoinsField> createState() => _JoinsFieldState();
+}
+
+class _JoinsFieldState extends ConsumerState<_JoinsField> {
+  late List<String> _picked = _saved(widget);
+
+  static List<String> _saved(_JoinsField w) => [
+    for (final id in w.table.joinsWith ?? const <String>[])
+      if (w.all.any((x) => x.id == id)) id,
+  ];
+
+  @override
+  void didUpdateWidget(_JoinsField old) {
+    super.didUpdateWidget(old);
+    // The floor was read again: what the branch has wins.
+    if (_saved(old).join(',') != _saved(widget).join(',')) {
+      _picked = _saved(widget);
+    }
+  }
+
+  Future<void> _save(Set<String> ids) async {
+    final next = [...ids];
+    setState(() => _picked = next);
+    final kept = await widget.onSave(next);
+    if (!kept && mounted) setState(() => _picked = _saved(widget));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(tProvider);
+    final others = [
+      for (final x in widget.all)
+        if (x.isActive && x.id != widget.table.id) x,
+    ];
+    if (others.isEmpty) return const SizedBox.shrink();
+    // This area's own first: those stand nearest.
+    final near = [
+      for (final x in others)
+        if (x.sectionId == widget.table.sectionId) x,
+    ];
+    final ordered = [...near, ...others.where((x) => !near.contains(x))];
+    final note = DashType.meta.copyWith(
+      color: context.madarColors.textSecondary,
+    );
+    final unlisted = widget.all.every((x) => x.joinsWith?.isEmpty ?? true);
+    return _Labelled(
+      label: t('floor.joins'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.xs,
+        children: [
+          // One row however many tables the branch has: who sits here now and
+          // the last 30 days stay in view under it.
+          DashMultiSelect<String>(
+            key: ValueKey('floor-joins-pick-${widget.table.id}'),
+            semanticLabel: t('floor.joins'),
+            placeholder: '—',
+            enabled: widget.enabled,
+            options: [
+              for (final x in ordered) DashOption(value: x.id, label: x.label),
+            ],
+            values: _picked.toSet(),
+            onChanged: _save,
+          ),
+          if (unlisted) Text(t('floor.joinsNone'), style: note),
+        ],
+      ),
+    );
+  }
 }
 
 /// The label and Seats row. Seats takes a whole number from 0 to 99: anything

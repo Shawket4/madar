@@ -84,6 +84,10 @@ BookingSettings bookingSettingsBody(Map<String, Object?> draft) {
     requireOtp: s.requireOtp,
     maxCoversPerSlot: s.maxCoversPerSlot,
     blackoutDates: s.blackoutDates,
+    // Null (a server from before them) is left out: the server keeps its own.
+    usualStayMinutes: s.usualStayMinutes,
+    clearingMinutes: s.clearingMinutes,
+    earlyWarningMinutes: s.earlyWarningMinutes,
     explicitNulls: {
       for (final k in bookingOptionalFields)
         if (draft[k] == null) k,

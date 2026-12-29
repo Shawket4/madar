@@ -7,6 +7,7 @@ class UpdateFloorTableRequest {
   const UpdateFloorTableRequest({
     this.height,
     this.isActive,
+    this.joinsWith,
     this.label,
     this.posX,
     this.posY,
@@ -23,6 +24,11 @@ class UpdateFloorTableRequest {
   ) => UpdateFloorTableRequest(
     height: decDoubleN(json['height'], 'UpdateFloorTableRequest.height'),
     isActive: decBoolN(json['is_active'], 'UpdateFloorTableRequest.is_active'),
+    joinsWith: decListN<String>(
+      json['joins_with'],
+      'UpdateFloorTableRequest.joins_with',
+      (e) => decString(e, 'UpdateFloorTableRequest.joins_with[]'),
+    ),
     label: decStringN(json['label'], 'UpdateFloorTableRequest.label'),
     posX: decDoubleN(json['pos_x'], 'UpdateFloorTableRequest.pos_x'),
     posY: decDoubleN(json['pos_y'], 'UpdateFloorTableRequest.pos_y'),
@@ -39,6 +45,10 @@ class UpdateFloorTableRequest {
   final double? height;
 
   final bool? isActive;
+
+  /// Every table this one can be pushed together with (replaces the list;
+  /// each named table lists this one back). Empty: none.
+  final List<String>? joinsWith;
 
   final String? label;
 
@@ -64,6 +74,8 @@ class UpdateFloorTableRequest {
     if (height != null || explicitNulls.contains('height')) 'height': height,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
+    if (joinsWith != null || explicitNulls.contains('joins_with'))
+      'joins_with': joinsWith,
     if (label != null || explicitNulls.contains('label')) 'label': label,
     if (posX != null || explicitNulls.contains('pos_x')) 'pos_x': posX,
     if (posY != null || explicitNulls.contains('pos_y')) 'pos_y': posY,

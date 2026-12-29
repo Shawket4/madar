@@ -2064,7 +2064,7 @@ pub struct ChitLineView {
 /// One item's line on a kitchen SLIP — no header, no top note: those print
 /// once for the whole slip ([`KitchenSlip`]).
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KitchenSlipItem {
     pub item: String,
     pub qty: i64,
@@ -2090,7 +2090,7 @@ pub struct KitchenSlipItem {
 /// button both build one of these — a single row is a one-item slip, the
 /// same layout throughout.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KitchenSlip {
     pub table_label: Option<String>,
     pub ticket_ref: Option<String>,
@@ -2103,6 +2103,10 @@ pub struct KitchenSlip {
     pub items: Vec<KitchenSlipItem>,
     /// `takeaway` | `dine_in`: printed under the table. `None` prints nothing.
     pub service_mode: Option<String>,
+    /// What this paper is, when it is not a plain order: "CANCELLED",
+    /// "REPRINT 19:05". Large, over everything, so nobody cooks it.
+    #[serde(default)]
+    pub mark: Option<String>,
 }
 
 /// The chit's lines as the preview draws them.
@@ -2260,6 +2264,7 @@ pub fn slip_for_cart_line(
     locale: &str,
 ) -> KitchenSlip {
     KitchenSlip {
+        mark: None,
         service_mode,
         table_label,
         ticket_ref,
@@ -2299,6 +2304,14 @@ pub fn kitchen_slip_layout(
         bold: true,
         size: Size::Normal,
     });
+    if let Some(m) = slip.mark.as_deref().filter(|s| !s.trim().is_empty()) {
+        out.push(Line {
+            text: m.trim().to_string(),
+            align: Align::Center,
+            bold: true,
+            size: Size::Double,
+        });
+    }
     if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
         out.push(Line {
             text: format!("{} {}", labels.table, t.trim()),
@@ -2425,6 +2438,7 @@ pub fn slip_for_kitchen_chit(chit: &KitchenChit) -> KitchenSlip {
         at: chit.at.clone(),
         teller: chit.teller.clone(),
         top_notes: Vec::new(),
+        mark: None,
         service_mode: chit.service_mode.clone(),
         items: vec![KitchenSlipItem {
             item: chit.item.clone(),
@@ -2495,6 +2509,7 @@ mod kitchen_chit_tests {
     #[test]
     fn a_recipe_card_prints_the_ingredients_then_the_numbered_steps() {
         let slip = KitchenSlip {
+            mark: None,
             service_mode: None,
             table_label: None,
             ticket_ref: None,
@@ -2944,6 +2959,7 @@ mod kitchen_chit_tests {
         second.notes = None;
         second.kitchen_note = Some("extra crispy".into());
         let slip = KitchenSlip {
+            mark: None,
             service_mode: None,
             table_label: Some("T2".into()),
             ticket_ref: None,
@@ -2994,6 +3010,7 @@ mod kitchen_chit_tests {
         second.key = "k2".into();
         second.name = "Fries".into();
         let slip = KitchenSlip {
+            mark: None,
             service_mode: None,
             table_label: Some("T2".into()),
             ticket_ref: Some("R-1".into()),

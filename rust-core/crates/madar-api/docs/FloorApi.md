@@ -7,6 +7,7 @@ Method | HTTP request | Description
 [**clear_table**](FloorApi.md#clear_table) | **POST** /floor/tables/{id}/clear | Mark a bussed table ready for the next party.
 [**hold_table**](FloorApi.md#hold_table) | **POST** /floor/tables/{id}/hold | Take a table for a party with no bill yet.
 [**release_table**](FloorApi.md#release_table) | **POST** /floor/tables/{id}/release | Give back a table a till was holding for its own parked order.
+[**set_table_stay**](FloorApi.md#set_table_stay) | **POST** /floor/tables/{id}/stay | The party at this table stays longer (or leaves sooner) than usual.
 [**swap_tables**](FloorApi.md#swap_tables) | **POST** /floor/tables/swap | 
 [**table_history**](FloorApi.md#table_history) | **GET** /floor/tables/{id}/history | A table's history and what it earns.
 
@@ -88,6 +89,37 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Table ID | [required] |
 **release_table_request** | [**ReleaseTableRequest**](ReleaseTableRequest.md) |  | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## set_table_stay
+
+> set_table_stay(id, table_stay_request)
+The party at this table stays longer (or leaves sooner) than usual.
+
+Nothing is moved, cancelled or refused by it: it changes when the table is expected free, and the staff see what follows. A party that has left by the time it arrives is left alone.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Table ID | [required] |
+**table_stay_request** | [**TableStayRequest**](TableStayRequest.md) |  | [required] |
 
 ### Return type
 

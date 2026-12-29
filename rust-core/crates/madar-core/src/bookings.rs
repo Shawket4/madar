@@ -22,6 +22,7 @@ pub struct BookingView {
     /// From here the table reads as reserved.
     pub held_from: String,
     pub guest_name: String,
+    /// `+20 100 123 4567`.
     pub guest_phone: String,
     pub notes: Option<String>,
     pub table_ids: Vec<String>,
@@ -30,6 +31,12 @@ pub struct BookingView {
     pub needs_table: bool,
     /// `public` (booked online) | `host`.
     pub source: String,
+    /// "Chose this table", when the guest did: ask them before moving them.
+    pub chosen: Option<String>,
+    /// RFC3339: when staff said the guest is here, still to be seated.
+    pub arrived_at: Option<String>,
+    /// "On the way, about 08:10 PM", when the guest said so.
+    pub on_the_way: Option<String>,
 }
 
 impl From<madar_api::models::BookingView> for BookingView {
@@ -42,19 +49,22 @@ impl From<madar_api::models::BookingView> for BookingView {
             ends_at: b.ends_at.rfc3339_own(),
             held_from: b.held_from.rfc3339_own(),
             guest_name: b.guest_name,
-            guest_phone: b.guest_phone,
+            guest_phone: madar_ids::phone::display(&b.guest_phone),
             notes: b.notes.flatten(),
             table_ids: b.table_ids.into_iter().map(|u| u.to_string()).collect(),
             table_labels: b.table_labels,
             needs_table: b.needs_table,
             source: b.source,
+            chosen: None,
+            arrived_at: None,
+            on_the_way: None,
         }
     }
 }
 
 /// What the till says before a walk-in sits at a table booked soon:
 /// "Booked at 08:00 PM for Nadine. Free for 30 min." Read from what the till
-/// holds, on the corrected clock (`MadarCore::walk_in_check`).
+/// holds, on the corrected clock (`MadarCore::seating_check`).
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct WalkInWarningView {
@@ -76,6 +86,10 @@ pub struct WalkInWarningView {
     /// `bookings.read`.
     pub notes: Option<String>,
     pub guest_phone: Option<String>,
+    /// A free table that seats them and nobody has booked soon, when there is
+    /// one: the best fit, in the same section first.
+    pub suggested_table_id: Option<String>,
+    pub suggested_table_label: Option<String>,
 }
 
 /// Outbox payloads (the `/sync/replay` bodies minus the actor, which the drain adds).
@@ -83,6 +97,28 @@ pub struct WalkInWarningView {
 pub(crate) struct SeatBookingCommand {
     pub booking_id: String,
     pub request: serde_json::Value,
+    /// "They've left": the bills that were on the tables, by id. Read here only
+    /// ([`crate::MadarCore::overlay_bills`]); the server takes its own off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone_bills: Vec<String>,
+}
+
+/// "Not here yet": a seating made by mistake is taken back.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub(crate) struct UnseatBookingCommand {
+    pub booking_id: String,
+    /// `{}` or `{"keep_table": true}`: the only part the server is sent. It
+    /// decides the rest itself; what follows is this device's read until then.
+    pub request: serde_json::Value,
+    /// The tables freed.
+    #[serde(default)]
+    pub freed: Vec<String>,
+    /// The tables the booking waits for again; empty when they were taken.
+    #[serde(default)]
+    pub back_to: Vec<String>,
+    /// The bills that were on the freed tables: open, at no table.
+    #[serde(default)]
+    pub gone_bills: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

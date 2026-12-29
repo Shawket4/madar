@@ -630,6 +630,16 @@ pub(crate) fn unlock_from_bundle(
     session_from_bundle_teller(store, &bundle, teller, branch_id)
 }
 
+/// Does the offline bundle hold anybody whose PIN this device can check?
+pub(crate) fn bundle_checks_a_pin(store: &Store) -> bool {
+    store
+        .kv_get(BUNDLE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<models::OfflineAuthBundle>(&raw).ok())
+        .is_some_and(|b| b.tellers.iter().any(|t| t.is_active && has_verifier(t)))
+}
+
 /// Who in the offline bundle holds `pin` — a manager approving on this device
 /// (phase 5). Exactly one active person with a verifier, or a refusal.
 pub(crate) fn bundle_person_by_pin(store: &Store, pin: &str) -> CoreResult<(String, String)> {
@@ -693,6 +703,27 @@ pub(crate) fn forget_person(store: &Store, user_id: &str) {
     if let Some(tellers) = bundle.get_mut("tellers").and_then(|t| t.as_array_mut()) {
         tellers.retain(|t| t.get("user_id").and_then(|u| u.as_str()) != Some(user_id));
     }
+    let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
+}
+
+/// Did the server's last answer about this device's offline list say its key is
+/// not (or no longer) one of a device of the shop?
+pub(crate) fn bundle_refused(store: &Store) -> bool {
+    store.kv_get(K_BUNDLE_NEEDS_SETUP).ok().flatten().is_some()
+}
+
+/// Take everybody off this device's offline list; what else the list carries
+/// (the network's key) stays.
+pub(crate) fn forget_everyone(store: &Store) {
+    let Some(mut bundle) = store
+        .kv_get(BUNDLE_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+    else {
+        return;
+    };
+    bundle["tellers"] = serde_json::json!([]);
     let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
 }
 

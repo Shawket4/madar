@@ -13,6 +13,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SeatBookingRequest {
+    /// \"They're already sitting there\": the party at the named tables, seated as a walk-in or with a bill, is this booking's. Left out, a table with anyone at it is refused.
+    #[serde(
+        rename = "already_here",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub already_here: Option<Option<bool>>,
+    /// When they sat down, on the till's corrected clock. Now when left out.
+    #[serde(
+        rename = "seated_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub seated_at: Option<Option<String>>,
     /// Seat the party on these tables instead (a walk-in took theirs, or the host prefers another). Omit to keep the claim.
     #[serde(
         rename = "table_ids",
@@ -21,10 +37,23 @@ pub struct SeatBookingRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub table_ids: Option<Option<Vec<uuid::Uuid>>>,
+    /// \"They've left\": whoever the system has at the tables is gone. A bill there comes off the table and stays open; plates are cleared. Then the booked party sits.
+    #[serde(
+        rename = "they_left",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub they_left: Option<Option<bool>>,
 }
 
 impl SeatBookingRequest {
     pub fn new() -> SeatBookingRequest {
-        SeatBookingRequest { table_ids: None }
+        SeatBookingRequest {
+            already_here: None,
+            seated_at: None,
+            table_ids: None,
+            they_left: None,
+        }
     }
 }

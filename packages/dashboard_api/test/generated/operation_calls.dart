@@ -941,6 +941,19 @@ final List<OperationCall> operationCalls = [
     ),
   ),
   OperationCall(
+    'booking_arrived',
+    'POST',
+    '/bookings/{id}/arrived',
+    '/bookings/p-id/arrived',
+    [],
+    [],
+    'json',
+    (api, s) => api.bookings.bookingArrived(
+      id: 'p-id',
+      body: ArrivedRequest.fromJson(s('ArrivedRequest')),
+    ),
+  ),
+  OperationCall(
     'cancel_booking',
     'POST',
     '/bookings/{id}/cancel',
@@ -984,6 +997,19 @@ final List<OperationCall> operationCalls = [
     (api, s) => api.bookings.seatBooking(
       id: 'p-id',
       body: SeatBookingRequest.fromJson(s('SeatBookingRequest')),
+    ),
+  ),
+  OperationCall(
+    'unseat_booking',
+    'POST',
+    '/bookings/{id}/unseat',
+    '/bookings/p-id/unseat',
+    [],
+    [],
+    'json',
+    (api, s) => api.bookings.unseatBooking(
+      id: 'p-id',
+      body: UnseatBookingRequest.fromJson(s('UnseatBookingRequest')),
     ),
   ),
   OperationCall(
@@ -2073,6 +2099,19 @@ final List<OperationCall> operationCalls = [
     (api, s) => api.floor.releaseTable(
       id: 'p-id',
       body: ReleaseTableRequest.fromJson(s('ReleaseTableRequest')),
+    ),
+  ),
+  OperationCall(
+    'set_table_stay',
+    'POST',
+    '/floor/tables/{id}/stay',
+    '/floor/tables/p-id/stay',
+    [],
+    [],
+    'void',
+    (api, s) => api.floor.setTableStay(
+      id: 'p-id',
+      body: TableStayRequest.fromJson(s('TableStayRequest')),
     ),
   ),
   OperationCall(

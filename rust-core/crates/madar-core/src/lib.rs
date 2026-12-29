@@ -44,6 +44,10 @@ pub mod api_raw;
 pub mod assets;
 /// Cart — client-only in-progress order state, priced via `pricing`.
 pub mod bookings;
+/// Taking, moving and seating a booking at the till.
+pub mod booking_desk;
+#[cfg(test)]
+mod booking_desk_tests;
 mod branch_reads;
 pub mod cart;
 pub(crate) mod catalog_pricing;
@@ -113,6 +117,10 @@ pub mod i18n {
 pub(crate) mod integrity;
 /// Kitchen Display System — station feed + per-line bump (kitchen topic consumer).
 pub mod kds;
+/// The people of the branch on a kitchen screen that stays in the shop, and PIN checks there.
+pub mod kitchen_people;
+/// What the kitchen has on paper: printed once, offered when it was not, called off.
+pub mod kitchen_papers;
 #[cfg(test)]
 mod kitchen_sweep_tests;
 /// LAN offline relay (Phase E) — signed message envelope, per-branch HMAC, peer
@@ -240,6 +248,14 @@ mod trust_tests;
 pub mod updates;
 #[cfg(test)]
 mod walk_in_tests;
+/// How long a table is taken: the shared rule over the floor and the bills.
+pub mod stay;
+#[cfg(test)]
+mod stay_tests;
+/// A booked table that is not free: alerts, ways out, and "They're here".
+pub mod clash;
+#[cfg(test)]
+mod clash_tests;
 pub mod waste;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
@@ -2728,12 +2744,26 @@ impl MadarCore {
             // table again is a 200; a 409 is another till's hold, a booking, a
             // seated ticket or plates still on it: refused, so it is stuck.
             "hold_table" => {
-                let cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                rebase_json(&mut cmd.request, &["seated_at"], delta);
                 (
                     serde_json::json!({ "op": "hold_table", "teller_id": teller_id, "table_id": cmd.table_id, "request": cmd.request }),
+                    Idem::Yes(&[]),
+                )
+            }
+            // "Staying longer". Never refused for state: the last word stands,
+            // and a party that has left is left alone.
+            stay::OP => {
+                let mut cmd: held::TableStateCommand = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                rebase_json(&mut cmd.request, &["set_at"], delta);
+                (
+                    serde_json::json!({ "op": "set_table_stay", "teller_id": teller_id, "table_id": cmd.table_id, "request": cmd.request }),
                     Idem::Yes(&[]),
                 )
             }
@@ -2747,13 +2777,41 @@ impl MadarCore {
                     Idem::Yes(&[]),
                 )
             }
+            clash::ARRIVED_OP => {
+                let mut cmd: bookings::SeatBookingCommand =
+                    match serde_json::from_str(&item.payload) {
+                        Ok(c) => c,
+                        Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                    };
+                rebase_json(&mut cmd.request, &["arrived_at"], delta);
+                (
+                    serde_json::json!({ "op": "booking_arrived", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request }),
+                    Idem::Yes(&[]),
+                )
+            }
             "seat_booking" => {
-                let cmd: bookings::SeatBookingCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: bookings::SeatBookingCommand =
+                    match serde_json::from_str(&item.payload) {
+                        Ok(c) => c,
+                        Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                    };
+                rebase_json(&mut cmd.request, &["seated_at"], delta);
+                (
+                    // `occurred_at` (additive): "they've left" is said of whoever
+                    // was there then, not of a party that sat since.
+                    serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request, "occurred_at": occurred_at(&item.event_at, delta) }),
+                    Idem::Yes(&[]),
+                )
+            }
+            "unseat_booking" => {
+                let cmd: bookings::UnseatBookingCommand = match serde_json::from_str(&item.payload)
+                {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
                 (
-                    serde_json::json!({ "op": "seat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request }),
+                    // `occurred_at`: a party seated again since stays seated.
+                    serde_json::json!({ "op": "unseat_booking", "teller_id": teller_id, "booking_id": cmd.booking_id, "request": cmd.request, "occurred_at": occurred_at(&item.event_at, delta) }),
                     Idem::Yes(&[]),
                 )
             }
@@ -3152,6 +3210,14 @@ impl MadarCore {
                     }
                     "swap_tables" => {
                         self.note_moved_bills(item);
+                        SendOutcome::Acked(None)
+                    }
+                    "seat_booking" => {
+                        self.note_seated_booking(item, obj);
+                        SendOutcome::Acked(None)
+                    }
+                    "unseat_booking" => {
+                        self.note_unseated_booking(item, obj);
                         SendOutcome::Acked(None)
                     }
                     // The units the tap moved, as the server folded them: put
@@ -4748,6 +4814,15 @@ impl LanBridge {
                 {
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
+            }
+            // What the kitchen has on paper, and what did not come out.
+            "paper.waiting" | "paper.state" => {
+                kitchen_papers::hear(
+                    &self.store,
+                    &e.event_type,
+                    &e.data,
+                    lan::LanInbound::corrected_now_ms(self),
+                );
             }
             // A peer's staff drink: applied at once, so two tills at one
             // counter cannot both spend the last drink of the day.
@@ -6657,6 +6732,7 @@ impl MadarCore {
         let cart_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
 
         let slip = receipt::KitchenSlip {
+            mark: None,
             table_label,
             ticket_ref,
             at,
@@ -8463,7 +8539,21 @@ impl MadarCore {
     /// offline. EMPTY when the branch has no layout — the host's feature gate.
     pub fn floor_layout(&self) -> Result<held::FloorLayoutView, CoreError> {
         let mut view = held::layout(&self.store, &self.lan_device_id())?;
+        // A booking says "seated" until it ends; the table says who is there.
+        // Once their party has left it is empty, or somebody else's: neither
+        // is shown under their name.
+        for t in view.tables.iter_mut() {
+            if t.booking_status.as_deref() == Some("seated")
+                && !t.booking_id.as_deref().is_some_and(|b| self.sits_there(b, &t.id))
+            {
+                t.no_booking();
+            }
+        }
         held::attach_guests(&mut view, &self.booking_guests());
+        let room = self.room()?;
+        stay::attach(self, &mut view, &room);
+        let clashes = self.clashes(&room);
+        view.clashes = (!clashes.is_empty()).then_some(clashes);
         Ok(view)
     }
 
@@ -8667,15 +8757,40 @@ impl MadarCore {
             )?;
         }
         if let Some(new) = after.filter(|a| Some(a) != before.as_ref()) {
+            // When the party sat: a draft moved between tables keeps its clock.
+            let table = held::load_tables(&self.store)?
+                .into_iter()
+                .find(|t| t.id == new);
+            let request = match table.as_ref().and_then(|t| t.seated_at.as_ref()) {
+                Some(at) => serde_json::json!({ "seated_at": at }),
+                None => serde_json::json!({}),
+            };
             let cmd = held::TableStateCommand {
                 table_id: new.clone(),
-                request: serde_json::json!({}),
+                request,
             };
             self.enqueue_held_op(
                 "hold_table",
                 format!("table-hold:{new}:{}", uuid::Uuid::new_v4()),
                 &serde_json::to_string(&cmd)?,
             )?;
+            // And what staff said about their end: the same change, said again
+            // for the table they are at now.
+            if let Some(t) = table.filter(|_| before.is_some()) {
+                if let (Some(set_at), Some(id)) = (t.staff_end_set_at, t.staff_end_id) {
+                    let cmd = held::TableStateCommand {
+                        table_id: new,
+                        request: serde_json::json!({
+                            "id": id, "set_at": set_at, "end_at": t.staff_end_at
+                        }),
+                    };
+                    self.enqueue_held_op(
+                        stay::OP,
+                        format!("table-stay:{id}:{}", uuid::Uuid::new_v4()),
+                        &serde_json::to_string(&cmd)?,
+                    )?;
+                }
+            }
         }
         Ok(())
     }
@@ -9351,8 +9466,14 @@ impl MadarCore {
         if !matches!(routing.mode.as_deref(), Some("kds") | Some("both")) {
             return;
         }
+        let sale = &prepared.command.request;
+        let lines = kds::noted(
+            lines,
+            sale.notes.clone().flatten().as_deref(),
+            sale.kitchen_notes.as_deref().unwrap_or_default(),
+        );
         let Some(mut t) =
-            kds::build_fire_projection(okey, lines, None, 1, prepared.event_at.clone(), &routing)
+            kds::build_fire_projection(okey, &lines, None, 1, prepared.event_at.clone(), &routing)
         else {
             return;
         };
@@ -10353,6 +10474,7 @@ impl MadarCore {
             "device_code": self.device_code(),
             "platform": std::env::consts::OS,
             "app_version": version,
+            "stays_in_shop": self.stays_in_shop(),
         });
         let text = match self.api.post_json("/auth/activate-device", &body).await {
             Ok(t) => t,
@@ -10422,7 +10544,7 @@ impl MadarCore {
 
     /// Fetch and cache the offline bundle, keying this tablet first when it
     /// holds no credential and the person signed in may give it one.
-    async fn refresh_offline_bundle(&self, org_id: &str, snapshot: &session::SessionSnapshot) {
+    pub(crate) async fn refresh_offline_bundle(&self, org_id: &str, snapshot: &session::SessionSnapshot) {
         if self.device_credential().is_none() {
             self.key_this_device().await;
         }
@@ -10865,9 +10987,8 @@ impl MadarCore {
     /// floor mirror, so a pull never flickers the room back to what the server
     /// knew before them.
     pub(crate) fn reapply_pending_floor_ops(&self) {
-        // A queued seat / no-show keeps its optimistic state on the
-        // canvas until it drains.
-        self.reapply_pending_booking_ops();
+        // A queued seat / "Not here yet" / no-show keeps its optimistic state
+        // on the canvas until it drains, in its place among the rest.
         // Re-apply a QUEUED local clear on top of the fresh pull, so a
         // table the teller just bussed does not flicker back to dirty
         // between this pull and its drain.
@@ -10877,15 +10998,23 @@ impl MadarCore {
         // between the park and its drain, or the canvas invites the
         // teller to seat somebody on top of their own draft.
         if let Ok(items) = self.store.pending() {
-            for i in items.iter().filter(|i| {
-                matches!(
+            for i in &items {
+                if !matches!(
                     i.op_type.as_str(),
-                    "clear_table" | "hold_table" | "release_table"
-                )
-            }) {
+                    "clear_table" | "hold_table" | "release_table" | stay::OP
+                ) {
+                    self.reapply_booking_op(i);
+                    continue;
+                }
                 let Ok(cmd) = serde_json::from_str::<held::TableStateCommand>(&i.payload) else {
                     continue;
                 };
+                if i.op_type == stay::OP {
+                    if let Some(said) = stay::queued(&cmd.request) {
+                        let _ = stay::set_local(&self.store, &cmd.table_id, &said);
+                    }
+                    continue;
+                }
                 let status = match i.op_type.as_str() {
                     "hold_table" => "seated",
                     // The party ate: the table is waiting for a cloth, not
@@ -10903,7 +11032,12 @@ impl MadarCore {
                     Some(status),
                     None,
                     false,
-                    Some(&self.corrected_now().rfc3339()),
+                    // When they sat, not when this read runs.
+                    Some(
+                        cmd.request["seated_at"]
+                            .as_str()
+                            .unwrap_or(&self.corrected_now().rfc3339()),
+                    ),
                 );
             }
         }
@@ -10926,31 +11060,38 @@ impl MadarCore {
         Ok(())
     }
 
-    /// Re-apply queued booking ops (seat / no-show) on top of a fresh pull, so
-    /// the arrivals list and the canvas keep the teller's answer until the
-    /// cloud confirms it.
-    fn reapply_pending_booking_ops(&self) {
-        let Ok(items) = self.store.pending() else {
-            return;
+    /// Re-apply one queued booking op (seat, "Not here yet", no-show) on top of
+    /// a fresh pull, so the arrivals list and the canvas keep the teller's
+    /// answer until the cloud confirms it.
+    fn reapply_booking_op(&self, i: &store::OutboxItem) {
+        let (id, status) = match i.op_type.as_str() {
+            "seat_booking" => {
+                match serde_json::from_str::<bookings::SeatBookingCommand>(&i.payload) {
+                    Ok(c) => {
+                        self.show_seated(&c, &i.event_at);
+                        (c.booking_id, "seated")
+                    }
+                    Err(_) => return,
+                }
+            }
+            "unseat_booking" => {
+                match serde_json::from_str::<bookings::UnseatBookingCommand>(&i.payload) {
+                    Ok(c) => {
+                        self.show_waiting(&c);
+                        (c.booking_id, "confirmed")
+                    }
+                    Err(_) => return,
+                }
+            }
+            "no_show_booking" => {
+                match serde_json::from_str::<bookings::NoShowBookingCommand>(&i.payload) {
+                    Ok(c) => (c.booking_id, "no_show"),
+                    Err(_) => return,
+                }
+            }
+            _ => return,
         };
-        for i in &items {
-            let (id, status) = match i.op_type.as_str() {
-                "seat_booking" => {
-                    match serde_json::from_str::<bookings::SeatBookingCommand>(&i.payload) {
-                        Ok(c) => (c.booking_id, "seated"),
-                        Err(_) => continue,
-                    }
-                }
-                "no_show_booking" => {
-                    match serde_json::from_str::<bookings::NoShowBookingCommand>(&i.payload) {
-                        Ok(c) => (c.booking_id, "no_show"),
-                        Err(_) => continue,
-                    }
-                }
-                _ => continue,
-            };
-            let _ = held::set_booking_status_local(&self.store, &id, status);
-        }
+        let _ = held::set_booking_status_local(&self.store, &id, status);
     }
 
     /// Transfer ids with a queued-but-unacked local op — their mirror entries
@@ -12317,6 +12458,7 @@ impl MadarCore {
             let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
             self.withdraw_kitchen_ticket(&kt);
         }
+        self.cancel_sale_papers(&order_id);
         self.send_in_background(vec![format!("{order_id}:void")]);
         Ok(())
     }
@@ -12887,6 +13029,12 @@ impl MadarCore {
             request.discount_type = Some(Some(kind.into()));
             request.discount_value = Some(Some(value));
         }
+        // Read now: sending empties the cart they are written on.
+        let order_note = request.notes.clone().flatten();
+        let kitchen_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
+        let for_kitchen = kds::kitchen_notes(&lines, kitchen_note.as_deref());
+        let on_screen = kds::noted(&lines, order_note.as_deref(), &for_kitchen);
+        request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         let cmd = tickets::FireTicketCommand {
             ticket_id: ticket_id.to_string(),
             request,
@@ -12911,9 +13059,19 @@ impl MadarCore {
             till_id: None, // the waiter holds no shift
             ..Default::default()
         };
+        let papers = self.round_papers(
+            &round_id.to_string(),
+            &ticket_id.to_string(),
+            1,
+            &lines,
+            table_id.as_deref(),
+            None,
+            receipt::top_notes(order_note, kitchen_note),
+        );
         // One write, as a charge is: cut short between the two, the items were
         // still in the cart and the next press sent them a second time.
         self.store.kv_atomic(|| {
+            self.keep_papers(&papers);
             // The booked party sat down: reflect it locally before the server does.
             if let Some(bid) = booking_id.as_deref() {
                 let _ = held::set_booking_status_local(&self.store, bid, "seated");
@@ -12929,9 +13087,10 @@ impl MadarCore {
         // outbox stays the truth.
         // Routed as the server will route it, with the table's name (sweep
         // APPS-W2-5): a screen bound to one section sees its lines, offline too.
+        self.say_papers(&papers);
         let projection = kds::build_fire_projection(
             &round_id.to_string(),
-            &lines,
+            &on_screen,
             held::table_label(&self.store, table_id.as_deref()),
             1,
             self.corrected_now().rfc3339(),
@@ -12989,7 +13148,11 @@ impl MadarCore {
             .max(2);
         let round_id = uuid::Uuid::new_v4();
         let note = cart::note(&self.store, table_id.as_deref())?;
-        let request = tickets::build_round_request(items, round_id, note);
+        let kitchen_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
+        let for_kitchen = kds::kitchen_notes(&lines, kitchen_note.as_deref());
+        let on_screen = kds::noted(&lines, note.as_deref(), &for_kitchen);
+        let mut request = tickets::build_round_request(items, round_id, note.clone());
+        request.kitchen_notes = (!for_kitchen.is_empty()).then_some(for_kitchen);
         let cmd = tickets::AddRoundCommand {
             ticket_id: ticket_id.clone(),
             round_id: round_id.to_string(),
@@ -13011,8 +13174,19 @@ impl MadarCore {
             till_id: None,
             ..Default::default()
         };
+        let papers = self.round_papers(
+            &round_id.to_string(),
+            &ticket_id,
+            round_number,
+            &lines,
+            table_id.as_deref(),
+            self.cached_ticket(&ticket_id)
+                .and_then(|(_, bill)| bill.ticket_ref),
+            receipt::top_notes(note, kitchen_note),
+        );
         // One write, as in `fire_ticket`.
         self.store.kv_atomic(|| {
+            self.keep_papers(&papers);
             self.store.enqueue(&op)?;
             // A held order resumed onto this table is on the bill now.
             let _ = self.retire_draft_in(table_id.as_deref());
@@ -13020,9 +13194,10 @@ impl MadarCore {
         })?;
         // Instant LAN delivery of the new round — its own kitchen ticket (derived
         // from THIS round's id), projected for offline visibility + a mirror envelope.
+        self.say_papers(&papers);
         let projection = kds::build_fire_projection(
             &round_id.to_string(),
-            &lines,
+            &on_screen,
             held::table_label(&self.store, table_id.as_deref()),
             round_number,
             self.corrected_now().rfc3339(),
@@ -13053,9 +13228,20 @@ impl MadarCore {
     }
 
     /// Allowed, needs a manager, or refused: may the signed-in person void a
-    /// bill or one of its lines (`tickets.void`, TILL-6)? Offline.
-    pub fn decide_ticket_void(&self) -> approvals::ActDecisionView {
-        self.decide_act(TICKETS_VOID.to_string(), None, None, None)
+    /// bill, or one of its lines (`tickets.void`, TILL-6)? Offline. A waiter
+    /// needs a manager in every shop (owner, 2026-12-28).
+    pub fn decide_ticket_void(
+        &self,
+        ticket_id: String,
+        item_id: Option<String>,
+    ) -> approvals::ActDecisionView {
+        let item_id = item_id.filter(|i| !i.is_empty());
+        let ask = self.ticket_void_ask(&ticket_id, item_id.as_deref());
+        let mut d = self.decide_request(&ask.request());
+        if d.outcome == "needs_approval" {
+            d.reason = i18n::tr(&self.current_locale(), "approval.why_ticket_void");
+        }
+        d
     }
 
     /// `tickets.void` held, or a manager's approval for it: else refused and
@@ -13064,9 +13250,11 @@ impl MadarCore {
     /// person did not hold it — the bill came off on one tablet only.
     fn ticket_void_allowed(
         &self,
+        ticket_id: &str,
+        item_id: Option<&str>,
         approval: Option<&approvals::ApprovalView>,
     ) -> Result<(), CoreError> {
-        let d = self.decide_ticket_void();
+        let d = self.decide_ticket_void(ticket_id.to_string(), item_id.map(str::to_string));
         if d.outcome == "allow" {
             return Ok(());
         }
@@ -13090,7 +13278,7 @@ impl MadarCore {
         reason: Option<String>,
         approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
-        self.ticket_void_allowed(approval.as_ref())?;
+        self.ticket_void_allowed(&ticket_id, None, approval.as_ref())?;
         let ticket_id = self.queued_bill_id(&ticket_id, "void")?;
         let mut request = madar_api::models::VoidOpenTicketRequest::new();
         // The wire takes the backend's enum now; the host's friendlier keys go
@@ -13111,6 +13299,8 @@ impl MadarCore {
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{ticket_id}:void");
+        // The bill as it stood: once the void is queued it reads as gone.
+        let bill = self.cached_ticket(&ticket_id).map(|(_, bill)| bill);
         self.store.enqueue(&store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "void_ticket".into(),
@@ -13135,6 +13325,8 @@ impl MadarCore {
                 self.retract_kitchen_projection(&item);
             }
         }
+        // A kitchen with only paper is told on paper.
+        self.cancel_bill_papers(bill.as_ref(), &ticket_id, None);
         self.send_in_background(vec![op_id.clone()]);
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))
     }
@@ -13159,7 +13351,7 @@ impl MadarCore {
         reason: Option<String>,
         approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
-        self.ticket_void_allowed(approval.as_ref())?;
+        self.ticket_void_allowed(&ticket_id, Some(&item_id), approval.as_ref())?;
         // A dish still on its way has no id at the server to be taken off by.
         if item_id.trim().is_empty() {
             return Err(CoreError::Validation {
@@ -13186,6 +13378,7 @@ impl MadarCore {
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{item_id}:void_line");
+        let bill = self.cached_ticket(&ticket_id).map(|(_, bill)| bill);
         self.store.enqueue(&store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "void_ticket_line".into(),
@@ -13200,6 +13393,7 @@ impl MadarCore {
             till_id: None,
             ..Default::default()
         })?;
+        self.cancel_bill_papers(bill.as_ref(), &ticket_id, Some(&item_id));
         self.send_in_background(vec![op_id.clone()]);
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))
     }
@@ -13910,6 +14104,13 @@ impl MadarCore {
         if lines.is_empty() {
             return Ok(false);
         }
+        // The board's lines carry the order's notes, as the sale's own will.
+        let kitchen_note = cart::kitchen_note(&self.store, None)?;
+        let lines = kds::noted(
+            &lines,
+            cart::note(&self.store, None)?.as_deref(),
+            &kds::kitchen_notes(&lines, kitchen_note.as_deref()),
+        );
         let key = cart::kitchen_key_or_new(&self.store, None)?.to_string();
         let now = self.corrected_now().rfc3339();
         let Some(mut t) = kds::build_fire_projection(&key, &lines, None, 1, now.clone(), &routing)
@@ -17325,7 +17526,19 @@ mod lifecycle_tests {
             ("hold_table", json!({ "table_id": u(13), "request": {} })),
             ("release_table", json!({ "table_id": u(13), "request": {} })),
             (
+                "set_table_stay",
+                json!({ "table_id": u(13), "request": { "id": u(15), "set_at": "2026-09-24T09:00:00Z", "end_at": null } }),
+            ),
+            (
                 "seat_booking",
+                json!({ "booking_id": u(14), "request": {} }),
+            ),
+            (
+                "booking_arrived",
+                json!({ "booking_id": u(14), "request": { "arrived_at": "2026-09-24T09:00:00Z" } }),
+            ),
+            (
+                "unseat_booking",
                 json!({ "booking_id": u(14), "request": {} }),
             ),
             ("no_show_booking", json!({ "booking_id": u(14) })),
@@ -17345,7 +17558,7 @@ mod lifecycle_tests {
             "fulfill_table_transfer" => "TRANSFER_CANCELLED",
             "clear_table" => "TABLE_OCCUPIED",
             "hold_table" => "TABLE_HELD",
-            "seat_booking" => "BOOKING_NOT_ACTIVE",
+            "seat_booking" | "booking_arrived" => "BOOKING_NOT_ACTIVE",
             "no_show_booking" => "BOOKING_SEATED",
             _ => return None,
         })
@@ -17658,9 +17871,12 @@ mod lifecycle_tests {
         let sent = core.store.list_active_of_types(&["hold_table"]).unwrap();
         assert!(sent.is_empty(), "acked, not waiting");
 
-        core.seat_booking(
+        // They are the party already sitting at A.
+        core.seat_booking_at(
             "00000000-0000-0000-0000-0000000000d1".into(),
-            Some(TA.into()),
+            vec![TA.into()],
+            true,
+            false,
         )
         .await
         .unwrap();
@@ -20033,10 +20249,40 @@ mod lifecycle_tests {
                 }),
             ),
             (
+                "set_table_stay",
+                ser(&held::TableStateCommand {
+                    table_id: u(22),
+                    request: serde_json::json!({
+                        "id": u(27), "set_at": "2026-09-24T09:00:00Z", "end_at": "2026-09-24T10:30:00Z"
+                    }),
+                }),
+            ),
+            (
                 "seat_booking",
                 ser(&bookings::SeatBookingCommand {
                     booking_id: u(25),
-                    request: serde_json::json!({ "table_ids": [u(22)] }),
+                    request: serde_json::json!({
+                        "table_ids": [u(22)], "seated_at": "2026-09-24T09:00:00Z"
+                    }),
+                    gone_bills: Vec::new(),
+                }),
+            ),
+            (
+                "unseat_booking",
+                ser(&bookings::UnseatBookingCommand {
+                    booking_id: u(25),
+                    request: serde_json::json!({ "keep_table": true }),
+                    freed: Vec::new(),
+                    back_to: vec![u(22)],
+                    gone_bills: Vec::new(),
+                }),
+            ),
+            (
+                "booking_arrived",
+                ser(&bookings::SeatBookingCommand {
+                    booking_id: u(25),
+                    request: serde_json::json!({ "arrived_at": "2026-09-24T09:00:00Z" }),
+                    gone_bills: Vec::new(),
                 }),
             ),
             (
@@ -21017,66 +21263,33 @@ impl MadarCore {
 
     /// The party arrived: mark the booking seated (optionally on another
     /// table). Optimistic-local + queued; the ticket the waiter fires next
-    /// carries the booking id and links itself server-side.
+    /// carries the booking id and links itself server-side. A table that is
+    /// not free is refused ([`Self::seat_booking_at`]).
     pub async fn seat_booking(
         &self,
         booking_id: String,
         table_id: Option<String>,
     ) -> Result<(), CoreError> {
-        // Seated already, at another table: the server moves nobody for a second
-        // seating, so say so before the floor here shows one.
-        if let Some(t) = table_id.as_deref() {
-            let elsewhere = self.list_arrivals()?.iter().any(|b| {
-                b.id == booking_id && b.status == "seated" && !b.table_ids.iter().any(|x| x == t)
-            });
-            if elsewhere {
-                return Err(CoreError::Validation {
-                    field: String::new(),
-                    detail: i18n::tr(&self.current_locale(), "sync.err_booking_seated_elsewhere"),
-                });
-            }
-        }
-        held::set_booking_status_local(&self.store, &booking_id, "seated")?;
-        // The booked party is AT the table now: the canvas reads it seated,
-        // with the booking's count as its covers, before the server confirms.
-        if let Some(t) = table_id.as_deref() {
-            let now = self.corrected_now().rfc3339();
-            held::set_table_state_local(&self.store, t, Some("seated"), None, false, Some(&now))?;
-            let party = self
-                .list_arrivals()
-                .ok()
-                .and_then(|l| l.into_iter().find(|b| b.id == booking_id))
-                .map(|b| b.party_size);
-            if let Some(n) = party {
-                held::set_table_covers_local(&self.store, t, n)?;
-            }
-        }
-        let request = match table_id {
-            Some(t) => serde_json::json!({ "table_ids": [t] }),
-            None => serde_json::json!({}),
-        };
-        let cmd = bookings::SeatBookingCommand {
-            booking_id: booking_id.clone(),
-            request,
-        };
-        self.enqueue_held_op(
-            "seat_booking",
-            format!("booking-seat:{booking_id}"),
-            &serde_json::to_string(&cmd)?,
-        )?;
-        self.send_in_background(Vec::new());
-        Ok(())
+        self.seat_booking_at(booking_id, table_id.into_iter().collect(), false, false)
+            .await
     }
 
     /// The party never came: release the table. Optimistic-local + queued.
     pub fn no_show_booking(&self, booking_id: String) -> Result<(), CoreError> {
+        if self.queued_booking_answers().get(&booking_id) == Some(&"no_show") {
+            return Ok(());
+        }
         held::set_booking_status_local(&self.store, &booking_id, "no_show")?;
         let cmd = bookings::NoShowBookingCommand {
             booking_id: booking_id.clone(),
         };
         self.enqueue_held_op(
             "no_show_booking",
-            format!("booking-no-show:{booking_id}"),
+            // Its own id each time: one brought back may be a no-show again.
+            format!(
+                "booking-no-show:{booking_id}:{}",
+                self.corrected_now_ms()
+            ),
             &serde_json::to_string(&cmd)?,
         )
     }

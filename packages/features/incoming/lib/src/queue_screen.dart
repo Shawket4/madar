@@ -76,7 +76,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     ref,
     () => Future.wait([
       ref.read(incomingProvider.notifier).reload(),
-      if (!kEdition && kitchen) ref.read(kdsProvider(null).notifier).load(),
+      if (kitchen) ref.read(kdsProvider(null).notifier).load(),
     ]),
   );
 
@@ -109,7 +109,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     final showBills = plan.has(PlanFeature.floor);
     final showOnline = !kEdition && plan.has(PlanFeature.online);
     final showKitchen =
-        !kEdition &&
         plan.has(PlanFeature.kitchen) &&
         tillShowsKitchen(ref.watch(kitchenRoutingModeProvider));
     // The mode (or the plan) can change under a teller who is standing on the
@@ -134,7 +133,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     }
     // Only counted when the segment exists: watching the board's family
     // member mounts it, and an unrouted till has no business holding a feed.
-    final kitchenCount = !kEdition && showKitchen
+    final kitchenCount = showKitchen
         ? ref.watch(
             kdsProvider(null).select(
               (s) => s.tickets.where((t) => t.status == 'firing').length,
@@ -166,7 +165,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             count: ordersCount,
             glyph: MadarGlyph.bag,
           ),
-        if (!kEdition && showKitchen)
+        if (showKitchen)
           MadarSegmentItem(
             QueueSegment.kitchen,
             bridge.trOr(QueueKeys.kitchen),
@@ -219,7 +218,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
       safeTop: false,
       title: bridge.trOr(QueueKeys.title),
       // One list: nothing to choose between.
-      below: kEdition ? null : below,
+      below: kEdition && available.length < 2 ? null : below,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -235,6 +234,12 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                 onRefresh: () => _pull(kitchen: showKitchen),
                 child: MadarPullable(
                   child: switch (segment) {
+                    // The cook's own board, minus its header — one widget
+                    // and one provider family, so the counter and the
+                    // kitchen cannot disagree about a line. Falls back to
+                    // Bills if the mode changed out from under a selected
+                    // segment.
+                    QueueSegment.kitchen => const KdsBoardBody(stationId: null),
                     _ when kEdition => BillsSegment(
                       onOpenBill: widget.onOpenBill,
                     ),
@@ -242,12 +247,6 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                       onOpenBill: widget.onOpenBill,
                     ),
                     QueueSegment.online => const OnlineSegment(),
-                    // The cook's own board, minus its header — one widget
-                    // and one provider family, so the counter and the
-                    // kitchen cannot disagree about a line. Falls back to
-                    // Bills if the mode changed out from under a selected
-                    // segment.
-                    QueueSegment.kitchen => const KdsBoardBody(stationId: null),
                     QueueSegment.orders => const OrdersSegment(),
                   },
                 ),

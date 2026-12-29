@@ -258,6 +258,7 @@ impl MadarCore {
             .into_iter()
             .map(|(target, items)| {
                 let slip = KitchenSlip {
+                    mark: None,
                     table_label: view.number.clone(),
                     ticket_ref: view.order_ref.clone(),
                     at: at.clone(),
