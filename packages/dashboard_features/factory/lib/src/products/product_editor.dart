@@ -9,6 +9,7 @@ import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
     show
         BomLineInput,
+        BranchStockRow,
         CreateBomRequest,
         CreateBomVersionRequest,
         OrgIngredient,
@@ -76,6 +77,9 @@ class EditLine {
 
   EditLine withQty(String q) =>
       EditLine(id: id, name: name, unit: unit, qty: q, unitCost: unitCost);
+
+  EditLine withCost(double? c) =>
+      EditLine(id: id, name: name, unit: unit, qty: qty, unitCost: c);
 
   /// The line's cost for one batch, null when the cost or quantity is not
   /// known. Costed as stored: what [item]'s yield loss makes a batch take.
@@ -477,11 +481,25 @@ class _EditorBody extends ConsumerWidget {
       bomId: shown?.id,
       shelf: product.shelfLifeDays,
     );
-    final s = ref.watch(productEditorProvider(key));
+    final typed = ref.watch(productEditorProvider(key));
     final edit = ref.read(productEditorProvider(key).notifier);
     final catalog =
         ref.watch(factoryCatalogProvider(place.orgId)).value ?? const [];
     final byId = {for (final i in catalog) i.id: i};
+    // What the factory pays, as the server costs a recipe; the standard cost
+    // only where the factory has none.
+    final atFactory = {
+      for (final r
+          in ref.watch(factoryStockProvider(place.branchId)).value ??
+              const <BranchStockRow>[])
+        r.orgIngredientId: r.costPerUnit,
+    };
+    final s = typed.copyWith(
+      lines: [
+        for (final l in typed.lines)
+          l.withCost(atFactory[l.id] ?? l.unitCost ?? byId[l.id]?.costPerUnit),
+      ],
+    );
 
     return DashSurface(
       title: product.name,
@@ -592,7 +610,7 @@ class _EditorBody extends ConsumerWidget {
                     l.name,
                     l.unitCost == null
                         ? null
-                        : '${f.fmtMoney(l.unitCost)} / ${f.fmtUnit(l.unit)} ${t.f('factory.products.atFactory', 'at the factory', args: {'unit': f.fmtUnit(l.unit)})}',
+                        : '${f.fmtMoney(l.unitCost)} / ${t.f('factory.products.atFactory', '{{unit}} at the factory', args: {'unit': f.fmtUnit(l.unit)})}',
                   ),
                   SizedBox(
                     width: Space.xxl * 2 + Space.lg,
@@ -657,13 +675,7 @@ class _EditorBody extends ConsumerWidget {
                   (x) => x.copyWith(
                     lines: [
                       ...x.lines,
-                      EditLine(
-                        id: i.id,
-                        name: i.name,
-                        unit: i.unit,
-                        qty: '',
-                        unitCost: i.costPerUnit,
-                      ),
+                      EditLine(id: i.id, name: i.name, unit: i.unit, qty: ''),
                     ],
                   ),
                 );
