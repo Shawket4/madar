@@ -20,6 +20,7 @@ const payslipPdfKeys = [
   'staff.pdf_period',
   'staff.pdf_net',
   'staff.pdf_waived',
+  'staff.waived_covered',
   'staff.pdf_paid',
   'staff.pdf_approved',
   'staff.pdf_carry',
@@ -49,6 +50,13 @@ String _method(PayMethod m, bool ar) => _w(switch (m) {
 
 /// A line's words in the PDF's language, with its day when it has one (AD-6).
 String payslipLineLabel(Line l, {required bool arabic}) => _label(l, arabic);
+
+/// Why a line was waived. The one reason the server writes itself reads in
+/// the reader's language; a person's own words as typed.
+String? waivedWhy(Line l, {required bool arabic}) =>
+    l.note == 'Covered by an approved request'
+    ? _w('staff.waived_covered', arabic)
+    : l.note;
 
 String _label(Line l, bool arabic) =>
     '${arabic ? l.ar : l.en}${l.date == null ? '' : ' · ${_day(l.date!)}'}';
@@ -154,7 +162,7 @@ Future<Uint8List> payslipPdf({
             row(
               l.waived
                   ? '${_label(l, arabic)} (${_w('staff.pdf_waived', arabic)}'
-                        '${l.note == null ? '' : ': ${l.note}'})'
+                        '${l.note == null ? '' : ': ${waivedWhy(l, arabic: arabic)}'})'
                   : _label(l, arabic),
               _money(l.amount, arabic),
               struck: l.waived,

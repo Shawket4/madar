@@ -163,9 +163,9 @@ class _CustomerCardSheetState extends ConsumerState<CustomerCardSheet> {
                 for (final a in rows)
                   _AddressRow(
                     address: a,
-                    uses: t(
-                      'customers.address_uses',
-                    ).replaceAll('{count}', '${a.useCount}'),
+                    uses: ref.bridge
+                        .trCount(key: 'customers.address_uses', n: a.useCount)
+                        .replaceAll('{count}', '${a.useCount}'),
                   )
             else
               const SkeletonScope(

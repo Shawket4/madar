@@ -46,6 +46,24 @@ void main() {
     });
   }
 
+  test("a waiver's reason: the server's own in the reader's language, a "
+      "person's as typed", () {
+    final was = wordsIn;
+    wordsIn = (lang, key) => coreWord(key, arabic: lang == 'ar');
+    addTearDown(() => wordsIn = was);
+    final covered = Line('d|1', 'Late', 'تأخير', 0)
+      ..waived = true
+      ..note = 'Covered by an approved request';
+    expect(
+      waivedWhy(covered, arabic: true),
+      coreWord('staff.waived_covered', arabic: true),
+    );
+    expect(waivedWhy(covered, arabic: true), contains('طلب'));
+    expect(waivedWhy(covered, arabic: false), coreWord('staff.waived_covered'));
+    covered.note = 'Hospital visit';
+    expect(waivedWhy(covered, arabic: true), 'Hospital visit');
+  });
+
   // Decision #9: a salary not set is "—" on the slip, never EGP 0.00, and
   // the Payroll tab says how many people have none and blocks approval.
   for (final lang in ['en', 'ar']) {

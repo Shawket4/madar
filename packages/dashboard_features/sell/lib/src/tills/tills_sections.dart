@@ -258,7 +258,7 @@ class OpenBillsLine extends ConsumerWidget {
             count: n.openBillsCount,
             args: {'since': fmt.fmtDateTime(n.since)},
           )
-        : t('tills.openBillsCount', args: {'count': n.openBillsCount});
+        : t('tills.openBillsCount', count: n.openBillsCount);
     return Padding(
       key: const ValueKey('open-bills-notice'),
       padding: const EdgeInsets.only(top: DashMetrics.hair),

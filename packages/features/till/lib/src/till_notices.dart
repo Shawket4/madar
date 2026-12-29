@@ -128,7 +128,8 @@ class OpenBillsNoticeBanner extends ConsumerWidget {
         ? '—'
         : MadarFormat.isolate(bridge.formatStamp(rfc3339: at));
     final words = [
-      t('till.open_bills_notice')
+      bridge
+          .trCount(key: 'till.open_bills_notice', n: notice.openBillsCount)
           .replaceAll('{count}', MadarFormat.ltr('${notice.openBillsCount}'))
           .replaceAll('{since}', since),
       if (notice.oldBillsCount > 0)

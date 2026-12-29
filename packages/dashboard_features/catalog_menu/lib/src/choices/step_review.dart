@@ -22,6 +22,7 @@ class StepReview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final s = ref.watch(choiceEditorProvider(editorKey));
     final d = s.draft;
@@ -84,7 +85,7 @@ class StepReview extends ConsumerWidget {
         ),
       (
         DraftStep.prices,
-        '${t('choices.review.pricesCount', args: {'count': d.prices.length})}'
+        '${t('choices.review.pricesCount', count: d.prices.length)}'
             '${d.isAmount && a != null ? ' ${egpText(a.pricePerUnit)} $cur / $unit' : ''}',
       ),
       if (inventory)
@@ -101,7 +102,7 @@ class StepReview extends ConsumerWidget {
         ),
       (
         DraftStep.usedOn,
-        t('choices.review.usedOnCount', args: {'count': d.usedOn.length}),
+        t('choices.review.usedOnCount', count: d.usedOn.length),
       ),
     ];
 
@@ -169,7 +170,7 @@ class StepReview extends ConsumerWidget {
                 for (final l in preview.stockSample)
                   Text(
                     '${l.itemName}${l.sizeLabel == null ? '' : ' (${l.sizeLabel})'}: '
-                    '${amountText(l.quantity)} ${l.unit} ${l.ingredientName}',
+                    '${amountText(l.quantity)} ${f.fmtUnit(l.unit)} ${l.ingredientName}',
                     style: DashType.body.copyWith(color: c.textPrimary),
                   ),
               ],
