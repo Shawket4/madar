@@ -159,7 +159,6 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
     final toast = widget.toast;
     final d = _discount;
     final value = discountWireValue(_dtype, _value);
-    final names = _nameAr.isEmpty ? null : <String, Object?>{'ar': _nameAr};
     setState(() => _saving = true);
     try {
       if (d == null) {
@@ -175,7 +174,7 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
           body: CreateDiscountRequest(
             orgId: widget.orgId,
             name: _name,
-            nameTranslations: names,
+            nameTranslations: _nameAr.isEmpty ? null : {'ar': _nameAr},
             dtype: _dtype,
             value: value,
             isActive: _active,
@@ -188,7 +187,8 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
           id: d.id,
           body: UpdateDiscountRequest(
             name: _name,
-            nameTranslations: names,
+            // An emptied Arabic name is sent empty: that clears it.
+            nameTranslations: {'ar': _nameAr},
             dtype: _dtype,
             value: value,
             isActive: _active,

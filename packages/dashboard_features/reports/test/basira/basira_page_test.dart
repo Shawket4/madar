@@ -482,6 +482,87 @@ void main() {
       expect(inTranscript(_own(_compare)), findsWidgets);
     });
 
+    testWidgets('REP-BAS-009 no question is taken until the picked '
+        'conversation is on screen; what was typed stays', (tester) async {
+      final s = basiraServer();
+      final h = await pumpBasira(tester, server: s.server, db: s.db);
+      await h.enterText(composer, 'Top 3 products');
+      final send = inPage(find.bySemanticsLabel(h.t('basira.send')));
+      // Still opening.
+      final gate = s.server.hold('GET', convRoute);
+      await h.tap(_item(_compare));
+      await h.tap(send);
+      gate.release();
+      await h.settle();
+      expect(streams(h), isEmpty);
+      // It would not open.
+      s.server.fail(
+        'GET',
+        convRoute,
+        MockResponse.notFound('Conversation not found'),
+        times: 1,
+      );
+      await h.tap(_item(_waste));
+      expect(pageText(h.t('basira.threadFailed')), findsOneWidget);
+      await h.tap(send);
+      expect(streams(h), isEmpty);
+      await h.tap(pageText('Retry'));
+      await h.tap(send);
+      expect(streams(h), hasLength(1));
+      expect(inTranscript(_own('Top 3 products')), findsOneWidget);
+    });
+
+    testWidgets('another shop picked: its own list is read and the last '
+        "one's conversation leaves the screen", (tester) async {
+      final s = basiraServer(persona: Persona.platform);
+      // Both shops have the module this page belongs to.
+      s.db['orgs'].update(SeedIds.nakhlaOrg, {
+        'modules': ['pos', 'dawam'],
+      });
+      String shopOf(MockRequest req) =>
+          req.headers['X-Org-Id'] == SeedIds.sabahOrg ? 'Sabah' : 'Nakhla';
+      s.server.on(
+        'GET',
+        listRoute,
+        (req) => MockResponse.ok({
+          'conversations': [
+            {
+              'id': 'c-${shopOf(req)}',
+              'title': '${shopOf(req)} chat',
+              'turn_count': 1,
+              'compacted': false,
+              'locale': 'en',
+              'updated_at': '2026-09-01T10:00:00Z',
+              'last_turn_at': '2026-09-01T10:00:00Z',
+              'created_at': '2026-09-01T10:00:00Z',
+            },
+          ],
+        }),
+      );
+      final h = await pumpBasira(
+        tester,
+        persona: Persona.platform,
+        server: s.server,
+        db: s.db,
+      );
+      final pick = h.container.read(selectedOrgProvider.notifier);
+      await pick.select(SeedIds.sabahOrg);
+      await h.settle();
+      s.server.fail(
+        'GET',
+        convRoute,
+        MockResponse.notFound('Conversation not found'),
+        times: null,
+      );
+      await h.tap(_item('Sabah chat'));
+      expect(pageText(h.t('basira.threadFailed')), findsOneWidget);
+      await pick.select(SeedIds.nakhlaOrg);
+      await h.settle();
+      expect(_item('Nakhla chat'), findsOneWidget);
+      expect(_item('Sabah chat'), findsNothing);
+      expect(pageText(h.t('basira.threadFailed')), findsNothing);
+    });
+
     testWidgets('REP-BAS-010 stored turns redraw their charts, dated; a '
         'turn stored without a snapshot keeps only its prose', (tester) async {
       final h = await pumpBasira(tester);

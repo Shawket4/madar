@@ -859,12 +859,11 @@ UpdateMenuItemRequest itemPayload(
   required bool descriptionArRead,
 }) => UpdateMenuItemRequest(
   name: v.name,
-  nameTranslations: v.nameAr.isEmpty ? {} : {'ar': v.nameAr},
+  // An emptied Arabic text is sent empty: that clears it.
+  nameTranslations: {'ar': v.nameAr},
   description: v.description.isEmpty ? null : v.description,
-  descriptionTranslations: v.descriptionAr.isNotEmpty
+  descriptionTranslations: v.descriptionAr.isNotEmpty || descriptionArRead
       ? {'ar': v.descriptionAr}
-      : descriptionArRead
-      ? {}
       : null,
   categoryId: v.categoryId.isEmpty ? null : v.categoryId,
   isActive: v.isActive,
