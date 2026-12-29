@@ -117,6 +117,13 @@ pub(crate) async fn fire(core: &MadarCore, price: i64) -> String {
 }
 
 pub(crate) async fn open_till(core: &MadarCore) -> String {
+    // On a busy machine the main device is not found within the usual seconds.
+    for _ in 0..60 {
+        if core.hub_running().is_none() || core.hub_ready() {
+            break;
+        }
+        pass(&[core], 1).await;
+    }
     core.open_till(0, None).await.unwrap().till.unwrap().id
 }
 
