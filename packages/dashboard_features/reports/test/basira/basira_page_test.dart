@@ -482,6 +482,36 @@ void main() {
       expect(inTranscript(_own(_compare)), findsWidgets);
     });
 
+    testWidgets('REP-BAS-009 no question is taken until the picked '
+        'conversation is on screen; what was typed stays', (tester) async {
+      final s = basiraServer();
+      final h = await pumpBasira(tester, server: s.server, db: s.db);
+      await h.enterText(composer, 'Top 3 products');
+      final send = inPage(find.bySemanticsLabel(h.t('basira.send')));
+      // Still opening.
+      final gate = s.server.hold('GET', convRoute);
+      await h.tap(_item(_compare));
+      await h.tap(send);
+      gate.release();
+      await h.settle();
+      expect(streams(h), isEmpty);
+      // It would not open.
+      s.server.fail(
+        'GET',
+        convRoute,
+        MockResponse.notFound('Conversation not found'),
+        times: 1,
+      );
+      await h.tap(_item(_waste));
+      expect(pageText(h.t('basira.threadFailed')), findsOneWidget);
+      await h.tap(send);
+      expect(streams(h), isEmpty);
+      await h.tap(pageText('Retry'));
+      await h.tap(send);
+      expect(streams(h), hasLength(1));
+      expect(inTranscript(_own('Top 3 products')), findsOneWidget);
+    });
+
     testWidgets('REP-BAS-010 stored turns redraw their charts, dated; a '
         'turn stored without a snapshot keeps only its prose', (tester) async {
       final h = await pumpBasira(tester);

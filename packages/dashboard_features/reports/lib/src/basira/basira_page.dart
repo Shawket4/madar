@@ -87,7 +87,8 @@ class _BasiraPageState extends ConsumerState<BasiraPage> {
   }
 
   void _send(String text) {
-    if (text.trim().isEmpty || ref.read(basiraProvider).busy) return;
+    final s = ref.read(basiraProvider);
+    if (text.trim().isEmpty || s.busy || s.threadNotOpen) return;
     setState(() => _question = '');
     _c.ask(text);
   }
@@ -912,7 +913,9 @@ class _Composer extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final busy = ref.watch(basiraProvider.select((s) => s.busy));
-    final canSend = !busy && value.trim().isNotEmpty;
+    final waits =
+        busy || ref.watch(basiraProvider.select((s) => s.threadNotOpen));
+    final canSend = !waits && value.trim().isNotEmpty;
     return Container(
       padding: EdgeInsetsDirectional.symmetric(
         horizontal: gutter,
@@ -945,7 +948,7 @@ class _Composer extends ConsumerWidget {
                         onChanged: onChanged,
                         placeholder: t('basira.placeholder'),
                         semanticLabel: t('basira.placeholder'),
-                        enabled: !busy,
+                        enabled: !waits,
                         minLines: 1,
                         maxLines: 6,
                         onKeyEvent: (node, event) {

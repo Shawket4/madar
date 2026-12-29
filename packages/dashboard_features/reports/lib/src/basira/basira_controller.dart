@@ -57,6 +57,11 @@ class BasiraState {
   final bool busy;
   final BasiraNotice? notice;
 
+  /// The picked conversation is not on screen yet. Its turns take the
+  /// transcript's place when they arrive, so a question asked before them
+  /// would vanish with its answer.
+  bool get threadNotOpen => loadingThread || failedThread != null;
+
   /// The header's title: the open conversation's, when the list has it.
   String? get activeTitle {
     for (final c in conversations) {
@@ -238,11 +243,11 @@ class BasiraController extends Notifier<BasiraState> {
     );
   }
 
-  /// Asks [text] (REP-BAS-014–018): ignored when blank or while another
-  /// question streams.
+  /// Asks [text] (REP-BAS-014–018): ignored when blank, while another
+  /// question streams, or until the picked conversation is open.
   Future<void> ask(String text) async {
     final question = text.trim();
-    if (question.isEmpty || state.busy) return;
+    if (question.isEmpty || state.busy || state.threadNotOpen) return;
     _warm = null;
     final id = 'x${++_seq}';
     final conversationId = state.activeId;
