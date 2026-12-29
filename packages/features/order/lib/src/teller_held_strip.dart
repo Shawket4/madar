@@ -269,7 +269,7 @@ class TellerHeldStrip extends ConsumerWidget {
                 MadarButton(
                   label: draft.tableLabel == null
                       ? bridge.tr(key: 'tables.assign')
-                      : '${bridge.tr(key: 'order.table')} · ${draft.tableLabel}',
+                      : '${bridge.tr(key: 'order.table')} · ${MadarFormat.isolate(draft.tableLabel!)}',
                   icon: 'square.grid.2x2',
                   variant: MadarButtonVariant.outline,
                   onTap: () => unawaited(() async {

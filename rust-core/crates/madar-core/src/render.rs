@@ -1227,11 +1227,7 @@ impl Renderer {
             self.center(m.trim(), RS_TOTAL, Weight::BOLD);
         }
         if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
-            self.center(
-                &format!("{} {}", labels.table, t.trim()),
-                RS_TOTAL,
-                Weight::BOLD,
-            );
+            self.center(&labelled(&labels.table, t), RS_TOTAL, Weight::BOLD);
         }
         self.service_word(
             slip.service_mode.as_deref(),
@@ -1428,7 +1424,7 @@ impl Renderer {
 }
 
 /// A label and what somebody typed after it, each in its own direction.
-fn labelled(label: &str, words: &str) -> String {
+pub(crate) fn labelled(label: &str, words: &str) -> String {
     use crate::display;
     format!(
         "{label} {}",
@@ -2376,6 +2372,24 @@ mod tests {
                 recipe: Vec::new(),
                 steps: Vec::new(),
             }],
+        }
+    }
+
+    /// "12-A" never prints as "A-12", which may be another table.
+    #[test]
+    fn a_tables_name_reads_as_typed_on_an_arabic_slip() {
+        let chit = |table: String| {
+            let slip = KitchenSlip {
+                table_label: Some(table),
+                ..arabic_slip()
+            };
+            render_kitchen_chit(&slip, &kitchen_labels(), PRINT_WIDTH).bytes
+        };
+        for t in ["A-12", "12-A"] {
+            assert!(
+                chit(t.into()) == chit(format!("\u{2066}{t}\u{2069}")),
+                "{t}"
+            );
         }
     }
 

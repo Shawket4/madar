@@ -2311,7 +2311,7 @@ pub fn kitchen_slip_layout(
     }
     if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
         out.push(Line {
-            text: format!("{} {}", labels.table, t.trim()),
+            text: crate::render::labelled(&labels.table, t),
             align: Align::Center,
             bold: true,
             size: Size::Double,
