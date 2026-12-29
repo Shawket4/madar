@@ -238,11 +238,15 @@ typedef _Line = ({
   String name,
   int amount,
   int? compare,
+
+  /// An account's amount at each branch; the totals have none.
+  List<PlBranchAmount>? byBranch,
 });
 
 List<ExcelColumn<_Line>> _lineColumns(
   Translator t, {
   required bool compare,
+  List<PlBranch> branches = const [],
 }) => [
   _col(t.a('accounting.statements.section', 'Section'), (r) => r.section, 24),
   _col(t.a('accounting.common.code', 'Code'), (r) => r.code, 10),
@@ -252,6 +256,14 @@ List<ExcelColumn<_Line>> _lineColumns(
     _money(
       t.a('accounting.statements.compare', 'Comparison'),
       (r) => r.compare,
+    ),
+  for (final b in branches)
+    _money(
+      b.branchName,
+      (r) => r.byBranch
+          ?.where((x) => x.branchId == b.branchId)
+          .firstOrNull
+          ?.amount,
     ),
 ];
 
@@ -269,6 +281,7 @@ ExcelConfig profitLossExcel(
     name: '',
     amount: amount,
     compare: was,
+    byBranch: null,
   ));
   for (final key in plOrder) {
     final figure = plTotal(pl, key);
@@ -286,6 +299,7 @@ ExcelConfig profitLossExcel(
         name: r.name,
         amount: r.amount,
         compare: r.compareAmount,
+        byBranch: r.byBranch,
       ));
     }
     total(totalOf(t, label), s.total, s.compareTotal);
@@ -300,7 +314,7 @@ ExcelConfig profitLossExcel(
     ].join(' · '),
     rows,
     logoUrl: logoUrl,
-    _lineColumns(t, compare: compare),
+    _lineColumns(t, compare: compare, branches: pl.branches ?? const []),
   );
 }
 
@@ -318,6 +332,7 @@ ExcelConfig balanceSheetExcel(
         name: name,
         amount: amount,
         compare: null,
+        byBranch: null,
       ));
   void group(String key, String en, List<BsRow> list, int total) {
     final label = t.a('accounting.bs.$key', en);
