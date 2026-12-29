@@ -130,10 +130,11 @@ jobs:
       - run: cargo build -p madar_kitchen_ffi --locked
         working-directory: rust-core
       - run: |
-          ../../node_modules/.bin/ubrn generate jsi bindings --library \
-            --ts-dir src/generated --cpp-dir cpp/generated \
-            ../../../../rust-core/target/debug/libmadar_kitchen_ffi.so
-        working-directory: apps/kitchen/modules/madar-kitchen-core
+          K="$GITHUB_WORKSPACE/apps/kitchen"; M="$K/modules/madar-kitchen-core"
+          "$K/node_modules/.bin/ubrn" generate jsi bindings --library \
+            --ts-dir "$M/src/generated" --cpp-dir "$M/cpp/generated" \
+            "$GITHUB_WORKSPACE/rust-core/target/debug/libmadar_kitchen_ffi.so"
+        working-directory: rust-core/crates/madar-kitchen-ffi
       - run: git add -A && git diff --cached --stat && git diff --cached --binary > kitchen.patch
       - uses: actions/upload-artifact@v7
         with:

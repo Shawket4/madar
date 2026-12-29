@@ -579,10 +579,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   HubBillView dco_decode_hub_bill_view(dynamic raw);
 
   @protected
+  HubPaymentView dco_decode_hub_payment_view(dynamic raw);
+
+  @protected
   HubSetupView dco_decode_hub_setup_view(dynamic raw);
 
   @protected
   HubStatusView dco_decode_hub_status_view(dynamic raw);
+
+  @protected
+  HubUnfinishedView dco_decode_hub_unfinished_view(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -829,6 +835,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<HubBillView> dco_decode_list_hub_bill_view(dynamic raw);
+
+  @protected
+  List<HubPaymentView> dco_decode_list_hub_payment_view(dynamic raw);
+
+  @protected
+  List<HubUnfinishedView> dco_decode_list_hub_unfinished_view(dynamic raw);
 
   @protected
   List<ItemAddonView> dco_decode_list_item_addon_view(dynamic raw);
@@ -2368,10 +2380,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   HubBillView sse_decode_hub_bill_view(SseDeserializer deserializer);
 
   @protected
+  HubPaymentView sse_decode_hub_payment_view(SseDeserializer deserializer);
+
+  @protected
   HubSetupView sse_decode_hub_setup_view(SseDeserializer deserializer);
 
   @protected
   HubStatusView sse_decode_hub_status_view(SseDeserializer deserializer);
+
+  @protected
+  HubUnfinishedView sse_decode_hub_unfinished_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -2716,6 +2736,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<HubBillView> sse_decode_list_hub_bill_view(SseDeserializer deserializer);
+
+  @protected
+  List<HubPaymentView> sse_decode_list_hub_payment_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<HubUnfinishedView> sse_decode_list_hub_unfinished_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ItemAddonView> sse_decode_list_item_addon_view(
@@ -4736,10 +4766,22 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_hub_bill_view(HubBillView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_hub_payment_view(
+    HubPaymentView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_hub_setup_view(HubSetupView self, SseSerializer serializer);
 
   @protected
   void sse_encode_hub_status_view(HubStatusView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hub_unfinished_view(
+    HubUnfinishedView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -5176,6 +5218,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_hub_bill_view(
     List<HubBillView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_hub_payment_view(
+    List<HubPaymentView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_hub_unfinished_view(
+    List<HubUnfinishedView> self,
     SseSerializer serializer,
   );
 

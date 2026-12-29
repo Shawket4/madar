@@ -1034,6 +1034,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? ontoTableId,
   });
 
+  /// The bill on an open Charge sheet is being asked for through the internet:
+  /// what to say meanwhile. `None` otherwise.
+  String? hubAsking({required String ticketId});
+
   /// Every bill someone is charging or whose payment must be looked at.
   List<HubBillView> hubBills();
 
@@ -1063,6 +1067,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
     ApprovalView? approval,
   });
 
+  /// The answer to one of `hub_unfinished`: the money went back, or never did.
+  void hubFinish({required String key, required bool gave});
+
   /// The app went behind another one (`false`) or came back.
   Future<void> hubInFront({required bool front});
 
@@ -1083,6 +1090,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// give what was read to `hub_unlock`. Never log it.
   String hubNewSecret();
 
+  /// Two tills were paid for this sale's bill: its payments with money left,
+  /// for the person to pick the one a refund gives back. Empty otherwise.
+  List<HubPaymentView> hubPayments({required String orderId});
+
+  /// The bill on the Charge sheet was given to this device and nobody can say
+  /// that it still is: what to tell the person. `None` otherwise.
+  String? hubRanOut({required String ticketId});
+
   /// Let a bill go whose device is gone (a manager).
   Future<void> hubReleaseBill({
     required String ticketId,
@@ -1098,6 +1113,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
     ApprovalView? approval,
   });
 
+  /// More money was given back on this sale than was paid: what to say.
+  String? hubSaleWarning({required String orderId});
+
   /// What the app must do for the branch's hub here; all false where the
   /// branch has none.
   HubSetupView hubSetup();
@@ -1108,11 +1126,26 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The shop's main device now.
   HubStatusView hubStatus();
 
+  /// The bill on an open Charge sheet is still this device's to charge.
+  /// `false`: its claim ended, and the sheet asks again.
+  bool hubStillMine({required String ticketId});
+
+  /// `HUB_PAID_ELSEWHERE`, and the cashier did take this money too: it is
+  /// booked as a second payment, and flagged.
+  void hubTookIt({required String ticketId});
+
+  /// Money the main device allowed to go back, with nobody here to hear it.
+  List<HubUnfinishedView> hubUnfinished();
+
   /// Open this device's key with the secret the system's storage gave.
   Future<void> hubUnlock({required String secret});
 
   /// The same on Windows and Linux, where the core keeps the secret.
   Future<void> hubUnlockDesktop();
+
+  /// Seconds left to take the money of a bill this phone was given through
+  /// the internet; it asks again by itself before that. `None` otherwise.
+  int? hubYesSeconds({required String ticketId});
 
   /// Ignore a tap. It leaves this till at once, connection or not.
   Future<void> ignoreTap({required String tapId});
@@ -1817,7 +1850,8 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// Refund naming the items it is for (their stock is logged as waste),
-  /// with a manager's approval when one was needed.
+  /// with a manager's approval when one was needed. `payment_id`: the one that
+  /// is given back, when two tills were paid for the bill (`hub_payments`).
   Future<void> refundOrderLinesApproved({
     required String orderId,
     required PlatformInt64 amountMinor,
@@ -1826,6 +1860,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? note,
     required List<RefundLinePick> lines,
     ApprovalView? approval,
+    String? paymentId,
   });
 
   /// The sale's lines and how many units of each may still be refunded.

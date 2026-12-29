@@ -178,6 +178,53 @@ class HubBillView {
           words == other.words;
 }
 
+class HubPaymentView {
+  final String paymentId;
+  final String device;
+  final String time;
+  final PlatformInt64 amountMinor;
+  final PlatformInt64 leftMinor;
+  final bool isSale;
+  final String method;
+  final String drawer;
+
+  const HubPaymentView({
+    required this.paymentId,
+    required this.device,
+    required this.time,
+    required this.amountMinor,
+    required this.leftMinor,
+    required this.isSale,
+    required this.method,
+    required this.drawer,
+  });
+
+  @override
+  int get hashCode =>
+      paymentId.hashCode ^
+      device.hashCode ^
+      time.hashCode ^
+      amountMinor.hashCode ^
+      leftMinor.hashCode ^
+      isSale.hashCode ^
+      method.hashCode ^
+      drawer.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HubPaymentView &&
+          runtimeType == other.runtimeType &&
+          paymentId == other.paymentId &&
+          device == other.device &&
+          time == other.time &&
+          amountMinor == other.amountMinor &&
+          leftMinor == other.leftMinor &&
+          isSale == other.isSale &&
+          method == other.method &&
+          drawer == other.drawer;
+}
+
 class HubSetupView {
   final bool asked;
   final bool isOn;
@@ -254,6 +301,34 @@ class HubStatusView {
           here == other.here &&
           ready == other.ready &&
           problem == other.problem;
+}
+
+class HubUnfinishedView {
+  final String key;
+  final String orderId;
+  final PlatformInt64 amountMinor;
+  final String words;
+
+  const HubUnfinishedView({
+    required this.key,
+    required this.orderId,
+    required this.amountMinor,
+    required this.words,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^ orderId.hashCode ^ amountMinor.hashCode ^ words.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HubUnfinishedView &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          orderId == other.orderId &&
+          amountMinor == other.amountMinor &&
+          words == other.words;
 }
 
 /// What the host advertises as `_madar._tcp` over native Bonjour/NSD (TXT keys

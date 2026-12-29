@@ -2818,7 +2818,7 @@ async fn a_dish_not_made_yet_shows_its_new_amount_as_changed() {
     hears(&b, "m-2", &cart_sent(t0 + 1_000, &[("Latte", 1, "")]));
     assert_eq!(plates(&screen).await, [dish("Latte", 1, "", false)]);
     let changed = Some("Changed, was 2".to_string());
-    assert_eq!(notes(&screen).await, [changed.clone()]);
+    assert_eq!(notes(&screen).await, std::slice::from_ref(&changed));
     hears(&b, "m-3", &cart_sent(t0 + 2_000, &[("Latte", 1, "")]));
     assert_eq!(notes(&screen).await, [changed], "sent twice");
 
