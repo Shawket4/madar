@@ -37,7 +37,7 @@ async fn a_round_and_its_payment_show_on_the_other_till_with_no_internet() {
     let t = open_till(a).await;
     let bill = fire(a, 5_000).await;
     pass(&[a, b], 3).await;
-    assert_eq!(bills(b), [bill.clone()]);
+    assert_eq!(bills(b), std::slice::from_ref(&bill));
     assert_eq!(lan_kds_read(&b.store).len(), 1);
     assert_eq!(lan_kds_read(&a.store).len(), 1, "its own board too");
     let _ = b.drain_outbox().await;
