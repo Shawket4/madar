@@ -65,6 +65,7 @@ FloorTableStateView _table(
 FloorLayoutView _layout({
   required bool arabic,
   List<ClashAlertView>? clashes,
+  int over = 10,
 }) => FloorLayoutView(
   clashes: clashes,
   sections: const [
@@ -81,8 +82,8 @@ FloorLayoutView _layout({
       't1',
       20,
       status: 'seated',
-      until: -10,
-      over: 10,
+      until: -over,
+      over: over,
       overBy: arabic ? 'تجاوزوا الوقت بـ 10 دقائق' : 'Over by 10 min',
     ),
     _table(
@@ -184,6 +185,9 @@ class _Fake implements MadarBridge {
   /// What the core says stands in a booking's way; null: nothing.
   List<ClashAlertView>? clashes;
   BookingView omar = _omar;
+
+  /// How long T1 is past its time.
+  int over = 10;
 
   /// What the core does with "They're here".
   VoidCallback? onHere;
@@ -294,7 +298,7 @@ class _Fake implements MadarBridge {
     }
     if (n == #floorLayout) {
       return Future<FloorLayoutView>.value(
-        _layout(arabic: arabic, clashes: clashes),
+        _layout(arabic: arabic, clashes: clashes, over: over),
       );
     }
     if (n == #listOpenTickets) return Future<List<TicketView>>.value([]);
@@ -478,6 +482,25 @@ void main() {
     expect(said, findsOneWidget);
     await _shot(tester, 'till-en-over-by');
   });
+
+  for (final arabic in [false, true]) {
+    testWidgets('however long past its time, the table says so on the plan: '
+        '${arabic ? 'ar' : 'en'}', (tester) async {
+      for (final (over, width) in [
+        for (final o in [9, 59, 60, 86, 659, 1500])
+          for (final w in [1000.0, 1100.0, 1280.0]) (o, w),
+      ]) {
+        final fake = _Fake(arabic: arabic)..over = over;
+        await _mount(tester, fake: fake, size: Size(width, 720));
+        expect(
+          find.textContaining(RegExp(r'^\+\d')),
+          findsOneWidget,
+          reason: '$over minutes, $width wide',
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
 
   testWidgets('a table the next party needs says by when', (tester) async {
     await _mount(tester);
