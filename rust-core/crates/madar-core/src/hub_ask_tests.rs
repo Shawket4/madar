@@ -31,14 +31,14 @@ fn full(core: &MadarCore, full: bool) {
 
 /// The app is killed and started again.
 async fn killed(core: &MadarCore) {
-    core.hub_run_drop();
+    core.hub.running.killed();
     core.hub_run_sync();
     assert!(core.hub_running().is_some());
     pass(&[core], 25).await;
 }
 
 /// The people the main device knows may do these.
-fn may(core: &MadarCore, person: &str, acts: &[Act]) {
+pub(crate) fn may(core: &MadarCore, person: &str, acts: &[Act]) {
     core.hub.running.stop_reading_people();
     let mut people = core.hub_people();
     let who = people.people.get_mut(&PersonId::new(person)).unwrap();
@@ -59,6 +59,11 @@ fn row(core: &MadarCore, ty: &str, id: &str, data: &Value) {
             Ok(())
         })
         .unwrap();
+}
+
+/// "The bill changed": the sheet reads it again.
+fn is_changed(r: Result<(), CoreError>) -> bool {
+    matches!(r, Err(CoreError::Validation { field, .. }) if field == "bill_changed")
 }
 
 /// A till alone that is its shop's main device, with its till open.
@@ -189,7 +194,7 @@ async fn a_dish_the_server_took_off_is_off_in_the_shop() {
     let was = json!({ "id": bill, "client_key": bill, "status": "open",
         "rounds": [{ "id": round, "number": 1, "client_key": round }],
         "items": [{ "id": "i1", "round_number": 1, "line_no": 0, "line_total": 5_000,
-                    "voided_at": "2026-12-29T01:00:00Z" }] });
+                    "voided": true }] });
     row(&a, "open_ticket", &bill, &was);
     a.hub_read_feed();
     let now = log_bill(&a, &bill);
@@ -218,7 +223,7 @@ async fn a_bill_that_stays_different_is_charged_as_shown_and_recorded() {
     };
     let hub = a.hub_running().unwrap();
     hub.with(|r| r.record(vec![unseen])).unwrap();
-    assert_eq!(refusal(charge(&a, &bill, &t).await).0, "HUB_BILL_CHANGED");
+    assert!(is_changed(charge(&a, &bill, &t).await));
     charge(&a, &bill, &t).await.unwrap();
     settle(&a, &bill, &t, CASH).await.unwrap();
     let sent = queued(&a, "settle_open_ticket");
@@ -235,6 +240,7 @@ async fn what_the_feed_says_meanwhile_is_kept_for_the_log() {
     a.hub_run_drop();
     let guest = uuid::Uuid::from_u128(5).to_string();
     let page = serde_json::from_value(json!({ "full": false, "has_more": false, "next": 3,
+        "server_time": "2026-12-29T01:00:00Z",
         "changes": [{ "type": "customer", "id": guest, "op": "delete", "seq": 3, "data": null }] }));
     a.hub_heard_from_server(&page.unwrap());
     let hub = a.hub_running().expect("started again by the pull");
@@ -285,7 +291,7 @@ async fn a_row_without_its_names_is_read_again() {
         &bill,
         &json!({ "id": bill, "status": "open", "items": [] }),
     );
-    assert_eq!(refusal(charge(&a, &bill, &t).await).0, "HUB_BILL_CHANGED");
+    assert!(is_changed(charge(&a, &bill, &t).await));
     let hub = a.hub_running().unwrap();
     let named = BillId::new(bill.as_str());
     assert!(hub.with(|r| r.node().state().bill(&named).is_none()));
@@ -392,6 +398,7 @@ async fn a_manager_lets_someone_new_work() {
     assert!(said.is_err());
     full(&a, false);
     killed(&a).await;
+    may(&a, MANAGER, &[Act::VouchPerson]);
     open_till(&a).await;
     let said = queued(&a, "record_let_in");
     assert_eq!(said.len(), 1);
@@ -411,8 +418,9 @@ async fn a_start_does_not_forget_which_copies_are_the_shops() {
         .kv_put("hub:act:row-1", r#"["act-1",true]"#)
         .unwrap();
     // As at a start: nothing is held, and the list is taken from the disk.
-    a.hub_reset();
+    a.hub.running.killed();
     a.hub_take_list().await;
+    assert!(a.hub_running().is_some());
     let kept = a.store.kv_list_prefix("hub:act:").unwrap();
     assert_eq!(kept.len(), 1);
 }

@@ -217,8 +217,14 @@ impl MadarCore {
 
     /// Queue `asked`. The note of it goes in the same write.
     pub(crate) fn hub_commit(&self, asked: &Asked, going: Option<Going>) -> CoreResult<()> {
-        // A yes that cannot be queued now is queued at the next tick.
-        self.hub_write(asked, going.as_ref().map(Going::key))?;
+        // A yes that cannot be queued now is queued at the next tick, and
+        // whoever pressed again meanwhile finds it done.
+        if let Err(e) = self.hub_write(asked, going.as_ref().map(Going::key)) {
+            if let Some(going) = &going {
+                lock(&self.hub.running.asking.unheard).insert(going.key().to_string(), false);
+            }
+            return Err(e);
+        }
         if let Some(going) = going {
             going.done();
         }

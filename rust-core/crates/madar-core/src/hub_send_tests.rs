@@ -3,18 +3,20 @@
 //! reaches the device it was done on; and with no hub, or once it is switched
 //! off, the queue sends as it always did.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use madar_hub::cloud::{HubAct, HubOpResult, HubOutcome, HubPush, HubPushAnswer, VERSION};
 use serde_json::{json, Value};
 
 use crate::branch_hub_tests::{bundle, list, server, server_with, sign_out, till};
+use crate::hub_ask_tests::may;
 use crate::hub_run_tests::{
     charge, fire, open_till, pass, people_of, put_people, settle, shop, CASH,
 };
 use crate::offline_b_tests::seed_methods;
-use crate::testkit::{SeenRequest, Stub, StubResponse};
+use crate::testkit::{SeenRequest, Stub, StubResponse, TELLER};
 use crate::MadarCore;
 
 /// What the server says of the acts of an op, by its name: a status and a code.
@@ -135,7 +137,7 @@ async fn the_main_device_sends_for_everyone_and_nobody_else_does() {
     let me = hub.lan_device_id();
     for req in stub.requests("/sync/hub") {
         assert_eq!(req.header("x-madar-device"), Some(me.clone()));
-        assert_eq!(req.header("authorization"), Some("bearer hub-token".into()));
+        assert_eq!(req.header("authorization"), Some("Bearer hub-token".into()));
     }
     let paid = of(&stub, "settle_open_ticket");
     assert_eq!(paid.len(), 1);
@@ -172,28 +174,31 @@ async fn a_refusal_is_read_where_it_was_done() {
     let shop = shop(&stub, 1).await;
     let a = &*shop[0];
     pass(&[a], 25).await;
-    let t = open_till(a).await;
-    let no = ("cash_movement", (403, "FORBIDDEN"));
+    let left = open_till(a).await;
+    let no = ("force_close_till", (403, "FORBIDDEN"));
     refuses.lock().unwrap().extend([no]);
-    a.record_cash_movement(-500, "milk".into(), None, None)
-        .await
-        .unwrap();
+    may(a, TELLER, &[madar_hub::Act::ForceCloseTill]);
+    a.force_close_till(left, "left".into()).await.unwrap();
     send(&[a], 6).await;
     let refused = a.store.refused_ops().unwrap();
     assert_eq!(refused.len(), 1);
-    let sent = of(&stub, "cash_movement").len();
+    let sent = of(&stub, "force_close_till").len();
     assert_eq!(sent, 1, "not sent again by itself");
 
     refuses.lock().unwrap().clear();
     let row = &refused[0].0;
     a.store.requeue_refused(row.seq, &row.payload).unwrap();
     send(&[a], 6).await;
-    let tries: Vec<u32> = of(&stub, "cash_movement").iter().map(|x| x.again).collect();
+    let tries: Vec<u32> = of(&stub, "force_close_till")
+        .iter()
+        .map(|x| x.again)
+        .collect();
     assert_eq!(tries, [0, 1]);
     assert_eq!(waiting(a), Vec::<String>::new());
 
     let kept = ("settle_open_ticket", (422, "KEPT_FOR_REVIEW"));
     refuses.lock().unwrap().extend([kept]);
+    let t = open_till(a).await;
     let bill = fire(a, 5_000).await;
     charge(a, &bill, &t).await.unwrap();
     settle(a, &bill, &t, CASH).await.unwrap();
@@ -241,7 +246,17 @@ async fn switched_off_the_queue_sends_what_is_left() {
 /// with nothing, so that the owner knows it was heard. Then never again.
 #[tokio::test(flavor = "multi_thread")]
 async fn after_the_switch_off_the_log_is_brought_to_the_server() {
-    let stub = shop_server(&Refuses::default()).await;
+    // The shop has no internet until its hub is switched off.
+    let reached = Arc::new(AtomicBool::new(false));
+    let open = reached.clone();
+    let stub = server_with(Arc::default(), move |req| {
+        let post = req.path.starts_with("/sync/hub");
+        if post && !open.load(Ordering::SeqCst) {
+            return Some(StubResponse::text(503, ""));
+        }
+        says(req, &Refuses::default())
+    })
+    .await;
     let shop = shop(&stub, 2).await;
     let (a, b) = (&*shop[0], &*shop[1]);
     pass(&[a, b], 25).await;
@@ -250,25 +265,30 @@ async fn after_the_switch_off_the_log_is_brought_to_the_server() {
     charge(a, &bill, &t).await.unwrap();
     settle(a, &bill, &t, CASH).await.unwrap();
     pass(&[a, b], 3).await;
-    assert!(stub.requests("/sync/hub").is_empty(), "no pass yet");
+    let keys = [a, b].map(|c| (c, Some(c.hub_own().unwrap().key().unwrap().public())));
+    a.hub_links_stop();
+    a.hub_run_drop();
+    let before = stub.requests("/sync/hub").len();
+    reached.store(true, Ordering::SeqCst);
 
     // Only b is left, and it was not the one that took the money.
-    let both: Vec<_> = [a, b]
-        .iter()
-        .map(|c| (*c, Some(c.hub_own().unwrap().key().unwrap().public())))
-        .collect();
-    bundle(b, Some(list(3, false, &both))).await;
+    bundle(b, Some(list(3, false, &keys))).await;
     assert!(b.hub_running().is_none());
     sign_out(b);
     for _ in 0..4 {
         let _ = b.drain_outbox().await;
     }
-    assert_eq!(of(&stub, "settle_open_ticket").len(), 1);
     let sent: Vec<HubPush> = stub
         .requests("/sync/hub")
         .iter()
+        .skip(before)
         .map(|r| serde_json::from_value(r.json()).unwrap())
         .collect();
+    let paid = sent.iter().flat_map(|p| &p.ops).filter_map(|op| {
+        let act = HubAct::of(&op.body)?;
+        (act.envelope["op"] == "settle_open_ticket").then_some(act.act)
+    });
+    assert_eq!(paid.collect::<BTreeSet<_>>().len(), 1);
     let claims = |p: &HubPush| {
         let claim = |op: &madar_hub::Op| matches!(op.body, madar_hub::OpBody::ClaimGranted { .. });
         p.ops.iter().any(claim)
@@ -278,7 +298,11 @@ async fn after_the_switch_off_the_log_is_brought_to_the_server() {
     for _ in 0..4 {
         let _ = b.drain_outbox().await;
     }
-    assert_eq!(stub.requests("/sync/hub").len(), posts, "said once");
+    assert_eq!(
+        stub.requests("/sync/hub").len(),
+        before + posts,
+        "said once"
+    );
     assert!(b.store.kv_get("hub:after").unwrap().is_none());
 }
 

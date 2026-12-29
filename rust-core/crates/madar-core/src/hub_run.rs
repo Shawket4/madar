@@ -123,8 +123,31 @@ pub(crate) struct Running {
     starting: Mutex<()>,
 }
 
+impl Running {
+    /// Read who may do what again at the next tick.
+    fn read_people_again(&self) {
+        let read = self.people_at_ms.load(Ordering::SeqCst);
+        if read != i64::MAX {
+            let _ = self
+                .people_at_ms
+                .compare_exchange(read, 0, Ordering::SeqCst, Ordering::SeqCst);
+        }
+    }
+}
+
 #[cfg(test)]
 impl Running {
+    /// The process ended: nothing in memory is left, the disk is as it was.
+    pub(crate) fn killed(&self) {
+        lock(&self.run).take();
+        self.asking.clear();
+        lock(&self.differs).clear();
+        lock(&self.pins).clear();
+        lock(&self.news).clear();
+        *lock(&self.shown) = None;
+        self.sending.stop();
+    }
+
     pub(crate) fn pins_kept(&self) -> usize {
         lock(&self.pins).len()
     }
@@ -343,6 +366,8 @@ impl MadarCore {
                 r.set_listed(devices);
                 r.set_in_front(front);
             });
+            // The list comes with the people: someone new is known at once.
+            self.hub.running.read_people_again();
             return;
         }
         // Bills from before the switch have no names the devices share until

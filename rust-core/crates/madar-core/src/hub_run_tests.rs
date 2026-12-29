@@ -54,6 +54,8 @@ pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
         let people = people_of(core);
         bundle(core, Some(list(2, true, &all))).await;
         put_people(core, people);
+        // Only now is it whole.
+        core.hub_run_sync();
     }
     link(&cores.iter().map(|c| &**c).collect::<Vec<_>>()).await;
     cores
@@ -326,7 +328,11 @@ async fn a_dead_main_device_is_replaced_and_comes_back_as_a_follower() {
         b.is_some_and(|b| b.is_open())
     });
     assert!(seen, "the bill came over");
-    charge(new, &bill, &t).await.unwrap();
+    // It may have taken the money before it died: one more tap, once.
+    assert_eq!(refusal(charge(new, &bill, &t).await).0, "HUB_CHECK_FIRST");
+    new.hub_charge(bill.clone(), t.clone(), vec![], None, None, false, true)
+        .await
+        .unwrap();
     settle(new, &bill, &t, CASH).await.unwrap();
 
     // The old one is back, with its own log from before.
@@ -351,13 +357,13 @@ async fn a_dead_main_device_is_replaced_and_comes_back_as_a_follower() {
 async fn a_phone_signs_in_by_the_main_devices_word() {
     let stub = server(Arc::default()).await;
     let shop = shop(&stub, 2).await;
-    let (a, b) = (&*shop[0], &*shop[1]);
-    let both = [a, b];
+    let both = [&*shop[0], &*shop[1]];
+    pass(&both, 25).await;
+    let b = both[usize::from(both[0].hub_status().here)];
     sign_out(b);
     let mut nameless = people_of(b);
     nameless[0]["offline_pin_hash"] = Value::Null;
     put_people(b, nameless);
-    pass(&both, 25).await;
     let try_pin = |pin: &str| session::LoginRequest {
         mode: session::LoginMode::Pin,
         name: None,
