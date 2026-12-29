@@ -78,6 +78,8 @@ def names(tree, b):
     sub(app / 'src-tauri/src/lib.rs', (r'"Madar Kitchen \{\}"', f'"{name} {{}}"'), (r'\.title\("Madar Kitchen"\)', f'.title("{name}")'),
         (r'None => "https://api\.madar-pos\.cloud"', 'None => ""'))
     sub(app / 'src/data/native-backend.ts', (r'\?\? "https://api\.madar-pos\.cloud"', '?? ""'))
+    # The privacy page is the brand's own (PRIVACY in brand.env); without one there is no link.
+    sub(app / 'src/components/app/privacy-link.tsx', (r'"https://legal\.madar-pos\.cloud/[^"]*"', json.dumps(b.get('PRIVACY', ''))))
     # The name the edition's core goes by on the shop's network.
     sub(app / 'src/lib/lan-bonjour.ts', (r'const TYPE = "madar"', 'const TYPE = "till"'))
     # No push: what the web build says instead of it.

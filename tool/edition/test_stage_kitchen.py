@@ -74,7 +74,7 @@ class Stage(unittest.TestCase):
         self.assertIn('rename = "org_id", default)', (self.stage / 'rust-core/crates/tapp-api/src/models/kitchen_station.rs').read_text())
 
     def test_no_address_but_the_one_given(self):
-        for f in ('src/data/native-backend.ts', 'src-tauri/src/lib.rs'):
+        for f in ('src/data/native-backend.ts', 'src-tauri/src/lib.rs', 'src/components/app/privacy-link.tsx'):
             self.assertNotIn('https://', (self.app / f).read_text(), f)
 
 
