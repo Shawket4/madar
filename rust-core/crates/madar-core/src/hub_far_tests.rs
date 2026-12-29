@@ -19,6 +19,7 @@ use crate::hub_mail_tests::{apart, ok, Mail};
 use crate::hub_run_tests::{charge, fire, open_till, queued, refusal, settle, state, CASH};
 use crate::hub_send_tests::send;
 use crate::offline_b_tests::seed_methods;
+use crate::open_bill_tests::World;
 use crate::testkit::{SeenRequest, Stub, StubResponse};
 use crate::MadarCore;
 
@@ -282,16 +283,22 @@ async fn a_bill_the_till_is_charging_is_refused() {
 /// a till never asks this way.
 #[tokio::test(flavor = "multi_thread")]
 async fn with_the_hub_off_or_no_phone_nothing_of_it_exists() {
-    let (asked, mail) = (Asked::default(), Mail::default());
-    let stub = server(&asked, &mail).await;
-    let core = till(&stub).await;
+    // A server that keeps the bill. One that refuses it takes the bill off the
+    // board, hub or none, and then there is nothing to charge.
+    let books = World::there();
+    let office = server_with(Arc::default(), move |req| books.handle(req)).await;
+    let core = till(&office).await;
     core.set_manual_scheduling(true);
     seed_methods(&core);
     let t = open_till(&core).await;
-    // The lists it asked for at the sign-in are in: this server knows no bill,
-    // and a late one of them would take this one off the board.
-    send(&[&core], 5).await;
     let bill = fire(&core, 5_000).await;
+    send(&[&core], 5).await;
+    let rows = core.list_outbox().unwrap();
+    let fired = rows.iter().find(|r| r.id == bill);
+    assert!(
+        fired.is_none_or(|r| r.status != "dead"),
+        "the bill was refused: {fired:?}"
+    );
     charge(&core, &bill, &t).await.unwrap();
     assert_eq!(core.hub_questions_pass().await, None);
     assert_eq!(core.hub_asking(bill.clone()), None);
@@ -299,7 +306,12 @@ async fn with_the_hub_off_or_no_phone_nothing_of_it_exists() {
     core.hub_let_go(bill.clone(), false).unwrap();
     settle(&core, &bill, &t, CASH).await.unwrap();
     send(&[&core], 20).await;
+    for path in ["/devices/me/hub-ask", "/devices/me/hub-questions"] {
+        assert!(office.requests(path).is_empty(), "{path}");
+    }
 
+    let (asked, mail) = (Asked::default(), Mail::default());
+    let stub = server(&asked, &mail).await;
     let (a, _) = crate::hub_ask_tests::alone(&stub).await;
     assert!(a.hub_status().here);
     assert_eq!(a.hub_questions_pass().await, None);

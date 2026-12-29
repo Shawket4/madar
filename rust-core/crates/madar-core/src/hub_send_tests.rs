@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use madar_hub::cloud::{HubAct, HubOpResult, HubOutcome, HubPush, HubPushAnswer, VERSION};
 use serde_json::{json, Value};
 
-use crate::branch_hub_tests::{bundle, list, server, server_with, sign_out, till};
+use crate::branch_hub_tests::{bundle, busy_server, list, server, server_with, sign_out, till};
 use crate::hub_ask_tests::may;
 use crate::hub_run_tests::{
     charge, fire, open_till, pass, people_of, put_people, settle, shop, CASH,
@@ -101,7 +101,7 @@ fn waiting(core: &MadarCore) -> Vec<String> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn with_no_hub_every_row_goes_as_it_always_did() {
-    let stub = server(Arc::default()).await;
+    let stub = busy_server().await;
     let core = till(&stub).await;
     core.set_manual_scheduling(true);
     seed_methods(&core);
