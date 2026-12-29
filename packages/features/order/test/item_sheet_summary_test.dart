@@ -248,7 +248,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 /// Extras is optional, so its card opens folded: unfold it, pick the shot.
 Future<void> _pickShot(WidgetTester tester) async {
-  await tester.tap(find.text('EXTRAS').first);
+  await tester.tap(find.text('Extras').first);
   await _settle(tester);
   await _tapOption(tester, 'Extra shot');
 }

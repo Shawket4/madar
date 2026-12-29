@@ -773,6 +773,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #isRtl) return rtl;
+    if (name == #tillCloseReport) return 'show';
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) return null;
     if (name == #formatTime) {
@@ -2333,15 +2334,15 @@ const _specPages = <String>{
 /// Each migrated page's content width, from SPEC §3 / §15.
 const _specWidths = <String, MadarContentWidth>{
   'till': MadarContentWidth.full,
-  'till-noshift': MadarContentWidth.form,
+  'till-noshift': MadarContentWidth.full,
   'past-orders': MadarContentWidth.full,
   'sale': MadarContentWidth.form,
   'close-shift': MadarContentWidth.full,
-  'shift-history': MadarContentWidth.reading,
-  'cash-in-out': MadarContentWidth.form,
-  'settings': MadarContentWidth.reading,
-  'sync': MadarContentWidth.reading,
-  'waiter-me': MadarContentWidth.reading,
+  'shift-history': MadarContentWidth.full,
+  'cash-in-out': MadarContentWidth.full,
+  'settings': MadarContentWidth.full,
+  'sync': MadarContentWidth.full,
+  'waiter-me': MadarContentWidth.full,
 };
 
 /// Pages still drawing the kit header by hand rather than through the

@@ -873,7 +873,7 @@ void main() {
       bridge: _FakeBridge(outbox: _wedgedTillOutbox),
       name: 'sync-wedged-till',
     );
-    expect(find.text('HELD UP'), findsOneWidget);
+    expect(find.text('Held up'), findsOneWidget);
     // The count is every held op, not the sale alone.
     expect(find.text('3'), findsWidgets);
     // Each one is named — including the close, which used to be invisible.
@@ -1091,10 +1091,7 @@ void main() {
     await tester.ensureVisible(note);
     await tester.pump();
     expect(note, findsOneWidget);
-    expect(
-      find.text(coreWord('plan.lock_badge').toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(coreWord('plan.lock_badge')), findsOneWidget);
     await _save(tester, 'sheet-printer-free');
     // Both switches read On, and Off is disabled: a tap writes nothing.
     final on = coreWord('toggle.on');

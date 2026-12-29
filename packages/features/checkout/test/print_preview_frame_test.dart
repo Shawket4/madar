@@ -101,10 +101,10 @@ void main() {
     expect(_whole(tester, done), isTrue);
   });
 
-  testWidgets('"Print receipt" on a 390 phone was cut by two points in its '
-      'half: it goes over Done', (tester) async {
+  testWidgets('"Print receipt" too wide for its half of a narrow phone: it '
+      'goes over Done', (tester) async {
     final receipt = coreWord('receipt.print');
-    await _frame(tester, width: 390, printLabel: receipt);
+    await _frame(tester, width: 360, printLabel: receipt);
     expect(_whole(tester, receipt), isTrue);
     expect(
       button(tester, done).top,

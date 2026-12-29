@@ -35,7 +35,7 @@ class TillHistoryScreen extends ConsumerWidget {
     return MadarPageScaffold(
       title: t('tills.title'),
       subtitle: branch.isEmpty ? null : branch,
-      width: MadarContentWidth.reading,
+      width: MadarContentWidth.full,
       body: const Padding(
         padding: EdgeInsetsDirectional.only(bottom: Space.xl),
         // Loose, so the card hugs its rows instead of filling the page.
@@ -107,6 +107,7 @@ class _Tills extends ConsumerWidget {
       await showMadarSheet<void>(
         context,
         size: SheetSize.large,
+        maxWidth: TillReportSheet.width,
         builder: (_) => const TillReportSheet(),
       );
       return;
@@ -118,6 +119,7 @@ class _Tills extends ConsumerWidget {
     await showMadarSheet<void>(
       context,
       size: SheetSize.large,
+      maxWidth: TillReportSheet.width,
       builder: (_) => TillReportSheet(report: report, tillId: s.id),
     );
   }
@@ -199,17 +201,20 @@ class _Tills extends ConsumerWidget {
           priority: 1,
           phone: MadarPhoneRole.value,
         ),
-        MadarColumn(
-          id: 'difference',
-          label: t('till.difference'),
-          text: (s) => money(s.discrepancyMinor, signed: true),
-          width: 128,
-          align: MadarColumnAlign.end,
-          mono: true,
-          muted: true,
-          priority: 3,
-          phone: MadarPhoneRole.hidden,
-        ),
+        // A blind branch hides the difference at the close, so the list does
+        // not spell the amount out either.
+        if (bridge.tillCloseReport() != 'hide')
+          MadarColumn(
+            id: 'difference',
+            label: t('till.difference'),
+            text: (s) => money(s.discrepancyMinor, signed: true),
+            width: 128,
+            align: MadarColumnAlign.end,
+            mono: true,
+            muted: true,
+            priority: 3,
+            phone: MadarPhoneRole.hidden,
+          ),
         MadarColumn.status(
           id: 'status',
           label: t('history.col_status'),

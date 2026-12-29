@@ -109,6 +109,7 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
     // The close needs a typed count, so there is always one to show.
     final hide = bridge.tillCloseReport() == 'hide';
     final counted = ref.read(closeTillProvider).countedMinor;
+    final till = ref.read(shellProvider).till;
     final ok = await notifier.close(note: _note.text, leaveHeldOpen: true);
     if (!ok || !mounted) return;
     final closedId = ref.read(closeTillProvider).closedTillId;
@@ -119,8 +120,8 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
       await showMadarSheet<void>(
         context,
         size: SheetSize.hug,
-        maxWidth: 420,
-        builder: (_) => TillClosedSheet(countedMinor: counted),
+        maxWidth: 480,
+        builder: (_) => TillClosedSheet(countedMinor: counted, till: till),
       );
       if (!mounted) return;
     } else if (closedId != null) {
@@ -129,6 +130,7 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
       await showMadarSheet<void>(
         context,
         size: SheetSize.large,
+        maxWidth: TillReportSheet.width,
         builder: (_) => TillReportSheet(tillId: closedId, closed: true),
       );
       if (!mounted) return;

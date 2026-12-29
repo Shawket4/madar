@@ -43,7 +43,7 @@ const double kMadarRailWidth = 4;
 const double _pressScale = 0.985;
 
 /// Diameter of a ledger row's sign disc.
-const double _signDisc = 32;
+const double _signDisc = MadarIconTile.side;
 
 class MadarListRow extends StatelessWidget {
   /// A row that navigates.
@@ -232,11 +232,7 @@ class MadarListRow extends StatelessWidget {
       case MadarListRowVariant.nav:
       case MadarListRowVariant.pick:
         if (glyph != null) {
-          leading = MadarGlyphIcon(
-            glyph!,
-            size: IconSize.xl,
-            color: colors.textSecondary,
-          );
+          leading = MadarIconTile(glyph!);
         }
       case MadarListRowVariant.ledger:
         final m = minor ?? 0;
@@ -329,7 +325,7 @@ class MadarListRow extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: Space.card),
-          if (leading != null) ...[leading, const SizedBox(width: Space.lg)],
+          if (leading != null) ...[leading, const SizedBox(width: Space.md)],
           Expanded(
             child: Padding(
               padding: const EdgeInsetsDirectional.symmetric(

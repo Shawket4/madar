@@ -871,7 +871,7 @@ void main() {
 
         expect(find.byType(ComboSheet), findsOneWidget);
         expect(find.text(arabic ? 'وجبة الغداء' : 'Lunch deal'), findsWidgets);
-        expect(find.text(arabic ? 'المشروب' : 'DRINK'), findsWidgets);
+        expect(find.text(arabic ? 'المشروب' : 'Drink'), findsWidgets);
         // The rule, in the core's counted words.
         expect(
           find.text(
@@ -1023,7 +1023,7 @@ void main() {
       await _open(tester);
       final heads = arabic
           ? ['الطبق الرئيسي', 'الطبق الجانبي', 'المشروب']
-          : ['MAIN', 'SIDE', 'DRINK'];
+          : ['Main', 'Side', 'Drink'];
       for (final h in heads) {
         expect(
           find.descendant(of: find.byType(ComboSheet), matching: find.text(h)),
@@ -1032,7 +1032,7 @@ void main() {
         );
       }
       if (arabic) {
-        for (final en in ['MAIN', 'SIDE', 'DRINK']) {
+        for (final en in ['Main', 'Side', 'Drink']) {
           expect(find.text(en), findsNothing, reason: en);
         }
       }
@@ -1504,7 +1504,7 @@ void main() {
           );
           expect(find.text('+ Oat milk'), findsOneWidget);
           expect(
-            find.text(coreWord('combo.badge', arabic: arabic).toUpperCase()),
+            find.text(coreWord('combo.badge', arabic: arabic)),
             findsWidgets,
           );
           // The suggestion, in the core's words, never applied by itself.

@@ -1267,7 +1267,7 @@ class _Hero extends StatelessWidget {
   }
 }
 
-/// A section header's word without its row: the same uppercase label, but
+/// A small label without a row of its own,
 /// shrink-wrapped, so it can sit centred over the hero or at the end of the
 /// change column where a row would have no width to fill.
 class _Eyebrow extends StatelessWidget {
@@ -1277,12 +1277,9 @@ class _Eyebrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
+    text,
     maxLines: 1,
-    style: MadarType.label.copyWith(
-      color: context.madarColors.textSecondary,
-      letterSpacing: MadarType.tracking,
-    ),
+    style: MadarType.bodySm.copyWith(color: context.madarColors.textSecondary),
   );
 }
 
@@ -2066,8 +2063,9 @@ class _MethodTile extends StatelessWidget {
           ),
           padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.md),
           decoration: BoxDecoration(
-            color: selected ? brand : colors.surfaceAlt,
+            color: selected ? brand : colors.surface,
             borderRadius: BorderRadius.circular(Radii.control),
+            border: Border.all(color: selected ? brand : colors.border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -2578,8 +2576,11 @@ class _PresetTile extends StatelessWidget {
             ),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: selected ? colors.chromeAlt : colors.surfaceAlt,
+              color: selected ? colors.chromeAlt : colors.surface,
               borderRadius: BorderRadius.circular(Radii.control),
+              border: Border.all(
+                color: selected ? colors.chromeAlt : colors.border,
+              ),
             ),
             child: loading
                 ? MadarSpinner(color: ink)

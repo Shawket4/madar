@@ -57,6 +57,7 @@ class _Bridge implements MadarBridge {
     if (can != null) return can;
     if (name == #tr) return i.namedArguments[#key];
     if (name == #locale) return 'en';
+    if (name == #tillCloseReport) return 'show';
     if (name == #paymentMethodLabel) return 'Cash';
     if (name == #isRtl) return false;
     if (name == #clockSkewMinutes) return 0;

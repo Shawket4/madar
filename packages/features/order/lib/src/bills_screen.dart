@@ -194,7 +194,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
     return MadarPageScaffold(
       safeTop: false,
       title: orderWord(bridge, 'bills.title'),
-      width: MadarContentWidth.reading,
+      width: MadarContentWidth.full,
       actions: [
         if (!state.hasFloor)
           MadarButton(

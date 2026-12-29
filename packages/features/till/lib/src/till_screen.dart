@@ -101,7 +101,7 @@ class TillScreen extends ConsumerWidget {
     if (!hasTill) {
       // No drawer: the tab IS the open-till form. A manager still sees the
       // branch's drawers underneath — the morning check needs no float.
-      width = MadarContentWidth.form;
+      width = MadarContentWidth.full;
       // Waste needs no drawer (it is stock, not money): offered here too,
       // under the same capability check as with a till open.
       final wasteRow =
@@ -127,12 +127,20 @@ class TillScreen extends ConsumerWidget {
         embedded: true,
         below: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.xl,
           children: [
-            const ManagerActionsBanner(),
-            ?wasteRow,
-            if (isManager)
-              DrawersCard(onSeeAll: () => _push(context, ref, _pastTills)),
+            const ManagerActionsBanner(gapBelow: Space.xl),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.xl,
+              // Only what is there: an empty block would leave its gap.
+              children: [
+                ?wasteRow,
+                if (_branchTillsShown(ref, opening: true).isNotEmpty)
+                  _BranchTills(onOpenSync: onOpenSync, opening: true),
+                if (isManager)
+                  DrawersCard(onSeeAll: () => _push(context, ref, _pastTills)),
+              ],
+            ),
           ],
         ),
       );
@@ -397,14 +405,27 @@ class _StatCards extends ConsumerWidget {
         children: [sales, cash],
       );
     }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Expanded(child: sales),
-          Expanded(child: cash),
-        ],
+    final Widget orders = stats == null
+        ? const _StatSkeleton()
+        : MadarStatCard(
+            label: t('till.orders_this_shift'),
+            value: MadarFormat.ltr('${stats.orderCount}'),
+            glyph: MadarGlyph.list,
+          );
+    return LayoutBuilder(
+      builder: (context, box) => IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Expanded(flex: 2, child: sales),
+            // The count joins where three cards still read whole; the row
+            // below carries it at every width.
+            if (box.maxWidth >= Responsive.desktop - Space.xxl * 4)
+              Expanded(child: orders),
+            Expanded(flex: 2, child: cash),
+          ],
+        ),
       ),
     );
   }
@@ -538,6 +559,21 @@ class _Links extends ConsumerWidget {
   }
 }
 
+/// The branch's open tills [_BranchTills] lists: beside the opening form, all
+/// but the person's own on another device.
+List<BranchOpenTillView> _branchTillsShown(
+  WidgetRef ref, {
+  required bool opening,
+}) {
+  final mine = opening
+      ? ref.watch(openTillProvider.select((s) => s.elsewhere?.tillId))
+      : null;
+  return ref
+      .watch(tillProvider.select((s) => s.branchTills))
+      .where((b) => mine == null || b.tillId != mine)
+      .toList();
+}
+
 /// "Open tills in this branch": every person with a till open right now,
 /// on which device, since when — this device's first. The core merges the
 /// server's list with what LAN peers announce. A manager can force-close
@@ -546,7 +582,12 @@ class _Links extends ConsumerWidget {
 /// core signed out because a manager removed or turned off their account
 /// (P1): their drawer never blocks the next person, and a manager closes it.
 class _BranchTills extends ConsumerWidget {
-  const _BranchTills({this.onOpenSync});
+  const _BranchTills({this.onOpenSync, this.opening = false});
+
+  /// Beside the opening form: the person's own till on another device is left
+  /// out, since the card in front of them is already about it, and the list
+  /// only informs: one Force close on the screen, for one till.
+  final bool opening;
 
   final VoidCallback? onOpenSync;
 
@@ -554,7 +595,7 @@ class _BranchTills extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
-    final tills = ref.watch(tillProvider.select((s) => s.branchTills));
+    final tills = _branchTillsShown(ref, opening: opening);
     final canForceClose = ref.watch(
       tillProvider.select((s) => s.canForceClose),
     );
@@ -618,11 +659,11 @@ class _BranchTills extends ConsumerWidget {
                     MadarFormat.isolate(d),
                   '${t('till.open_since')} ${MadarFormat.isolate(bridge.formatStamp(rfc3339: b.openedAt))}',
                 ].join(' · '),
-                leading: const MadarGlyphIcon(
-                  MadarGlyph.wallet,
-                  size: IconSize.xl,
-                ),
-                trailing: canForceClose && (!b.isThisDevice || b.tellerId != me)
+                glyph: MadarGlyph.wallet,
+                trailing:
+                    !opening &&
+                        canForceClose &&
+                        (!b.isThisDevice || b.tellerId != me)
                     ? MadarButton(
                         label: t('till.force_close_elsewhere'),
                         variant: MadarButtonVariant.ghost,

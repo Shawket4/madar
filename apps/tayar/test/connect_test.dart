@@ -98,7 +98,7 @@ void main() {
     final a = await open(t);
     await a.tapKey('demo');
     expect(find.byType(OrdersTab), findsOneWidget);
-    expect(find.text(a.w('tayar.demo.tag').toUpperCase()), findsOneWidget);
+    expect(find.text(a.w('tayar.demo.tag')), findsOneWidget);
     await a.tapOn(find.byType(MadarAvatar).first);
     expect(a.say('tayar.demo.on'), findsOneWidget);
     await a.tapKey('leave');

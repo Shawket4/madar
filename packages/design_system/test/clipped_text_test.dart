@@ -706,7 +706,7 @@ void main() {
                 ),
                 const MadarTag(
                   key: ValueKey('tag'),
-                  label: 'Offline price applied',
+                  label: 'Offline price applied to this sale',
                 ),
                 const MadarSectionHeader(
                   key: ValueKey('header'),

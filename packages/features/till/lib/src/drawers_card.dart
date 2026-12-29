@@ -61,6 +61,7 @@ class DrawersCard extends ConsumerWidget {
     await showMadarSheet<void>(
       context,
       size: SheetSize.large,
+      maxWidth: TillReportSheet.width,
       builder: (_) => TillReportSheet(report: report, tillId: till.id),
     );
   }

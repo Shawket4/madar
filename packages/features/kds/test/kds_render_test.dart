@@ -484,7 +484,7 @@ void main() {
     expect(find.text('#1041'), findsOneWidget);
     // Four cards still cooking, one done.
     expect(find.text('Done'), findsNWidgets(4));
-    expect(find.text('READY'), findsOneWidget);
+    expect(find.text('Ready'), findsOneWidget);
     expect(find.text('In Lunch deal'), findsNWidgets(2));
     await _snap(tester, 'ipad');
   });
@@ -566,7 +566,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(fake.bumped, ['l-5']);
     // The card is now done and the board re-read the core to show it.
-    expect(find.text('READY'), findsNWidgets(2));
+    expect(find.text('Ready'), findsNWidgets(2));
     expect(find.text('Done'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });

@@ -1,6 +1,6 @@
 /// The Sync screen — what the outbox pill opens. A header over the full
 /// [SyncSection] (every waiting row, every stuck row, the stranded count),
-/// capped and centred on a tablet. Pushed as its own route; the header's
+/// the queue beside the connection on a tablet. Pushed as its own route; the header's
 /// back pops it.
 library;
 
@@ -26,7 +26,7 @@ class SyncScreen extends ConsumerWidget {
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       child: MadarPageScaffold(
         title: bridge.tr(key: 'sync.title'),
-        width: MadarContentWidth.reading,
+        width: MadarContentWidth.full,
         body: const SingleChildScrollView(
           padding: EdgeInsetsDirectional.only(bottom: Space.xl),
           child: SyncSection(),

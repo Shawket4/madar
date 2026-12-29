@@ -434,7 +434,7 @@ void main() {
   ) async {
     await _open(tester);
     expect(find.byType(MadarWheel), findsOneWidget);
-    expect(find.text('COFFEE DOSE'), findsOneWidget);
+    expect(find.text('Coffee dose'), findsOneWidget);
     final wheel = tester.widget<MadarWheel>(find.byType(MadarWheel));
     expect(wheel.labels, _labels, reason: "the core's stops, in its words");
     expect(wheel.suffix, 'g');
@@ -670,7 +670,7 @@ void main() {
     final colors = _colors(tester, 'g-sugar', 0);
     for (final stop in _sugarNamed) {
       final box = _chipBox(tester, 'g-sugar', stop.ticks);
-      expect(box.color, colors.surfaceAlt, reason: '${stop.label} unpicked');
+      expect(box.color, colors.surface, reason: '${stop.label} unpicked');
       expect(box.border, isNotNull, reason: 'outlined, not plain text');
     }
     await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:10')));

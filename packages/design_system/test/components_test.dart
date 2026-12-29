@@ -244,7 +244,7 @@ void main() {
       await tester.pump();
       expect(find.byType(SkeletonBlock), findsWidgets);
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.text('TIME'), findsOneWidget, reason: 'header stands');
+      expect(find.text('Time'), findsOneWidget, reason: 'header stands');
     });
 
     testWidgets('empty data shows the empty content', (tester) async {
@@ -297,7 +297,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('TOTAL'), findsOneWidget);
+      expect(find.text('Total'), findsOneWidget);
       expect(find.text('EGP 1,234.50'), findsOneWidget);
       expect(find.text('−EGP 50.00'), findsOneWidget);
       expect(find.text('Refunded'), findsOneWidget);
@@ -325,7 +325,7 @@ void main() {
           ),
         ),
       );
-      final header = tester.getRect(find.text('TYPE'));
+      final header = tester.getRect(find.text('Type'));
       final cell = tester.getRect(find.text('Dine-in'));
       expect(cell.left, header.left);
     });
@@ -342,8 +342,8 @@ void main() {
         ),
       );
       // 512 wide: type (priority 2) goes first, status (1) survives.
-      expect(find.text('TYPE'), findsNothing);
-      expect(find.text('STATUS'), findsOneWidget);
+      expect(find.text('Type'), findsNothing);
+      expect(find.text('Status'), findsOneWidget);
     });
 
     testWidgets('a phone collapses to two-line rows with no header', (
@@ -357,7 +357,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('TIME'), findsNothing);
+      expect(find.text('Time'), findsNothing);
       expect(find.byType(MadarListRow), findsNWidgets(3));
       expect(find.text('1042'), findsOneWidget, reason: 'title');
       expect(

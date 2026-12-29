@@ -130,10 +130,7 @@ void main() {
 
   testWidgets('a tablet shows the items in their own column', (tester) async {
     await _pump(tester, const Size(1194, 834));
-    expect(
-      find.text(coreWord('queue.col_items').toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(coreWord('queue.col_items')), findsOneWidget);
     expect(find.text(_items), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _capture(tester, 'orders-segment-tablet');

@@ -1021,7 +1021,7 @@ void main() {
         home: Scaffold(
           body: Column(
             spacing: Space.md,
-            children: [button(340), button(288), button(200)],
+            children: [button(340), button(272), button(190)],
           ),
         ),
       ),
@@ -1037,14 +1037,14 @@ void main() {
         .toList();
     double sizeOf(RenderParagraph p) => p.text.style!.fontSize!;
     // Room to spare: its own size, whole.
-    expect(sizeOf(labels[0]), 17);
+    expect(sizeOf(labels[0]), 16);
     expect(labels[0].didExceedMaxLines, isFalse);
     // Two points short (a 320 panel's button): smaller, and whole.
-    expect(sizeOf(labels[1]), lessThan(17));
-    expect(sizeOf(labels[1]), greaterThanOrEqualTo(17 * 0.85));
+    expect(sizeOf(labels[1]), lessThan(16));
+    expect(sizeOf(labels[1]), greaterThanOrEqualTo(16 * 0.85));
     expect(labels[1].didExceedMaxLines, isFalse);
     // Far too long: no smaller than the floor, and cut.
-    expect(sizeOf(labels[2]), closeTo(17 * 0.85, 0.5));
+    expect(sizeOf(labels[2]), closeTo(16 * 0.85, 0.5));
     expect(labels[2].didExceedMaxLines, isTrue);
     // The button itself never changes height.
     for (final b in find.byType(MadarButton).evaluate()) {
@@ -1176,10 +1176,9 @@ void main() {
   );
 
   testWidgets('a toggle is the kit button, chosen one filled', (tester) async {
-    // The ask was that every toggle be the button the cash in / cash out
-    // screen uses. So the chosen segment is a PRIMARY MadarButton and the
-    // rest are secondary — not a white thumb on a sunk track, which was the
-    // platform's own segmented control wearing our colours.
+    // The dashboard's segmented control: the chosen segment is a PRIMARY
+    // MadarButton (an ink pill) and the rest are unfilled, on one sunk track.
+    // Each is still a whole kit button, so the touch target holds.
     await tester.pumpWidget(
       MaterialApp(
         theme: MadarTheme.light(),
@@ -1205,11 +1204,20 @@ void main() {
     );
     expect(
       buttons.firstWhere((b) => b.label == 'Online').variant,
-      MadarButtonVariant.secondary,
+      MadarButtonVariant.ghost,
     );
     // Compact, like every other toolbar control in the kit.
     expect(buttons.every((b) => b.size == MadarButtonSize.compact), isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  test('a label standing on its own starts with a capital', () {
+    expect(labelCase('needs you'), 'Needs you');
+    expect(labelCase('Cash sales'), 'Cash sales');
+    expect(labelCase('iPad'), 'iPad');
+    expect(labelCase('بانتظار الإرسال'), 'بانتظار الإرسال');
+    expect(labelCase('2 queued'), '2 queued');
+    expect(labelCase(''), '');
   });
 
   test('minor units round-trip through the amount field helpers', () {

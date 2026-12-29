@@ -331,6 +331,7 @@ class _FakeBridge implements MadarBridge {
     this.dawamOn = true,
     this.byPerson = const [],
     this.branchTills = _branchTills,
+    this.carryover,
     this.closeReport = 'show',
     this.people = const [],
   });
@@ -370,6 +371,9 @@ class _FakeBridge implements MadarBridge {
   /// The sync opening a till started.
   /// The core's answer; a test swaps it as the core would.
   TillOpenSyncView? sync;
+
+  /// The drawer's last declared close, or null when there is none.
+  final int? carryover;
 
   final List<BranchOpenTillView> branchTills;
   final List<CloseTillMethodView> methods;
@@ -613,7 +617,9 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(85000);
-    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
+    if (name == #openingCashCarryoverMinor) {
+      return Future<int?>.value(carryover);
+    }
     if (name == #refreshConnectivity) return Future<bool>.value(online);
     if (name == #lanStop || name == #logout) return Future<void>.value();
     if (name == #pendingOutboxCount) return Future<int>.value(0);
@@ -848,15 +854,9 @@ void main() {
       theme: MadarTheme.light(),
       name: 'report-no-people',
     );
+    expect(find.text(coreWord('till.payment_methods')), findsOneWidget);
     expect(
-      find.text(coreWord('till.payment_methods').toUpperCase()),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        coreWord('till.z_by_person').toUpperCase(),
-        skipOffstage: false,
-      ),
+      find.text(coreWord('till.z_by_person'), skipOffstage: false),
       findsNothing,
     );
   });
@@ -890,10 +890,7 @@ void main() {
       name: 'report-by-person',
     );
     expect(
-      find.text(
-        coreWord('till.z_by_person').toUpperCase(),
-        skipOffstage: false,
-      ),
+      find.text(coreWord('till.z_by_person'), skipOffstage: false),
       findsOneWidget,
     );
     expect(find.text('Mona', skipOffstage: false), findsOneWidget);
@@ -988,7 +985,7 @@ void main() {
     );
     expect(find.text('Hany'), findsWidgets);
     expect(find.text('Mona'), findsOneWidget);
-    expect(find.text('DRAWERS'), findsOneWidget);
+    expect(find.text('Drawers'), findsOneWidget);
   });
 
   testWidgets('a teller does not see the drawers', (tester) async {
@@ -1002,7 +999,10 @@ void main() {
     );
     expect(find.byType(DrawersCard), findsNothing);
     // Unwired Orders row: the count is there, the chevron is not.
-    expect(find.text(_en['till.orders_this_shift']!), findsOneWidget);
+    expect(
+      find.widgetWithText(MadarListRow, _en['till.orders_this_shift']!),
+      findsOneWidget,
+    );
   });
 
   testWidgets('no shift: the Till is the open-shift card', (tester) async {
@@ -1022,6 +1022,44 @@ void main() {
     // The carry-over from the last close is the count until edited.
     final field = tester.widget<TextField>(find.byType(TextField).first);
     expect(field.controller?.text, '850');
+  });
+
+  testWidgets('opening on a tablet: the count beside the person, a changed '
+      'count goes back to the last close in one tap', (tester) async {
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: _FakeBridge(till: null, carryover: 85000),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-opening-differs',
+      then: (tester) async {
+        await tester.enterText(find.byType(TextField).first, '900');
+        await tester.pump(const Duration(milliseconds: 100));
+      },
+    );
+    final open = find.widgetWithText(MadarButton, _en['till.open_button']!);
+    final wrongPerson = find.widgetWithText(
+      MadarButton,
+      _en['till.switch_teller']!,
+    );
+    expect(wrongPerson, findsOneWidget);
+    expect(
+      tester.getRect(wrongPerson).left,
+      greaterThan(tester.getRect(open).right),
+      reason: 'two panes, not one narrow column',
+    );
+    expect(find.text(_en['till.opening_reason_hint']!), findsOneWidget);
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is MadarGlyphTile && w.glyph == MadarGlyph.undo,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final field = tester.widget<TextField>(find.byType(TextField).first);
+    expect(field.controller?.text, '850');
+    expect(find.text(_en['till.opening_reason_hint']!), findsNothing);
   });
 
   // Owner, 2026-12-05: "enter doesn't work for like the open till button".
@@ -1163,7 +1201,7 @@ void main() {
         name: 'cash-payout-type-$label',
       );
       // The section header shows its label in capitals.
-      expect(find.text(w('cash.payout_type').toUpperCase()), findsOneWidget);
+      expect(find.text(w('cash.payout_type')), findsOneWidget);
       for (final t in [
         'expense',
         'stock_purchase',
@@ -1315,7 +1353,14 @@ void main() {
       name: 'flow-elsewhere-teller',
     );
     expect(find.text(_en['till.open_elsewhere_title']!), findsOneWidget);
-    expect(find.textContaining('Terrace iPad'), findsOneWidget);
+    // In the sentence, and named with since when under it.
+    expect(
+      find.descendant(
+        of: find.byType(TillElsewherePanel),
+        matching: find.textContaining('Terrace iPad'),
+      ),
+      findsNWidgets(2),
+    );
     // Opening here is off, and a teller gets no force close.
     final open = tester.widget<MadarButton>(
       find.widgetWithText(MadarButton, _en['till.open_button']!),
@@ -1763,6 +1808,48 @@ void main() {
       }
     }
   });
+
+  // What a tablet shows once the till is closed: the count alone on a blind
+  // branch, the report with its drawer in view on the others.
+  for (final arabic in [false, true]) {
+    for (final rule in ['hide', 'show']) {
+      final lang = arabic ? 'ar' : 'en';
+      testWidgets('till closed on a tablet: $rule, $lang', (tester) async {
+        final words = arabic ? _ar : _en;
+        await _shoot(
+          tester,
+          screen: const CloseTillScreen(),
+          bridge: _FakeBridge(
+            methods: [_methods.first],
+            closeReport: rule,
+            arabic: arabic,
+          ),
+          size: _ipad,
+          theme: arabic ? MadarTheme.dark() : MadarTheme.light(),
+          name: 'closed-$rule-$lang',
+          then: (tester) async {
+            await tester.enterText(find.byType(TextField).first, '2380');
+            await tester.pump(const Duration(milliseconds: 100));
+            await tapButton(tester, words['till.close_title']!);
+            await tester.pump(const Duration(milliseconds: 600));
+            expect(
+              find.text(
+                words[rule == 'hide'
+                    ? 'till.closed_blind_title'
+                    : 'till.closed_report_title']!,
+              ),
+              findsOneWidget,
+            );
+            // The drawer is read without scrolling, not under every table.
+            if (rule == 'show') {
+              final drawer = find.text(words['till.opening_cash']!).last;
+              expect(tester.getBottomLeft(drawer).dy, lessThan(_ipad.height));
+            }
+          },
+        );
+      });
+    }
+  }
 
   testWidgets('close_till_show_opens_the_z_report_as_before', (tester) async {
     final bridge = _FakeBridge(methods: [_methods.first]);

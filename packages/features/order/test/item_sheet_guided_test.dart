@@ -405,9 +405,9 @@ void main() {
       expect(find.textContaining('5.00'), findsWidgets);
       // An optional group opens folded; unfolded, its extra is a chip too,
       // and once picked a chip with its own stepper.
-      await tester.ensureVisible(find.text('EXTRAS'));
+      await tester.ensureVisible(find.text('Extras'));
       await tester.pump();
-      await tester.tap(find.text('EXTRAS'));
+      await tester.tap(find.text('Extras'));
       await _settle(tester);
       expect(
         _chipHeight(tester, 'Extra shot'),

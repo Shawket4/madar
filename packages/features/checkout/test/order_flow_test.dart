@@ -640,7 +640,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('flow-chip:u1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('serve-pick')), findsOneWidget);
-      expect(find.text('WHO SERVED THIS?'), findsOneWidget);
+      expect(find.text('Who served this?'), findsOneWidget);
       expect(find.text('Pick who served it to hand it over.'), findsOneWidget);
       expect(find.text('Who charged: Sara'), findsOneWidget);
 

@@ -742,13 +742,10 @@ class _HeaderRow<T> extends StatelessWidget {
               table: table,
               columns: columns,
               cell: (c) => MadarClippedText(
-                c.label.toUpperCase(),
+                c.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: MadarType.label.copyWith(
-                  color: colors.textMuted,
-                  letterSpacing: MadarType.tracking,
-                ),
+                style: MadarType.bodySm.copyWith(color: colors.textSecondary),
               ),
             ),
           ),

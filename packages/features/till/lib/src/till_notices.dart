@@ -21,8 +21,12 @@ class TillElsewherePanel extends ConsumerWidget {
     required this.canForceClose,
     required this.forceClosing,
     required this.onForceClose,
+    this.action,
     super.key,
   });
+
+  /// The way out for this person (Switch teller), in the same card.
+  final Widget? action;
 
   /// Where the till is open.
   final TillElsewhereView elsewhere;
@@ -62,39 +66,27 @@ class TillElsewherePanel extends ConsumerWidget {
     }
 
     return MadarCard.column(
+      spacing: Space.xl,
+      padding: tillCardPadding(context),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Space.md,
-          children: [
-            MadarGlyphIcon(
-              MadarGlyph.alertTriangle,
-              size: IconSize.xl,
-              color: colors.warning,
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: Space.xs,
-                children: [
-                  Text(
-                    t('till.open_elsewhere_title'),
-                    style: MadarType.title.copyWith(color: colors.textPrimary),
-                  ),
-                  Text(
-                    t(
-                      'till.open_elsewhere_body',
-                    ).replaceAll('{device}', deviceWords),
-                    style: MadarType.body.copyWith(color: colors.textSecondary),
-                  ),
-                  Text(
-                    '${t('till.open_since')} ${MadarFormat.isolate(since)}',
-                    style: MadarType.bodySm.copyWith(color: colors.textMuted),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        TillCardHead(
+          glyph: MadarGlyph.alertTriangle,
+          tone: MadarTone.warning,
+          title: t('till.open_elsewhere_title'),
+          body: t(
+            'till.open_elsewhere_body',
+          ).replaceAll('{device}', deviceWords),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.bg,
+            borderRadius: BorderRadius.circular(Radii.control),
+          ),
+          child: MadarRow(
+            glyph: MadarGlyph.wallet,
+            title: deviceWords,
+            subtitle: '${t('till.open_since')} ${MadarFormat.isolate(since)}',
+          ),
         ),
         if (canForceClose)
           MadarButton(
@@ -104,6 +96,7 @@ class TillElsewherePanel extends ConsumerWidget {
             loading: forceClosing,
             onTap: () => unawaited(confirm()),
           ),
+        ?action,
       ],
     );
   }
@@ -152,46 +145,89 @@ class OpenBillsNoticeBanner extends ConsumerWidget {
 /// thing and a new reason needs no Dart change.
 class TillLockNotice extends ConsumerWidget {
   /// Creates the notice.
-  const TillLockNotice({required this.lock, super.key});
+  const TillLockNotice({required this.lock, this.action, super.key});
+
+  /// The way out for this person, in the same card.
+  final Widget? action;
 
   /// The core's lock state.
   final TillLockView lock;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.madarColors;
     // A refusal this person cannot clear is the loud one; "count the drawer
     // and open" is just the start of the day.
     final refusal = !lock.canOpen;
     return MadarCard.column(
       key: const ValueKey('till.lock_notice'),
+      spacing: Space.xl,
+      padding: tillCardPadding(context),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Space.md,
-          children: [
-            MadarGlyphIcon(
-              refusal ? MadarGlyph.alertTriangle : MadarGlyph.lock,
-              size: IconSize.xl,
-              color: refusal ? colors.warning : colors.textSecondary,
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: Space.xs,
-                children: [
-                  Text(
-                    lock.title,
-                    style: MadarType.title.copyWith(color: colors.textPrimary),
-                  ),
-                  Text(
-                    lock.body,
-                    style: MadarType.body.copyWith(color: colors.textSecondary),
-                  ),
-                ],
+        TillCardHead(
+          glyph: refusal ? MadarGlyph.alertTriangle : MadarGlyph.lock,
+          tone: refusal ? MadarTone.warning : MadarTone.neutral,
+          title: lock.title,
+          body: lock.body,
+        ),
+        ?action,
+      ],
+    );
+  }
+}
+
+/// The inset of the Till's leading card: roomier on a tablet.
+EdgeInsetsGeometry tillCardPadding(BuildContext context) =>
+    EdgeInsetsDirectional.all(
+      context.madarLayout.pick(phone: Space.card, tablet: Space.xl),
+    );
+
+/// The head of the Till's leading card: what it is about in a tile, then what
+/// to do and why.
+class TillCardHead extends StatelessWidget {
+  /// Creates the head.
+  const TillCardHead({
+    required this.glyph,
+    required this.title,
+    required this.body,
+    this.tone = MadarTone.neutral,
+    super.key,
+  });
+
+  /// The tile's glyph.
+  final MadarGlyph glyph;
+
+  /// The tile's tone.
+  final MadarTone tone;
+
+  /// What to do, or what is in the way.
+  final String title;
+
+  /// Why, in a sentence.
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.lg,
+      children: [
+        MadarIconTile(glyph, tone: tone, large: true),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.xs,
+            children: [
+              Text(
+                title,
+                style: MadarType.h2.copyWith(color: colors.textPrimary),
               ),
-            ),
-          ],
+              Text(
+                body,
+                style: MadarType.body.copyWith(color: colors.textSecondary),
+              ),
+            ],
+          ),
         ),
       ],
     );

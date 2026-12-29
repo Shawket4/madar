@@ -432,7 +432,7 @@ class _ChromeAction extends StatelessWidget {
               alignment: Alignment.center,
               clipBehavior: Clip.none,
               children: [
-                MadarGlyphIcon(glyph, color: c.onChrome),
+                MadarGlyphIcon(glyph, color: c.textPrimary),
                 if (badge > 0)
                   PositionedDirectional(
                     top: 2,

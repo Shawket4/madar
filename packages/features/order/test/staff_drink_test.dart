@@ -432,10 +432,7 @@ void main() {
       ),
     );
     // A tag sets its label in capitals.
-    expect(
-      find.text(coreWord('staff_pool.badge').toUpperCase()),
-      findsOneWidget,
-    );
+    expect(find.text(coreWord('staff_pool.badge')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('staff-badge-k-latte|staff:d1')),
       findsOneWidget,

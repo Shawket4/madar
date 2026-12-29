@@ -8,12 +8,17 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge/rust_bridge.dart' show TillView;
 
 /// The small sheet shown in place of the Z report. [countedMinor] is what the
 /// teller counted, in minor units, exactly as the close sent it.
 class TillClosedSheet extends ConsumerWidget {
   /// Creates the sheet.
-  const TillClosedSheet({required this.countedMinor, super.key});
+  const TillClosedSheet({required this.countedMinor, this.till, super.key});
+
+  /// The till that just closed, read before the close: whose it was, where and
+  /// since when. Nothing here says what the drawer should have held.
+  final TillView? till;
 
   /// The counted drawer, minor units.
   final int countedMinor;
@@ -28,38 +33,89 @@ class TillClosedSheet extends ConsumerWidget {
       currency: bridge.currentSession()?.currencyCode ?? '',
       signed: false,
     );
+    final branch = bridge.deviceConfig().branchName?.trim() ?? '';
+    final till = this.till;
     return Padding(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.md,
+        spacing: Space.xl,
         children: [
-          Center(
-            child: MadarGlyphIcon(
-              MadarGlyph.checkCircle,
-              size: IconSize.xxl,
-              color: colors.accent,
-            ),
+          Row(
+            spacing: Space.lg,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.successBg,
+                  shape: BoxShape.circle,
+                ),
+                child: SizedBox.square(
+                  dimension: Metrics.glyphTileLarge,
+                  child: Center(
+                    child: MadarGlyphIcon(
+                      MadarGlyph.checkCircle,
+                      size: IconSize.xl,
+                      color: colors.success,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t('till.closed_blind_title'),
+                      style: MadarType.h2.copyWith(color: colors.textPrimary),
+                    ),
+                    if (branch.isNotEmpty)
+                      MadarClippedText(
+                        branch,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MadarType.bodySm.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          Text(
-            t('till.closed_blind_title'),
-            textAlign: TextAlign.center,
-            style: MadarType.h3.copyWith(color: colors.textPrimary),
-          ),
-          Text(
-            t('till.closed_blind_counted'),
-            textAlign: TextAlign.center,
-            style: MadarType.body.copyWith(color: colors.textSecondary),
-          ),
-          Text(
-            amount,
-            textAlign: TextAlign.center,
-            style: MadarType.moneyDisplay.copyWith(color: colors.textPrimary),
+          MadarCard.column(
+            children: [
+              Text(
+                t('till.closed_blind_counted'),
+                style: MadarType.body.copyWith(color: colors.textSecondary),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  amount,
+                  style: MadarType.moneyDisplay.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+              if (till != null) ...[
+                const MadarHairline(),
+                MadarSummaryLine(
+                  label: t('till.teller'),
+                  value: till.tellerName,
+                ),
+                MadarSummaryLine(
+                  label: t('till.opened_at'),
+                  value: MadarFormat.isolate(
+                    bridge.formatStamp(rfc3339: till.openedAt),
+                  ),
+                ),
+              ],
+            ],
           ),
           Text(
             t('till.closed_blind_note'),
-            textAlign: TextAlign.center,
             style: MadarType.bodySm.copyWith(color: colors.textSecondary),
           ),
           MadarButton(
