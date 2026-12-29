@@ -1761,8 +1761,7 @@ Future<void> _previewRowChit(
   await showMadarSheet<void>(
     context,
     size: SheetSize.large,
-    builder: (_) =>
-        KitchenChitSheet(chit: chit, tableId: tableId, lineKey: line.key),
+    builder: (_) => KitchenChitSheet(chit: chit),
   );
 }
 
@@ -2624,8 +2623,7 @@ Future<void> editCartNote(
 /// the kitchen screens where the branch has them (from madar #21). What went
 /// is marked sent, so the automatic chits after the receipt leave it out and
 /// no line reaches the kitchen twice; a line added or changed afterwards
-/// still prints. On success, clears the cart-level note and every line's own
-/// note.
+/// still prints. The kitchen's notes stay with the order.
 Future<void> _printWholeCartToKitchen(
   BuildContext context,
   WidgetRef ref, {
@@ -2656,9 +2654,6 @@ Future<void> _printWholeCartToKitchen(
     result = await printCartKitchenChit(ref.read(printerServiceProvider), chit);
     if (result == PrintState.printed) {
       await bridge.cartMarkKitchenSent(tableId: tableId);
-      await bridge.cartClearAllKitchenNotes(tableId: tableId);
-      ref.invalidate(_cartKitchenNoteProvider);
-      await ref.read(cartProvider(tableId).notifier).load();
     }
   } on Object {
     result = PrintState.failed;
@@ -2681,8 +2676,7 @@ Future<void> _printWholeCartToKitchen(
 }
 
 /// Long press: build the whole-cart chit in the core and show it on the
-/// print preview sheet first; the sheet's Print sends it (and clears notes
-/// on success, same as the short press).
+/// print preview sheet first; the sheet's Print sends it.
 Future<void> _previewWholeCartKitchenChit(
   BuildContext context,
   WidgetRef ref, {
@@ -2691,6 +2685,11 @@ Future<void> _previewWholeCartKitchenChit(
   String? ticketRef,
 }) async {
   final bridge = ref.read(bridgeProvider);
+  // One paper of this cart at a time: the core takes the last one made for the
+  // one that printed.
+  final job = kitchenPrintJob('cart', tableId);
+  final printing = ref.read(kitchenPrintingProvider.notifier);
+  if (ref.read(kitchenPrintingProvider).contains(job)) return;
   final CartKitchenChit chit;
   try {
     chit = await buildCartKitchenChit(
@@ -2712,24 +2711,25 @@ Future<void> _previewWholeCartKitchenChit(
   await showMadarSheet<void>(
     context,
     size: SheetSize.large,
-    builder: (_) => CartKitchenChitSheet(chit: chit, tableId: tableId),
+    builder: (_) => CartKitchenChitSheet(
+      chit: chit,
+      tableId: tableId,
+      start: () => printing.start(job),
+      end: () => printing.end(job),
+    ),
   );
-  // The preview sheet's own notifier cleared notes on print; refresh what
-  // this screen shows either way.
-  ref.invalidate(_cartKitchenNoteProvider);
-  await ref.read(cartProvider(tableId).notifier).load();
 }
 
 /// The cart's KITCHEN-ONLY note, from the core — local, never checkout,
-/// never the receipt, cleared once the whole-cart chit prints.
+/// never the receipt, the order's until it is over.
 final FutureProviderFamily<String?, (String?, int)> _cartKitchenNoteProvider =
     FutureProvider.autoDispose.family<String?, (String?, int)>(
       (ref, key) => ref.read(bridgeProvider).cartKitchenNote(tableId: key.$1),
     );
 
 /// Type (or clear) the CART-level kitchen note — the whole-cart print's own
-/// note. Never rides the order note, never the receipt, and is cleared the
-/// moment the whole-cart chit actually prints.
+/// note. Never rides the order note, never the receipt, and stays with the
+/// order until it is over.
 Future<void> editCartKitchenNote(
   BuildContext context,
   WidgetRef ref,
@@ -2785,8 +2785,8 @@ Future<void> editCartKitchenNote(
   ref.invalidate(_cartKitchenNoteProvider);
 }
 
-/// Type (or clear) ONE cart line's KITCHEN-ONLY note. Local, kitchen-chit
-/// only; cleared the moment that line's chit actually prints.
+/// Type (or clear) ONE cart line's KITCHEN-ONLY note: on every kitchen paper
+/// and screen of the order, never on the receipt.
 Future<void> editLineKitchenNote(
   BuildContext context,
   WidgetRef ref, {

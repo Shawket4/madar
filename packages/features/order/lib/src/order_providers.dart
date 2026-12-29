@@ -1671,14 +1671,6 @@ class OrderNotifier extends Notifier<OrderState> {
         ref.read(printerServiceProvider),
         chit,
       );
-      // The kitchen note was for THIS chit only — once it is actually in the
-      // cook's hand, the scribble has done its job.
-      if (result == PrintState.printed) {
-        await _bridge.cartClearLineKitchenNote(
-          tableId: tableId,
-          lineKey: line.key,
-        );
-      }
     } on Object {
       result = PrintState.failed;
     } finally {

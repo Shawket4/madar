@@ -435,6 +435,18 @@ pub(crate) fn pick_lang(base: &str, ar: &str, locale: &str) -> String {
     chosen.to_string()
 }
 
+/// Are `a` and `b` names of one dish of the menu, in any of its languages?
+pub(crate) fn one_dish(store: &Store, a: &str, b: &str) -> bool {
+    let items: Vec<FullItem> = parse_kv_lenient(store, K_MENU_ITEMS).unwrap_or_default();
+    items.iter().any(|i| {
+        let words = i.name_translations.as_object();
+        let called = |name: &str| {
+            i.name == name || words.is_some_and(|w| w.values().any(|v| v.as_str() == Some(name)))
+        };
+        called(a) && called(b)
+    })
+}
+
 pub(crate) fn menu_items(store: &Store, locale: &str) -> CoreResult<Vec<MenuItemView>> {
     let items: Vec<FullItem> = parse_kv_lenient(store, K_MENU_ITEMS)?;
     Ok(items
@@ -1460,6 +1472,24 @@ mod tests {
         // Unknown locale with no match → base field.
         let fr = menu_items(&store, "fr").unwrap();
         assert_eq!(fr[0].name, "Latte");
+    }
+
+    /// A kitchen press names the dish as its screen did: in the till's language
+    /// or in the server's.
+    #[test]
+    fn a_dish_is_one_dish_in_each_of_its_languages() {
+        let store = Store::open("").unwrap();
+        let item = |id: &str, name: &str, ar: &str| {
+            serde_json::json!({ "id": id, "name": name, "name_translations": { "ar": ar },
+                "base_price": 5000, "is_active": true })
+        };
+        let menu = serde_json::json!([
+            item("00000000-0000-0000-0000-0000000000a1", "Latte", "لاتيه"),
+            item("00000000-0000-0000-0000-0000000000a2", "Tea", "شاي"),
+        ]);
+        seed(&store, K_MENU_ITEMS, &menu.to_string());
+        assert!(one_dish(&store, "لاتيه", "Latte"));
+        assert!(!one_dish(&store, "شاي", "Latte"));
     }
 
     #[test]

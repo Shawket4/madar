@@ -35,13 +35,7 @@ class ChitPreviewNotifier extends Notifier<ChitPreviewState> {
     if (_live) state = s;
   }
 
-  /// [tableId] and [lineKey] are only needed to clear that line's kitchen
-  /// note once it actually prints — the print itself needs neither.
-  Future<void> print(
-    CartLineChit chit, {
-    String? tableId,
-    String? lineKey,
-  }) async {
+  Future<void> print(CartLineChit chit) async {
     if (state.printing) return;
     final bridge = ref.read(bridgeProvider);
     final toasts = ref.read(appToastProvider.notifier);
@@ -51,9 +45,6 @@ class ChitPreviewNotifier extends Notifier<ChitPreviewState> {
       ref.read(printerServiceProvider),
       chit,
     );
-    if (result == PrintState.printed && lineKey != null) {
-      await bridge.cartClearLineKitchenNote(tableId: tableId, lineKey: lineKey);
-    }
     _set(const ChitPreviewState());
     sayChitPrint(toasts, bridge, result);
   }
@@ -93,19 +84,10 @@ void sayChitPrint(
 
 /// Preview of one cart line's kitchen chit with Print + Done — the same
 /// preview frame as the receipt. Pure-DATA param: the core-built [chit].
-/// [tableId] and [lineKey] are only carried through to clear that line's
-/// kitchen note once it actually prints from here.
 class KitchenChitSheet extends ConsumerWidget {
-  const KitchenChitSheet({
-    required this.chit,
-    this.tableId,
-    this.lineKey,
-    super.key,
-  });
+  const KitchenChitSheet({required this.chit, super.key});
 
   final CartLineChit chit;
-  final String? tableId;
-  final String? lineKey;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -116,8 +98,7 @@ class KitchenChitSheet extends ConsumerWidget {
       title: bridge.tr(key: 'printing.chit_preview'),
       printLabel: bridge.tr(key: 'printing.chit'),
       printing: preview.printing,
-      onPrint: () =>
-          unawaited(notifier.print(chit, tableId: tableId, lineKey: lineKey)),
+      onPrint: () => unawaited(notifier.print(chit)),
       paper: Center(child: KitchenChitPaper(lines: chit.preview)),
     );
   }
@@ -132,10 +113,13 @@ class CartChitPreviewState {
 }
 
 /// The whole-cart chit preview's state holder. [print] goes through
-/// [printCartKitchenChit] and, on success, clears the cart-level note and
-/// every printed line's own note — exactly what the cart-level tap does.
+/// [printCartKitchenChit] and, on success, tells the core it is on paper —
+/// exactly what the cart-level tap does.
 class CartChitPreviewNotifier extends Notifier<CartChitPreviewState> {
   bool _live = false;
+
+  /// This sheet's paper came out: the next is another one, which says so.
+  bool _printed = false;
 
   @override
   CartChitPreviewState build() {
@@ -148,23 +132,43 @@ class CartChitPreviewNotifier extends Notifier<CartChitPreviewState> {
     if (_live) state = s;
   }
 
-  Future<void> print(CartKitchenChit chit, {String? tableId}) async {
-    if (state.printing) return;
+  /// [start] false: this cart's paper is printing already, perhaps for the order
+  /// before this one; [end] when this one is done, the sheet closed or not.
+  Future<void> print(
+    CartKitchenChit chit, {
+    String? tableId,
+    bool Function()? start,
+    void Function()? end,
+  }) async {
+    if (state.printing || !(start?.call() ?? true)) return;
     final bridge = ref.read(bridgeProvider);
     final toasts = ref.read(appToastProvider.notifier);
     _set(const CartChitPreviewState(printing: true));
-    final result = await printCartKitchenChit(
-      ref.read(printerServiceProvider),
-      chit,
-    );
-    // "The cart-level note and the printed rows' notes" — every row in THIS
-    // chit was every row in the cart at build time, so clearing the
-    // cart-level note plus every current line's note is exactly that.
-    if (result == PrintState.printed) {
-      // What it carried is sent: the automatic chits after the receipt leave
-      // it out, so no line reaches the kitchen twice.
-      await bridge.cartMarkKitchenSent(tableId: tableId);
-      await bridge.cartClearAllKitchenNotes(tableId: tableId);
+    PrintState result;
+    try {
+      final slip = chit.slip;
+      result = await printCartKitchenChit(
+        ref.read(printerServiceProvider),
+        _printed
+            ? await buildCartKitchenChit(
+                bridge,
+                tableId: tableId,
+                dineIn: slip.serviceMode == 'dine_in',
+                tableLabel: slip.tableLabel,
+                ticketRef: slip.ticketRef,
+              )
+            : chit,
+      );
+      if (result == PrintState.printed) {
+        _printed = true;
+        // What it carried is sent: the automatic chits after the receipt leave
+        // it out, so no line reaches the kitchen twice.
+        await bridge.cartMarkKitchenSent(tableId: tableId);
+      }
+    } on Object {
+      result = PrintState.failed;
+    } finally {
+      end?.call();
     }
     _set(const CartChitPreviewState());
     sayChitPrint(toasts, bridge, result);
@@ -178,13 +182,22 @@ cartChitPreviewProvider = NotifierProvider.autoDispose(
 );
 
 /// Preview of the WHOLE cart's kitchen chit with Print + Done. Pure-DATA
-/// params: the core-built [chit] and the [tableId] it was built for (only to
-/// clear notes on print).
+/// params: the core-built [chit] and the [tableId] it was built for.
 class CartKitchenChitSheet extends ConsumerWidget {
-  const CartKitchenChitSheet({required this.chit, this.tableId, super.key});
+  const CartKitchenChitSheet({
+    required this.chit,
+    this.tableId,
+    this.start,
+    this.end,
+    super.key,
+  });
 
   final CartKitchenChit chit;
   final String? tableId;
+
+  /// See [CartChitPreviewNotifier.print].
+  final bool Function()? start;
+  final void Function()? end;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -195,7 +208,9 @@ class CartKitchenChitSheet extends ConsumerWidget {
       title: bridge.tr(key: 'printing.cart_chit_preview'),
       printLabel: bridge.tr(key: 'printing.cart_chit'),
       printing: preview.printing,
-      onPrint: () => unawaited(notifier.print(chit, tableId: tableId)),
+      onPrint: () => unawaited(
+        notifier.print(chit, tableId: tableId, start: start, end: end),
+      ),
       paper: Center(child: KitchenChitPaper(lines: chit.preview)),
     );
   }

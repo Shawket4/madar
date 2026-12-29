@@ -337,11 +337,11 @@ void main() {
     });
   });
 
-  group('a kitchen note is local, print-only, and clears on print', () {
+  group('a kitchen note is local, print-only, and stays with the order', () {
     const tile = ValueKey('kitchen-k-espresso');
 
     testWidgets(
-      'setting it shows on the line, and it clears once that line prints',
+      'setting it shows on the line, and it is still there after that line prints',
       (tester) async {
         final bridge = _FakeBridge();
         await _mount(
@@ -374,9 +374,9 @@ void main() {
         await tester.tap(find.text(coreWord('sell.kitchen_row_sheet_print')));
         await _settle(tester);
         expect(
-          bridge.lineKitchenNotes[null]?.containsKey('k-espresso'),
-          isNot(true),
-          reason: 'a printed chit is done with its note',
+          bridge.lineKitchenNotes[null]?['k-espresso'],
+          'no ice',
+          reason: 'the next paper and the kitchen screen need it too',
         );
         await tester.pump(const Duration(seconds: 5));
       },

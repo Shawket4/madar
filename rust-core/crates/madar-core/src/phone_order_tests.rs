@@ -598,6 +598,10 @@ async fn the_kitchen_gets_no_second_paper_of_what_it_had() {
     for add_more in [true, false] {
         s.core.set_phone_draft(Some(mona())).unwrap();
         lattes(&s.core);
+        let brand = crate::receipt::PrinterBrand::Epson;
+        s.core
+            .cart_kitchen_chit(None, None, None, false, 42, brand, None)
+            .unwrap();
         s.core.cart_mark_kitchen_sent(None).unwrap();
         if add_more {
             s.core
