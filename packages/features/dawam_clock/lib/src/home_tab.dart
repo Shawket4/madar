@@ -269,10 +269,7 @@ class ShiftCard extends ConsumerWidget {
             coverOf != null
                 ? tr('staff.covering', {'name': name(store.emp(coverOf))})
                 : '${tplName(tp)}${b == null ? '' : ' · ${loc(b)}'}',
-            style: MadarType.label.copyWith(
-              color: c.textMuted,
-              letterSpacing: MadarType.tracking,
-            ),
+            style: MadarType.bodySm.copyWith(color: c.textMuted),
           ),
           end: MadarStatusPill(status),
         ),

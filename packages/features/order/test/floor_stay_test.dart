@@ -742,7 +742,7 @@ void main() {
   ) async {
     final fake = await _mount(tester, fake: clashing(_clash(chosen: true)));
     await _tap(tester, _key('clash.b-omar'));
-    expect(find.text('CHOSE THIS TABLE'), findsOneWidget);
+    expect(find.text('Chose this table'), findsOneWidget);
     await _tap(tester, _key('clash.ask_then_move_booking'));
     expect(fake.sent, isEmpty);
     expect(find.text('Did Omar say yes to T9?'), findsOneWidget);
@@ -788,9 +788,9 @@ void main() {
     );
     await _tap(tester, _key('floor.arrivals'));
     expect(_key('arrival.here.b-omar'), findsNothing);
-    expect(find.text('HERE, WAITING'), findsOneWidget);
-    expect(find.text('CHOSE THIS TABLE'), findsOneWidget);
-    expect(find.textContaining('ON THE WAY'), findsNothing);
+    expect(find.text('Here, waiting'), findsOneWidget);
+    expect(find.text('Chose this table'), findsOneWidget);
+    expect(find.textContaining('On the way'), findsNothing);
     await _shot(tester, 'till-en-arrivals');
     expect(late.sent, isEmpty);
   });
@@ -815,7 +815,7 @@ void main() {
   ) async {
     final fake = await _mount(tester, fake: noShow());
     await _tap(tester, _key('floor.arrivals'));
-    expect(find.text(_w('tables.no_show').toUpperCase()), findsOneWidget);
+    expect(find.text(_w('tables.no_show')), findsOneWidget);
     expect(
       find.widgetWithText(MadarButton, _w('tables.no_show')),
       findsNothing,
