@@ -12,7 +12,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show afterPaymentWord;
+import 'package:feature_checkout/feature_checkout.dart'
+    show afterPaymentWord, refusedBillWord;
 import 'package:feature_order/src/bill_screen.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
@@ -270,6 +271,7 @@ class _BillRow extends StatelessWidget {
     final colors = context.madarColors;
     final t = ticket;
     final ready = t.ready;
+    final refused = refusedBillWord(bridge, t);
     final queued = t.queuedOffline || t.status == 'queued';
     final opened = DateTime.tryParse(t.openedAt);
     final age = opened == null
@@ -298,7 +300,13 @@ class _BillRow extends StatelessWidget {
       // A sentence with a device's name in it: a line of its own, so a phone
       // shows all of it and the bill keeps its status.
       detail: paying?.words,
-      status: ready
+      status: refused != null
+          ? MadarStatus(
+              refused,
+              tone: MadarTone.danger,
+              glyph: MadarGlyph.alertCircle,
+            )
+          : ready
           ? MadarStatus(
               orderWord(bridge, 'bill.ready'),
               tone: MadarTone.success,
@@ -311,12 +319,14 @@ class _BillRow extends StatelessWidget {
               glyph: MadarGlyph.wifiOff,
             )
           : null,
-      rail: ready
+      rail: refused != null
+          ? MadarTone.danger
+          : ready
           ? MadarTone.success
           : queued
           ? MadarTone.warning
           : null,
-      railColor: ready || queued ? null : colors.info,
+      railColor: refused != null || ready || queued ? null : colors.info,
       onTap: onTap,
     );
   }

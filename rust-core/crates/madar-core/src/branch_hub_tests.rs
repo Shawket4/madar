@@ -78,6 +78,18 @@ pub(crate) async fn server(list: Arc<Mutex<Option<SignedList>>>) -> Stub {
     server_with(list, |_| None).await
 }
 
+/// [`server`], which takes no till's work now: every row of it goes on waiting.
+/// (With no answer to it at all, a row is refused, and whether that is heard
+/// before the next step of a test is a matter of luck.)
+pub(crate) async fn busy_server() -> Stub {
+    server_with(Arc::default(), |req| {
+        req.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::json(503, json!({ "error": "later" })))
+    })
+    .await
+}
+
 /// [`server`], which first asks `more`.
 pub(crate) async fn server_with(
     list: Arc<Mutex<Option<SignedList>>>,

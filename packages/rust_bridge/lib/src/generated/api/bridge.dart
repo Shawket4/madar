@@ -200,6 +200,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     double? discountValue,
   });
 
+  /// Asked before Charge opens for a bill: has this till taken its payment
+  /// already? The key of the words that say so, empty when it has not.
+  String billPaidKey({required String ticketId});
+
   /// A bill re-priced with rewards, under the settle's discount.
   TicketBillView? billWithRewards({
     required String ticketId,
@@ -1867,6 +1871,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Refunded items were served: their stock stays deducted as waste.
   Future<List<RefundableLineView>> refundableLines({required String orderId});
 
+  /// Give a refused bill another table, or none, and send it again.
+  Future<TicketFiredView> refusedBillTable({
+    required String ticketId,
+    String? tableId,
+  });
+
   /// Give a restored draft's claim back without changes (the "never mind"
   /// path out of a resume).
   Future<void> releaseDraft({required String id});
@@ -2064,6 +2074,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     int? covers,
     String? bookingId,
   });
+
+  /// Send a bill the server refused again, or its refused rounds, under the
+  /// same keys. `refused` in the answer: still not taken, and the bill's own
+  /// `refused` says why. `queued_offline`: no answer yet, it goes by itself.
+  Future<TicketFiredView> sendBillAgain({required String ticketId});
 
   /// Best-effort raw-TCP send of pre-rendered ESC/POS bytes to a network
   /// (JetDirect / port 9100) thermal printer.

@@ -728,20 +728,21 @@ extension on _TableGlyphState {
         ),
       );
     }
-    if (widget.ticket?.queuedOffline ?? false) {
+    final refused = widget.ticket?.refused != null;
+    if (refused || (widget.ticket?.queuedOffline ?? false)) {
       out.add(
         Positioned(
           left: inset - size * 0.55,
           top: bh - insetY - size * 0.45,
           child: _Badge(
             size: size,
-            fill: colors.warningBg,
-            ink: colors.warning,
-            border: colors.warning,
+            fill: refused ? colors.dangerBg : colors.warningBg,
+            ink: refused ? colors.danger : colors.warning,
+            border: refused ? colors.danger : colors.warning,
             child: MadarGlyphIcon(
-              MadarGlyph.wifiOff,
+              refused ? MadarGlyph.alertCircle : MadarGlyph.wifiOff,
               size: size * 0.58,
-              color: colors.warning,
+              color: refused ? colors.danger : colors.warning,
             ),
           ),
         ),

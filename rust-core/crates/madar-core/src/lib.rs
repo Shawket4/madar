@@ -212,6 +212,7 @@ mod recipe_choice_tests;
 pub mod reconfigure;
 /// Receipt → 1-bit raster bitmap (logo + Arabic via the embedded Cairo font),
 /// for the raster-only TSP143III. Mirrors the on-screen ReceiptPaper preview.
+pub mod refused_bill;
 pub mod render;
 /// Dashboard analytics reads — projected KPI DTOs for the management app.
 pub mod reports;
@@ -1501,9 +1502,11 @@ impl MadarCore {
             // The token this op goes out with: a refusal is judged against it
             // (review N1), not against one installed while it was in flight.
             let sent_with = self.api.bearer();
+            let known = self.goes_out(&item);
             let outcome = self
                 .send_outbox_item_body(&item, &mut body, &mut sync_seq, &mut refusal)
                 .await;
+            self.answered(&item, known, refusal.as_ref());
             // What the stuck list says for a refusal: the server's code worded
             // in the till's language (B-POS-6); the server's own text stays in
             // the diagnostics below. An op the server never answered keeps the
@@ -4077,6 +4080,7 @@ pub(crate) fn queued_ticket_view(
         lines,
         added_after_payment: None,
         added_after_void: None,
+        refused: None,
     }
 }
 
@@ -10060,7 +10064,8 @@ impl MadarCore {
         else {
             return Ok(false);
         };
-        let money = discard_is_money(&dead.op_type, &dead.payload);
+        let (with_it, paid) = self.goes_with_the_bill(&dead)?;
+        let money = paid || discard_is_money(&dead.op_type, &dead.payload);
         // Throwing away the owner's notice of a discard (it could not be
         // delivered) queues no notice of THAT: one would die the same way and
         // the list would never empty (review round 1, N6). It is still a
@@ -10099,6 +10104,7 @@ impl MadarCore {
                 .optional()?;
             let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
             tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
+            refused_bill::drop_rows(tx, with_it.iter().map(|i| &i.id))?;
             // The owner's record goes with it, in the same transaction.
             if let Some(rec) = &record {
                 store::enqueue_on(tx, rec)?;
@@ -10140,6 +10146,11 @@ impl MadarCore {
         }
         if removed {
             self.retract_kitchen_projection(&dead);
+            for i in &with_it {
+                self.retract_kitchen_projection(i);
+            }
+            // Nothing is known of a send that is no more.
+            self.goes_out(&dead);
             self.restore_to_kitchen(&dead);
         }
         Ok(removed)
@@ -14131,6 +14142,7 @@ impl MadarCore {
                 let _ = held::set_booking_status_local(&self.store, bid, "seated");
             }
             self.store.enqueue(&op)?;
+            self.not_sent_yet(&op.id)?;
             // A held order resumed onto this table is on the bill now.
             let _ = self.retire_draft_in(table_id.as_deref());
             cart::clear(&self.store, table_id.as_deref())
@@ -14252,6 +14264,7 @@ impl MadarCore {
         self.store.kv_atomic(|| {
             self.keep_papers(&papers);
             self.store.enqueue(&op)?;
+            self.not_sent_yet(&op.id)?;
             // A held order resumed onto this table is on the bill now.
             let _ = self.retire_draft_in(table_id.as_deref());
             cart::clear(&self.store, table_id.as_deref())
@@ -14652,6 +14665,8 @@ impl MadarCore {
         expected_total_minor: Option<i64>,
     ) -> Result<Option<String>, CoreError> {
         self.refuse_sale_while_signed_out()?;
+        // A bill the server refused is sent again before any money is written.
+        self.resend_before_charge(&ticket_id).await?;
         // A branch that asks at the handover names each round when it is
         // handed over (`serve_pick`); the settle names nobody.
         let at_handover = self.serve_ask() == teller_pick::ServeAsk::AtHandover;
@@ -14872,6 +14887,9 @@ impl MadarCore {
         // Money taken under this device's own claim is booked at what was
         // taken, whatever became of the bill meanwhile; the server flags it.
         let taken = self.hub_taken(&ticket_id, expected_total_minor);
+        if !self.hub_on() {
+            self.refuse_second_payment(&ticket_id, &request)?;
+        }
         if taken.is_none() && self.store.live_seq_of(&paying)?.is_none() {
             // Closed on another device while it was on this sheet: nothing is
             // taken before the cashier says whether they had this money.

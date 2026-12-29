@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use madar_hub::BillId;
 use serde_json::{json, Value};
 
-use crate::branch_hub_tests::{bundle, list, server, sign_out, till};
+use crate::branch_hub_tests::{bundle, busy_server, list, server, sign_out, till};
 use crate::error::CoreError;
 use crate::offline_b_tests::seed_methods;
 use crate::testkit::{Stub, TELLER};
@@ -203,7 +203,7 @@ pub(crate) fn queued(core: &MadarCore, op_type: &str) -> Vec<Value> {
 /// table, no key, no word in an envelope; and the hub's calls do nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn where_there_is_no_hub_nothing_of_it_exists() {
-    let stub = server(Arc::default()).await;
+    let stub = busy_server().await;
     let core = till(&stub).await;
     core.set_manual_scheduling(true);
     seed_methods(&core);

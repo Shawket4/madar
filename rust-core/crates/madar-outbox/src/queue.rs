@@ -407,6 +407,21 @@ impl Outbox<'_> {
         Ok(n as u32)
     }
 
+    /// [`Self::requeue_dead`] for these rows only: one bill sent again, and
+    /// nothing else that waits for a person.
+    pub fn requeue_dead_ids(&self, ids: &[String]) -> rusqlite::Result<u32> {
+        let conn = self.lock();
+        let mut n = 0;
+        for id in ids {
+            n += conn.execute(
+                "UPDATE outbox SET status='pending', last_error=NULL, attempts=0, next_attempt_at=0, \
+                 failing_since=NULL WHERE status='dead' AND id=?1",
+                [id],
+            )?;
+        }
+        Ok(n as u32)
+    }
+
     /// Discard a single DEAD command by client id (the teller gives up on it).
     /// Only dead rows can be discarded — a pending/inflight op might still land.
     pub fn discard_dead(&self, id: &str) -> rusqlite::Result<bool> {

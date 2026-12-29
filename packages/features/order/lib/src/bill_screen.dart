@@ -155,8 +155,11 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       ChargeTarget.bill(t, tableLabel: tableLabel),
       onDone: (_, _) => unawaited(_notifier.loadFloor()),
       onPrinterSettings: () => unawaited(showPrinterSheet(context)),
+      pickTable: _otherTable(t),
     );
     if (!mounted) return;
+    // On the way it was sent again, perhaps to another table.
+    if (t.refused != null) unawaited(_notifier.loadOpenTickets());
     if (outcome == null) {
       // Put away unpaid: another till may have closed it meanwhile.
       _closing = null;
@@ -168,6 +171,17 @@ class _BillScreenState extends ConsumerState<BillScreen> {
     await _notifier.afterBillCharged(t.tableId);
     _leave();
   }
+
+  /// The room, to give a bill the server refused another table.
+  PickBillTable? _otherTable(TicketView t) =>
+      ref.read(orderProvider).floorLayout == null
+      ? null
+      : (context) async => (await showTablePickerSheet(
+          context,
+          ref,
+          currentTableId: t.tableId,
+          allowClear: false,
+        ))?.tableId;
 
   /// Charged or voided here: this screen is done with the bill.
   void _leave() {
@@ -451,7 +465,15 @@ class _BillScreenState extends ConsumerState<BillScreen> {
             glyph: MadarGlyph.checkCircle,
           ),
         ),
-      if (queued)
+      if (refusedBillWord(bridge, ticket) case final word?)
+        MadarStatusPill(
+          MadarStatus(
+            word,
+            tone: MadarTone.danger,
+            glyph: MadarGlyph.alertCircle,
+          ),
+        )
+      else if (queued)
         MadarStatusPill(
           MadarStatus(
             orderWord(bridge, 'bill.queued'),
@@ -573,7 +595,15 @@ class _BillScreenState extends ConsumerState<BillScreen> {
             text: paying.words,
             icon: 'lock',
           );
-    final charge = canCharge
+    // Why the server refused it, and the ways on.
+    final refusedNote = ticket.refused == null
+        ? null
+        : RefusedBillNotice(
+            ticket: ticket,
+            pickTable: _otherTable(ticket),
+            onChanged: (_) => unawaited(_notifier.loadOpenTickets()),
+          );
+    final charge = canCharge && !(ticket.refused?.paid ?? false)
         ? MadarMoneyBar(
             label: orderWord(bridge, 'sell.charge'),
             // What the drawer will actually take — the total, not the lines.
@@ -616,6 +646,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
                       children: [
                         customerRow,
                         totals,
+                        ?refusedNote,
                         ?payingNote,
                         ?charge,
                         addRound,
@@ -633,6 +664,10 @@ class _BillScreenState extends ConsumerState<BillScreen> {
                 child: ListView(
                   padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
                   children: [
+                    if (refusedNote != null) ...[
+                      refusedNote,
+                      const SizedBox(height: Space.md),
+                    ],
                     ...roundsColumn,
                     const SizedBox(height: Space.xl),
                     customerRow,

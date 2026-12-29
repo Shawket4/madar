@@ -7,6 +7,7 @@
 // acts its state allows, most likely first. The same widget in all three
 // places, so a teller who learns it once has learnt it everywhere.
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show refusedBillKey;
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/table_glyph.dart';
 import 'package:feature_order/src/table_stay.dart';
@@ -341,7 +342,15 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
                         glyph: MadarGlyph.receipt,
                       ),
                     ),
-                  if (w.ticket?.queuedOffline ?? false)
+                  if (w.ticket?.refused case final refused?)
+                    MadarStatusPill(
+                      MadarStatus(
+                        w.word(refusedBillKey(refused)),
+                        tone: MadarTone.danger,
+                        glyph: MadarGlyph.alertCircle,
+                      ),
+                    )
+                  else if (w.ticket?.queuedOffline ?? false)
                     MadarStatusPill(
                       MadarStatus(
                         w.word('bill.queued'),

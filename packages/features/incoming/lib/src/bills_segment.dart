@@ -108,7 +108,7 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
         tableLabel: tableId == null ? null : labels[tableId],
       ),
     );
-    if (outcome == null || !mounted) return;
+    if (!mounted || (outcome == null && ticket.refused == null)) return;
     await ref.read(incomingProvider.notifier).loadOpenTickets();
     ref.read(shellProvider.notifier).refresh();
   }
@@ -148,6 +148,13 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     final paying = ref.watch(hubBillsProvider);
     final somePaying = bills.any((b) => paying.containsKey(b.id));
     MadarStatus statusOf(TicketView b) {
+      if (refusedBillWord(bridge, b) case final word?) {
+        return MadarStatus(
+          word,
+          tone: MadarTone.danger,
+          glyph: MadarGlyph.alertCircle,
+        );
+      }
       if (b.queuedOffline) {
         return MadarStatus(
           t('waiter.queued'),
@@ -285,8 +292,11 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           phone: MadarPhoneRole.hidden,
         ),
       ],
-      rail: (b) =>
-          b.queuedOffline ? MadarTone.warning : ticketTone(ticketStatusOf(b)),
+      rail: (b) => b.refused != null
+          ? MadarTone.danger
+          : b.queuedOffline
+          ? MadarTone.warning
+          : ticketTone(ticketStatusOf(b)),
       selected: split ? (b) => b.id == selected?.id : null,
       onTap: (b) => split
           ? setState(() => _selectedId = b.id)

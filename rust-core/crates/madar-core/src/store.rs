@@ -763,6 +763,10 @@ impl Store {
         Ok(self.outbox().requeue_dead()?)
     }
 
+    pub(crate) fn requeue_dead_ids(&self, ids: &[String]) -> CoreResult<u32> {
+        Ok(self.outbox().requeue_dead_ids(ids)?)
+    }
+
     pub fn discard_dead(&self, id: &str) -> CoreResult<bool> {
         Ok(self.outbox().discard_dead(id)?)
     }

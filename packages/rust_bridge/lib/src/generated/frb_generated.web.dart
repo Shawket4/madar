@@ -275,6 +275,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ReceiptView dco_decode_box_autoadd_receipt_view(dynamic raw);
 
   @protected
+  RefusedBillView dco_decode_box_autoadd_refused_bill_view(dynamic raw);
+
+  @protected
   RiderCountView dco_decode_box_autoadd_rider_count_view(dynamic raw);
 
   @protected
@@ -1313,6 +1316,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ReceiptView? dco_decode_opt_box_autoadd_receipt_view(dynamic raw);
 
   @protected
+  RefusedBillView? dco_decode_opt_box_autoadd_refused_bill_view(dynamic raw);
+
+  @protected
   RiderCountView? dco_decode_opt_box_autoadd_rider_count_view(dynamic raw);
 
   @protected
@@ -1491,6 +1497,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   RefundableLineView dco_decode_refundable_line_view(dynamic raw);
+
+  @protected
+  RefusedBillView dco_decode_refused_bill_view(dynamic raw);
 
   @protected
   RewardBoardView dco_decode_reward_board_view(dynamic raw);
@@ -2006,6 +2015,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ReceiptView sse_decode_box_autoadd_receipt_view(SseDeserializer deserializer);
+
+  @protected
+  RefusedBillView sse_decode_box_autoadd_refused_bill_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RiderCountView sse_decode_box_autoadd_rider_count_view(
@@ -3424,6 +3438,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  RefusedBillView? sse_decode_opt_box_autoadd_refused_bill_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RiderCountView? sse_decode_opt_box_autoadd_rider_count_view(
     SseDeserializer deserializer,
   );
@@ -3638,6 +3657,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   RefundableLineView sse_decode_refundable_line_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RefusedBillView sse_decode_refused_bill_view(SseDeserializer deserializer);
 
   @protected
   RewardBoardView sse_decode_reward_board_view(SseDeserializer deserializer);
@@ -4275,6 +4297,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_receipt_view(
     ReceiptView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_refused_bill_view(
+    RefusedBillView self,
     SseSerializer serializer,
   );
 
@@ -6085,6 +6113,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_refused_bill_view(
+    RefusedBillView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_rider_count_view(
     RiderCountView? self,
     SseSerializer serializer,
@@ -6396,6 +6430,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_refundable_line_view(
     RefundableLineView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_refused_bill_view(
+    RefusedBillView self,
     SseSerializer serializer,
   );
 

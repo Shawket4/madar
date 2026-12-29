@@ -20,6 +20,7 @@ auto_kitchen_chits
 available_payment_methods
 base_url
 bill_discount
+bill_paid_key
 bill_with_rewards
 booking_arrived
 booking_times
@@ -254,6 +255,7 @@ refund_order
 refund_order_approved
 refund_order_lines_approved
 refundable_lines
+refused_bill_table
 release_draft
 rename_draft
 render_kitchen_slip
@@ -274,6 +276,7 @@ seat_booking_at
 seat_options
 seat_table
 seating_check
+send_bill_again
 send_to_printer
 serve_lines_cart
 serve_lines_ticket
