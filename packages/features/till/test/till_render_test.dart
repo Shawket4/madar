@@ -1186,6 +1186,15 @@ void main() {
       ['Sep 12', 'Sep 11'],
     ),
     (
+      'when a past till opened, and for how long, on a phone',
+      const TillHistoryScreen(),
+      true,
+      _phone,
+      1.0,
+      false,
+      ['Sep 12', 'Sep 11'],
+    ),
+    (
       'Till closed on a small phone, large letters',
       const Scaffold(
         body: TillClosedSheet(countedMinor: 123456789, till: _till),

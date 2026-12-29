@@ -1016,6 +1016,8 @@ class _PhoneRow<T> extends StatelessWidget {
     return MadarListRow.bill(
       title: titleCol?.text?.call(row) ?? '',
       meta: meta.isEmpty ? null : meta,
+      // A narrow row wraps its second line: a time is never cut.
+      metaLines: 2,
       detail: detail.isEmpty ? null : detail,
       value: value,
       status: statusCol?.status?.call(row),
