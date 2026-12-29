@@ -1921,7 +1921,14 @@ async fn the_chits_after_the_receipt_leave_out_what_was_sent() {
         .into_iter()
         .map(|l| (l.name, l.qty))
         .collect();
-    assert_eq!(left, vec![("Cola".into(), 2), ("Tea".into(), 1)]);
+    assert_eq!(left, vec![("Cola".into(), 1), ("Tea".into(), 1)]);
+    // Back to the one that went, and up again: it was asked for already.
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let cola = core.cart_lines(None).unwrap().remove(1).key;
+    core.cart_set_qty(None, cola.clone(), 1).unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    core.cart_set_qty(None, cola, 2).unwrap();
+    assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
 
     // The paper half alone (no screen at a `till` branch) counts as sent too.
     let core = kitchen_branch_core("till", false).await;
@@ -2643,6 +2650,165 @@ async fn a_till_that_sends_a_cart_again_says_it_is_later_and_prints_nothing_twic
         let papers = core.kitchen_papers_to_print(42, crate::receipt::PrinterBrand::Epson, true);
         assert!(papers.is_empty());
     }
+}
+
+// ── More of a dish that was made ────────────────────────────────────────────
+
+fn hears(b: &crate::LanBridge, key: &str, t: &kds::KdsTicketView) {
+    let entry = fired_entry(key, t, kds::sent_ms(t));
+    lan::LanInbound::lan_sync(b, &offer(vec![entry]));
+}
+
+/// The notes on the lines still to be made.
+async fn notes(core: &MadarCore) -> Vec<Option<String>> {
+    let tickets = core.kds_board(None).await.unwrap();
+    let dishes = tickets.into_iter().flat_map(|t| t.ticket.items);
+    dishes.filter(|l| !l.bumped).map(|l| l.notes).collect()
+}
+
+/// One latte is made, then the order becomes two, and three: the kitchen is
+/// asked for the difference only, with the internet or without, sent twice or
+/// late. Fewer asks for nothing.
+#[tokio::test]
+async fn more_of_a_made_dish_asks_for_the_difference_only() {
+    let t0 = now_ms() - 60_000;
+    let sent = |step: i64, qty: i32| cart_sent(t0 + step * 1_000, &[("Latte", qty, "Oat")]);
+    let latte = |qty: i32, made: bool| dish("Latte", qty, "Oat", made);
+    let (one, two, three) = (sent(0, 1), sent(1, 2), sent(2, 3));
+    for with_row in [false, true] {
+        let row = cart_row(&one, t0, "cart", &[]);
+        let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let b = bridge(&screen, Arc::new(Heard::default()));
+        if with_row {
+            land(&screen, row, 5);
+        }
+        hears(&b, "m-1", &one);
+        screen.kds_bump(one.items[0].id.clone()).await.unwrap();
+        hears(&b, "m-2", &two);
+        assert_eq!(plates(&screen).await, [latte(1, true), latte(1, false)]);
+        assert_eq!(notes(&screen).await, [Some("1 more".to_string())]);
+        // Sent twice, and the first one late.
+        hears(&b, "m-2b", &two);
+        hears(&b, "m-1b", &one);
+        assert_eq!(plates(&screen).await, [latte(1, true), latte(1, false)]);
+        hears(&b, "m-3", &three);
+        assert_eq!(plates(&screen).await, [latte(1, true), latte(2, false)]);
+        // The extra ones made; then one fewer, and back.
+        let more = kds::more_id(&one.items[0].id).unwrap();
+        screen.kds_bump(more).await.unwrap();
+        let all = [latte(1, true), latte(2, true)];
+        assert_eq!(plates(&screen).await, all);
+        hears(&b, "m-4", &sent(3, 2));
+        assert_eq!(plates(&screen).await, all, "with the row: {with_row}");
+        hears(&b, "m-5", &sent(4, 3));
+        assert_eq!(plates(&screen).await, all);
+    }
+
+    // The sends the other way round.
+    let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&screen, Arc::new(Heard::default()));
+    for (key, t) in [("m-3", &three), ("m-1", &one), ("m-2", &two)] {
+        hears(&b, key, t);
+    }
+    assert_eq!(plates(&screen).await, [latte(3, false)]);
+}
+
+/// Not made yet: the new amount, marked with the one before it; never two lines.
+#[tokio::test]
+async fn a_dish_not_made_yet_shows_its_new_amount_as_changed() {
+    let t0 = now_ms() - 60_000;
+    let screen = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&screen, Arc::new(Heard::default()));
+    hears(&b, "m-1", &cart_sent(t0, &[("Latte", 2, "")]));
+    assert_eq!(notes(&screen).await, [None]);
+    hears(&b, "m-2", &cart_sent(t0 + 1_000, &[("Latte", 1, "")]));
+    assert_eq!(plates(&screen).await, [dish("Latte", 1, "", false)]);
+    let changed = Some("Changed, was 2".to_string());
+    assert_eq!(notes(&screen).await, [changed.clone()]);
+    hears(&b, "m-3", &cart_sent(t0 + 2_000, &[("Latte", 1, "")]));
+    assert_eq!(notes(&screen).await, [changed], "sent twice");
+
+    // The server's row says so too.
+    let mut row = cart_row(&cart_sent(t0, &[("Latte", 2, "")]), t0, "order", &[]);
+    row["items"][0]["line"]["was_qty"] = 1.into();
+    let (screen, _, _) = screen_with(row).await;
+    assert_eq!(notes(&screen).await, [Some("Changed, was 1".to_string())]);
+}
+
+/// A press made on one latte is for one, also where the order was two already
+/// when it was heard: on a copy, and on the server's row. An older screen's says
+/// no amount: all of the line.
+#[tokio::test]
+async fn a_press_on_one_does_not_finish_two() {
+    let t0 = now_ms() - 60_000;
+    let one = cart_sent(t0, &[("Latte", 1, "")]);
+    let two = cart_sent(t0 + 1_000, &[("Latte", 2, "")]);
+    let cook = testkit::offline_core("http://127.0.0.1:1", "").await;
+    hears(&bridge(&cook, Arc::new(Heard::default())), "m-1", &one);
+    cook.kds_bump(one.items[0].id.clone()).await.unwrap();
+    let tap = logged(&cook, "kitchen.item_bumped");
+    let split = [dish("Latte", 1, "", true), dish("Latte", 1, "", false)];
+
+    let pass = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&pass, Arc::new(Heard::default()));
+    hears(&b, "m-2", &two);
+    lan::LanInbound::lan_sync(&b, &offer(tap.clone()));
+    assert_eq!(plates(&pass).await, split);
+
+    let (pass, _, b) = screen_with(cart_row(&two, t0, "cart", &[])).await;
+    lan::LanInbound::lan_sync(&b, &offer(tap));
+    assert_eq!(plates(&pass).await, split);
+
+    // Finished on a screen with internet, whose row had one.
+    let (pass, _, b) = screen_with(cart_row(&one, t0, "cart", &[])).await;
+    hears(&b, "m-2", &two);
+    land(&pass, cart_row(&one, t0, "cart", &[0]), 8);
+    assert_eq!(plates(&pass).await, split);
+    // The row with the change takes over, as the server split it.
+    let mut laid = two.clone();
+    let mut made = one.clone();
+    made.items[0].bumped = true;
+    kds::change_order(&made.items, &Default::default(), &mut laid);
+    land(&pass, cart_row(&laid, t0, "cart", &[0]), 9);
+    assert_eq!(plates(&pass).await, split);
+    assert!(crate::lan_kds_read(&pass.store).is_empty());
+
+    let pass = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&pass, Arc::new(Heard::default()));
+    hears(&b, "m-2", &two);
+    lan::LanInbound::lan_sync(&b, &pass_tap(&two.items[0].id, true, now_ms()));
+    assert_eq!(plates(&pass).await, [dish("Latte", 2, "", true)]);
+}
+
+/// The whole-cart paper after a change has what was added only, also when the
+/// kitchen screen had it first; asked for again with nothing new, it says that
+/// it is a copy. A parked cart remembers.
+#[tokio::test]
+async fn a_second_paper_has_only_what_was_added() {
+    let till = kitchen_branch_core("both", true).await;
+    till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    let press = || async {
+        till.kitchen_send_cart(None).await.unwrap();
+        let brand = crate::receipt::PrinterBrand::Epson;
+        let chit = till
+            .cart_kitchen_chit(None, None, None, false, 42, brand, None)
+            .unwrap();
+        till.cart_mark_kitchen_sent(None).unwrap();
+        let items = chit.slip.items.into_iter().map(|i| (i.item, i.qty));
+        (items.collect::<Vec<_>>(), chit.slip.mark.is_some())
+    };
+    let cola = |qty: i64| vec![("Cola".to_string(), qty)];
+    assert_eq!(press().await, (cola(1), false));
+    let key = till.cart_lines(None).unwrap().remove(0).key;
+    till.cart_set_qty(None, key.clone(), 3).unwrap();
+    till.hold_cart(None, "Sara".into(), None, None).unwrap();
+    let parked = till.list_drafts().unwrap().remove(0).id;
+    till.restore_draft(None, parked).unwrap();
+    assert_eq!(press().await, (cola(2), false));
+    assert_eq!(press().await, (cola(3), true), "a copy, and it says so");
+    till.cart_set_qty(None, key, 2).unwrap();
+    assert_eq!(press().await, (cola(2), true), "fewer asks for nothing");
 }
 
 // ── A combo's chits after its receipt ───────────────────────────────────────

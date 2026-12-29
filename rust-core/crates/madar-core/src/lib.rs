@@ -4810,7 +4810,11 @@ impl LanBridge {
                     let lines: Vec<String> = t.items.iter().map(|l| l.id.clone()).collect();
                     let board = |id: &str| self.core.upgrade()?.board_ticket(id);
                     let known = lan_kds_take_fire(&self.store, &self.branch_id, t, board, now);
-                    // A tap on one of its lines that arrived before the fire.
+                    // A tap on one of its lines that arrived before the fire, then
+                    // on the ones that ask for more of the dish.
+                    let lines = lines
+                        .iter()
+                        .flat_map(|l| std::iter::once(l.clone()).chain(kds::more_ids(l).take(3)));
                     for line in lines {
                         let tap: Option<(String, String)> = self
                             .store
@@ -5192,7 +5196,7 @@ fn lan_kds_note_send(
     // A row nobody here heard sent: what this send changes. Not when the row
     // was first sent with it, or after.
     if let Some(row) = row {
-        if latest && kds::sent_ms(&row) < at && !sends.iter().any(|s| kds::same_order(s, &row)) {
+        if latest && kds::sent_ms(&row) < at && !sends.iter().any(|s| kds::row_has(&row, s)) {
             sends.push(row);
         }
     }
@@ -5224,7 +5228,7 @@ fn lan_row_behind(
 ) -> bool {
     lan_kds_sends(store, &copy.id)
         .iter()
-        .filter(|s| kds::same_order(s, row))
+        .filter(|s| kds::row_has(row, s))
         .map(kds::sent_ms)
         .max()
         .is_some_and(|at| at < kds::sent_ms(copy))
@@ -5255,9 +5259,33 @@ fn lan_kds_take_fire(
             shown.unwrap_or(row.items)
         }
     };
-    kds::carry_made(&known, &mut t);
-    lan_kds_merge_ticket(store, t, now_ms);
+    let mut was = lan_kds_was(store);
+    let changed = kds::change_order(&known, &was, &mut t);
+    // Another dish may stand in a line's place now: only what this send says.
+    was.retain(|line, _| !t.items.iter().any(|l| l.id == *line));
+    was.extend(changed);
+    let mut v = lan_kds_read(store);
+    v.retain(|x| x.id != t.id);
+    v.push(t);
+    was.retain(|line, _| v.iter().any(|t| t.items.iter().any(|l| l.id == *line)));
+    if let Ok(j) = serde_json::to_string(&was) {
+        let _ = store.kv_put(LAN_KDS_WAS, &j);
+    }
+    lan_kds_write(store, &v, now_ms);
     known
+}
+
+/// kv key: the amount a LAN copy's line asked for before it changed (`{line id:
+/// amount}`), for the lines not made yet.
+const LAN_KDS_WAS: &str = "cache:kds:lan:was";
+
+fn lan_kds_was(store: &store::Store) -> std::collections::BTreeMap<String, i32> {
+    store
+        .kv_get(LAN_KDS_WAS)
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
 }
 
 /// Bring to a copy what was pressed on the server's row under it since the row
@@ -5275,16 +5303,19 @@ fn lan_kds_follow_row(
                 .any(|l| l.id == r.id && l.name == r.name && l.bumped)
         })
     };
-    let mut changed = false;
+    // The row's line, and so the amount its cook saw: the copy may ask for more.
     let plates = kds::same_plates(&row.items, &copy.items);
-    for (l, plate) in copy.items.iter_mut().zip(plates) {
-        let Some(r) = plate.map(|i| &row.items[i]) else {
-            continue;
-        };
-        if r.bumped != was_made(r) && l.bumped != r.bumped {
-            l.bumped = r.bumped;
-            changed = true;
-        }
+    let pressed: Vec<(String, &kds::KdsLineView)> = copy
+        .items
+        .iter()
+        .zip(plates)
+        .filter_map(|(l, plate)| Some((l, &row.items[plate?])))
+        .filter(|(l, r)| r.bumped != was_made(r) && l.bumped != r.bumped)
+        .map(|(l, r)| (l.id.clone(), r))
+        .collect();
+    let changed = !pressed.is_empty();
+    for (line, r) in pressed {
+        kds::press_line(&mut copy.items, &line, r.bumped, Some(r.qty));
     }
     if changed {
         copy.status = if lan_copy_done(copy) {
@@ -5318,11 +5349,10 @@ fn lan_kds_tap_on_row(store: &store::Store, line: &str, bumped: bool, now_ms: i6
         let Some(place) = row.items.iter().position(|l| l.id == line) else {
             continue;
         };
-        let plates = kds::same_plates(&row.items, &t.items);
-        for (l, plate) in t.items.iter_mut().zip(plates) {
-            if plate == Some(place) {
-                l.bumped = bumped;
-            }
+        let mut plates = kds::same_plates(&row.items, &t.items).into_iter();
+        if let Some(i) = plates.position(|plate| plate == Some(place)) {
+            let line = t.items[i].id.clone();
+            kds::press_line(&mut t.items, &line, bumped, Some(row.items[place].qty));
         }
         t.status = if lan_copy_done(t) { "ready" } else { "firing" }.into();
         lan_kds_write(store, &v, now_ms);
@@ -5397,12 +5427,13 @@ fn lan_kds_drop(store: &store::Store, id: &str, now_ms: i64) {
 
 /// Upsert a LAN-projected kitchen ticket (by derived id) into the overlay. The
 /// same ticket heard again keeps the lines the cook already finished (from
-/// madar #21; which they are now: [`kds::same_plates`]).
+/// madar #21; which they are now: [`kds::change_order`]).
+#[cfg(test)]
 fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView, now_ms: i64) {
     let mut v = lan_kds_read(store);
     match v.iter_mut().find(|x| x.id == t.id) {
         Some(slot) => {
-            kds::carry_made(&slot.items, &mut t);
+            kds::change_order(&slot.items, &Default::default(), &mut t);
             *slot = t
         }
         None => v.push(t),
@@ -5418,7 +5449,8 @@ fn lan_kds_apply_bump(
     now_ms: i64,
 ) {
     let mut v = lan_kds_read(store);
-    kds::apply_lan_bump(&mut v, item_id, bumped, |l| {
+    let showed = dish.and_then(|d| d.qty);
+    kds::apply_lan_bump(&mut v, item_id, bumped, showed, |l| {
         dish.is_none_or(|d| d.same(&kds::TapDish::of(l), store))
     });
     lan_kds_write(store, &v, now_ms);
@@ -7097,9 +7129,9 @@ impl MadarCore {
 
     /// The WHOLE cart as ONE continuous kitchen slip — one header, the order
     /// note and the cart-level kitchen note once at the top, then every
-    /// line with only its own note. An EXTRA copy for the kitchen: it
-    /// changes nothing about checkout/fire printing, and nothing is marked
-    /// sent.
+    /// line with only its own note. After one printed, the next has what was
+    /// added since only. It changes nothing about checkout/fire printing, and
+    /// nothing is marked sent.
     ///
     /// Printed to the device's own till printer — a whole-cart copy is a
     /// backup/manual pass, not a per-station routing decision, so it does
@@ -7122,7 +7154,6 @@ impl MadarCore {
         till_brand: receipt::PrinterBrand,
         sold_by: Option<String>,
     ) -> Result<receipt::CartKitchenChit, CoreError> {
-        let lines = cart::lines(&self.store, table_id.as_deref())?;
         let loc = self.current_locale();
         let at = timefmt::format(
             &self.store,
@@ -7130,12 +7161,21 @@ impl MadarCore {
             timefmt::TimeStyle::Time,
             &loc,
         );
+        // After a change, only what the kitchen has no paper of; the whole order
+        // again, asked for on purpose, says that it is a copy.
+        let mut lines = cart::lines_not_on_paper(&self.store, table_id.as_deref())?;
+        let mut mark = None;
+        if lines.is_empty() {
+            lines = cart::lines(&self.store, table_id.as_deref())?;
+            mark = (!lines.is_empty())
+                .then(|| i18n::tr(&loc, "kitchen.slip_reprint").replace("{time}", &at));
+        }
         let teller = self.chit_teller(sold_by.as_deref());
         let order_note = cart::note(&self.store, table_id.as_deref())?;
         let cart_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
 
         let slip = receipt::KitchenSlip {
-            mark: None,
+            mark,
             table_label,
             ticket_ref,
             at,
@@ -14603,7 +14643,7 @@ impl MadarCore {
             ..Default::default()
         })?;
         // What went: the automatic chits after the receipt leave these out.
-        cart::mark_kitchen_sent(&self.store, None)?;
+        cart::mark_kitchen_sent(&self.store, None, false)?;
         self.watch_projection(&t.id);
         // The board's copy only: the op stays this till's to send.
         self.lan_publish("kitchen", "kitchen.fired", serde_json::to_string(&t)?, None)
@@ -14616,7 +14656,7 @@ impl MadarCore {
     /// kitchen"): what it carried is sent, so the automatic chits after the
     /// receipt leave it out (Release B; no line reaches the kitchen twice).
     pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), CoreError> {
-        cart::mark_kitchen_sent(&self.store, table_id.as_deref())
+        cart::mark_kitchen_sent(&self.store, table_id.as_deref(), true)
     }
 
     /// The cart's lines the kitchen has not had yet ([`cart::lines_unsent_to_kitchen`]):

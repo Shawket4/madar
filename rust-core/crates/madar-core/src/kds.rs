@@ -19,6 +19,7 @@
 use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 // ── Outbox command (durable bump intent) ──────────────────────────────────────
 
@@ -40,6 +41,10 @@ pub struct TapDish {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size_label: Option<String>,
+    /// How many the screen showed, which is what the cook made: the order may
+    /// ask for more by now. An older screen does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qty: Option<i32>,
 }
 
 impl TapDish {
@@ -47,6 +52,7 @@ impl TapDish {
         TapDish {
             name: l.name.clone(),
             size_label: l.size_label.clone(),
+            qty: Some(l.qty),
         }
     }
 
@@ -1041,14 +1047,129 @@ pub(crate) fn same_plates(before: &[KdsLineView], now: &[KdsLineView]) -> Vec<Op
     was
 }
 
-/// What the cook made of `before` is made in `t` too.
-pub(crate) fn carry_made(before: &[KdsLineView], t: &mut KdsTicketView) {
-    let was = same_plates(before, &t.items);
-    for (l, was) in t.items.iter_mut().zip(was) {
-        l.bumped |= was.is_some_and(|i| before[i].bumped);
+/// The id of the line that asks for more of the dish on `line`.
+pub(crate) fn more_id(line: &str) -> Option<String> {
+    let line = uuid::Uuid::parse_str(line).ok()?;
+    Some(madar_sync::kitchen::derive_kitchen_more_id(line).to_string())
+}
+
+/// Those ids, one after the other: as many as an order is ever changed by.
+pub(crate) fn more_ids(line: &str) -> impl Iterator<Item = String> {
+    std::iter::successors(more_id(line), |id| more_id(id)).take(16)
+}
+
+/// Lay an order sent whole, `t`, over the board's lines of it: what the cook
+/// made stays made, more of it is a line of its own for the difference only, and
+/// a dish not made yet has its new amount (the server's rule too,
+/// `madar_sync::kitchen::change_lines`). `was` and the answer: line id → the
+/// amount it asked for before it changed.
+pub(crate) fn change_order(
+    before: &[KdsLineView],
+    was: &BTreeMap<String, i32>,
+    t: &mut KdsTicketView,
+) -> BTreeMap<String, i32> {
+    use madar_sync::kitchen::{change_lines, Alike, BoardLine};
+    let size = |l: &KdsLineView| crate::cart::real_size(l.size_label.clone());
+    let board: Vec<BoardLine> = before
+        .iter()
+        .map(|l| BoardLine {
+            qty: l.qty,
+            made: l.bumped,
+            was_qty: was.get(&l.id).copied(),
+        })
+        .collect();
+    let asked: Vec<i32> = t.items.iter().map(|l| l.qty).collect();
+    let after = change_lines(&board, &asked, |b, n| {
+        let (b, l) = (&before[b], &t.items[n]);
+        let dish = b.name == l.name && size(b) == size(l);
+        Alike {
+            dish,
+            words: dish && b.modifiers == l.modifiers && b.notes == l.notes,
+            place: b.id == l.id,
+            more: dish && more_ids(&l.id).any(|id| id == b.id),
+        }
+    });
+    let mut marks = BTreeMap::new();
+    let mut items: Vec<KdsLineView> = Vec::new();
+    for l in after {
+        let mut line = t.items[l.line].clone();
+        if l.nth > 0 {
+            let Some(id) = items.last().and_then(|last| more_id(&last.id)) else {
+                continue; // not a line id: never one of a cart's
+            };
+            line.id = id;
+        }
+        line.qty = l.qty;
+        line.bumped = l.made;
+        if let Some(q) = l.was_qty {
+            marks.insert(line.id.clone(), q);
+        }
+        items.push(line);
     }
+    t.items = items;
     if !t.items.is_empty() && t.items.iter().all(|l| l.bumped) && t.status != "voided" {
         t.status = "ready".into();
+    }
+    marks
+}
+
+/// Does the server's `row` have the order as `send` asked for it? Sent again,
+/// it would change nothing there.
+pub(crate) fn row_has(row: &KdsTicketView, send: &KdsTicketView) -> bool {
+    let mut again = send.clone();
+    change_order(&row.items, &BTreeMap::new(), &mut again);
+    same_order(&again, row)
+}
+
+/// Finish the line `id`, or take that back. `showed`: the amount on the cook's
+/// screen, which is what they made; the rest is still to be made, on a line of
+/// its own (the server's rule too, `keep_rest_to_make`).
+pub(crate) fn press_line(
+    items: &mut Vec<KdsLineView>,
+    id: &str,
+    bumped: bool,
+    showed: Option<i32>,
+) {
+    let Some(i) = items.iter().position(|l| l.id == id) else {
+        return;
+    };
+    if bumped && !items[i].bumped {
+        let (made, rest) = madar_sync::kitchen::press_made(items[i].qty, showed);
+        let next = more_ids(id).find(|m| !items.iter().any(|l| l.id == *m && l.bumped));
+        if rest == 0 {
+            items[i].qty = made;
+        } else if let Some(more) = next {
+            items[i].qty = made;
+            match items.iter_mut().find(|l| l.id == more) {
+                Some(l) => l.qty += rest,
+                None => {
+                    let mut l = items[i].clone();
+                    (l.id, l.qty) = (more, rest);
+                    items.insert(i + 1, l);
+                }
+            }
+        }
+    }
+    items[i].bumped = bumped;
+}
+
+/// Say on a card, in the line's note (the form every screen reads), which lines
+/// changed after they were sent: more of a dish that was made, or a new amount.
+pub(crate) fn say_changes(t: &mut KdsTicketView, was: &BTreeMap<String, i32>, locale: &str) {
+    let more: std::collections::HashSet<String> =
+        t.items.iter().filter_map(|l| more_id(&l.id)).collect();
+    for l in t.items.iter_mut().filter(|l| !l.bumped) {
+        let said = if more.contains(&l.id) {
+            crate::i18n::tr(locale, "kitchen.line_more").replace("{n}", &l.qty.to_string())
+        } else if let Some(q) = was.get(&l.id).filter(|q| **q != l.qty) {
+            crate::i18n::tr(locale, "kitchen.line_changed").replace("{n}", &q.to_string())
+        } else {
+            continue;
+        };
+        l.notes = Some(match l.notes.take() {
+            Some(note) => format!("{said} · {note}"),
+            None => said,
+        });
     }
 }
 
@@ -1059,13 +1180,12 @@ pub(crate) fn apply_lan_bump(
     tickets: &mut [KdsTicketView],
     item_id: &str,
     bumped: bool,
+    showed: Option<i32>,
     still: impl Fn(&KdsLineView) -> bool,
 ) {
     for t in tickets.iter_mut() {
-        for l in t.items.iter_mut() {
-            if l.id == item_id && still(l) {
-                l.bumped = bumped;
-            }
+        if t.items.iter().any(|l| l.id == item_id && still(l)) {
+            press_line(&mut t.items, item_id, bumped, showed);
         }
         if t.status != "voided" {
             t.status = if !t.items.is_empty() && t.items.iter().all(|l| l.bumped) {

@@ -16,6 +16,14 @@ use serde_json::{json, Value};
 use crate::error::CoreError;
 use crate::{bookings, delivery, kds, sync_pull, tickets, MadarCore};
 
+/// The kitchen board as [`MadarCore::kds_read`] reads it: the open tickets, the
+/// ones finished a moment ago, and the amounts changed lines asked for before.
+type KdsRead = (
+    Vec<kds::KdsTicketView>,
+    Vec<kds::KdsBoardTicket>,
+    BTreeMap<String, i32>,
+);
+
 /// Open bills from the synced rows, oldest first.
 pub(crate) fn open_ticket_rows(
     store: &crate::store::Store,
@@ -491,7 +499,12 @@ impl MadarCore {
         &self,
         station_id: Option<String>,
     ) -> Result<Vec<kds::KdsTicketView>, CoreError> {
-        Ok(self.kds_read(station_id)?.0)
+        let (mut open, _, was) = self.kds_read(station_id)?;
+        let locale = self.current_locale();
+        for t in &mut open {
+            kds::say_changes(t, &was, &locale);
+        }
+        Ok(open)
     }
 
     /// The kitchen screen's board (sweep APPS-W2-1): what [`Self::kds_list`]
@@ -504,7 +517,7 @@ impl MadarCore {
         &self,
         station_id: Option<String>,
     ) -> Result<Vec<kds::KdsBoardTicket>, CoreError> {
-        let (open, finished) = self.kds_read(station_id)?;
+        let (open, finished, was) = self.kds_read(station_id)?;
         let mut out: Vec<kds::KdsBoardTicket> = open
             .into_iter()
             .map(|ticket| kds::KdsBoardTicket {
@@ -513,18 +526,29 @@ impl MadarCore {
             })
             .collect();
         out.extend(finished);
+        let locale = self.current_locale();
+        for t in &mut out {
+            kds::say_changes(&mut t.ticket, &was, &locale);
+        }
         Ok(out)
     }
 
     /// The open board, and what was finished within the window. One read of
-    /// the synced rows and the LAN copies for both.
-    fn kds_read(
-        &self,
-        station_id: Option<String>,
-    ) -> Result<(Vec<kds::KdsTicketView>, Vec<kds::KdsBoardTicket>), CoreError> {
+    /// the synced rows and the LAN copies for both. And what the lines changed
+    /// since asked for before, by their ids.
+    fn kds_read(&self, station_id: Option<String>) -> Result<KdsRead, CoreError> {
         let branch = self.signed_in_branch()?;
         let now_ms = self.corrected_now_ms();
         let all = sync_pull::rows_of_type(&self.store, &branch, "kitchen_ticket");
+        let mut was: BTreeMap<String, i32> = all
+            .iter()
+            .filter_map(|v| v.get("items")?.as_array())
+            .flatten()
+            .filter_map(|l| {
+                let was = l.pointer("/line/was_qty")?.as_i64()?;
+                Some((l.get("id")?.as_str()?.to_string(), was.try_into().ok()?))
+            })
+            .collect();
         // A cart sent again over the shop's network after the server's row: the
         // later send is the order, until the row has it too.
         let held = crate::lan_kds_read(&self.store);
@@ -540,6 +564,17 @@ impl MadarCore {
                 .then(|| (id.to_string(), row))
             })
             .collect();
+        for t in held.iter().filter(|t| ahead.contains_key(&t.id)) {
+            // Not the row's words on a line the copy changed again.
+            for l in &t.items {
+                was.remove(&l.id);
+            }
+        }
+        let copies = crate::lan_kds_was(&self.store);
+        was.extend(copies.into_iter().filter(|(line, _)| {
+            let on = held.iter().find(|t| t.items.iter().any(|l| l.id == *line));
+            on.is_some_and(|t| ahead.contains_key(&t.id) || !all.iter().any(|v| v["id"] == t.id))
+        }));
         // Every ticket the server knows, in ANY state: a LAN copy gives way to
         // it even when the board won't show it (closed by its last bump, voided,
         // nothing left at this station), or the stale copy came back as a ghost
@@ -710,18 +745,29 @@ impl MadarCore {
         let lay_taps = |t: &mut kds::KdsTicketView| {
             let row = row_seqs.get(&t.id);
             let mut taps: Vec<(String, bool)> = Vec::new();
+            // Made as the screen showed it: the row may ask for more by now.
+            let mut made: Vec<(String, i32)> = Vec::new();
             for l in &t.items {
                 let same = |dish: &Option<kds::TapDish>| {
                     self.one_tapped_dish(dish, &Some(kds::TapDish::of(l)))
                 };
                 let own = bumps.iter().filter(|(id, _, d)| *id == l.id && same(d));
-                taps.extend(own.map(|(id, bumped, _)| (id.clone(), *bumped)));
+                for (id, bumped, dish) in own {
+                    taps.push((id.clone(), *bumped));
+                    let showed = dish.as_ref().and_then(|d| d.qty).filter(|_| *bumped);
+                    made.extend(showed.map(|q| (id.clone(), q)));
+                }
                 // A LAN copy took another screen's tap when it was heard.
                 if let Some((bumped, seq, dish)) = heard.get(&l.id) {
                     if row.is_some_and(|r| r <= seq) && same(dish) {
                         taps.push((l.id.clone(), *bumped));
+                        let showed = dish.as_ref().and_then(|d| d.qty).filter(|_| *bumped);
+                        made.extend(showed.map(|q| (l.id.clone(), q)));
                     }
                 }
+            }
+            for (line, showed) in made {
+                kds::press_line(&mut t.items, &line, true, Some(showed));
             }
             kds::overlay_pending_bumps(std::slice::from_mut(t), &taps);
         };
@@ -758,13 +804,13 @@ impl MadarCore {
             !t.items.is_empty() && works_here(t, true)
         });
         kds::sort_feed(&mut out);
-        Ok((out, done))
+        Ok((out, done, was))
     }
 
     /// The dish on the line a cook taps, as the board shows it, where another
     /// may take its place ([`kds::TapDish`]): never on a bill's round.
     pub(crate) fn tapped_dish(&self, line: &str) -> Option<kds::TapDish> {
-        let (open, finished) = self.kds_read(None).ok()?;
+        let (open, finished, _) = self.kds_read(None).ok()?;
         open.iter()
             .chain(finished.iter().map(|f| &f.ticket))
             .filter(|t| t.source_type != "open_ticket")
@@ -775,7 +821,7 @@ impl MadarCore {
 
     /// One ticket as the board shows it, open or finished a moment ago.
     pub(crate) fn board_ticket(&self, id: &str) -> Option<kds::KdsTicketView> {
-        let (open, finished) = self.kds_read(None).ok()?;
+        let (open, finished, _) = self.kds_read(None).ok()?;
         open.into_iter()
             .chain(finished.into_iter().map(|f| f.ticket))
             .find(|t| t.id == id)
