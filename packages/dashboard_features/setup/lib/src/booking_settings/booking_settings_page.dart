@@ -117,7 +117,8 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
 
   void _set(String key, Object? value) => setState(() {
     final next = {..._s, key: value};
-    _draft = _same.equals(next, _saved) ? null : next;
+    // While a save runs, back to what was there before it is a change too.
+    _draft = !_busy && _same.equals(next, _saved) ? null : next;
   });
 
   List<Map<String, Object?>> get _hours => [
@@ -136,7 +137,6 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
   Future<void> _save() async {
     final t = ref.read(tProvider);
     final draft = _s;
-    final sent = _draft;
     if (bookingRulesErrors(draft).isNotEmpty) {
       setState(() {
         _tried = true;
@@ -173,7 +173,7 @@ class _BookingRulesFormState extends ConsumerState<BookingRulesForm> {
       _busy = false;
       _tried = false;
       // A rule changed while the save ran stays, still to be saved.
-      if (identical(_draft, sent)) _draft = null;
+      if (_same.equals(_s, draft)) _draft = null;
     });
     DashToast.success(context, t('common.savedChanges'));
   }

@@ -236,6 +236,9 @@ class _RolesForm extends ConsumerStatefulWidget {
 
 class _RolesFormState extends ConsumerState<_RolesForm> {
   late List<_Line> _lines = _saved;
+
+  /// What the last save sent, until its answer is read again.
+  List<_Line>? _sent;
   bool _busy = false;
   bool _tried = false;
   String? _failed;
@@ -264,7 +267,9 @@ class _RolesFormState extends ConsumerState<_RolesForm> {
             ),
         ]) !=
         _sign(_saved)) {
-      _reset();
+      // What was changed while the save ran stays, still to be saved.
+      if (_sent == null || identical(_lines, _sent)) _reset();
+      _sent = null;
     }
   }
 
@@ -290,6 +295,7 @@ class _RolesFormState extends ConsumerState<_RolesForm> {
       return;
     }
     final bus = ref.read(realtimeBusProvider);
+    final lines = _sent = _lines;
     setState(() {
       _busy = true;
       _failed = null;
@@ -302,7 +308,7 @@ class _RolesFormState extends ConsumerState<_RolesForm> {
             id: widget.account.id,
             body: SetAssignmentsRequest(
               assignments: [
-                for (final l in _lines)
+                for (final l in lines)
                   AssignmentInput(
                     roleId: l.roleId,
                     allBranches: l.all,
@@ -314,6 +320,7 @@ class _RolesFormState extends ConsumerState<_RolesForm> {
       invalidatePeople(bus);
       if (mounted) DashToast.success(context, t('people.accessSaved'));
     } on Object catch (e) {
+      _sent = null;
       _failed = orgErrorWords(e, t);
     } finally {
       if (mounted) setState(() => _busy = false);

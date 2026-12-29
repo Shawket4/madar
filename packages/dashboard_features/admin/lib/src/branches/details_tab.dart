@@ -60,6 +60,7 @@ class _BranchDetailsTabState extends ConsumerState<BranchDetailsTab> {
       return;
     }
     final bus = ref.read(realtimeBusProvider);
+    final sent = _d.sent;
     setState(() {
       _busy = true;
       _failed = null;
@@ -74,7 +75,7 @@ class _BranchDetailsTabState extends ConsumerState<BranchDetailsTab> {
           );
       invalidateBranches(bus);
       if (!mounted) return;
-      _d.saved();
+      _d.saved(sent);
       DashToast.success(context, t('common.saved'));
     } on Object catch (e) {
       _failed = branchErrorText(e, t);

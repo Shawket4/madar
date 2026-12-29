@@ -31,11 +31,11 @@ class FormDraft {
     _typed.removeWhere((k, v) => stored[k] == v);
   }
 
-  /// Everything shown was saved: it is what the server has.
-  void saved() {
-    _stored = {..._stored, ..._typed};
-    _typed.clear();
-  }
+  /// What a Save sends: hand it to [saved] once it went through.
+  Map<String, Object?> get sent => {..._typed};
+
+  /// [sent] was saved: it is what the server has. What was typed since stays.
+  void saved(Map<String, Object?> sent) => follow({..._stored, ...sent});
 
   void discard() => _typed.clear();
 }

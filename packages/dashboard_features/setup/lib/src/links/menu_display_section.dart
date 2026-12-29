@@ -141,6 +141,7 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
     final api = ref.read(apiProvider).orgs;
     final bus = ref.read(realtimeBusProvider);
     final orgId = widget.orgId;
+    final sent = (_enabled, _titleEn, _titleAr, _branch);
     setState(() => _busy = true);
     final MenuDisplaySettings next;
     try {
@@ -165,7 +166,12 @@ class _MenuDisplayFormState extends ConsumerState<MenuDisplayForm> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _seed(next);
+      // What was changed while the save ran stays, still to be saved.
+      if ((_enabled, _titleEn, _titleAr, _branch) == sent) {
+        _seed(next);
+      } else {
+        _saved = next;
+      }
     });
     DashToast.success(context, t('menuDisplay.editor.saved'));
   }

@@ -210,4 +210,27 @@ void main() {
     await h.settle();
     expect(tester.widget<DashSwitch>(otp).value, !was);
   });
+
+  testWidgets('a switch put back while the save runs is still to be saved', (
+    tester,
+  ) async {
+    final m = bkgServer();
+    final was = _wire(m.db)['enabled']! as bool;
+    final h = await pumpBookingRules(tester, query: _helio, backend: m);
+    final enabled = inside(byKey('bkg-enabled'), find.byType(DashSwitch));
+    await h.tap(enabled);
+    final gate = m.server.hold('PUT', bkgSettings);
+    await h.tap(saveButton);
+    await h.tap(enabled);
+    gate.release();
+    await h.settle();
+    await h.flushTimers();
+    expect(tester.widget<DashSwitch>(enabled).value, was);
+    await h.tap(saveButton);
+    await h.settle();
+    final puts = m.server.callsTo(bkgSettings, method: 'PUT');
+    expect([for (final p in puts) (p.body! as Map)['enabled']], [!was, was]);
+    await h.flushTimers();
+    expect(saveButton, findsNothing);
+  });
 }

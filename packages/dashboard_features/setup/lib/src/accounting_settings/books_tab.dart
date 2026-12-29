@@ -54,8 +54,9 @@ class _BooksTabState extends ConsumerState<BooksTab> {
 
   _Books get _books => _draft ?? _saved;
 
+  // While a save runs, back to what was there before it is a change too.
   void _set(_Books next) =>
-      setState(() => _draft = next == _saved ? null : next);
+      setState(() => _draft = !_busy && next == _saved ? null : next);
 
   Future<void> _save() async {
     final t = ref.read(tProvider);
