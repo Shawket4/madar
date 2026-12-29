@@ -33,6 +33,7 @@
 | ActivationCodeInvalid | ACTIVATION_CODE_INVALID |
 | ActivationCodeOtherApp | ACTIVATION_CODE_OTHER_APP |
 | ActivationCodeUsed | ACTIVATION_CODE_USED |
+| ActPersonMismatch | ACT_PERSON_MISMATCH |
 | AddonOnPaid | ADDON_ON_PAID |
 | AdjustmentKindInvalid | ADJUSTMENT_KIND_INVALID |
 | AdjustmentNotFound | ADJUSTMENT_NOT_FOUND |
@@ -61,6 +62,7 @@
 | BatchTooLarge | BATCH_TOO_LARGE |
 | BillMixedSuppliers | BILL_MIXED_SUPPLIERS |
 | BillNeedsApproval | BILL_NEEDS_APPROVAL |
+| BillNotOpen | BILL_NOT_OPEN |
 | BillOnHold | BILL_ON_HOLD |
 | BomCycle | BOM_CYCLE |
 | BomEmpty | BOM_EMPTY |
@@ -85,6 +87,8 @@
 | BookingTooFar | BOOKING_TOO_FAR |
 | BookingTooSoon | BOOKING_TOO_SOON |
 | BranchesRequired | BRANCHES_REQUIRED |
+| BranchHubNotReady | BRANCH_HUB_NOT_READY |
+| BranchHubOff | BRANCH_HUB_OFF |
 | BranchInUse | BRANCH_IN_USE |
 | BranchNotFound | BRANCH_NOT_FOUND |
 | BranchNoLocation | BRANCH_NO_LOCATION |
@@ -201,6 +205,12 @@
 | HandInChanged | HAND_IN_CHANGED |
 | HandInOver | HAND_IN_OVER |
 | HandInShort | HAND_IN_SHORT |
+| HubAskBusy | HUB_ASK_BUSY |
+| HubGenerationTooHigh | HUB_GENERATION_TOO_HIGH |
+| HubKeyTaken | HUB_KEY_TAKEN |
+| HubMailTooLarge | HUB_MAIL_TOO_LARGE |
+| HubNotAsListed | HUB_NOT_AS_LISTED |
+| HubPushTooLarge | HUB_PUSH_TOO_LARGE |
 | IdempotencyKeyReused | IDEMPOTENCY_KEY_REUSED |
 | IdentityChoiceRequired | IDENTITY_CHOICE_REQUIRED |
 | IdentityLockedAfterMerge | IDENTITY_LOCKED_AFTER_MERGE |
@@ -209,6 +219,7 @@
 | IngredientInUse | INGREDIENT_IN_USE |
 | IngredientNameArchived | INGREDIENT_NAME_ARCHIVED |
 | IngredientNameTaken | INGREDIENT_NAME_TAKEN |
+| KeptForReview | KEPT_FOR_REVIEW |
 | KitchenClosed | KITCHEN_CLOSED |
 | LastBranch | LAST_BRANCH |
 | LastOwner | LAST_OWNER |
@@ -261,13 +272,18 @@
 | ModuleOff | MODULE_OFF |
 | NameRequired | NAME_REQUIRED |
 | NameTaken | NAME_TAKEN |
+| NeverTheHub | NEVER_THE_HUB |
 | NothingToBill | NOTHING_TO_BILL |
 | NothingToCombine | NOTHING_TO_COMBINE |
 | NotAnEmployee | NOT_AN_EMPLOYEE |
+| NotAHubPush | NOT_A_HUB_PUSH |
+| NotAQuestion | NOT_A_QUESTION |
 | NotARunningLine | NOT_A_RUNNING_LINE |
+| NotByMail | NOT_BY_MAIL |
 | NotClockedIn | NOT_CLOCKED_IN |
 | NotImplemented | NOT_IMPLEMENTED |
 | NotRostered | NOT_ROSTERED |
+| NotTheHub | NOT_THE_HUB |
 | NotWaived | NOT_WAIVED |
 | NotYourBranch | NOT_YOUR_BRANCH |
 | NoBranchYet | NO_BRANCH_YET |
@@ -486,6 +502,7 @@
 | TillStillOpen | TILL_STILL_OPEN |
 | TimesBothOrNeither | TIMES_BOTH_OR_NEITHER |
 | TokenExpired | TOKEN_EXPIRED |
+| TooLateToRestore | TOO_LATE_TO_RESTORE |
 | TooManyHashes | TOO_MANY_HASHES |
 | TransferCancelled | TRANSFER_CANCELLED |
 | TransferChanged | TRANSFER_CHANGED |

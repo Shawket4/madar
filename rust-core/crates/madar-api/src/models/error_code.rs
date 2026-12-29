@@ -73,6 +73,8 @@ pub enum ErrorCode {
     ActivationCodeOtherApp,
     #[serde(rename = "ACTIVATION_CODE_USED")]
     ActivationCodeUsed,
+    #[serde(rename = "ACT_PERSON_MISMATCH")]
+    ActPersonMismatch,
     #[serde(rename = "ADDON_ON_PAID")]
     AddonOnPaid,
     #[serde(rename = "ADJUSTMENT_KIND_INVALID")]
@@ -129,6 +131,8 @@ pub enum ErrorCode {
     BillMixedSuppliers,
     #[serde(rename = "BILL_NEEDS_APPROVAL")]
     BillNeedsApproval,
+    #[serde(rename = "BILL_NOT_OPEN")]
+    BillNotOpen,
     #[serde(rename = "BILL_ON_HOLD")]
     BillOnHold,
     #[serde(rename = "BOM_CYCLE")]
@@ -177,6 +181,10 @@ pub enum ErrorCode {
     BookingTooSoon,
     #[serde(rename = "BRANCHES_REQUIRED")]
     BranchesRequired,
+    #[serde(rename = "BRANCH_HUB_NOT_READY")]
+    BranchHubNotReady,
+    #[serde(rename = "BRANCH_HUB_OFF")]
+    BranchHubOff,
     #[serde(rename = "BRANCH_IN_USE")]
     BranchInUse,
     #[serde(rename = "BRANCH_NOT_FOUND")]
@@ -409,6 +417,18 @@ pub enum ErrorCode {
     HandInOver,
     #[serde(rename = "HAND_IN_SHORT")]
     HandInShort,
+    #[serde(rename = "HUB_ASK_BUSY")]
+    HubAskBusy,
+    #[serde(rename = "HUB_GENERATION_TOO_HIGH")]
+    HubGenerationTooHigh,
+    #[serde(rename = "HUB_KEY_TAKEN")]
+    HubKeyTaken,
+    #[serde(rename = "HUB_MAIL_TOO_LARGE")]
+    HubMailTooLarge,
+    #[serde(rename = "HUB_NOT_AS_LISTED")]
+    HubNotAsListed,
+    #[serde(rename = "HUB_PUSH_TOO_LARGE")]
+    HubPushTooLarge,
     #[serde(rename = "IDEMPOTENCY_KEY_REUSED")]
     IdempotencyKeyReused,
     #[serde(rename = "IDENTITY_CHOICE_REQUIRED")]
@@ -425,6 +445,8 @@ pub enum ErrorCode {
     IngredientNameArchived,
     #[serde(rename = "INGREDIENT_NAME_TAKEN")]
     IngredientNameTaken,
+    #[serde(rename = "KEPT_FOR_REVIEW")]
+    KeptForReview,
     #[serde(rename = "KITCHEN_CLOSED")]
     KitchenClosed,
     #[serde(rename = "LAST_BRANCH")]
@@ -529,20 +551,30 @@ pub enum ErrorCode {
     NameRequired,
     #[serde(rename = "NAME_TAKEN")]
     NameTaken,
+    #[serde(rename = "NEVER_THE_HUB")]
+    NeverTheHub,
     #[serde(rename = "NOTHING_TO_BILL")]
     NothingToBill,
     #[serde(rename = "NOTHING_TO_COMBINE")]
     NothingToCombine,
     #[serde(rename = "NOT_AN_EMPLOYEE")]
     NotAnEmployee,
+    #[serde(rename = "NOT_A_HUB_PUSH")]
+    NotAHubPush,
+    #[serde(rename = "NOT_A_QUESTION")]
+    NotAQuestion,
     #[serde(rename = "NOT_A_RUNNING_LINE")]
     NotARunningLine,
+    #[serde(rename = "NOT_BY_MAIL")]
+    NotByMail,
     #[serde(rename = "NOT_CLOCKED_IN")]
     NotClockedIn,
     #[serde(rename = "NOT_IMPLEMENTED")]
     NotImplemented,
     #[serde(rename = "NOT_ROSTERED")]
     NotRostered,
+    #[serde(rename = "NOT_THE_HUB")]
+    NotTheHub,
     #[serde(rename = "NOT_WAIVED")]
     NotWaived,
     #[serde(rename = "NOT_YOUR_BRANCH")]
@@ -979,6 +1011,8 @@ pub enum ErrorCode {
     TimesBothOrNeither,
     #[serde(rename = "TOKEN_EXPIRED")]
     TokenExpired,
+    #[serde(rename = "TOO_LATE_TO_RESTORE")]
+    TooLateToRestore,
     #[serde(rename = "TOO_MANY_HASHES")]
     TooManyHashes,
     #[serde(rename = "TRANSFER_CANCELLED")]
@@ -1069,6 +1103,7 @@ impl std::fmt::Display for ErrorCode {
             Self::ActivationCodeInvalid => write!(f, "ACTIVATION_CODE_INVALID"),
             Self::ActivationCodeOtherApp => write!(f, "ACTIVATION_CODE_OTHER_APP"),
             Self::ActivationCodeUsed => write!(f, "ACTIVATION_CODE_USED"),
+            Self::ActPersonMismatch => write!(f, "ACT_PERSON_MISMATCH"),
             Self::AddonOnPaid => write!(f, "ADDON_ON_PAID"),
             Self::AdjustmentKindInvalid => write!(f, "ADJUSTMENT_KIND_INVALID"),
             Self::AdjustmentNotFound => write!(f, "ADJUSTMENT_NOT_FOUND"),
@@ -1097,6 +1132,7 @@ impl std::fmt::Display for ErrorCode {
             Self::BatchTooLarge => write!(f, "BATCH_TOO_LARGE"),
             Self::BillMixedSuppliers => write!(f, "BILL_MIXED_SUPPLIERS"),
             Self::BillNeedsApproval => write!(f, "BILL_NEEDS_APPROVAL"),
+            Self::BillNotOpen => write!(f, "BILL_NOT_OPEN"),
             Self::BillOnHold => write!(f, "BILL_ON_HOLD"),
             Self::BomCycle => write!(f, "BOM_CYCLE"),
             Self::BomEmpty => write!(f, "BOM_EMPTY"),
@@ -1121,6 +1157,8 @@ impl std::fmt::Display for ErrorCode {
             Self::BookingTooFar => write!(f, "BOOKING_TOO_FAR"),
             Self::BookingTooSoon => write!(f, "BOOKING_TOO_SOON"),
             Self::BranchesRequired => write!(f, "BRANCHES_REQUIRED"),
+            Self::BranchHubNotReady => write!(f, "BRANCH_HUB_NOT_READY"),
+            Self::BranchHubOff => write!(f, "BRANCH_HUB_OFF"),
             Self::BranchInUse => write!(f, "BRANCH_IN_USE"),
             Self::BranchNotFound => write!(f, "BRANCH_NOT_FOUND"),
             Self::BranchNoLocation => write!(f, "BRANCH_NO_LOCATION"),
@@ -1239,6 +1277,12 @@ impl std::fmt::Display for ErrorCode {
             Self::HandInChanged => write!(f, "HAND_IN_CHANGED"),
             Self::HandInOver => write!(f, "HAND_IN_OVER"),
             Self::HandInShort => write!(f, "HAND_IN_SHORT"),
+            Self::HubAskBusy => write!(f, "HUB_ASK_BUSY"),
+            Self::HubGenerationTooHigh => write!(f, "HUB_GENERATION_TOO_HIGH"),
+            Self::HubKeyTaken => write!(f, "HUB_KEY_TAKEN"),
+            Self::HubMailTooLarge => write!(f, "HUB_MAIL_TOO_LARGE"),
+            Self::HubNotAsListed => write!(f, "HUB_NOT_AS_LISTED"),
+            Self::HubPushTooLarge => write!(f, "HUB_PUSH_TOO_LARGE"),
             Self::IdempotencyKeyReused => write!(f, "IDEMPOTENCY_KEY_REUSED"),
             Self::IdentityChoiceRequired => write!(f, "IDENTITY_CHOICE_REQUIRED"),
             Self::IdentityLockedAfterMerge => write!(f, "IDENTITY_LOCKED_AFTER_MERGE"),
@@ -1247,6 +1291,7 @@ impl std::fmt::Display for ErrorCode {
             Self::IngredientInUse => write!(f, "INGREDIENT_IN_USE"),
             Self::IngredientNameArchived => write!(f, "INGREDIENT_NAME_ARCHIVED"),
             Self::IngredientNameTaken => write!(f, "INGREDIENT_NAME_TAKEN"),
+            Self::KeptForReview => write!(f, "KEPT_FOR_REVIEW"),
             Self::KitchenClosed => write!(f, "KITCHEN_CLOSED"),
             Self::LastBranch => write!(f, "LAST_BRANCH"),
             Self::LastOwner => write!(f, "LAST_OWNER"),
@@ -1299,13 +1344,18 @@ impl std::fmt::Display for ErrorCode {
             Self::ModuleOff => write!(f, "MODULE_OFF"),
             Self::NameRequired => write!(f, "NAME_REQUIRED"),
             Self::NameTaken => write!(f, "NAME_TAKEN"),
+            Self::NeverTheHub => write!(f, "NEVER_THE_HUB"),
             Self::NothingToBill => write!(f, "NOTHING_TO_BILL"),
             Self::NothingToCombine => write!(f, "NOTHING_TO_COMBINE"),
             Self::NotAnEmployee => write!(f, "NOT_AN_EMPLOYEE"),
+            Self::NotAHubPush => write!(f, "NOT_A_HUB_PUSH"),
+            Self::NotAQuestion => write!(f, "NOT_A_QUESTION"),
             Self::NotARunningLine => write!(f, "NOT_A_RUNNING_LINE"),
+            Self::NotByMail => write!(f, "NOT_BY_MAIL"),
             Self::NotClockedIn => write!(f, "NOT_CLOCKED_IN"),
             Self::NotImplemented => write!(f, "NOT_IMPLEMENTED"),
             Self::NotRostered => write!(f, "NOT_ROSTERED"),
+            Self::NotTheHub => write!(f, "NOT_THE_HUB"),
             Self::NotWaived => write!(f, "NOT_WAIVED"),
             Self::NotYourBranch => write!(f, "NOT_YOUR_BRANCH"),
             Self::NoBranchYet => write!(f, "NO_BRANCH_YET"),
@@ -1524,6 +1574,7 @@ impl std::fmt::Display for ErrorCode {
             Self::TillStillOpen => write!(f, "TILL_STILL_OPEN"),
             Self::TimesBothOrNeither => write!(f, "TIMES_BOTH_OR_NEITHER"),
             Self::TokenExpired => write!(f, "TOKEN_EXPIRED"),
+            Self::TooLateToRestore => write!(f, "TOO_LATE_TO_RESTORE"),
             Self::TooManyHashes => write!(f, "TOO_MANY_HASHES"),
             Self::TransferCancelled => write!(f, "TRANSFER_CANCELLED"),
             Self::TransferChanged => write!(f, "TRANSFER_CHANGED"),
