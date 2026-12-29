@@ -330,13 +330,15 @@ class _BridgeBackend implements DawamBackend {
   @override
   Future<String> sync() => _wrap(bridge.dawamSync);
 
+  final _askLocation = SharedAsk(Geolocator.requestPermission);
+
   @override
   Future<DawamFix?> locate() async {
     try {
       if (!await Geolocator.isLocationServiceEnabled()) return null;
       var p = await Geolocator.checkPermission();
       if (p == LocationPermission.denied) {
-        p = await Geolocator.requestPermission();
+        p = await _askLocation();
       }
       if (p == LocationPermission.denied ||
           p == LocationPermission.deniedForever) {
@@ -386,7 +388,7 @@ class _BridgeBackend implements DawamBackend {
       // answer may take a while.
       return await AlwaysLocation(
         check: Geolocator.checkPermission,
-        request: Geolocator.requestPermission,
+        request: _askLocation.call,
         askAlways: () => host.requestAlways().timeout(
           Duration(seconds: Platform.isAndroid ? 120 : 30),
           onTimeout: () => null,
