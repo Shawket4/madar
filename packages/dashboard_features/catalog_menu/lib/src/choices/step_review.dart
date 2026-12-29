@@ -22,6 +22,7 @@ class StepReview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final c = context.madarColors;
     final s = ref.watch(choiceEditorProvider(editorKey));
     final d = s.draft;
@@ -169,7 +170,7 @@ class StepReview extends ConsumerWidget {
                 for (final l in preview.stockSample)
                   Text(
                     '${l.itemName}${l.sizeLabel == null ? '' : ' (${l.sizeLabel})'}: '
-                    '${amountText(l.quantity)} ${l.unit} ${l.ingredientName}',
+                    '${amountText(l.quantity)} ${f.fmtUnit(l.unit)} ${l.ingredientName}',
                     style: DashType.body.copyWith(color: c.textPrimary),
                   ),
               ],
