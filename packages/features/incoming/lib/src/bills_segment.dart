@@ -235,7 +235,7 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
             id: 'paying',
             label: '',
             text: (b) => paying[b.id]?.words ?? '',
-            cell: (context, b) => Text(
+            cell: (context, b) => MadarClippedText(
               paying[b.id]?.words ?? '',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
