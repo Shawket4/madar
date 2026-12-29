@@ -96,7 +96,10 @@ void main() {
 
   testWidgets('SET-INT-021 rotated: its title and hint', (tester) async {
     final h = await _rotateRue(tester);
-    expect(_in(find.text('New password for Corner — Riverside')), findsOneWidget);
+    expect(
+      _in(find.text('New password for Corner — Riverside')),
+      findsOneWidget,
+    );
     expect(
       _in(find.text(h.t('integrations.handoff.rotatedHint'))),
       findsOneWidget,
@@ -338,7 +341,10 @@ void main() {
 
     test('SET-INT-020 the file name: dated, slugged, never a path', () {
       expect(
-        handoffFilename('corner-riverside-k7m2', DateTime.utc(2026, 8, 4, 9, 30)),
+        handoffFilename(
+          'corner-riverside-k7m2',
+          DateTime.utc(2026, 8, 4, 9, 30),
+        ),
         'madar-credentials-corner-riverside-k7m2-2026-08-04.zip',
       );
       final odd = handoffFilename('../مدار/x', DateTime.utc(2026, 8, 4));

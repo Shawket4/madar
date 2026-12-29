@@ -105,7 +105,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        top(h.t('integrations.revokeHint', args: {'name': 'Corner — Riverside'})),
+        top(
+          h.t('integrations.revokeHint', args: {'name': 'Corner — Riverside'}),
+        ),
         findsOneWidget,
       );
       await confirmAct(h, 'Revoke');
