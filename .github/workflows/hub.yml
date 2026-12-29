@@ -240,7 +240,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - name: The shared crates at the pinned commit
         run: |
-          rev=$(sed -n 's/^madar-hub = .*rev = "\([0-9a-f]*\)".*/\1/p' rust-core/crates/madar-core/Cargo.toml)
+          rev=$(sed -nE 's/^madar-hub = .*(rev|tag) = "([^"]+)".*/\2/p' rust-core/crates/madar-core/Cargo.toml)
           git clone -q https://github.com/Shawket4/madar-shared "$RUNNER_TEMP/shared"
           git -C "$RUNNER_TEMP/shared" checkout -q "$rev"
       - name: cargo test, release
@@ -279,7 +279,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - name: The shared crates at the pinned commit
         run: |
-          rev=$(sed -n 's/^madar-hub = .*rev = "\([0-9a-f]*\)".*/\1/p' rust-core/crates/madar-core/Cargo.toml)
+          rev=$(sed -nE 's/^madar-hub = .*(rev|tag) = "([^"]+)".*/\2/p' rust-core/crates/madar-core/Cargo.toml)
           git clone -q https://github.com/Shawket4/madar-shared "$RUNNER_TEMP/shared"
           git -C "$RUNNER_TEMP/shared" checkout -q "$rev"
       - run: cd "$RUNNER_TEMP/shared" && dev/hub-rules.py --ids --shard ${{ matrix.shard }}/10
