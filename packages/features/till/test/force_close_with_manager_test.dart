@@ -24,7 +24,7 @@ class _Fake implements MadarBridge {
     final a = invocation.namedArguments;
     switch (invocation.memberName) {
       case #hubStatus:
-        return HubStatusView(on: hub, here: false, ready: hub, problem: '');
+        return HubStatusView(isOn: hub, here: false, ready: hub, problem: '');
       case #can:
         return false;
       case #canAskManager:

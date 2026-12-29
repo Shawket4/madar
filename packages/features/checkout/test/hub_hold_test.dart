@@ -43,7 +43,7 @@ class _Hub extends ChargeFake {
     switch (invocation.memberName) {
       case #hubStatus:
         return HubStatusView(
-          on: on,
+          isOn: on,
           here: false,
           ready: ready ?? on,
           problem: '',

@@ -220,7 +220,7 @@ Object? fakeCanInvocation(Invocation invocation, String? Function() role) {
 /// null when the invocation is something else.
 Object? fakeNoHubInvocation(Invocation invocation) =>
     switch (invocation.memberName) {
-      #hubStatus => const HubStatusView(on: false, here: false, ready: false, problem: ''),
+      #hubStatus => const HubStatusView(isOn: false, here: false, ready: false, problem: ''),
       #hubBills => const <HubBillView>[],
       _ => null,
     };

@@ -55,23 +55,26 @@ pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
         bundle(core, Some(list(2, true, &all))).await;
         put_people(core, people);
     }
-    for a in &cores {
-        for b in &cores {
+    link(&cores.iter().map(|c| &**c).collect::<Vec<_>>()).await;
+    cores
+}
+
+/// Every device hears where the others are, and links with them.
+async fn link(cores: &[&MadarCore]) {
+    for a in cores {
+        for b in cores {
             if a.lan_device_id() != b.lan_device_id() {
                 a.hub_heard(&b.lan_device_id(), "127.0.0.1", b.hub_link_port());
             }
         }
     }
+    let others = cores.len().saturating_sub(1);
     for _ in 0..200 {
-        if cores
-            .iter()
-            .all(|c| c.hub_setup().links as usize == n.saturating_sub(1))
-        {
+        if cores.iter().all(|c| c.hub_setup().links as usize == others) {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    cores
 }
 
 /// The offline list of [`crate::testkit::offline_core`]: Sara, PIN 1234.
@@ -178,6 +181,7 @@ pub(crate) fn queued(core: &MadarCore, op_type: &str) -> Vec<Value> {
 async fn where_there_is_no_hub_nothing_of_it_exists() {
     let stub = server(Arc::default()).await;
     let core = till(&stub).await;
+    core.set_manual_scheduling(true);
     seed_methods(&core);
     let t = open_till(&core).await;
     let bill = fire(&core, 5_000).await;
@@ -238,7 +242,7 @@ async fn a_lone_till_waits_then_charges_and_the_bill_is_paid_once() {
     pass(&[a], 25).await;
     assert_eq!(a.hub_starting_seconds(), None);
     let status = a.hub_status();
-    assert!(status.on && status.here && status.ready);
+    assert!(status.is_on && status.here && status.ready);
 
     let t = open_till(a).await;
     charge(a, &bill, &t).await.unwrap();
@@ -287,6 +291,58 @@ async fn two_tills_never_charge_one_bill() {
     a.hub_let_go(bill.clone(), false).unwrap();
     pass(&both, 2).await;
     assert_eq!(state(b, &bill), "free");
+}
+
+/// The main device dies with a bill on the floor. The other till is the main
+/// device in about 20 s with nothing lost, charges that bill, and when the old
+/// one comes back it follows: one main device, and the bill is paid once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dead_main_device_is_replaced_and_comes_back_as_a_follower() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    let both = [&*shop[0], &*shop[1]];
+    pass(&both, 25).await;
+    let (old, new) = if both[0].hub_status().here {
+        (both[0], both[1])
+    } else {
+        (both[1], both[0])
+    };
+    let t = open_till(new).await;
+    let bill = fire(old, 5_000).await;
+    pass(&both, 2).await;
+    old.hub_links_stop();
+    old.hub_run_drop();
+
+    // Within 30 s of the last word from it: 12 s of silence, then the rest.
+    let mut took = 0;
+    while !(new.hub_status().here && new.hub_status().ready) {
+        pass(&[new], 1).await;
+        took += 1;
+        assert!(took <= 30, "{:?}", new.hub_status());
+    }
+    // The bill fired on the dead one is here, and charged here.
+    let seen = new.hub_running().unwrap().with(|r| {
+        let b = r.node().state().bill(&BillId::new(bill.as_str())).cloned();
+        b.is_some_and(|b| b.is_open())
+    });
+    assert!(seen, "the bill came over");
+    charge(new, &bill, &t).await.unwrap();
+    settle(new, &bill, &t, CASH).await.unwrap();
+
+    // The old one is back, with its own log from before.
+    old.hub_in_front(true).await;
+    link(&both).await;
+    pass(&both, 25).await;
+    assert!(new.hub_status().here && !old.hub_status().here);
+    for core in both {
+        core.hub_running().unwrap().with(|r| {
+            let b = r.node().state().bill(&BillId::new(bill.as_str())).unwrap();
+            assert_eq!(b.payments.len(), 1);
+            assert!(!b.is_open());
+        });
+    }
+    let sent = queued(old, "settle_open_ticket").len() + queued(new, "settle_open_ticket").len();
+    assert_eq!(sent, 1);
 }
 
 /// A phone holds no PINs: it signs in by the main device's word, and a wrong

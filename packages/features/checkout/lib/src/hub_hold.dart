@@ -138,7 +138,7 @@ class HubHoldNotifier extends Notifier<HubHold?> {
     if (target is! BillChargeTarget || !s.loaded || !s.tillOpen) return;
     // The money is moving or was taken: the settle has it from here.
     if (s.isPlacingOrder || s.outcome != null) return;
-    if (!_bridge.hubStatus().on) return;
+    if (!_bridge.hubStatus().isOn) return;
     final figures = _figures(s, target.ticket.id);
     if (figures == _asked) return;
     if (state?.ticketId != target.ticket.id) _checked = false;
@@ -313,7 +313,7 @@ final NotifierProvider<HubHoldNotifier, HubHold?> hubHoldProvider =
 /// `false`: a card payment had started, so the cashier has to say what the
 /// machine did. Always `true` where the shop has no main device.
 bool hubLetGoOf(MadarBridge bridge, ChargeTarget target) {
-  if (target is! BillChargeTarget || !bridge.hubStatus().on) return true;
+  if (target is! BillChargeTarget || !bridge.hubStatus().isOn) return true;
   try {
     bridge.hubLetGo(ticketId: target.ticket.id, declined: false);
     return true;

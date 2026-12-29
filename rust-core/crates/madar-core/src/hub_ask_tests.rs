@@ -257,7 +257,7 @@ async fn on_and_not_running_is_never_no_hub() {
     a.hub_run_ensure();
     assert!(a.hub_running().is_none());
     let status = a.hub_status();
-    assert!(status.on && !status.ready);
+    assert!(status.is_on && !status.ready);
     assert!(!status.problem.is_empty(), "and it says why");
     let (code, words) = refusal(charge(&a, &bill, &t).await);
     assert_eq!(code, "HUB_NOT_READY");

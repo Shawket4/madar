@@ -214,6 +214,13 @@ class TicketView {
   final bool queuedOffline;
   final List<TicketLineView> lines;
 
+  /// "Added after payment": the table (or the bill's reference) of the paid
+  /// bill whose late round opened this one. `None` on every other bill.
+  final String? addedAfterPayment;
+
+  /// `true`: that bill was voided, not paid.
+  final bool? addedAfterVoid;
+
   const TicketView({
     required this.id,
     this.ticketRef,
@@ -231,6 +238,8 @@ class TicketView {
     required this.openedAt,
     required this.queuedOffline,
     required this.lines,
+    this.addedAfterPayment,
+    this.addedAfterVoid,
   });
 
   @override
@@ -250,7 +259,9 @@ class TicketView {
       orderId.hashCode ^
       openedAt.hashCode ^
       queuedOffline.hashCode ^
-      lines.hashCode;
+      lines.hashCode ^
+      addedAfterPayment.hashCode ^
+      addedAfterVoid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -272,5 +283,7 @@ class TicketView {
           orderId == other.orderId &&
           openedAt == other.openedAt &&
           queuedOffline == other.queuedOffline &&
-          lines == other.lines;
+          lines == other.lines &&
+          addedAfterPayment == other.addedAfterPayment &&
+          addedAfterVoid == other.addedAfterVoid;
 }

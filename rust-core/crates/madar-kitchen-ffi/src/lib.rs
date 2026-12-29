@@ -597,7 +597,7 @@ impl KitchenCore {
         let s = self.core.hub_setup();
         HubSetup {
             asked: s.asked,
-            on: s.on,
+            on: s.is_on,
             needs_secret: s.needs_secret,
             screen_on: s.screen_on,
             links: s.links,

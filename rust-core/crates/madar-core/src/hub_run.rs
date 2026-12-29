@@ -140,7 +140,7 @@ impl Running {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HubStatusView {
     /// The branch has a hub and it runs here.
-    pub on: bool,
+    pub is_on: bool,
     /// The main device's name, when one is in reach.
     pub main_device: Option<String>,
     /// It is this device.
@@ -1857,7 +1857,7 @@ impl MadarCore {
             }
             // Never as if there were none: bills are not charged as usual.
             return HubStatusView {
-                on: true,
+                is_on: true,
                 problem: self.hub_words("hub.not_running", ""),
                 ..Default::default()
             };
@@ -1871,7 +1871,7 @@ impl MadarCore {
             (main, here, ready)
         });
         HubStatusView {
-            on: true,
+            is_on: true,
             main_device: main.map(|d| self.hub_device_name(&d)),
             here,
             ready,

@@ -68,10 +68,11 @@ pub struct _DeviceConfigView {
 
 #[frb(mirror(HubStatusView))]
 pub struct _HubStatusView {
-    pub on: bool,
+    pub is_on: bool,
     pub main_device: Option<String>,
     pub here: bool,
     pub ready: bool,
+    pub problem: String,
 }
 
 #[frb(mirror(HubBillView))]
@@ -88,7 +89,7 @@ pub struct _HubBillView {
 #[frb(mirror(HubSetupView))]
 pub struct _HubSetupView {
     pub asked: bool,
-    pub on: bool,
+    pub is_on: bool,
     pub needs_secret: bool,
     pub key_listed: bool,
     pub keep_awake: bool,

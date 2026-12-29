@@ -2037,7 +2037,7 @@ tillReportProvider = NotifierProvider.autoDispose
 /// them.
 bool mayForceClose(MadarBridge bridge) =>
     bridge.can(cap: Cap.tillForceClose) ||
-    (bridge.hubStatus().on && bridge.canAskManager(cap: Cap.tillForceClose));
+    (bridge.hubStatus().isOn && bridge.canAskManager(cap: Cap.tillForceClose));
 
 /// Close it; refused for want of a right, ask a manager's PIN and close it
 /// again with that. `false`: nobody gave one.

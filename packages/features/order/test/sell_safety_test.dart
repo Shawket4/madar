@@ -161,7 +161,7 @@ class _Fake implements MadarBridge {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #hubStatus) {
-      return HubStatusView(on: hub, here: false, ready: hub, problem: '');
+      return HubStatusView(isOn: hub, here: false, ready: hub, problem: '');
     }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;

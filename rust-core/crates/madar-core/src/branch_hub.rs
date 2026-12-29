@@ -60,7 +60,7 @@ pub struct HubSetupView {
     /// The server asked this branch's devices for keys. False: do nothing.
     pub asked: bool,
     /// The branch has a hub.
-    pub on: bool,
+    pub is_on: bool,
     /// The app must give the secret from the system's storage
     /// (`hub_unlock`, or `hub_unlock_desktop` on a computer).
     pub needs_secret: bool,
@@ -473,7 +473,7 @@ impl MadarCore {
         let standing = me.as_ref().map(|d| d.standing).filter(|_| on);
         HubSetupView {
             asked: true,
-            on,
+            is_on: on,
             needs_secret: key.is_none(),
             key_listed: key.is_some() && me.as_ref().and_then(|d| d.key) == key,
             keep_awake: matches!(standing, Some(Standing::Fixed | Standing::AlwaysOn)),

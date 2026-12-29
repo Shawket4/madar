@@ -135,6 +135,127 @@ class DeviceConfigView {
           configured == other.configured;
 }
 
+class HubBillView {
+  final String billKey;
+  final String ticketId;
+  final String state;
+  final bool here;
+  final bool card;
+  final String? wayOut;
+  final String words;
+
+  const HubBillView({
+    required this.billKey,
+    required this.ticketId,
+    required this.state,
+    required this.here,
+    required this.card,
+    this.wayOut,
+    required this.words,
+  });
+
+  @override
+  int get hashCode =>
+      billKey.hashCode ^
+      ticketId.hashCode ^
+      state.hashCode ^
+      here.hashCode ^
+      card.hashCode ^
+      wayOut.hashCode ^
+      words.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HubBillView &&
+          runtimeType == other.runtimeType &&
+          billKey == other.billKey &&
+          ticketId == other.ticketId &&
+          state == other.state &&
+          here == other.here &&
+          card == other.card &&
+          wayOut == other.wayOut &&
+          words == other.words;
+}
+
+class HubSetupView {
+  final bool asked;
+  final bool isOn;
+  final bool needsSecret;
+  final bool keyListed;
+  final bool keepAwake;
+  final bool screenOn;
+  final int links;
+
+  const HubSetupView({
+    required this.asked,
+    required this.isOn,
+    required this.needsSecret,
+    required this.keyListed,
+    required this.keepAwake,
+    required this.screenOn,
+    required this.links,
+  });
+
+  @override
+  int get hashCode =>
+      asked.hashCode ^
+      isOn.hashCode ^
+      needsSecret.hashCode ^
+      keyListed.hashCode ^
+      keepAwake.hashCode ^
+      screenOn.hashCode ^
+      links.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HubSetupView &&
+          runtimeType == other.runtimeType &&
+          asked == other.asked &&
+          isOn == other.isOn &&
+          needsSecret == other.needsSecret &&
+          keyListed == other.keyListed &&
+          keepAwake == other.keepAwake &&
+          screenOn == other.screenOn &&
+          links == other.links;
+}
+
+class HubStatusView {
+  final bool isOn;
+  final String? mainDevice;
+  final bool here;
+  final bool ready;
+  final String problem;
+
+  const HubStatusView({
+    required this.isOn,
+    this.mainDevice,
+    required this.here,
+    required this.ready,
+    required this.problem,
+  });
+
+  @override
+  int get hashCode =>
+      isOn.hashCode ^
+      mainDevice.hashCode ^
+      here.hashCode ^
+      ready.hashCode ^
+      problem.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HubStatusView &&
+          runtimeType == other.runtimeType &&
+          isOn == other.isOn &&
+          mainDevice == other.mainDevice &&
+          here == other.here &&
+          ready == other.ready &&
+          problem == other.problem;
+}
+
 /// What the host advertises as `_madar._tcp` over native Bonjour/NSD (TXT keys
 /// match the core's mDNS advert).
 class LanAdvertView {

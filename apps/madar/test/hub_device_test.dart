@@ -9,7 +9,7 @@ HubSetupView _view({
   bool screenOn = false,
 }) => HubSetupView(
   asked: asked,
-  on: keepAwake || screenOn,
+  isOn: keepAwake || screenOn,
   needsSecret: needsSecret,
   keyListed: !needsSecret,
   keepAwake: keepAwake,

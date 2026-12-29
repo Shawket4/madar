@@ -576,6 +576,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   HeldParkInput dco_decode_held_park_input(dynamic raw);
 
   @protected
+  HubBillView dco_decode_hub_bill_view(dynamic raw);
+
+  @protected
+  HubSetupView dco_decode_hub_setup_view(dynamic raw);
+
+  @protected
+  HubStatusView dco_decode_hub_status_view(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -817,6 +826,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<HeldLeftOpenView> dco_decode_list_held_left_open_view(dynamic raw);
+
+  @protected
+  List<HubBillView> dco_decode_list_hub_bill_view(dynamic raw);
 
   @protected
   List<ItemAddonView> dco_decode_list_item_addon_view(dynamic raw);
@@ -2353,6 +2365,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   HeldParkInput sse_decode_held_park_input(SseDeserializer deserializer);
 
   @protected
+  HubBillView sse_decode_hub_bill_view(SseDeserializer deserializer);
+
+  @protected
+  HubSetupView sse_decode_hub_setup_view(SseDeserializer deserializer);
+
+  @protected
+  HubStatusView sse_decode_hub_status_view(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -2692,6 +2713,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<HeldLeftOpenView> sse_decode_list_held_left_open_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<HubBillView> sse_decode_list_hub_bill_view(SseDeserializer deserializer);
 
   @protected
   List<ItemAddonView> sse_decode_list_item_addon_view(
@@ -4709,6 +4733,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_held_park_input(HeldParkInput self, SseSerializer serializer);
 
   @protected
+  void sse_encode_hub_bill_view(HubBillView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hub_setup_view(HubSetupView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_hub_status_view(HubStatusView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -5137,6 +5170,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_held_left_open_view(
     List<HeldLeftOpenView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_hub_bill_view(
+    List<HubBillView> self,
     SseSerializer serializer,
   );
 

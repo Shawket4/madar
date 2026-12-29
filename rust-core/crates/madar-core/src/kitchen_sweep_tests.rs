@@ -1330,11 +1330,14 @@ async fn a_round_the_server_already_holds_is_acked() {
     waiter
         .cart_add(None, uid("fries"), "Fries".into(), 2_000)
         .unwrap();
+    // Read while it waits: online, it goes before the call answers.
+    waiter.set_online(false);
     waiter
         .add_ticket_round(None, bill.ticket_id.clone())
         .await
         .unwrap();
     let round = round_op(&waiter);
+    waiter.set_online(true);
     drain_to_the_end(&waiter, &round.id, false).await;
     assert!(
         !waiter

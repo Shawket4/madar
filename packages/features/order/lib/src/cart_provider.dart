@@ -912,7 +912,7 @@ class CartNotifier extends Notifier<CartState> {
               ? 'waiter.fired'
               // With a main device in the shop it waits for that, not for the
               // internet.
-              : _bridge.hubStatus().on
+              : _bridge.hubStatus().isOn
               ? 'hub.not_sent'
               : 'waiter.not_sent',
         ),

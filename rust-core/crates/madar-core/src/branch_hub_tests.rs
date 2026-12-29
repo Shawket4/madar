@@ -184,7 +184,7 @@ async fn preparing_makes_the_key_and_nothing_else() {
     let core = till(&stub).await;
     bundle(&core, Some(list(1, false, &[(&core, None)]))).await;
     let setup = core.hub_setup();
-    assert!(setup.asked && !setup.on && setup.needs_secret && !setup.key_listed);
+    assert!(setup.asked && !setup.is_on && setup.needs_secret && !setup.key_listed);
     let secret = core.hub_new_secret().unwrap();
     core.hub_unlock(secret.clone()).await.unwrap();
     let sent = stub.requests("/devices/me/hub-key");
@@ -347,5 +347,5 @@ async fn a_list_from_someone_else_changes_nothing() {
     // An older one after a newer one: a replayed bundle cannot switch it on.
     bundle(&core, Some(list(5, false, &[(&core, None)]))).await;
     bundle(&core, Some(list(4, true, &[(&core, None)]))).await;
-    assert!(core.hub_setup().asked && !core.hub_setup().on);
+    assert!(core.hub_setup().asked && !core.hub_setup().is_on);
 }

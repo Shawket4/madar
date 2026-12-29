@@ -101,6 +101,7 @@ fn waiting(core: &MadarCore) -> Vec<String> {
 async fn with_no_hub_every_row_goes_as_it_always_did() {
     let stub = server(Arc::default()).await;
     let core = till(&stub).await;
+    core.set_manual_scheduling(true);
     seed_methods(&core);
     let t = open_till(&core).await;
     let bill = fire(&core, 5_000).await;

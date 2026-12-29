@@ -2250,6 +2250,7 @@ impl MadarCore {
                     cmd["request"]["closed_at"] = at.into();
                 }
                 cmd["op"] = hub_run::FORCE_CLOSE_OP.into();
+                cmd["occurred_at"] = occurred_at(&item.event_at, delta).into();
                 cmd["teller_id"] = teller_id.into();
                 cmd["device_id"] = self.lan_device_id().into();
                 (cmd, Idem::Yes(&[]))
@@ -2261,6 +2262,7 @@ impl MadarCore {
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
                 cmd["op"] = hub_run::LET_IN_OP.into();
+                cmd["occurred_at"] = occurred_at(&item.event_at, delta).into();
                 cmd["teller_id"] = teller_id.into();
                 cmd["device_id"] = self.lan_device_id().into();
                 (cmd, Idem::Yes(&[]))
@@ -20672,6 +20674,19 @@ mod lifecycle_tests {
                 "till_id": till, "subject_id": null, "discarded_at": at } }),
                 ),
             ),
+            // Only where the shop has a hub (`hub_force_close`, `hub_vouch`).
+            (
+                hub_run::FORCE_CLOSE_OP,
+                json(
+                    serde_json::json!({ "till_id": till, "approval": { "token": "x" },
+                    "request": { "id": u(49), "reason": null, "closed_at": at } }),
+                ),
+            ),
+            (
+                hub_run::LET_IN_OP,
+                json(serde_json::json!({ "branch_id": branch,
+                "request": { "id": u(51), "approved_by": u(50), "reason": "new today" } })),
+            ),
         ];
 
         let kinds_built: std::collections::BTreeSet<&str> = ops.iter().map(|(k, _)| *k).collect();
@@ -20709,6 +20724,24 @@ mod lifecycle_tests {
                 });
             assert_eq!(parsed.op(), env["op"].as_str().unwrap(), "{op_type}");
             envelopes.push(env);
+        }
+        // The server takes these two for the branch hub; no screen asks for
+        // them yet, so no till sends them. Written as the contract says until
+        // one does: then they are made from `ops` above like the others.
+        for (op, request) in [
+            (
+                "restore_ticket",
+                serde_json::json!({ "id": u(45), "voided_at": "2026-09-24T08:55:00+00:00" }),
+            ),
+            (
+                "move_ticket_round",
+                serde_json::json!({ "id": u(46), "round_id": u(47), "to_ticket_id": u(48) }),
+            ),
+        ] {
+            assert!(!kinds_built.contains(op), "{op} is sent now: build it");
+            envelopes.push(serde_json::json!({ "op": op, "teller_id": teller,
+                "device_id": core.lan_device_id(), "ticket_id": u(5), "occurred_at": at,
+                "approval": { "token": "x" }, "request": request }));
         }
         let ops_sent: std::collections::BTreeSet<&str> = envelopes
             .iter()

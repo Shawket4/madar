@@ -313,7 +313,7 @@ class RealtimeArmer {
     unlock: (secret) => _core.bridge.hubUnlock(secret: secret),
     unlockDesktop: _core.bridge.hubUnlockDesktop,
   );
-  bool get _hubOn => _core.bridge.hubSetup().on;
+  bool get _hubOn => _core.bridge.hubSetup().isOn;
   late final TableChangeWatcher _tables = TableChangeWatcher(
     subscribe: _core.bridge.watchTables,
     apply: (tables) => applyTableChanges(_ref, tables),

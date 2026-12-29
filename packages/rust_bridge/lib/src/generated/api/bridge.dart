@@ -950,6 +950,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   Future<void> forceCloseTill({required String tillId, required String reason});
 
+  /// The same with a manager's PIN, for someone who may not do it alone.
+  Future<void> forceCloseTillApproved({
+    required String tillId,
+    required String reason,
+    ApprovalView? approval,
+  });
+
   /// A duration in seconds: `42m`, `1h 05m`, `2d 03h` (Arabic `42 د`…).
   String formatElapsed({required PlatformInt64 secs});
 
@@ -1026,6 +1033,86 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? startedAt,
     String? ontoTableId,
   });
+
+  /// Every bill someone is charging or whose payment must be looked at.
+  List<HubBillView> hubBills();
+
+  /// The guest's card is going into the machine.
+  void hubCardStarted({required String ticketId});
+
+  /// The Charge sheet opened, or its figures changed: nobody else can charge
+  /// the bill until it is paid or let go. `checked`: the cashier looked,
+  /// after "may have taken payment". What comes back is to be read before
+  /// the money is taken.
+  Future<String?> hubCharge({
+    required String ticketId,
+    required String tillId,
+    required List<CheckoutRedemption> loyaltyRedemptions,
+    String? discountType,
+    double? discountValue,
+    required bool waiveService,
+    required bool checked,
+  });
+
+  /// Charge a shared bill on this till with no main device possible, by a
+  /// manager's word and a reason. The next `hub_charge` and the settle go
+  /// through; a phone is always refused.
+  void hubChargeAlone({
+    required String ticketId,
+    required String reason,
+    ApprovalView? approval,
+  });
+
+  /// The app went behind another one (`false`) or came back.
+  Future<void> hubInFront({required bool front});
+
+  /// The sheet closed with nothing taken, or the machine declined the card.
+  void hubLetGo({required String ticketId, required bool declined});
+
+  /// A manager's PIN lets the signed-in person work on this device though the
+  /// main device's list lacks them (`HUB_PERSON`).
+  Future<void> hubLetMeIn({
+    required String reason,
+    required ApprovalView approval,
+  });
+
+  /// The till the shop knows the signed-in person to have open somewhere.
+  String? hubMyOpenTill();
+
+  /// A new secret for the system's key storage. Store it, read it back, and
+  /// give what was read to `hub_unlock`. Never log it.
+  String hubNewSecret();
+
+  /// Let a bill go whose device is gone (a manager).
+  Future<void> hubReleaseBill({
+    required String ticketId,
+    ApprovalView? approval,
+  });
+
+  /// What the card machine of a device that is gone says (a manager):
+  /// `reference` is the machine's own number, `None` when it took nothing.
+  Future<void> hubResolvePayment({
+    required String ticketId,
+    required String paymentMethodId,
+    String? reference,
+    ApprovalView? approval,
+  });
+
+  /// What the app must do for the branch's hub here; all false where the
+  /// branch has none.
+  HubSetupView hubSetup();
+
+  /// Seconds until bills can be charged here, for a countdown.
+  int? hubStartingSeconds();
+
+  /// The shop's main device now.
+  HubStatusView hubStatus();
+
+  /// Open this device's key with the secret the system's storage gave.
+  Future<void> hubUnlock({required String secret});
+
+  /// The same on Windows and Linux, where the core keeps the secret.
+  Future<void> hubUnlockDesktop();
 
   /// Ignore a tap. It leaves this till at once, connection or not.
   Future<void> ignoreTap({required String tapId});
