@@ -610,10 +610,10 @@ impl Renderer {
         self.center(&store, RS_BRANCH, Weight::BOLD);
         if r.is_delivery {
             if let Some(ch) = r.delivery_channel.as_deref() {
-                let label = if ch == "in_mall" {
-                    &lab.channel_in_mall
-                } else {
-                    &lab.delivery
+                let label = match ch {
+                    "in_mall" => &lab.channel_in_mall,
+                    "pickup" => &lab.pickup,
+                    _ => &lab.delivery,
                 };
                 self.center(
                     &format!("— {} —", label.to_uppercase()),

@@ -193,7 +193,11 @@ class ReceiptPaper extends ConsumerWidget {
               ),
               if (!kEdition && r.isDelivery && r.deliveryChannel != null)
                 _Mono(
-                  '— ${(r.deliveryChannel == 'in_mall' ? tr('delivery.in_mall') : tr('receipt.delivery')).toUpperCase()} —',
+                  '— ${tr(switch (r.deliveryChannel) {
+                    'in_mall' => 'delivery.in_mall',
+                    'pickup' => 'delivery.pickup',
+                    _ => 'receipt.delivery',
+                  }).toUpperCase()} —',
                   size: _metaSize,
                   color: Paper.faint,
                 ),

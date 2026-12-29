@@ -176,14 +176,11 @@ pub fn layout(receipt: &ReceiptView, ctx: &EscPosCtx) -> Vec<Line> {
         size: Size::Double,
     });
     if receipt.is_delivery {
-        let chan = match receipt.delivery_channel.as_deref() {
-            Some("in_mall") => Some(lab.channel_in_mall.as_str()),
-            Some("outside") => Some(lab.channel_outside.as_str()),
-            _ => None,
-        };
-        let flag = match chan {
-            Some(c) => format!("*** {} — {} ***", lab.delivery, c),
-            None => format!("*** {} ***", lab.delivery),
+        let flag = match receipt.delivery_channel.as_deref() {
+            Some("in_mall") => format!("*** {} — {} ***", lab.delivery, lab.channel_in_mall),
+            Some("outside") => format!("*** {} — {} ***", lab.delivery, lab.channel_outside),
+            Some("pickup") => format!("*** {} ***", lab.pickup),
+            _ => format!("*** {} ***", lab.delivery),
         };
         out.push(bold_center(flag));
     }
