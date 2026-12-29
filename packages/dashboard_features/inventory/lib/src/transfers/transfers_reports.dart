@@ -216,7 +216,7 @@ class InTransitView extends ConsumerWidget {
                 Text(
                   t(
                     'inventory.transfers.missingCost',
-                    args: {'count': '${r.missingCostLines}'},
+                    count: r.missingCostLines,
                   ),
                   style: muted,
                 ),

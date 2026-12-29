@@ -84,7 +84,7 @@ class StepReview extends ConsumerWidget {
         ),
       (
         DraftStep.prices,
-        '${t('choices.review.pricesCount', args: {'count': d.prices.length})}'
+        '${t('choices.review.pricesCount', count: d.prices.length)}'
             '${d.isAmount && a != null ? ' ${egpText(a.pricePerUnit)} $cur / $unit' : ''}',
       ),
       if (inventory)
@@ -101,7 +101,7 @@ class StepReview extends ConsumerWidget {
         ),
       (
         DraftStep.usedOn,
-        t('choices.review.usedOnCount', args: {'count': d.usedOn.length}),
+        t('choices.review.usedOnCount', count: d.usedOn.length),
       ),
     ];
 
