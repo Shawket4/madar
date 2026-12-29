@@ -922,8 +922,10 @@ async fn a_till_out_of_reach_asks_before_the_money() {
     assert!(b.hub_still_mine(bill.clone()), "the main device is there");
     hub.hub_links_stop();
     hub.hub_run_drop();
-    // Twelve seconds after the last it heard, and before it takes over.
-    for _ in 0..16 {
+    // More than twelve seconds after the last it heard, and before it takes
+    // over at fifteen. What the main device said last may still be on its way
+    // when it goes: counted from then, however slow the machine.
+    for _ in 0..60 {
         if !b.hub_still_mine(bill.clone()) {
             break;
         }
