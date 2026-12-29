@@ -43,7 +43,9 @@ NAMES = {
 # Both sides compute these from the same bytes, so the bytes stay.
 SAME_BYTES = ['madar_' + 'kitchen_ns', 'madar_flow__unit', 'madar_flow_track', 'madar-authz-snapshot-v1', 'madar/offline-pin/v2',
               # A device's key, and its branch's list of devices: one side signs, the other checks.
-              'madar-device-key-enroll-v1', 'madar-device-list-v1']
+              'madar-device-key-enroll-v1', 'madar-device-list-v1',
+              # Numbers in the hub's rules, for ids both sides make; their bytes spell these.
+              'madar_hub_quest1', 'madar_hub_act_ke', 'madar_hub_after_']
 # Said first: the service name the edition's core browses for, and words a person could read.
 FIRST = [('_madar._tcp', '_till._tcp'), ('madar-n-', 'till-n-'), ('Only Madar', 'Only support'),
          ('LucideIcons.warehouse', 'LucideIcons.store')]

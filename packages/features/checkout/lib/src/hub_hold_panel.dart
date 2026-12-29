@@ -99,7 +99,7 @@ class HubHoldPanel extends ConsumerWidget {
       HubHold(code: HubRefusal.beingPaid) ||
       HubHold(code: HubRefusal.paymentUnknown) => null,
       // Anything else that was put right meanwhile (a till opened, space made).
-      _ => ('staff.try_again', () => unawaited(notifier.ask())),
+      _ => ('metrics.retry', () => unawaited(notifier.ask())),
     };
     return Column(
       key: const ValueKey('charge.hub'),
