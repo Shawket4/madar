@@ -1460,20 +1460,18 @@ impl MadarCore {
             .ok()
             .flatten()
             .unwrap_or_default();
-        let named = ["open_ticket_key", "open_ticket_id"]
-            .into_iter()
-            .filter_map(|k| ledger::s(&row, k))
-            .map(|k| self.hub_bill_key(k));
-        let mut names = std::iter::once(own.clone()).chain(named);
-        hub.with(|r| names.find(|b| r.node().state().bill(b).is_some()))
-            .unwrap_or(own)
+        let mut names = vec![own.clone()];
+        for named in ["open_ticket_key", "open_ticket_id"] {
+            names.extend(ledger::s(&row, named).map(|k| self.hub_bill_key(k)));
+        }
+        names.retain(|b| hub.with(|r| r.node().state().bill(b).is_some()));
+        names.into_iter().next().unwrap_or(own)
     }
 
-    /// The payments of a sale that still have money to give back, and whether
-    /// each made the sale: a bill two tills were paid for has one sale, and what
+    /// The payments of a sale, what is left of each, and whether it made the sale: a bill two tills were paid for has one sale, and what
     /// the other took is money in its drawer. The server decides it for good;
     /// the sale's own till is the best this device knows.
-    fn hub_payments_left(&self, okey: &str) -> Vec<(madar_hub::PaymentLeft, bool)> {
+    fn hub_payments_of(&self, okey: &str) -> Vec<(madar_hub::PaymentLeft, bool)> {
         let Some(hub) = self.hub_running() else {
             return Vec::new();
         };
@@ -1501,12 +1499,19 @@ impl MadarCore {
                 .as_ref()
                 .and_then(|_| first(true))
                 .or_else(|| first(false));
-            let left = bill.payments_left().into_iter();
-            left.map(|p| {
-                let is = made.as_ref() == Some(&p.payment);
-                (p, is)
-            })
-            .collect()
+            let left = bill.payments_left();
+            let of = |id: &PaymentId| left.iter().find(|p| p.payment == *id).map_or(0, |p| p.left);
+            bill.payments
+                .iter()
+                .map(|(id, view)| {
+                    let payment = madar_hub::PaymentLeft {
+                        payment: id.clone(),
+                        view: view.clone(),
+                        left: of(id),
+                    };
+                    (payment, made.as_ref() == Some(id))
+                })
+                .collect()
         })
     }
 
@@ -1521,18 +1526,21 @@ impl MadarCore {
         if self.hub_or_wait()?.is_none() {
             return Ok(None);
         }
-        let left = self.hub_payments_left(okey);
-        let several = left.len() > 1;
+        let all = self.hub_payments_of(okey);
+        let left = all.iter().filter(|(p, _)| p.left > 0).count();
+        let several = all.len() > 1;
+        // Of one with nothing left the main device says no; unless this very
+        // refund was allowed and nobody here heard it.
         let picked = match named {
-            Some(id) => left.into_iter().find(|(p, _)| p.payment.as_str() == id),
-            None if several => {
+            Some(id) => all.into_iter().find(|(p, _)| p.payment.as_str() == id),
+            None if left > 1 => {
                 return Err(self.hub_error("PICK_PAYMENT", "hub.pick_payment", ""));
             }
-            None => left.into_iter().next(),
+            None => all.into_iter().max_by_key(|(p, _)| (p.left > 0, p.view.at)),
         };
         let Some((p, sale)) = picked else {
             return match named {
-                Some(_) => Err(self.hub_error("REFUND_TOO_BIG", "hub.refund_too_big", "")),
+                Some(_) => Err(self.hub_bill_changed()),
                 None => Ok(None),
             };
         };
@@ -1560,22 +1568,14 @@ impl MadarCore {
         asked: &Asked,
         approval: Option<&ApprovalView>,
     ) -> Result<Gate, CoreError> {
-        let Some(hub) = self.hub_or_wait()? else {
+        if self.hub_or_wait()?.is_none() {
             return Ok(Gate::Go(None));
-        };
+        }
         self.hub_question_first(okey)?;
         self.hub_follow();
         let refund = RefundId::new(refund.to_lowercase());
         let bill = self.hub_bill_of_sale(okey);
-        // Nothing left on any of them: the main device says so.
-        let last = || {
-            hub.with(|r| {
-                let bill = r.node().state().bill(&bill)?;
-                let all = bill.payments.iter();
-                all.max_by_key(|(_, p)| p.at).map(|(id, _)| id.clone())
-            })
-        };
-        let act = match back.map(|b| b.payment.clone()).or_else(last) {
+        let act = match back.map(|b| b.payment.clone()) {
             Some(payment) => AskAct::Refund {
                 refund,
                 bill,
@@ -2592,7 +2592,9 @@ impl MadarCore {
             return Vec::new();
         }
         let okey = self.sale_key(&order_id);
-        let left = self.hub_payments_left(&okey);
+        let mut left = self.hub_payments_of(&okey);
+        left.retain(|(p, _)| p.left > 0);
+        left.sort_by_key(|(p, _)| p.view.at);
         if left.len() < 2 && left.iter().all(|(_, sale)| *sale) {
             return Vec::new();
         }
