@@ -415,6 +415,12 @@ class _FakeBridge implements MadarBridge {
   final List<String> plannedFor = [];
   final List<Map<Symbol, dynamic>> refundsAsked = [];
 
+  /// Another till was allowed to void the sale and never said it did: what the
+  /// person is asked, until they answered. And what was asked of the core.
+  String? unconfirmed;
+  late final bool voidAsked = unconfirmed != null;
+  final List<String> voids = [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #tillFiguresVisible) return !blind;
@@ -438,6 +444,25 @@ class _FakeBridge implements MadarBridge {
         case #decideOrderAct:
           return const ActDecisionView(outcome: 'allow', reason: '');
       }
+    }
+    if (voidAsked && invocation.memberName == #decideOrderAct) {
+      return const ActDecisionView(outcome: 'allow', reason: '');
+    }
+    if (invocation.memberName == #hubVoidAnyway) {
+      voids.add('back: ${invocation.namedArguments[#moneyBack]}');
+      unconfirmed = null;
+      return null;
+    }
+    if (invocation.memberName == #voidOrderApproved) {
+      voids.add('void ${invocation.namedArguments[#reason]}');
+      return unconfirmed == null
+          ? Future<void>.value()
+          : Future<void>.error(
+              MadarError.forbidden(
+                resource: 'HUB_VOID_UNCONFIRMED',
+                action: unconfirmed!,
+              ),
+            );
     }
     if (invocation.memberName == #refundOrderLinesApproved) {
       refundsAsked.add(invocation.namedArguments);
@@ -1452,6 +1477,60 @@ void main() {
     );
     expect(confirm.variant, MadarButtonVariant.danger);
   });
+
+  // A till that died after its void was allowed: the guest is asked about, and
+  // the void goes on with the answer. Turned away from, nothing is voided.
+  for (final (arabic, answer) in [
+    (false, true),
+    (false, false),
+    (true, null),
+  ]) {
+    testWidgets('a void another till never confirmed asks: $answer', (
+      tester,
+    ) async {
+      const words = "Till 2 hasn't confirmed it. Did the guest get it back?";
+      final bridge = _FakeBridge(refunded: false, arabic: arabic)
+        ..unconfirmed = words;
+      String w(String key) => (arabic ? _ar : _en)[key]!;
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'ipad-void-unconfirmed-$answer',
+        then: (t) async {
+          Future<void> frames() async {
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 600));
+            await t.pump(const Duration(milliseconds: 600));
+          }
+
+          await _open(t, 1042);
+          await t.tap(find.widgetWithText(MadarButton, w('history.void_sale')));
+          await frames();
+          await t.tap(find.text(w('void.reason_mistake')));
+          await frames();
+          await t.tap(find.widgetWithText(MadarButton, w('void.confirm')));
+          await frames();
+          expect(find.text(words), findsOneWidget);
+        },
+      );
+      if (answer == null) {
+        Navigator.of(tester.element(find.text(words))).pop();
+      } else {
+        final key = answer ? 'hub.void_yes_back' : 'hub.void_not_back';
+        await tester.tap(find.text(w(key)));
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(words), findsNothing);
+      expect(bridge.voids, [
+        'void mistake',
+        if (answer != null) ...['back: $answer', 'void mistake'],
+      ]);
+    });
+  }
 
   testWidgets('a queued sale says why Void does not apply', (tester) async {
     await _shoot(
