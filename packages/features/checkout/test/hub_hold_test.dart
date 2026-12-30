@@ -352,7 +352,7 @@ void main() {
     final (_, container) = await _open(tester, hub);
     container.read(checkoutProvider.notifier).selectMethod('card');
     await settleCharge(tester);
-    expect(hub.asked, ['charge'], reason: 'not this one\'s yet');
+    expect(hub.asked, ['charge'], reason: "not this one's yet");
     hub.answer!.complete(null);
     await settleCharge(tester);
     expect(hub.asked, ['charge', 'card']);
