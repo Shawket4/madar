@@ -113,6 +113,8 @@ mod hub_hear;
 mod hub_hear_tests;
 #[cfg(test)]
 mod hub_mail_tests;
+#[cfg(test)]
+mod hub_pilot_tests;
 pub mod hub_run;
 #[cfg(test)]
 mod hub_run_tests;
@@ -2257,13 +2259,15 @@ impl MadarCore {
                     .ok()
                     .flatten()
                     .and_then(|row| {
+                        let at = |v: &serde_json::Value| {
+                            let at = v.get("opened_at").and_then(|x| x.as_str());
+                            at.and_then(madar_time::wire::parse_rfc3339)
+                        };
                         // The local row, and the server's copy a queued op keeps beside it.
-                        [Some(&row.raw), row.srv_raw.as_ref()]
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|v| v.get("opened_at").and_then(|x| x.as_str()))
-                            .filter_map(madar_time::wire::parse_rfc3339)
-                            .max()
+                        let here = self
+                            .hub_till_opened(&cmd.till_id)
+                            .or_else(|| at(&row.raw));
+                        here.max(row.srv_raw.as_ref().and_then(at))
                     });
                 let closed = cmd
                     .request
@@ -2347,6 +2351,7 @@ impl MadarCore {
                     .map(|dt| dt > self.corrected_now() + madar_time::Duration::minutes(4))
                     .unwrap_or(false);
                 if !original_is_future
+                    && !self.hub_day_is_wrong(delta)
                     && self.crosses_branch_day(&original, &cmd.request.created_at)
                 {
                     cmd.request.created_at = original;
@@ -2365,15 +2370,7 @@ impl MadarCore {
                 // sale by its client key; once that sale's create has acked, its row
                 // knows the server id — which is what the server looks the void up by.
                 // (Before the ledger this dead-lettered with "order not found".)
-                if let Ok(Some(sid)) = self.store.with_conn(|c| {
-                    use rusqlite::OptionalExtension;
-                    Ok(c.query_row(
-                        "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL AND server_id<>okey",
-                        [&cmd.order_id],
-                        |r| r.get::<_, String>(0),
-                    )
-                    .optional()?)
-                }) {
+                if let Some(sid) = self.server_order_id(&cmd.order_id) {
                     cmd.order_id = sid;
                 }
                 rebase_dopt(&mut cmd.request.voided_at, delta);
@@ -2553,6 +2550,14 @@ impl MadarCore {
                 // that was not, so a refund stamped under a stale skew landed
                 // at the wrong time or was refused as from the future.
                 rebase_dopt(&mut cmd.request.issued_at, delta);
+                // Sold through the shop's main device, and refunded here before
+                // this till's own pull brought it: named as the server knows it.
+                if self.hub_on() {
+                    let id = self.server_order_id(&cmd.request.order_id.to_string());
+                    if let Some(id) = id.and_then(|id| uuid::Uuid::parse_str(&id).ok()) {
+                        cmd.request.order_id = id;
+                    }
+                }
                 (
                     with_approval(
                         serde_json::json!({ "op": "refund_order", "teller_id": teller_id, "request": cmd.request }),
@@ -2670,6 +2675,7 @@ impl MadarCore {
                 rebase_dopt(&mut cmd.request.settled_at, delta);
                 let original_is_future = in_servers_future(&original);
                 if !original_is_future
+                    && !self.hub_day_is_wrong(delta)
                     && self.crosses_branch_day(&original, &cmd.request.settled_at)
                 {
                     cmd.request.settled_at = original;
@@ -3463,16 +3469,58 @@ impl MadarCore {
         }
     }
 
+    /// The server's id of the sale this till calls `okey`, once it knows one.
+    fn server_order_id(&self, okey: &str) -> Option<String> {
+        self.store
+            .with_conn(|c| {
+                use rusqlite::OptionalExtension;
+                Ok(c.query_row(
+                    "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL AND server_id<>okey",
+                    [okey],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+    }
+
     /// Milliseconds to add to a queued timestamp to re-base it from the skew the
     /// device had at enqueue to the fresh skew we hold now (correct-at-sync),
     /// corrected for the wall clock having been CHANGED in between (see
-    /// [`rebase_delta`]).
+    /// [`rebase_in`]).
     fn rebase_delta_ms(&self, item: &store::OutboxItem) -> i64 {
         let now_skew_ms = self
             .clock_skew_secs
             .load(std::sync::atomic::Ordering::Relaxed)
             .saturating_mul(1000);
-        rebase_delta(now_skew_ms, item, now_ms(), dawam::boot_ms())
+        let one_boot = self.hub_same_boot(item);
+        rebase_in(now_skew_ms, item, now_ms(), dawam::boot_ms(), one_boot)
+    }
+
+    /// When this device opened `till`, as its open goes to the server: the row
+    /// shows what the clock said then. Only where the branch has a hub, which
+    /// sends what was done under a wrong clock before anything was answered.
+    fn hub_till_opened(&self, till: &str) -> Option<madar_time::OffsetDateTime> {
+        if !self.hub_on() {
+            return None;
+        }
+        let rows = self.store.queued_after(0, i64::MAX).ok()?;
+        let open = rows
+            .iter()
+            .rev()
+            .find(|r| r.op_type == "open_till" && r.till_id.as_deref() == Some(till))?;
+        let mut at = self.translate_open_till(open).ok()?.request.opened_at;
+        rebase_dopt(&mut at, self.rebase_delta_ms(open));
+        time_compat::api_instant(&at??)
+    }
+
+    /// The day a queued sale carries is not the day it was: the clock was wrong
+    /// by most of one. Said only where the shop has a hub, whose tills tell each
+    /// other the time: a till whose battery was empty sells on the right day,
+    /// whatever its receipts say. Elsewhere the receipt's day stands.
+    fn hub_day_is_wrong(&self, delta_ms: i64) -> bool {
+        delta_ms.saturating_abs() > K_WRONG_DAY_MS && self.hub_on()
     }
 
     /// True if two timestamps fall on DIFFERENT branch-local calendar days — used
@@ -4167,6 +4215,20 @@ const K_WALL_JUMP_NOISE_MS: i64 = 2_000;
 /// skew is known to the second; the server allows five minutes).
 const K_STAMP_SLACK_MS: i64 = 60_000;
 
+/// A clock this far off carries the wrong day, not a sale rung near midnight.
+const K_WRONG_DAY_MS: i64 = 6 * 60 * 60 * 1000;
+
+/// [`rebase_in`] where nobody knows of a restart.
+#[cfg(test)]
+pub(crate) fn rebase_delta(
+    now_skew_ms: i64,
+    item: &store::OutboxItem,
+    wall_now: i64,
+    boot_now: i64,
+) -> i64 {
+    rebase_in(now_skew_ms, item, wall_now, boot_now, false)
+}
+
 /// The re-base for a queued op, sent when the wall clock reads `wall_now` and
 /// the boot clock `boot_now` under the fresh skew `now_skew_ms` (SYNC-U1).
 ///
@@ -4185,17 +4247,21 @@ const K_STAMP_SLACK_MS: i64 = 60_000;
 /// Whatever the clocks did, the op is never stamped more than
 /// [`K_STAMP_SLACK_MS`] after the moment it is sent: it happened before.
 /// Rows from older builds carry no clocks: the skew part and that cap only.
-pub(crate) fn rebase_delta(
+///
+/// `one_boot`: the device was not restarted since `item` was queued, so a move
+/// of the clock is one, however far it went.
+fn rebase_in(
     now_skew_ms: i64,
     item: &store::OutboxItem,
     wall_now: i64,
     boot_now: i64,
+    one_boot: bool,
 ) -> i64 {
     let skew = match item.clock_offset_ms {
         Some(then) => now_skew_ms.saturating_sub(then),
         None => 0,
     };
-    let mut delta = skew.saturating_add(wall_jump_ms(item, wall_now, boot_now));
+    let mut delta = skew.saturating_add(wall_jump_ms(item, wall_now, boot_now, one_boot));
     let stamped = time_compat::api_instant(&item.event_at).map(|t| t.unix_millis());
     if let Some(at) = stamped {
         let sent = wall_now.saturating_add(now_skew_ms);
@@ -4208,7 +4274,7 @@ pub(crate) fn rebase_delta(
 
 /// How far the wall clock was moved between `item`'s enqueue and now, when
 /// that can be told from a reboot (see [`rebase_delta`]); 0 otherwise.
-fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64) -> i64 {
+fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64, one_boot: bool) -> i64 {
     let (Some(wall_then), Some(boot_then)) = (item.enq_wall_ms, item.enq_boot_ms) else {
         return 0;
     };
@@ -4220,7 +4286,7 @@ fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64) -> i64 {
         .saturating_sub(wall_then.saturating_sub(boot_then));
     if jump.abs() < K_WALL_JUMP_NOISE_MS {
         0
-    } else if jump < 0 || jump < boot_then {
+    } else if jump < 0 || one_boot || jump < boot_then {
         jump
     } else {
         0
@@ -13265,12 +13331,13 @@ impl MadarCore {
             .store
             .with_conn(|c| ledger::order_key_for(c, &order_id))?
             .unwrap_or_else(|| order_id.clone());
+        let past = self.hub_overruled(&okey);
         let cmd = orders::VoidOrderCommand {
             order_id: order_id.clone(),
             request,
             void_id: self
                 .hub_on()
-                .then(|| orders::void_name(&okey, &self.lan_device_id())),
+                .then(|| madar_hub::cloud::void_name(&okey, &self.lan_device_id())),
             approval: approval.as_ref().map(approvals::approval_wire),
         };
         let reason_word = cmd.request.reason.clone();
@@ -13283,7 +13350,7 @@ impl MadarCore {
             id: op_id.clone(),
             op_type: "void_order".into(),
             idempotency_key: op_id.clone(),
-            payload: serde_json::to_string(&cmd)?,
+            payload: hub_run::with_past_hub(serde_json::to_string(&cmd)?, past),
             event_at: voided_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&order_id)?,
             user_id,

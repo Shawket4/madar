@@ -16,20 +16,12 @@ use crate::store::Store;
 pub(crate) struct VoidOrderCommand {
     pub order_id: String,
     pub request: models::VoidOrderRequest,
-    /// Which void this is, where the branch has a hub ([`void_name`]).
+    /// Which void this is, where the branch has a hub ([`madar_hub::cloud::void_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub void_id: Option<String>,
     /// A manager's approval (phase 5); absent on every older queued void.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
-}
-
-/// The name of `device`'s void of the sale `okey`: the same however often it is
-/// pressed or sent, and another device's is another one. Two halves of a cut-off
-/// shop can both void a sale, and the server tells their two voids by it.
-pub(crate) fn void_name(okey: &str, device: &str) -> String {
-    let name = format!("void:{}:{}", okey.to_lowercase(), device.to_lowercase());
-    uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, name.as_bytes()).to_string()
 }
 
 /// Outbox payload for a refund. The whole request travels, including the shift

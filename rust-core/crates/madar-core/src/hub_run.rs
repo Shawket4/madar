@@ -88,10 +88,53 @@ const K_SAID_AT: &str = "hub:said_at:";
 const K_PAST: &str = "hub:past:";
 /// What the till knows beside a queued row, until it is in the log.
 pub(crate) const K_FACTS: &str = "hub:facts:";
+/// The boot this device is in, and the last queue row from before it.
+const K_BOOT: &str = "hub:boot";
+
+/// What is only of the branch whose log this device holds: gone when it is put
+/// in another one. A name that ends in a colon is all that begins with it.
+/// Every `hub:` key is here or in [`OF_THE_DEVICE`] (a test sees to it).
+const OF_THE_BRANCH: [&str; 13] = [
+    K_FOLLOWED,
+    K_SESSION,
+    K_WAS_OFF,
+    K_LET_IN,
+    K_TAKING,
+    K_TOOK,
+    K_SAID_AT,
+    K_PAST,
+    K_FACTS,
+    crate::hub_send::K_ANSWERED,
+    crate::hub_ask::K_ASKING,
+    crate::hub_hear::K_ACT,
+    crate::hub_hear::K_HEARD,
+];
+/// What stays: the name of the branch itself, which is written after, what the
+/// server says of the branch it is in now, its key, what an old log still has to
+/// send, and the boot.
+#[cfg(test)]
+const OF_THE_DEVICE: [&str; 5] = [
+    K_BRANCH,
+    K_PULL_PAST,
+    K_BOOT,
+    crate::branch_hub::K_SPOKE,
+    crate::hub_send::K_AFTER,
+];
+
+/// `key`, or what begins it, is on one of the two lists.
+#[cfg(test)]
+pub(crate) fn is_key_dealt_with(key: &str) -> bool {
+    let mut all = OF_THE_BRANCH.iter().chain(&OF_THE_DEVICE);
+    all.any(|k| *k == key)
+}
+
 /// A till closed for someone else, as a queued act (only where a hub is on).
 pub(crate) const FORCE_CLOSE_OP: &str = "force_close_till";
 /// A person a manager let in, as a queued act (only where a hub is on).
 pub(crate) const LET_IN_OP: &str = "record_let_in";
+/// Two of [`HUB_REFUSED`]: a void the shop had, and one nobody confirmed.
+const HUB_SALE_VOIDED: &str = "HUB_SALE_VOIDED";
+const VOID_UNCONFIRMED: &str = "HUB_VOID_UNCONFIRMED";
 /// How a refusal by the main device begins, for the app (`CoreError::Forbidden`).
 pub const HUB_REFUSED: &str = "HUB_";
 
@@ -141,6 +184,22 @@ pub(crate) struct Running {
     news: Mutex<Vec<News>>,
     hearing: Mutex<()>,
     starting: Mutex<()>,
+    /// Sales another device was allowed to void and never said it did, by their
+    /// key: the void asked for here, and once the person asked the guest, whether
+    /// they had their money back.
+    unconfirmed: Mutex<BTreeMap<String, (EventId, Option<Overruled>)>>,
+    /// The last queue row from before this boot, once looked up.
+    boot_from: std::sync::OnceLock<i64>,
+    /// What this device wrote down before it knew the time is put right.
+    knows_time: AtomicBool,
+}
+
+#[derive(Clone, Debug)]
+struct Overruled {
+    /// The guest had their money already.
+    money_back: bool,
+    /// The device that was allowed to void it.
+    by: String,
 }
 
 impl Running {
@@ -164,6 +223,8 @@ impl Running {
         lock(&self.differs).clear();
         lock(&self.pins).clear();
         lock(&self.news).clear();
+        lock(&self.unconfirmed).clear();
+        self.knows_time.store(false, Ordering::SeqCst);
         *lock(&self.shown) = None;
         self.sending.stop();
         self.questions.stop();
@@ -295,6 +356,12 @@ impl Clock for Here {
         }
         up_ms()
     }
+
+    fn is_sure(&self) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|core| core.api.clock_is_sure())
+    }
 }
 
 /// Ms since some moment in the past, the device's sleep counted. Nobody can set
@@ -391,6 +458,7 @@ impl App for Here {
             // Shown outside the rules, which this must not call back.
             News::Acts(_) | News::Said(_) => lock(&core.hub.running.news).push(news),
             News::Pin { .. } => {}
+            News::Time { now_ms } => core.hub_told_time(now_ms),
         }
     }
 
@@ -485,18 +553,13 @@ impl MadarCore {
             self.hub_drop_cut_copies();
             let new = self.store.with_tx(|tx| {
                 sqlite::forget(tx).map_err(store_error)?;
-                tx.execute(
-                    "DELETE FROM kv WHERE k LIKE 'hub:taking:%' OR k LIKE 'hub:facts:%' \
-                     OR k LIKE 'hub:answered:%' \
-                     OR k LIKE 'hub:act:%' \
-                     OR k LIKE 'hub:past:%' \
-                     OR k LIKE 'hub:took:%' \
-                     OR k LIKE 'hub:said_at:%' \
-                     OR k LIKE 'hub:heard:%' \
-                     OR k LIKE 'hub:let_in:%' \
-                     OR k IN (?1, ?2, ?3)",
-                    [K_FOLLOWED, K_SESSION, K_WAS_OFF],
-                )?;
+                for key in OF_THE_BRANCH {
+                    tx.execute(
+                        "DELETE FROM kv WHERE k = ?1 \
+                         OR (?1 LIKE '%:' AND substr(k, 1, length(?1)) = ?1)",
+                        [key],
+                    )?;
+                }
                 Ok(())
             });
             if new.is_err() || self.store.kv_put(K_BRANCH, &branch).is_err() {
@@ -504,6 +567,7 @@ impl MadarCore {
             }
         }
         self.hub_on_again();
+        self.hub_boot_from();
         self.hub_sweep_said();
         // Weeks away: what it remembers of the shop is of no use.
         let now = self.corrected_now_ms();
@@ -676,6 +740,10 @@ impl MadarCore {
             hub.with(|r| r.set_people(people));
         }
         hub.with(Run::tick);
+        let sure = self.api.clock_is_sure();
+        if self.hub.running.knows_time.swap(sure, Ordering::SeqCst) != sure && sure {
+            self.hub_mend(&hub);
+        }
         let _ = self.hub_asker(&hub, false);
         lock(&self.hub.running.pins)
             .retain(|_, (_, at)| now >= *at && now.saturating_sub(*at) < PIN_KEPT_MS);
@@ -869,6 +937,84 @@ impl MadarCore {
         }
     }
 
+    /// This device knows more than when it wrote its waiting acts into the log:
+    /// the time, if nobody could tell it then, or the server's id of a sale. As
+    /// without a hub, where a row is put right when it is sent.
+    pub(crate) fn hub_mend(&self, hub: &Shared) {
+        if !self.api.clock_is_sure() {
+            return;
+        }
+        for row in self.store.pending().unwrap_or_default() {
+            if !self.hub_takes(&row) {
+                continue;
+            }
+            let Ok((envelope, _)) = self.replay_envelope(&row) else {
+                continue;
+            };
+            let Some(act) = self.hub_act_id(&row, &envelope) else {
+                continue;
+            };
+            let at = self.hub_done_at(&row);
+            if let Err(why) = hub.with(|r| r.mend(&act, &envelope, at)) {
+                // Its disk is full: the next pass says it.
+                self.push_diag("warn", format!("hub: {} not mended: {why:?}", row.op_type));
+                return;
+            }
+        }
+    }
+
+    /// Another device of the shop knows the time, and this one does not.
+    fn hub_told_time(&self, now_ms: i64) {
+        let wall = madar_time::OffsetDateTime::now_utc().unix_millis();
+        let skew = now_ms.saturating_sub(wall).div_euclid(1_000);
+        self.api.clock_from_peer(skew);
+        let _ = self.store.kv_put("clock_skew_secs", &skew.to_string());
+    }
+
+    /// The last queue row from before the boot the device is in. Where the
+    /// system does not name its boot, from before the hub first ran in this
+    /// process.
+    fn hub_boot_from(&self) -> i64 {
+        *self.hub.running.boot_from.get_or_init(|| {
+            let last = self
+                .store
+                .with_conn(|c| {
+                    Ok(
+                        c.query_row("SELECT COALESCE(MAX(seq), 0) FROM outbox", [], |r| {
+                            r.get::<_, i64>(0)
+                        })?,
+                    )
+                })
+                .unwrap_or(i64::MAX);
+            let Ok(boot) = std::fs::read_to_string("/proc/sys/kernel/random/boot_id") else {
+                return last;
+            };
+            let boot = boot.trim();
+            let held = self.store.kv_get(K_BOOT).ok().flatten();
+            let from = held.as_deref().and_then(|h| h.split_once('|'));
+            if let Some(from) = from.filter(|(b, _)| *b == boot) {
+                return from.1.parse().unwrap_or(last);
+            }
+            let _ = self.store.kv_put(K_BOOT, &format!("{boot}|{last}"));
+            last
+        })
+    }
+
+    /// `row` was queued since the device was switched on, for sure. Only looked
+    /// at where the branch has a hub.
+    pub(crate) fn hub_same_boot(&self, row: &OutboxItem) -> bool {
+        self.hub_on() && row.seq > self.hub_boot_from()
+    }
+
+    /// The device was put in another branch since its log was written.
+    pub(crate) fn hub_left_its_branch(&self) -> bool {
+        let of = self.store.kv_get(K_BRANCH).ok().flatten();
+        match (of, self.bound_branch()) {
+            (Some(of), Some(now)) => !of.eq_ignore_ascii_case(&now),
+            _ => false,
+        }
+    }
+
     /// Something else changes waiting rows of the queue: not while they are
     /// being read into the log.
     pub(crate) fn hub_not_following(&self) -> Option<MutexGuard<'_, ()>> {
@@ -965,7 +1111,7 @@ impl MadarCore {
         };
         let logged = self
             .store
-            .with_conn(|c| Ok(sqlite::act_at(c, &act)))
+            .with_conn(|c| Ok(sqlite::act_at(c, &act, self.api.clock_is_sure())))
             .ok()
             .flatten();
         // Said once, it stays: a later answer of the server's clock must not make
@@ -1424,6 +1570,12 @@ impl MadarCore {
         match self.hub_before(key) {
             Before::Done => None,
             Before::Asked(AskAct::VoidSale { void, .. }) => Some(void),
+            // Over the main device's no: the same, or a manager's word for it
+            // would have to be given again.
+            Before::Nothing if lock(&self.hub.running.unconfirmed).contains_key(key) => {
+                let held = lock(&self.hub.running.unconfirmed);
+                held.get(key).map(|(void, _)| void.clone())
+            }
             _ => Some(EventId::new(uuid::Uuid::new_v4().to_string())),
         }
     }
@@ -1489,13 +1641,67 @@ impl MadarCore {
         let Some(void) = self.hub_sale_void_id(&key) else {
             return Ok(Gate::Done);
         };
+        let anyway = lock(&self.hub.running.unconfirmed)
+            .get(&key)
+            .is_some_and(|(_, over)| over.is_some());
         let act = AskAct::VoidSale {
-            void,
+            void: void.clone(),
             sale: SaleId::new(okey.to_lowercase()),
             reason: reason.to_string(),
             of: made.map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment)),
+            anyway,
         };
-        self.hub_ask_first(&key, act, true, asked, approval).await
+        let gate = self.hub_ask_first(&key, act, true, asked, approval).await;
+        let mut held = lock(&self.hub.running.unconfirmed);
+        match &gate {
+            Err(CoreError::Forbidden { resource, .. }) if resource == VOID_UNCONFIRMED => {
+                held.insert(key, (void, None));
+            }
+            // Not asked yet, or not heard: what the person said stands.
+            Err(CoreError::Forbidden { resource, .. }) if resource != HUB_SALE_VOIDED => {}
+            _ => {
+                held.remove(&key);
+            }
+        }
+        gate
+    }
+
+    /// The person asked the guest about a void another device was allowed and
+    /// never confirmed: what the envelope of the void made here says of it, for
+    /// the owner.
+    pub(crate) fn hub_overruled(&self, okey: &str) -> Option<Value> {
+        if !self.hub_on() {
+            return None;
+        }
+        let key = format!("void-sale:{okey}");
+        let over = lock(&self.hub.running.unconfirmed).get(&key)?.1.clone()?;
+        let words = if over.money_back {
+            "hub.void_had_money"
+        } else {
+            "hub.void_no_money"
+        };
+        Some(past_hub(
+            "other",
+            Some(self.hub_words(words, &over.by)),
+            None,
+        ))
+    }
+
+    /// See [`MadarCore::hub_void_anyway`].
+    fn hub_overrule(&self, okey: &str, money_back: bool) {
+        let by = self.hub_running().and_then(|hub| {
+            let now = self.corrected_now_ms();
+            let sale = SaleId::new(okey.to_lowercase());
+            hub.with(|r| madar_hub::asks::unconfirmed(r.node().ledger(), &sale, now))
+        });
+        let by = match by {
+            Some(by) => self.hub_device_name(&by),
+            None => self.hub_words("hub.another_device", ""),
+        };
+        let mut held = lock(&self.hub.running.unconfirmed);
+        if let Some((_, over)) = held.get_mut(&format!("void-sale:{okey}")) {
+            *over = Some(Overruled { money_back, by });
+        }
     }
 
     /// The id of this very refund at an earlier press that was never answered:
@@ -2399,6 +2605,11 @@ impl MadarCore {
                 detail: self.hub_words("sync.err_order_refunded", ""),
             },
             Refusal::SaleVoided => self.hub_error("SALE_VOIDED", "hub.sale_voided", ""),
+            Refusal::VoidUnconfirmed { device } => self.hub_error(
+                "VOID_UNCONFIRMED",
+                "hub.void_unconfirmed",
+                &self.hub_device_name(device),
+            ),
             _ => self.hub_error("REFUSED", "hub.refused", ""),
         }
     }
@@ -2846,6 +3057,14 @@ impl MadarCore {
                 || counter.is_some_and(madar_hub::kitchen::SaleView::undone_twice)
         });
         twice.then(|| self.hub_words("hub.given_back_twice", ""))
+    }
+
+    /// "Till 2 was allowed to void this sale and hasn't confirmed it. Did the
+    /// guest get the money back?" (`HUB_VOID_UNCONFIRMED`), answered. The next
+    /// void of the sale goes over the main device's no, is booked, and the owner
+    /// is told which it was.
+    pub fn hub_void_anyway(&self, order_id: String, money_back: bool) {
+        self.hub_overrule(&self.sale_key(&order_id), money_back);
     }
 
     /// "Paid on Till 2. Did you take this money too?" Yes: it is booked as it was

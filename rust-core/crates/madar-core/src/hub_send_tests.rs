@@ -88,13 +88,13 @@ fn acts(stub: &Stub) -> Vec<HubAct> {
     seen.into_values().collect()
 }
 
-fn of(stub: &Stub, op: &str) -> Vec<HubAct> {
+pub(crate) fn of(stub: &Stub, op: &str) -> Vec<HubAct> {
     let all = acts(stub).into_iter();
     all.filter(|a| a.envelope["op"] == op).collect()
 }
 
 /// Rows of `core` still in its queue, whatever they wait for.
-fn waiting(core: &MadarCore) -> Vec<String> {
+pub(crate) fn waiting(core: &MadarCore) -> Vec<String> {
     let rows = core.store.pending().unwrap();
     rows.into_iter().map(|r| r.op_type).collect()
 }

@@ -29,8 +29,9 @@ pub const DEFAULT_LINK_PORT: u16 = 47602;
 
 /// The hub version this app goes by: everything between the devices through
 /// the shop's log, nothing by the old relay. The branch cannot be switched on
-/// while one of its devices says less.
-const HUB_VERSION: u32 = 1;
+/// while one of its devices says less. 2: a sale is voided once in the shop, and
+/// a void names itself.
+const HUB_VERSION: u32 = 2;
 /// The key and the version last given to the server.
 pub(crate) const K_SPOKE: &str = "hub:spoke";
 

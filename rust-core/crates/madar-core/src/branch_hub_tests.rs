@@ -214,7 +214,7 @@ async fn preparing_makes_the_key_and_nothing_else() {
     let own = core.hub_own().unwrap();
     let key = own.key().unwrap().public();
     assert_eq!(sent[0].json()["public_key"], key.to_string());
-    assert_eq!(sent[0].json()["speaks"], 1);
+    assert_eq!(sent[0].json()["speaks"], 2);
     let proof = sent[0].json()["proof"].as_str().unwrap().to_string();
     assert!(key.proves(&core.lan_device_id(), &proof));
     assert_eq!(core.hub_link_port(), None, "preparing opens no link");
@@ -245,6 +245,14 @@ async fn a_listed_device_says_once_that_its_app_goes_by_the_hub() {
     core.hub_refresh_list().await;
     core.hub_refresh_list().await;
     assert_eq!(stub.requests("/devices/me/hub-key").len(), sent + 1);
+    // Updated from an app that spoke the older way: once more.
+    let old = format!("{key}:1");
+    core.store.kv_put(crate::branch_hub::K_SPOKE, &old).unwrap();
+    core.hub_refresh_list().await;
+    core.hub_refresh_list().await;
+    let all = stub.requests("/devices/me/hub-key");
+    assert_eq!(all.len(), sent + 2);
+    assert_eq!(all.last().unwrap().json()["speaks"], 2);
 }
 
 /// On: the device is on the network and linked with nobody signed in, and a

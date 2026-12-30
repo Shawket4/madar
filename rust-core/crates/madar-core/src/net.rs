@@ -78,6 +78,12 @@ pub struct ApiClient {
     /// `TimeUtils.updateFromHeaders`), so `corrected_now` stays aligned to the
     /// server clock between heartbeats — not just on the ping/login.
     clock_skew: Arc<std::sync::atomic::AtomicI64>,
+    /// The device's clock less its time since boot when somebody who knows last
+    /// said what time it is (`i64::MIN`: nobody since the app started). While
+    /// the two still differ by the same, nobody has touched the clock.
+    clock_heard: std::sync::atomic::AtomicI64,
+    /// It was another device of the shop that said it.
+    clock_told: std::sync::atomic::AtomicBool,
     /// This build understands the server's "update required" (`updates.rs`):
     /// every call says so in `X-Madar-Capabilities`, so the server may answer
     /// it 426 instead of only a header.
@@ -122,6 +128,8 @@ impl ApiClient {
             stream_http: RwLock::new(stream_http),
             bearer: Arc::new(RwLock::new(None)),
             clock_skew,
+            clock_heard: std::sync::atomic::AtomicI64::new(i64::MIN),
+            clock_told: std::sync::atomic::AtomicBool::new(false),
             upgrade_capable: std::sync::atomic::AtomicBool::new(false),
         })
     }
@@ -177,9 +185,54 @@ impl ApiClient {
                 server_epoch.saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp());
             // Clamp so one bogus/proxy `Date` header can't poison the shared skew
             // (or overflow the ×1000 ms math that re-bases queued timestamps).
+            let skew = self.note_clock_heard(skew);
             self.clock_skew
-                .store(clamp_skew(skew), std::sync::atomic::Ordering::Relaxed);
+                .store(skew, std::sync::atomic::Ordering::Relaxed);
         }
+    }
+
+    /// The server said the time, and this device's clock is `skew` seconds
+    /// behind it: how far it is taken to be. One too far off to be believed says
+    /// nothing, and does not undo what another device of the shop told this one.
+    fn note_clock_heard(&self, skew: i64) -> i64 {
+        use std::sync::atomic::Ordering::Relaxed;
+        let taken = clamp_skew(skew);
+        if taken == skew {
+            self.clock_heard.store(clock_origin_ms(), Relaxed);
+            self.clock_told.store(false, Relaxed);
+        } else if self.clock_told.load(Relaxed) && self.clock_is_sure() {
+            return self.clock_skew.load(Relaxed);
+        }
+        taken
+    }
+
+    /// Nobody knows better than this clock, as it is corrected now.
+    #[cfg(test)]
+    pub(crate) fn clock_as_it_is(&self) {
+        self.clock_heard
+            .store(clock_origin_ms(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Another device of the shop said the time: `skew_secs` from this clock.
+    pub(crate) fn clock_from_peer(&self, skew_secs: i64) {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.clock_skew.store(skew_secs, Relaxed);
+        self.clock_heard.store(clock_origin_ms(), Relaxed);
+        self.clock_told.store(true, Relaxed);
+    }
+
+    /// The corrected clock is right for sure: the time was heard since the app
+    /// started, and nobody changed the device's clock since.
+    pub(crate) fn clock_is_sure(&self) -> bool {
+        let heard = self.clock_heard.load(std::sync::atomic::Ordering::Relaxed);
+        heard != i64::MIN && clock_origin_ms().abs_diff(heard) < 2_000
+    }
+
+    /// As at a start: nobody has said the time.
+    #[cfg(test)]
+    pub(crate) fn forget_clock(&self) {
+        self.clock_heard
+            .store(i64::MIN, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The current request client (cheap `Arc` clone).
@@ -711,10 +764,9 @@ impl ApiClient {
             .and_then(|v| v.to_str().ok())
             .and_then(parse_http_date)
             .map(|server_epoch| {
-                clamp_skew(
-                    server_epoch
-                        .saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp()),
-                )
+                let skew = server_epoch
+                    .saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp());
+                self.note_clock_heard(skew)
             });
         Ok(skew)
     }
@@ -1384,6 +1436,12 @@ pub(crate) fn extract_error_message(body: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// The device's clock less its time since boot: the same for as long as nobody
+/// sets the clock and the device is not restarted.
+fn clock_origin_ms() -> i64 {
+    madar_time::wire::unix_millis(madar_time::OffsetDateTime::now_utc()) - crate::dawam::boot_ms()
 }
 
 /// Plausible bound for server-vs-device clock skew (seconds). A `Date` header
