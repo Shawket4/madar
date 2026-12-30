@@ -442,7 +442,7 @@ impl MadarCore {
         self.hub_unfinished_now()
             .into_iter()
             .all(|(amount, intent)| {
-                self.hub_keep_asking(&StillAsked {
+                self.hub_write_question(&StillAsked {
                     intent,
                     amount,
                     not_given_by: None,
@@ -451,7 +451,7 @@ impl MadarCore {
             })
     }
 
-    fn hub_keep_asking(&self, still: &StillAsked) -> CoreResult<()> {
+    fn hub_write_question(&self, still: &StillAsked) -> CoreResult<()> {
         let key = format!("{K_ASKING}{}", still.intent.key);
         self.store.kv_put(&key, &serde_json::to_string(still)?)
     }
@@ -539,7 +539,7 @@ impl MadarCore {
             return Ok(());
         }
         if !gave {
-            self.hub_keep_asking(&StillAsked {
+            self.hub_write_question(&StillAsked {
                 not_given_by: Some(self.session_parts()?.user_id.to_lowercase()),
                 ..still
             })?;
