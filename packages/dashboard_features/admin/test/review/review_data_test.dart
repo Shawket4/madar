@@ -41,6 +41,7 @@ void main() {
       expect(reasonTone('author_not_on_device'), DashTone.danger);
       expect(reasonTone('discarded'), DashTone.danger);
       expect(reasonTone('value_unknown'), DashTone.warning);
+      expect(reasonTone('refund_over_payment'), DashTone.warning);
       expect(reasonTone('something_else'), DashTone.neutral);
     });
 
@@ -106,10 +107,43 @@ void main() {
           'access.review.detail.approvedBy {name: Mona}',
         ],
       );
+      expect(
+        lines(
+          flag('refund_over_payment', {
+            'why': 'voided_twice',
+            'ticket_ref': 'T-12',
+            'amount_minor': 900,
+            'left_minor': 0,
+          }),
+        ),
+        [
+          'access.review.detail.whyTwice.voided_twice {}',
+          'access.review.detail.bill {bill: T-12}',
+          'access.review.detail.givenBack {amount: EGP 900}',
+          'access.review.detail.leftOfPayment {amount: EGP 0}',
+        ],
+      );
+      expect(
+        lines(flag('refund_over_payment', {'why': 'new', 'known': false})),
+        ['access.review.detail.unknownPayment {}'],
+      );
       // Missing figures say nothing; they never fail.
       expect(lines(flag('bill_mismatch', {'server_total': 'x'})), isEmpty);
       expect(lines(flag('author_not_on_device', {})), isEmpty);
       expect(lines(flag('stale_snapshot', {'anything': 1})), isEmpty);
+    });
+
+    test('a flag opens its sale only by a real id', () {
+      const id = '0b7f3c1e-5a52-4a5e-9a51-1c0f7d2f3a10';
+      expect(flagSale({'order_id': id}), id);
+      for (final d in [
+        <String, Object?>{},
+        {'order_id': null},
+        {'order_id': 'x'},
+        {'order_id': 7},
+      ]) {
+        expect(flagSale(d), isNull);
+      }
     });
 
     test('ADM-REV-008 a staff-drink detail has words and a tone', () {

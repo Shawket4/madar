@@ -38,6 +38,8 @@ DashTone reasonTone(String reason) => switch (reason) {
   'discarded' => DashTone.danger,
   // A waste the server could not value, approved for the till's figure.
   'value_unknown' => DashTone.warning,
+  // More was given back than was left of the payment.
+  'refund_over_payment' => DashTone.warning,
   _ => DashTone.neutral,
 };
 
@@ -111,8 +113,46 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
       if (approver != null)
         (key: 'access.review.detail.approvedBy', args: {'name': approver}),
     ],
+    'refund_over_payment' => [
+      // A newer server's word is left out, not shown as a key.
+      if (_whyTwice.contains(str('why')))
+        (key: 'access.review.detail.whyTwice.${str('why')}', args: const {}),
+      if (str('ticket_ref') != null)
+        (key: 'access.review.detail.bill', args: {'bill': str('ticket_ref')}),
+      if (minor('amount_minor') != null)
+        (
+          key: 'access.review.detail.givenBack',
+          args: {'amount': money(minor('amount_minor')!)},
+        ),
+      if (minor('left_minor') != null)
+        (
+          key: 'access.review.detail.leftOfPayment',
+          args: {'amount': money(minor('left_minor')!)},
+        )
+      else if (d['known'] == false)
+        (key: 'access.review.detail.unknownPayment', args: const {}),
+    ],
     _ => const [],
   };
+}
+
+/// How a sale's money came to go back twice (`flag-detail.ts` `WHY_TWICE`).
+const Set<String> _whyTwice = {
+  'voided_twice',
+  'voided_after_refund',
+  'refunded_after_void',
+  'refunded_twice',
+};
+
+final RegExp _uuid = RegExp(
+  r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+  caseSensitive: false,
+);
+
+/// The sale a flag's details name, to open it (`flagSale`); null for none.
+String? flagSale(Map<String, Object?> details) {
+  final id = details['order_id'];
+  return id is String && _uuid.hasMatch(id) ? id : null;
 }
 
 /// Every detail a replay path writes that we have words for, with its tone:
