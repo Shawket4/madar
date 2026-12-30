@@ -621,6 +621,47 @@ async fn a_question_outlives_the_hub() {
     }
 }
 
+/// The disk is full at the very moment the hub is switched off, with "did you
+/// give it back?" on the screen: the answer is booked all the same, or said to
+/// have failed. Never taken in silence.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_is_never_taken_and_forgotten() {
+    let stub = busy_server().await;
+    let (a, _) = alone(&stub).await;
+    may(&a, TELLER, &[Act::Refund]);
+    let sale = "00000000-0000-0000-0000-0000000000e6".to_string();
+    counter_sale(&a, &sale);
+    full(&a, true);
+    let refund = a.refund_order(
+        sale.clone(),
+        1_000,
+        "cash".into(),
+        "customer_request".into(),
+        None,
+    );
+    assert!(refund.await.is_err(), "allowed, and not written here");
+    full(&a, false);
+    killed(&a).await;
+    let on_screen = a.hub_unfinished().remove(0).key;
+    let sql = |sql: &str| a.store.with_conn(|c| Ok(c.execute_batch(sql)?)).unwrap();
+    sql(
+        "CREATE TRIGGER no_room BEFORE INSERT ON kv WHEN NEW.k LIKE 'hub:asking:%' \
+         BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    let key = a.hub_own().unwrap().key().unwrap().public();
+    let off = list_of(3, false, &[(&a, Some(key))], Standing::Fixed);
+    bundle(&a, Some(off)).await;
+    assert!(a.hub_running().is_none());
+    full(&a, true);
+    assert!(a.hub_finish(on_screen.clone(), true).is_err(), "still full");
+    full(&a, false);
+    sql("DROP TRIGGER no_room");
+    for _ in 0..2 {
+        a.hub_finish(on_screen.clone(), true).unwrap();
+        assert_eq!(queued(&a, "refund_order").len(), 1, "booked, once");
+    }
+}
+
 /// Two tills were paid for one bill. The person says which payment is given
 /// back; the other till's leaves that till's drawer and is no refund of the
 /// sale.

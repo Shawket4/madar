@@ -389,7 +389,12 @@ impl MadarCore {
         let still = self.hub_still_asked().into_iter();
         let still = still.filter(|s| s.not_given_by.is_none());
         let mut left: Vec<(i64, Intent)> = still.map(|s| (s.amount, s.intent)).collect();
-        left.extend(self.hub_unfinished_now());
+        for now in self.hub_unfinished_now() {
+            // One that could be written down beside one that could not: once.
+            if left.iter().all(|(_, i)| i.key != now.1.key) {
+                left.push(now);
+            }
+        }
         left.into_iter()
             .filter_map(|(amount, intent)| {
                 let asked: Asked = serde_json::from_value(intent.keep).ok()?;
@@ -511,7 +516,27 @@ impl MadarCore {
             return self.hub_answer_still(still, gave);
         }
         let Some(hub) = self.hub_or_wait()? else {
-            return Ok(());
+            // Asked while the hub ran, and there was no room to write that down
+            // when it was switched off: what was asked is still on the disk.
+            // A shop that never had a hub has no such table.
+            let kept = self.store.with_conn(|c| {
+                if c.table_exists(None, "hub_intent")? {
+                    sqlite::intents(c).map_err(store_error)
+                } else {
+                    Ok(Vec::new())
+                }
+            })?;
+            return match kept.into_iter().find(|i| i.key == key) {
+                Some(intent) => {
+                    let still = StillAsked {
+                        intent,
+                        amount: 0,
+                        not_given_by: None,
+                    };
+                    self.hub_answer_still(still, gave)
+                }
+                None => Ok(()),
+            };
         };
         let _one = lock(&self.hub.running.asking.one);
         let all = hub.with(|r| r.unfinished());
@@ -547,8 +572,12 @@ impl MadarCore {
             self.store.emit_changes([changes::ORDERS, changes::REFUNDS]);
             return Ok(());
         }
+        let key = still.intent.key;
         let asked: Asked = serde_json::from_value(still.intent.keep)?;
-        self.hub_write(&asked, Some(&still.intent.key))?;
+        self.hub_write(&asked, Some(&key))?;
+        if let Some(hub) = self.hub_running() {
+            hub.with(|r| r.intent_done(&key));
+        }
         self.hub_finished(&asked, None)
     }
 
