@@ -59,6 +59,7 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
 
   late DateTime Function() _now;
   ConnectionCheck? _checker;
+  void Function({required bool signedIn, required bool online})? _onCore;
   Timer? _beat;
   Timer? _dwellTimer;
   DateTime? _lastBeat;
@@ -114,8 +115,16 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
   }
 
   /// The app installs its connection check here at boot.
-  // ignore: use_setters_to_change_properties
-  void registerChecker(ConnectionCheck check) => _checker = check;
+  /// [onCore] hears of what no check has to be running for: the core going
+  /// offline by itself, on a send that got no answer, and a person signing in
+  /// (offline too) or out.
+  void registerChecker(
+    ConnectionCheck check, {
+    void Function({required bool signedIn, required bool online})? onCore,
+  }) {
+    _checker = check;
+    _onCore = onCore;
+  }
 
   /// Ask the app for a check, without waiting. Debounced unless [force].
   void requestCheck({bool force = false}) {
@@ -242,7 +251,8 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
     }
     final session = signedIn ?? prev.signedIn;
     final had = _hadSession;
-    if (!atBuild && had != null && had != session) {
+    final signed = !atBuild && had != null && had != session;
+    if (signed) {
       // A sign-in answered the question itself (online, or the offline PIN
       // fallback); a sign-out leaves nothing to know.
       _evidence = session;
@@ -292,6 +302,7 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
     }
 
     if (sync == null) {
+      if (signed) _onCore?.call(signedIn: session, online: prev.isOnline);
       // The core could not answer: the last honest reading stands.
       return prev.copyWith(
         signedIn: session,
@@ -304,7 +315,11 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
     // A flip of the core's own flag is evidence: the core flips only on a
     // real request's outcome.
     if (_coreOnline != null && _coreOnline != sync.online) _evidence = true;
+    final wentOffline = (_coreOnline ?? false) && !sync.online;
     _coreOnline = sync.online;
+    if (signed || (wentOffline && session)) {
+      _onCore?.call(signedIn: session, online: sync.online);
+    }
 
     final target = !session
         ? ServerReach.unknown

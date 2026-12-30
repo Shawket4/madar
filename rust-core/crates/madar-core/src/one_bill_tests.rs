@@ -254,6 +254,36 @@ async fn a_no_ends_the_doubt() {
     pay(&core, &bill, &till, CASH).await;
 }
 
+/// The core's half of a till that stays offline with work queued: a lost answer
+/// turns it offline, and then it sends nothing by itself, though the bill is
+/// due and reads work. The app's check is what brings it back, and everything
+/// goes, once.
+#[tokio::test]
+async fn after_a_lost_answer_the_queue_waits_for_a_check() {
+    let (world, _stub, core, till, mine, _) = unanswered(1_000).await;
+    pay(&core, &mine, &till, CASH).await;
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    let online = || core.current_session().is_some_and(|s| s.online);
+    // Sends get no answer, reads do.
+    for _ in 0..4 {
+        let _ = core.store.clear_network_backoff();
+        let _ = core.drain_outbox().await;
+    }
+    assert!(!online(), "the lost answers alone turned it offline");
+    world.lose.lock().unwrap().clear();
+    let _ = core.store.clear_network_backoff();
+    assert!(!online());
+    let sent = || world.applied.lock().unwrap().len();
+    let before = sent();
+    // Every wake the pump has by itself: a write, a due time.
+    core.wake_pump();
+    tokio::time::sleep(std::time::Duration::from_millis(2_000)).await;
+    assert_eq!(sent(), before, "offline it sends nothing by itself");
+    assert!(core.probe_connectivity().await);
+    flush(&core).await;
+    paid_once(&world, &core, 17_100).await;
+}
+
 // ── Money taken twice ───────────────────────────────────────────────────────
 
 async fn another(stub: &Stub) -> Arc<MadarCore> {
