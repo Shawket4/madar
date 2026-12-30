@@ -444,6 +444,71 @@ async fn a_managers_word_is_good_for_the_void_over_the_no() {
     assert!(reason.contains("said they had the money back"), "{reason}");
 }
 
+/// The money of a void comes out of the drawer of whoever hands it over. The
+/// server hears which that was, and both drawers show it at once: the void took
+/// the cash out of the sale's, where it still is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_void_says_which_drawer_paid() {
+    for (sales_till, expected) in [("open", 2), ("closed", 1), ("own", 0)] {
+        let stub = server(Arc::default()).await;
+        let (a, t) = alone(&stub).await;
+        may(&a, TELLER, &[Act::VoidSale]);
+        ring(&a, 5_000, CASH, 5_000).await;
+        let sale = sales(&a).remove(0).0;
+        let other = "00000000-0000-0000-0000-0000000000d1";
+        if sales_till != "own" {
+            let row = json!({ "id": other, "branch_id": crate::testkit::BRANCH, "teller_id": "x",
+                "teller_name": "Mona", "status": sales_till, "opening_cash": 0,
+                "opened_at": "2026-12-01T08:00:00Z" });
+            let write = |c: &rusqlite::Connection| {
+                use crate::ledger::{write_row, Origin, T_TILL};
+                write_row(c, T_TILL, other, &row, Origin::Local, None)?;
+                c.execute("UPDATE ledger_orders SET till_id = ?1", [other])?;
+                Ok(())
+            };
+            a.store.with_conn(write).unwrap();
+        }
+        void(&a, &sale).await.unwrap();
+        let sent = queued(&a, "void_order").remove(0);
+        assert_eq!(sent["till_id"], json!(t));
+        let id = uuid::Uuid::parse_str(sent["void_id"].as_str().unwrap()).unwrap();
+        let read = |c: &rusqlite::Connection| {
+            let mut q =
+                c.prepare("SELECT ckey, till_id, amount FROM ledger_cash ORDER BY amount")?;
+            let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            Ok(rows.collect::<Result<Vec<(String, String, i64)>, _>>()?)
+        };
+        let cash = a.store.with_conn(read).unwrap();
+        // The server's own keys (MadarRust `refunds::named`).
+        let key = |leg: &str| uuid::Uuid::new_v5(&id, leg.as_bytes()).to_string();
+        let both = [
+            (key("paid_from"), t.clone(), -5_700),
+            (key("still_in"), other.to_string(), 5_700),
+        ];
+        assert_eq!(cash, both[..expected], "{sales_till}");
+        // Thrown away, it moved nothing.
+        let dead = "UPDATE outbox SET status = 'dead' WHERE op_type = 'void_order' RETURNING id";
+        let op: String = a
+            .store
+            .with_conn(|c| Ok(c.query_row(dead, [], |r| r.get(0))?))
+            .unwrap();
+        may(&a, TELLER, &[Act::VoidSale]);
+        a.discard_outbox_item(op, Some(crate::trust_tests::approval("approvals.review")))
+            .unwrap();
+        assert!(a.store.with_conn(read).unwrap().is_empty(), "{sales_till}");
+    }
+    // No hub: as ever.
+    let stub = server(Arc::default()).await;
+    let c = crate::branch_hub_tests::till(&stub).await;
+    c.set_manual_scheduling(true);
+    crate::offline_b_tests::seed_methods(&c);
+    open_till(&c).await;
+    ring(&c, 5_000, CASH, 5_000).await;
+    void(&c, &sales(&c)[0].0).await.unwrap();
+    let sent = queued(&c, "void_order").remove(0);
+    assert!(sent.get("till_id").is_none() && sent.get("void_id").is_none());
+}
+
 // ── Another branch ──────────────────────────────────────────────────────────
 
 /// Every key of the hub is either wiped when the device goes to another branch,

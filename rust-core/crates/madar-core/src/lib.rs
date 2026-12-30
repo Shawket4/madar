@@ -2377,6 +2377,11 @@ impl MadarCore {
                 let mut envelope = serde_json::json!({ "op": "void_order", "teller_id": teller_id, "order_id": cmd.order_id, "request": cmd.request });
                 if let Some(id) = cmd.void_id {
                     envelope["void_id"] = id.into();
+                    // The drawer the money was handed over from.
+                    let from = item.till_id.as_deref();
+                    if let Some(till) = from.and_then(|t| uuid::Uuid::parse_str(t).ok()) {
+                        envelope["till_id"] = till.to_string().into();
+                    }
                 }
                 (with_approval(envelope, cmd.approval), Idem::Void)
             }
@@ -10129,6 +10134,9 @@ impl MadarCore {
                     touched.push(changes::CUSTOMERS);
                 }
             }
+            if op_type == "void_order" && ledger::local::void_moves_gone(tx, &payload)? {
+                touched.extend(changes::tables_for_op("cash_movement"));
+            }
             touched.extend(changes::tables_for_op(&op_type));
             Ok(true)
         })?;
@@ -13332,12 +13340,28 @@ impl MadarCore {
             .with_conn(|c| ledger::order_key_for(c, &order_id))?
             .unwrap_or_else(|| order_id.clone());
         let past = self.hub_overruled(&okey);
+        let void_id = self
+            .hub_on()
+            .then(|| madar_hub::cloud::void_name(&okey, &self.lan_device_id()));
+        let drawer = till::current(&self.store)?.map(|s| s.id);
+        let moved = match (&void_id, &drawer) {
+            (Some(void), Some(from)) => {
+                let paid = orders::PaidFrom {
+                    from,
+                    void,
+                    at: &voided_at.rfc3339_own(),
+                    by: self.current_session().map(|s| s.display_name),
+                    device: &self.lan_device_id(),
+                    locale: &self.current_locale(),
+                };
+                self.store.with_conn(|c| paid.moves(c, &okey))?
+            }
+            _ => Vec::new(),
+        };
         let cmd = orders::VoidOrderCommand {
             order_id: order_id.clone(),
             request,
-            void_id: self
-                .hub_on()
-                .then(|| madar_hub::cloud::void_name(&okey, &self.lan_device_id())),
+            void_id,
             approval: approval.as_ref().map(approvals::approval_wire),
         };
         let reason_word = cmd.request.reason.clone();
@@ -13360,7 +13384,7 @@ impl MadarCore {
             // shift's close back until the void has synced. Without it the close
             // could replay before the void and freeze the Z-report's
             // closing_cash_system too high (the voided sale still counted).
-            till_id: till::current(&self.store)?.map(|s| s.id),
+            till_id: drawer,
             entity_type: Some(ledger::T_ORDER.into()),
             entity_id: Some(okey.clone()),
             ..Default::default()
@@ -13374,6 +13398,7 @@ impl MadarCore {
                 at: voided_at.rfc3339_own(),
                 reason: reason_word,
                 note,
+                moved,
             },
         };
         // Everything that can be refused here has been: now the shop's main

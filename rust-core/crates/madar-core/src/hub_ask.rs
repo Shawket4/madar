@@ -62,6 +62,10 @@ pub(crate) enum What {
         at: String,
         reason: String,
         note: Option<String>,
+        /// The money came from another drawer than the sale's: what that does
+        /// to the two of them.
+        #[serde(default)]
+        moved: Vec<Value>,
     },
     Refund {
         row: Value,
@@ -291,9 +295,14 @@ impl MadarCore {
                     }
                 }
                 What::VoidSale {
-                    at, reason, note, ..
+                    at,
+                    reason,
+                    note,
+                    moved,
+                    ..
                 } => {
                     ledger::local::commit_void(tx, op, at, reason, note.as_deref())?;
+                    ledger::local::write_moves(tx, moved)?;
                 }
                 What::Refund { row } => {
                     ledger::local::commit_refund(tx, op, row)?;
