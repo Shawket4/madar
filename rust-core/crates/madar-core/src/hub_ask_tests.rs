@@ -547,12 +547,30 @@ async fn a_counter_sale_voided_in_both_halves_says_so() {
             .unwrap();
         assert_eq!(core.hub_sale_warning(sale.clone()), None);
     }
+    // The server hears of two voids, each by its own name: also from the log the
+    // two halves have in common once they meet.
+    let names: Vec<Value> = both
+        .iter()
+        .map(|core| {
+            let sent = queued(core, "void_order");
+            assert_eq!(sent.len(), 1);
+            assert_eq!(queued(core, "void_order"), sent, "the same when sent again");
+            sent[0]["void_id"].clone()
+        })
+        .collect();
+    assert!(names.iter().all(Value::is_string), "{names:?}");
+    assert_ne!(names[0], names[1]);
     for core in both {
         core.hub_in_front(true).await;
     }
     link(&both).await;
     pass(&both, 25).await;
     for core in both {
+        let hub = core.hub_running().unwrap();
+        for name in &names {
+            let act = madar_hub::OpId::new(format!("note:act:{}", name.as_str().unwrap()));
+            assert!(hub.with(|r| r.node().ledger().get(&act).is_some()), "{act:?}");
+        }
         // Named in capitals or not, as a screen has it.
         assert!(core.hub_sale_warning(sale.to_uppercase()).is_some());
     }

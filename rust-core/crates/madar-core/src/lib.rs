@@ -2377,13 +2377,11 @@ impl MadarCore {
                     cmd.order_id = sid;
                 }
                 rebase_dopt(&mut cmd.request.voided_at, delta);
-                (
-                    with_approval(
-                        serde_json::json!({ "op": "void_order", "teller_id": teller_id, "order_id": cmd.order_id, "request": cmd.request }),
-                        cmd.approval,
-                    ),
-                    Idem::Void,
-                )
+                let mut envelope = serde_json::json!({ "op": "void_order", "teller_id": teller_id, "order_id": cmd.order_id, "request": cmd.request });
+                if let Some(id) = cmd.void_id {
+                    envelope["void_id"] = id.into();
+                }
+                (with_approval(envelope, cmd.approval), Idem::Void)
             }
             "create_customer" => {
                 let request: serde_json::Value = match serde_json::from_str(&item.payload) {
@@ -13259,11 +13257,6 @@ impl MadarCore {
         // create_order to gate behind. If that order was created offline and is
         // still queued, the void depends on it (and the drain's 404-on-void
         // handling protects against the order never landing).
-        let cmd = orders::VoidOrderCommand {
-            order_id: order_id.clone(),
-            request,
-            approval: approval.as_ref().map(approvals::approval_wire),
-        };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         // The void is held against the sale's ONE row, whatever id the screen
         // named it by (the server id of a synced sale, the client key of a
@@ -13272,6 +13265,14 @@ impl MadarCore {
             .store
             .with_conn(|c| ledger::order_key_for(c, &order_id))?
             .unwrap_or_else(|| order_id.clone());
+        let cmd = orders::VoidOrderCommand {
+            order_id: order_id.clone(),
+            request,
+            void_id: self
+                .hub_on()
+                .then(|| orders::void_name(&okey, &self.lan_device_id())),
+            approval: approval.as_ref().map(approvals::approval_wire),
+        };
         let reason_word = cmd.request.reason.clone();
         let note = cmd.request.note.clone().flatten();
         // Where the tills tell each other what they did, one void has one name,
@@ -21284,6 +21285,7 @@ mod lifecycle_tests {
                 ser(&orders::VoidOrderCommand {
                     order_id: u(11),
                     request: void,
+                    void_id: None,
                     approval: None,
                 }),
             ),
