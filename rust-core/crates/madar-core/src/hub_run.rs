@@ -2835,10 +2835,15 @@ impl MadarCore {
     /// always where the branch has no hub.
     pub fn hub_sale_warning(&self, order_id: String) -> Option<String> {
         let hub = self.hub_running()?;
-        let bill = self.hub_bill_of_sale(&self.sale_key(&order_id));
+        let okey = self.sale_key(&order_id);
+        let bill = self.hub_bill_of_sale(&okey);
         let twice = hub.with(|r| {
-            let bill = r.node().state().bill(&bill);
-            bill.is_some_and(|b| b.flags.contains(&madar_hub::Flag::GivenBackTwice))
+            let state = r.node().state();
+            let of_table = state.bill(&bill);
+            // A sale at the counter has no bill to flag.
+            let counter = state.kitchen.sales.get(&SaleId::new(okey.to_lowercase()));
+            of_table.is_some_and(|b| b.flags.contains(&madar_hub::Flag::GivenBackTwice))
+                || counter.is_some_and(madar_hub::kitchen::SaleView::undone_twice)
         });
         twice.then(|| self.hub_words("hub.given_back_twice", ""))
     }

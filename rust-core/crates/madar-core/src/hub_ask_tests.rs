@@ -10,8 +10,8 @@ use std::sync::Arc;
 use crate::branch_hub_tests::{bundle, busy_server, list_of, server, server_with};
 use crate::error::CoreError;
 use crate::hub_run_tests::{
-    charge, fire, open_till, pass, people_of, put_people, queued, refusal, settle, shop, state,
-    CASH,
+    charge, fire, link, open_till, pass, people_of, put_people, queued, refusal, settle, shop,
+    state, CASH,
 };
 use crate::testkit::{Stub, StubResponse, BRANCH, TELLER};
 use crate::trust_tests::approval;
@@ -470,38 +470,92 @@ async fn a_main_device_that_is_back_is_asked_before_the_money() {
     }
 }
 
-/// Two tills have one sale open and void it: one of them gives the money back,
-/// the other hears that it went back.
-#[tokio::test(flavor = "multi_thread")]
-async fn only_one_of_two_tills_voids_a_sale() {
-    let stub = server(Arc::default()).await;
-    let shop = shop(&stub, 2).await;
-    let (a, b) = (&*shop[0], &*shop[1]);
-    pass(&[a, b], 25).await;
-    for core in [a, b] {
-        may(core, TELLER, &[Act::VoidSale]);
-    }
-    let sale = "00000000-0000-0000-0000-0000000000e3".to_string();
+/// A sale at the counter, in the shop's log.
+fn counter_sale(core: &MadarCore, sale: &str) {
     let made = OpBody::SaleMade {
-        sale: madar_hub::SaleId::new(sale.clone()),
+        sale: madar_hub::SaleId::new(sale),
         cart: None,
         lines: vec![],
         total: 5_000,
         papers: vec![],
         at: 1,
     };
-    a.hub_running()
-        .unwrap()
-        .with(|r| r.record(vec![made]))
-        .unwrap();
+    let hub = core.hub_running().unwrap();
+    hub.with(|r| r.record(vec![made])).unwrap();
+}
+
+/// Two tills have one sale open and void it: one of them gives the money back,
+/// the other hears that it went back.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_one_of_two_tills_voids_a_sale() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    pass(&[&shop[0], &shop[1]], 25).await;
+    // The main device presses last: its yes to the other is not out yet.
+    let main = usize::from(shop[1].hub_status().here);
+    let (a, b) = (&*shop[1 - main], &*shop[main]);
+    for core in [a, b] {
+        may(core, TELLER, &[Act::VoidSale]);
+    }
+    let sale = "00000000-0000-0000-0000-0000000000e3".to_string();
+    counter_sale(a, &sale);
     pass(&[a, b], 2).await;
     let void = |core| {
         MadarCore::void_order_approved(core, sale.clone(), "mistake".into(), None, false, None)
     };
-    void(a).await.unwrap();
-    assert_eq!(refusal(void(b).await).0, "HUB_SALE_VOIDED");
-    assert_eq!(queued(a, "void_order").len(), 1);
-    assert!(queued(b, "void_order").is_empty());
+    // Pressed on both before either heard of the other.
+    let both: [Result<_, _>; 2] = tokio::join!(void(a), void(b)).into();
+    let gave = both
+        .iter()
+        .position(Result::is_ok)
+        .expect("one gives it back");
+    let [first, second] = both;
+    let no = if gave == 0 { second } else { first };
+    assert_eq!(refusal(no).0, "HUB_SALE_VOIDED");
+    let (gave, other) = if gave == 0 { (a, b) } else { (b, a) };
+    assert_eq!(queued(gave, "void_order").len(), 1);
+    assert!(queued(other, "void_order").is_empty());
+    // And again once it is known everywhere.
+    pass(&[a, b], 2).await;
+    assert_eq!(refusal(void(other).await).0, "HUB_SALE_VOIDED");
+    assert!(
+        a.hub_sale_warning(sale.clone()).is_none(),
+        "given back once"
+    );
+}
+
+/// The shop is cut in two and the same counter sale is voided in both halves:
+/// two people handed the money over, and the sale says so, as a table's does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_counter_sale_voided_in_both_halves_says_so() {
+    let stub = server(Arc::default()).await;
+    let shop = shop(&stub, 2).await;
+    let both = [&*shop[0], &*shop[1]];
+    pass(&both, 25).await;
+    let sale = "00000000-0000-0000-0000-0000000000e5".to_string();
+    counter_sale(both[0], &sale);
+    pass(&both, 2).await;
+    for core in both {
+        may(core, TELLER, &[Act::VoidSale]);
+        core.hub_links_stop();
+    }
+    pass(&both, 40).await;
+    for core in both {
+        assert!(core.hub_status().here, "a main device in each half");
+        core.void_order_approved(sale.clone(), "mistake".into(), None, false, None)
+            .await
+            .unwrap();
+        assert_eq!(core.hub_sale_warning(sale.clone()), None);
+    }
+    for core in both {
+        core.hub_in_front(true).await;
+    }
+    link(&both).await;
+    pass(&both, 25).await;
+    for core in both {
+        // Named in capitals or not, as a screen has it.
+        assert!(core.hub_sale_warning(sale.to_uppercase()).is_some());
+    }
 }
 
 /// The answer to a refund was lost and the hub was switched off: it is still

@@ -77,7 +77,7 @@ pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
 }
 
 /// Every device hears where the others are, and links with them.
-async fn link(cores: &[&MadarCore]) {
+pub(crate) async fn link(cores: &[&MadarCore]) {
     for a in cores {
         for b in cores {
             if a.lan_device_id() != b.lan_device_id() {
