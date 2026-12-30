@@ -76,6 +76,9 @@ pub struct Proxy {
     pub online: Arc<AtomicBool>,
     /// A flaky link: connections are accepted and never answered.
     pub hang: Arc<AtomicBool>,
+    /// The next N requests holding this text reach the server and their answers
+    /// are lost on the way back.
+    pub lose: Arc<std::sync::Mutex<(String, usize)>>,
     pub cut: broadcast::Sender<()>,
 }
 
@@ -87,6 +90,8 @@ impl Proxy {
         let online = Arc::new(AtomicBool::new(true));
         let hang = Arc::new(AtomicBool::new(false));
         let (cut, _) = broadcast::channel::<()>(4);
+        let lose = Arc::new(std::sync::Mutex::new((String::new(), 0usize)));
+        let losing = lose.clone();
         let (on, hung, cut_tx) = (online.clone(), hang.clone(), cut.clone());
         tokio::spawn(async move {
             let mut held = Vec::new();
@@ -103,6 +108,7 @@ impl Proxy {
                     continue;
                 }
                 let upstream = upstream.clone();
+                let losing = losing.clone();
                 let mut cut_rx = cut_tx.subscribe();
                 tokio::spawn(async move {
                     let Ok(server) = tokio::net::TcpStream::connect(&upstream).await else {
@@ -110,6 +116,8 @@ impl Proxy {
                     };
                     let (mut cr, mut cw) = client.into_split();
                     let (mut sr, mut sw) = server.into_split();
+                    let lost = Arc::new(AtomicBool::new(false));
+                    let lost_up = lost.clone();
                     let up = async move {
                         use tokio::io::AsyncReadExt;
                         let mut buf = vec![0u8; 65536];
@@ -118,6 +126,13 @@ impl Proxy {
                                 Ok(0) | Err(_) => break,
                                 Ok(n) => n,
                             };
+                            {
+                                let mut l = losing.lock().unwrap();
+                                if l.1 > 0 && String::from_utf8_lossy(&buf[..n]).contains(&l.0) {
+                                    l.1 -= 1;
+                                    lost_up.store(true, Ordering::SeqCst);
+                                }
+                            }
                             for line in String::from_utf8_lossy(&buf[..n]).lines() {
                                 if line.ends_with(" HTTP/1.1") {
                                     count_request(line);
@@ -140,6 +155,9 @@ impl Proxy {
                                 Ok(0) | Err(_) => break,
                                 Ok(n) => n,
                             };
+                            if lost.load(Ordering::SeqCst) {
+                                break;
+                            }
                             if std::env::var("MADAR_OB_TRACE").is_ok() {
                                 for line in String::from_utf8_lossy(&buf[..n]).lines() {
                                     if line.starts_with("HTTP/1.1 ") {
@@ -164,6 +182,7 @@ impl Proxy {
             base,
             online,
             hang,
+            lose,
             cut,
         }
     }
@@ -178,6 +197,11 @@ impl Proxy {
     pub fn online(&self) {
         self.online.store(true, Ordering::SeqCst);
         self.hang.store(false, Ordering::SeqCst);
+    }
+
+    /// The answers of the next `n` requests holding `text` do not come back.
+    pub fn lose_answers(&self, text: &str, n: usize) {
+        *self.lose.lock().unwrap() = (text.to_string(), n);
     }
 
     /// A link that hangs: live sockets drop, new ones are accepted and held

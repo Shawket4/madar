@@ -7,7 +7,7 @@ use crate::tickets::TicketView;
 
 const NO: &str = "Unknown item on this bill";
 
-fn refuse(world: &World, op: &str, status: u16) {
+pub(super) fn refuse(world: &World, op: &str, status: u16) {
     world
         .refuse
         .lock()
@@ -15,11 +15,11 @@ fn refuse(world: &World, op: &str, status: u16) {
         .insert(op.into(), (status, json!({ "error": NO })));
 }
 
-fn accept(world: &World) {
+pub(super) fn accept(world: &World) {
     world.refuse.lock().unwrap().clear();
 }
 
-async fn order(core: &Arc<MadarCore>, table: Option<&str>) -> String {
+pub(super) async fn order(core: &Arc<MadarCore>, table: Option<&str>) -> String {
     core.cart_add(table.map(uid), uid("steak"), "Steak".into(), 15_000)
         .unwrap();
     core.fire_ticket(table.map(uid), None, None, None, None, None)
@@ -28,7 +28,7 @@ async fn order(core: &Arc<MadarCore>, table: Option<&str>) -> String {
         .ticket_id
 }
 
-async fn round(core: &Arc<MadarCore>, bill: &str) -> String {
+pub(super) async fn round(core: &Arc<MadarCore>, bill: &str) -> String {
     core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
         .unwrap();
     core.add_ticket_round(None, bill.into())
@@ -38,12 +38,12 @@ async fn round(core: &Arc<MadarCore>, bill: &str) -> String {
 }
 
 /// A read of all the server has. The first may join one that began earlier.
-async fn read(core: &MadarCore) {
+pub(super) async fn read(core: &MadarCore) {
     core.pull(false).await.unwrap();
     core.pull(false).await.unwrap();
 }
 
-async fn board(core: &MadarCore) -> Vec<TicketView> {
+pub(super) async fn board(core: &MadarCore) -> Vec<TicketView> {
     core.list_open_tickets().await.unwrap()
 }
 
@@ -56,7 +56,7 @@ async fn the_refused(core: &MadarCore) -> (TicketView, crate::refused_bill::Refu
     (bill, said)
 }
 
-fn field(r: Result<Option<String>, crate::CoreError>) -> String {
+pub(super) fn field(r: Result<Option<String>, crate::CoreError>) -> String {
     match r {
         Ok(_) => "charged".into(),
         Err(crate::CoreError::Validation { field, detail }) => {
@@ -67,7 +67,7 @@ fn field(r: Result<Option<String>, crate::CoreError>) -> String {
     }
 }
 
-fn row(core: &MadarCore, id: &str) -> Option<OutboxItem> {
+pub(super) fn row(core: &MadarCore, id: &str) -> Option<OutboxItem> {
     core.store
         .list_active()
         .unwrap()
@@ -76,7 +76,7 @@ fn row(core: &MadarCore, id: &str) -> Option<OutboxItem> {
 }
 
 /// The sales the server has.
-fn sales(world: &World) -> Vec<Value> {
+pub(super) fn sales(world: &World) -> Vec<Value> {
     let feed = world.feed.lock().unwrap();
     feed.iter()
         .filter(|((ty, _), _)| ty == "order")
@@ -84,7 +84,7 @@ fn sales(world: &World) -> Vec<Value> {
         .collect()
 }
 
-fn open_at_the_server(world: &World) -> usize {
+pub(super) fn open_at_the_server(world: &World) -> usize {
     let feed = world.feed.lock().unwrap();
     feed.iter()
         .filter(|((ty, _), (_, v))| {
@@ -95,7 +95,7 @@ fn open_at_the_server(world: &World) -> usize {
 
 /// The times the server opened something for the kitchen: a send it has already
 /// taken, by its key, opens nothing.
-fn kitchen(world: &World) -> usize {
+pub(super) fn kitchen(world: &World) -> usize {
     let applied = world.applied.lock().unwrap();
     let keys = applied.iter().filter_map(|env| match env["op"].as_str()? {
         "fire_open_ticket" => env["request"]["round_idempotency_key"].as_str(),
@@ -105,12 +105,12 @@ fn kitchen(world: &World) -> usize {
     keys.collect::<std::collections::HashSet<_>>().len()
 }
 
-async fn cash(core: &MadarCore) -> i64 {
+pub(super) async fn cash(core: &MadarCore) -> i64 {
     core.till_report().await.unwrap().expected_cash_minor
 }
 
 /// Paid once, wherever one looks.
-async fn paid_once(world: &World, core: &Arc<MadarCore>, total: i64) {
+pub(super) async fn paid_once(world: &World, core: &Arc<MadarCore>, total: i64) {
     flush(core).await;
     read(core).await;
     let at_server = sales(world);
@@ -504,7 +504,7 @@ async fn a_bill_paid_in_parts_is_taken() {
 }
 
 /// Eight tries and a quarter of an hour of a server that fails.
-async fn gives_up(core: &Arc<MadarCore>, bill: &str) {
+pub(super) async fn gives_up(core: &Arc<MadarCore>, bill: &str) {
     let ago = madar_time::OffsetDateTime::now_utc().unix_millis() - 3_600_000;
     core.store
         .with_conn(|c| {
@@ -555,7 +555,10 @@ async fn a_refused_round_is_on_its_bill() {
 // ── A second device ─────────────────────────────────────────────────────────
 
 /// Another till of the shop that heard all `core` said on the shop's network.
-async fn beside(stub: &Stub, core: &Arc<MadarCore>) -> (Arc<MadarCore>, crate::LanBridge) {
+pub(super) async fn beside(
+    stub: &Stub,
+    core: &Arc<MadarCore>,
+) -> (Arc<MadarCore>, crate::LanBridge) {
     let other = testkit::online_core(&stub.base, "").await;
     crate::offline_b_tests::seed_methods(&other);
     let ear = crate::LanBridge {

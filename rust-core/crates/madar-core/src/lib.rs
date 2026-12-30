@@ -176,6 +176,7 @@ pub mod obs;
 #[cfg(test)]
 mod offline_b_tests;
 mod offline_pin;
+pub mod one_bill;
 #[cfg(test)]
 mod open_bill_tests;
 /// The order flow: paid, preparing, ready, handed over (rules: madar-flow).
@@ -526,6 +527,9 @@ pub struct MadarCore {
     /// The live session (`None` = signed out). Set by login / offline unlock /
     /// cold-start restore; cleared on logout.
     session: RwLock<Option<session::SessionState>>,
+    /// The bills charged without the server's answer, while their Charge is open
+    /// (`one_bill.rs`).
+    charged_anyway: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The host's secure-bytes vault for the session blob (Keychain/Keystore).
     /// Server-vs-device clock skew in SECONDS — SHARED with the `ApiClient`, which
     /// refreshes it from the `Date` header of EVERY response (not just the ping), so
@@ -763,6 +767,7 @@ impl MadarCore {
             locale,
             api,
             session: RwLock::new(None),
+            charged_anyway: Default::default(),
             clock_skew_secs,
             images,
             animations,
@@ -1542,6 +1547,12 @@ impl MadarCore {
             match outcome {
                 // Applied server-side (or idempotently already-applied).
                 SendOutcome::Acked(server_id) => {
+                    // Money for a sale another payment made: it waits for a
+                    // person instead of leaving the queue in silence.
+                    if self.keep_second_payment(&item, body.as_ref())? {
+                        report.dead += 1;
+                        continue;
+                    }
                     // The ack and the server's answer land in ONE transaction:
                     // the op leaves the queue and its row becomes the server's
                     // version together, so an acked sale never disappears.
@@ -1636,6 +1647,7 @@ impl MadarCore {
                 SendOutcome::Dead(err) => {
                     // Answered: it is not failing any more (`dead_unanswered`).
                     self.store.clear_failing(item.seq)?;
+                    self.payment_was_refused(&item);
                     self.store.mark_dead(item.seq, &said(&err))?;
                     report.dead += 1;
                     self.store
@@ -1664,6 +1676,7 @@ impl MadarCore {
                 // gates falls back to a plain dead-letter.
                 SendOutcome::Refused(err) => {
                     self.store.clear_failing(item.seq)?;
+                    self.payment_was_refused(&item);
                     match till_review::capability_for_op(&item.op_type, &item.payload) {
                         Some(cap) => self.store.mark_dead_refused(item.seq, &said(&err), cap)?,
                         None => self.store.mark_dead(item.seq, &said(&err))?,
@@ -4081,6 +4094,7 @@ pub(crate) fn queued_ticket_view(
         added_after_payment: None,
         added_after_void: None,
         refused: None,
+        maybe_there: false,
     }
 }
 
@@ -9954,6 +9968,122 @@ impl MadarCore {
             .collect())
     }
 
+    /// [`Self::discard_outbox_item`], with what the owner reads as its reason
+    /// (`said`) and the pay-in that keeps its money in the drawer (`kept`): all
+    /// of it is written, or nothing.
+    pub(crate) fn discard_with(
+        &self,
+        id: String,
+        approval: Option<approvals::ApprovalView>,
+        said: Option<String>,
+        kept: Option<(store::NewOutboxOp, serde_json::Value)>,
+    ) -> Result<bool, CoreError> {
+        let Some(mut dead) = self
+            .store
+            .list_active()?
+            .into_iter()
+            .find(|i| i.id == id && i.status == "dead")
+        else {
+            return Ok(false);
+        };
+        if said.is_some() {
+            dead.last_error = said;
+        }
+        let (with_it, paid) = self.goes_with_the_bill(&dead)?;
+        let money = paid || discard_is_money(&dead.op_type, &dead.payload);
+        // Throwing away the owner's notice of a discard (it could not be
+        // delivered) queues no notice of THAT: one would die the same way and
+        // the list would never empty (review round 1, N6). It is still a
+        // manager's act.
+        let is_notice = discard_op_of(&dead.op_type, &dead.payload) == "record_discard";
+        let cap = self.discard_cap(&dead.id);
+        let record = if money {
+            let held = self.decide_act(cap.to_string(), None, None, None).outcome == "allow";
+            let approved = approval.as_ref().filter(|a| a.capability == cap);
+            if !held && approved.is_none() {
+                // Coded, so the host shows these words, not "not allowed".
+                return Err(CoreError::Forbidden {
+                    resource: "DISCARD_NEEDS_MANAGER".into(),
+                    action: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
+                });
+            }
+            (!is_notice)
+                .then(|| self.discard_record(&dead, approved))
+                .transpose()?
+        } else {
+            None
+        };
+        // The op and the row it held go together: a rejected sale that never
+        // reached the server leaves the till, a rejected void puts the sale back
+        // as the server has it (offline plan B §5 "Dead letters").
+        let removed = self.store.with_tx_touch(|tx, touched| {
+            use rusqlite::OptionalExtension;
+            let op: Option<(String, Option<String>, Option<String>, String)> = tx
+                .query_row(
+                    "SELECT op_type, entity_type, entity_id, payload FROM outbox WHERE id=?1 AND status='dead'",
+                    [&id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()?;
+            let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
+            tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
+            refused_bill::drop_rows(tx, with_it.iter().map(|i| &i.id))?;
+            // The owner's record goes with it, in the same transaction.
+            if let Some(rec) = &record {
+                store::enqueue_on(tx, rec)?;
+                touched.extend(changes::tables_for_op("record_discard"));
+            }
+            if let Some((op, row)) = &kept {
+                ledger::local::commit_cash(tx, op, row)?;
+                touched.extend(changes::tables_for_op("cash_movement"));
+            }
+            if let (Some(ty), Some(key)) = (ty, key) {
+                if ledger::is_ledger_type(&ty) {
+                    ledger::local::discard(tx, &ty, &key)?;
+                }
+                if ty == ledger::spot::T_SPOT {
+                    tx.execute("DELETE FROM ledger_spot_views WHERE id=?1 AND origin='local'", [&key])?;
+                }
+                if ty == ledger::T_ORDER && !EDITION {
+                    // The sale never reached the server, so neither did the
+                    // staff drinks it carried: they stop counting too.
+                    tx.execute(
+                        "DELETE FROM ledger_staff_drinks WHERE origin='local' AND json_extract(raw,'$.order_id')=?1",
+                        [&key],
+                    )?;
+                }
+                if !EDITION && ty == ledger::staff_drinks::T_STAFF_DRINK {
+                    // A drink nobody will ever send is a drink the branch never
+                    // spent: it stops counting against today's pool too.
+                    tx.execute("DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin='local'", [&key])?;
+                }
+                if ty == customer_sync::TYPE {
+                    // The customer row is laid again without it: back to what
+                    // the server has (an edit), or away (a create of this
+                    // device's the server never had).
+                    customer_sync::discarded(tx, &op_type, &payload, &key)?;
+                    touched.push(changes::CUSTOMERS);
+                }
+            }
+            touched.extend(changes::tables_for_op(&op_type));
+            Ok(true)
+        })?;
+        if removed {
+            let of = [record.as_ref(), kept.as_ref().map(|k| &k.0)];
+            let ids = of.into_iter().flatten().map(|o| o.id.clone());
+            self.send_in_background(ids.collect());
+            self.forget_second_payment(&dead.id);
+            self.retract_kitchen_projection(&dead);
+            for i in &with_it {
+                self.retract_kitchen_projection(i);
+            }
+            // Nothing is known of a send that is no more.
+            self.goes_out(&dead);
+            self.restore_to_kitchen(&dead);
+        }
+        Ok(removed)
+    }
+
     /// The owner's record of a discarded dead money op (`record_discard`).
     fn discard_record(
         &self,
@@ -10022,7 +10152,7 @@ impl MadarCore {
         if !money {
             return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
         }
-        match self.decide_act(DISCARD_CAP.to_string(), None, None, None) {
+        match self.decide_act(self.discard_cap(&id).to_string(), None, None, None) {
             d if d.outcome == "allow" => d,
             // Not askable in the spec, but a manager's PIN is exactly what
             // this needs: the sheet asks for one either way.
@@ -10056,104 +10186,7 @@ impl MadarCore {
         id: String,
         approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
-        let Some(dead) = self
-            .store
-            .list_active()?
-            .into_iter()
-            .find(|i| i.id == id && i.status == "dead")
-        else {
-            return Ok(false);
-        };
-        let (with_it, paid) = self.goes_with_the_bill(&dead)?;
-        let money = paid || discard_is_money(&dead.op_type, &dead.payload);
-        // Throwing away the owner's notice of a discard (it could not be
-        // delivered) queues no notice of THAT: one would die the same way and
-        // the list would never empty (review round 1, N6). It is still a
-        // manager's act.
-        let is_notice = discard_op_of(&dead.op_type, &dead.payload) == "record_discard";
-        let record = if money {
-            let held = self
-                .decide_act(DISCARD_CAP.to_string(), None, None, None)
-                .outcome
-                == "allow";
-            let approved = approval.as_ref().filter(|a| a.capability == DISCARD_CAP);
-            if !held && approved.is_none() {
-                // Coded, so the host shows these words, not "not allowed".
-                return Err(CoreError::Forbidden {
-                    resource: "DISCARD_NEEDS_MANAGER".into(),
-                    action: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
-                });
-            }
-            (!is_notice)
-                .then(|| self.discard_record(&dead, approved))
-                .transpose()?
-        } else {
-            None
-        };
-        // The op and the row it held go together: a rejected sale that never
-        // reached the server leaves the till, a rejected void puts the sale back
-        // as the server has it (offline plan B §5 "Dead letters").
-        let removed = self.store.with_tx_touch(|tx, touched| {
-            use rusqlite::OptionalExtension;
-            let op: Option<(String, Option<String>, Option<String>, String)> = tx
-                .query_row(
-                    "SELECT op_type, entity_type, entity_id, payload FROM outbox WHERE id=?1 AND status='dead'",
-                    [&id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                )
-                .optional()?;
-            let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
-            tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
-            refused_bill::drop_rows(tx, with_it.iter().map(|i| &i.id))?;
-            // The owner's record goes with it, in the same transaction.
-            if let Some(rec) = &record {
-                store::enqueue_on(tx, rec)?;
-                touched.extend(changes::tables_for_op("record_discard"));
-            }
-            if let (Some(ty), Some(key)) = (ty, key) {
-                if ledger::is_ledger_type(&ty) {
-                    ledger::local::discard(tx, &ty, &key)?;
-                }
-                if ty == ledger::spot::T_SPOT {
-                    tx.execute("DELETE FROM ledger_spot_views WHERE id=?1 AND origin='local'", [&key])?;
-                }
-                if ty == ledger::T_ORDER && !EDITION {
-                    // The sale never reached the server, so neither did the
-                    // staff drinks it carried: they stop counting too.
-                    tx.execute(
-                        "DELETE FROM ledger_staff_drinks WHERE origin='local' AND json_extract(raw,'$.order_id')=?1",
-                        [&key],
-                    )?;
-                }
-                if !EDITION && ty == ledger::staff_drinks::T_STAFF_DRINK {
-                    // A drink nobody will ever send is a drink the branch never
-                    // spent: it stops counting against today's pool too.
-                    tx.execute("DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin='local'", [&key])?;
-                }
-                if ty == customer_sync::TYPE {
-                    // The customer row is laid again without it: back to what
-                    // the server has (an edit), or away (a create of this
-                    // device's the server never had).
-                    customer_sync::discarded(tx, &op_type, &payload, &key)?;
-                    touched.push(changes::CUSTOMERS);
-                }
-            }
-            touched.extend(changes::tables_for_op(&op_type));
-            Ok(true)
-        })?;
-        if let (true, Some(rec)) = (removed, &record) {
-            self.send_in_background(vec![rec.id.clone()]);
-        }
-        if removed {
-            self.retract_kitchen_projection(&dead);
-            for i in &with_it {
-                self.retract_kitchen_projection(i);
-            }
-            // Nothing is known of a send that is no more.
-            self.goes_out(&dead);
-            self.restore_to_kitchen(&dead);
-        }
-        Ok(removed)
+        self.discard_with(id, approval, None, None)
     }
 
     /// A counter sale reaches the kitchen screens over the LAN at once (sweep
@@ -12437,7 +12470,7 @@ impl MadarCore {
     /// Best-effort — offline just leaves them pending again.
     pub async fn retry_outbox(&self) -> Result<(), CoreError> {
         self.unpark_if_token_accepted().await;
-        self.store.requeue_dead()?;
+        self.retry_dead(None)?;
         self.drain_outbox().await
     }
 

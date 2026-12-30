@@ -209,6 +209,42 @@ class SyncNotifier extends Notifier<SyncState> {
     ref.read(shellProvider.notifier).refresh();
   }
 
+  /// Say what became of money taken for a bill that was paid already: given
+  /// back, or ([inDrawer]) the guest has left and it stays in the drawer.
+  Future<void> closeSecondPayment(
+    String id, {
+    required bool inDrawer,
+    ApprovalView? approval,
+  }) async {
+    try {
+      final done = await _bridge.closeSecondPayment(
+        id: id,
+        inDrawer: inDrawer,
+        approval: approval,
+      );
+      // Cleared meanwhile, or on its way again: never a tap without a word.
+      if (!done) {
+        ref
+            .read(appToastProvider.notifier)
+            .show(
+              _bridge.tr(key: 'bill.second_gone'),
+              tone: ChipTone.warning,
+              icon: 'exclamationmark.circle',
+            );
+      }
+    } on MadarError catch (e) {
+      ref
+          .read(appToastProvider.notifier)
+          .show(
+            _bridge.humanMessage(e),
+            tone: ChipTone.danger,
+            icon: 'xmark.circle',
+          );
+    }
+    await load();
+    ref.read(shellProvider.notifier).refresh();
+  }
+
   /// Retry the sales held behind a dead `open_till`. Tills are named by
   /// the id this device minted, so nothing needs re-pointing: the till's
   /// dead commands are sent again, in order. Needs this person's till.

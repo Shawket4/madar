@@ -17,11 +17,28 @@ use crate::MadarCore;
 #[path = "refused_bill_tests.rs"]
 mod refused;
 
+/// One bill whose answer was lost, and its two ids.
+#[path = "one_bill_tests.rs"]
+mod one_bill;
+
 const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
 fn uid(label: &str) -> String {
     uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, label.as_bytes()).to_string()
+}
+
+/// A moment as the server's database keeps it: microseconds, no finer.
+fn kept(at: &Value) -> Value {
+    let Some(at) = at.as_str().and_then(crate::time_compat::api_instant) else {
+        return Value::Null;
+    };
+    let micros = at.unix_timestamp_nanos() / 1_000 * 1_000;
+    json!(
+        madar_time::OffsetDateTime::from_unix_timestamp_nanos(micros)
+            .unwrap()
+            .rfc3339()
+    )
 }
 
 fn now() -> String {
@@ -46,6 +63,8 @@ pub(crate) struct World {
     refuse: Mutex<HashMap<String, (u16, Value)>>,
     /// What was applied, in order.
     applied: Mutex<Vec<Value>>,
+    /// The second payments the owner is told of.
+    told: Mutex<Vec<Value>>,
 }
 
 impl World {
@@ -197,6 +216,11 @@ impl World {
                 let id = self.server_bill(env["ticket_id"].as_str().unwrap());
                 let order = uid(&format!("order-of-{id}"));
                 if let Some(o) = self.get("order", &order) {
+                    // MadarRust `settle_open_ticket_once`: the first sale
+                    // stands, and the owner hears of a second TILL's money.
+                    if o["till_id"] != req["till_id"] {
+                        self.told.lock().unwrap().push(req.clone());
+                    }
                     return (200, o);
                 }
                 let Some(mut bill) = self.get("open_ticket", &id) else {
@@ -221,7 +245,7 @@ impl World {
                     "subtotal": total, "tax_amount": 0, "total_amount": total, "discount_amount": 0, "discount_value": 0,
                     "delivery_fee": 0, "service_charge_amount": 0, "amount_tendered": tendered, "change_given": change,
                     "tip_amount": req["tip_amount"], "idempotency_key": id, "open_ticket_id": id,
-                    "created_at": req["settled_at"], "timezone": "Africa/Cairo", "price_flagged": false,
+                    "created_at": kept(&req["settled_at"]), "timezone": "Africa/Cairo", "price_flagged": false,
                     "items": [] });
                 bill["status"] = json!("settled");
                 bill["order_id"] = json!(order);

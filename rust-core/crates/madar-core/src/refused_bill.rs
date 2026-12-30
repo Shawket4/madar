@@ -92,7 +92,7 @@ impl MadarCore {
         self.store.kv_put(&format!("{K_NOT_THERE}{id}"), "1")
     }
 
-    fn not_there(&self, id: &str) -> bool {
+    pub(crate) fn not_there(&self, id: &str) -> bool {
         let said = self.store.kv_get(&format!("{K_NOT_THERE}{id}"));
         said.ok().flatten().is_some()
     }
@@ -117,6 +117,7 @@ impl MadarCore {
         let still = known && (400..500).contains(status) && *status != 408;
         if still || looked_for(*status, body) {
             let _ = self.not_sent_yet(&item.id);
+            self.no_doubt(&item.id);
         }
     }
 
@@ -253,6 +254,8 @@ impl MadarCore {
     /// Charging a bill: one the server refused is sent again first. Refused once
     /// more, the cashier hears why before any money is taken.
     pub(crate) async fn resend_before_charge(&self, ticket_id: &str) -> Result<(), CoreError> {
+        // Sent and never answered: is it on the list already? (`one_bill.rs`)
+        self.sure_before_charge(ticket_id).await?;
         if self.refused_of(ticket_id)?.is_empty() {
             return Ok(());
         }

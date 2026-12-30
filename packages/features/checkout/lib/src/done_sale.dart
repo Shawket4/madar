@@ -182,6 +182,10 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
       _syncSub = ref.listenManual(syncTickProvider, (_, _) {
         unawaited(_checkSynced());
       });
+      // The answer may have come before the card did, and says nothing more.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _isSecond) _finish(DoneCardResult.notYet);
+      });
     }
   }
 
@@ -192,10 +196,17 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   Future<void> _checkSynced() async {
     final key = _outcome.orderKey;
     if (!mounted || !_queued || _syncChecking || key == null) return;
+    // The sale is another payment's: this one is to be given back, and the
+    // message about it is the only word on it.
+    if (_isSecond) return _finish(DoneCardResult.notYet);
     _syncChecking = true;
     try {
       final r = await ref.read(bridgeProvider).orderReceiptView(orderId: key);
       if (!mounted || r.queuedOffline) return;
+      // A bill's sale may be one that another payment made: this one is
+      // booked once it has left the queue.
+      final out = await ref.read(bridgeProvider).listOutbox();
+      if (!mounted || out.any((i) => i.id == '$key:settle')) return;
       setState(() {
         _queued = false;
         _receipt = r;
@@ -209,6 +220,18 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
       // locally yet, or the bridge threw — the next sync tick tries again.
     } finally {
       _syncChecking = false;
+    }
+  }
+
+  /// Whether the server answered this payment with another payment's sale.
+  bool get _isSecond {
+    final key = _outcome.orderKey;
+    if (key == null) return false;
+    try {
+      final twice = ref.read(bridgeProvider).paidTwice();
+      return twice.any((p) => p.id == '$key:settle');
+    } on Object catch (_) {
+      return false;
     }
   }
 

@@ -147,8 +147,12 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     // device's name in it, so it gets its own room, and only while there is one.
     final paying = ref.watch(hubBillsProvider);
     final somePaying = bills.any((b) => paying.containsKey(b.id));
+    // What stands in the way of charging a bill is a sentence too: the status
+    // makes room for it, and on a phone it has its own line.
+    final phone = layout.isPhone;
+    final someWord = bills.any((b) => refusedBillWord(bridge, b) != null);
     MadarStatus statusOf(TicketView b) {
-      if (refusedBillWord(bridge, b) case final word?) {
+      if (refusedBillWord(bridge, b) case final word? when !phone) {
         return MadarStatus(
           word,
           tone: MadarTone.danger,
@@ -235,8 +239,15 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           id: 'status',
           label: t('queue.col_status'),
           status: statusOf,
-          width: 150,
+          width: someWord && !phone ? 232 : 150,
         ),
+        if (someWord && phone)
+          MadarColumn(
+            id: 'word',
+            label: '',
+            text: (b) => refusedBillWord(bridge, b) ?? '',
+            phone: MadarPhoneRole.detail,
+          ),
         if (somePaying)
           MadarColumn(
             id: 'paying',
@@ -292,7 +303,7 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           phone: MadarPhoneRole.hidden,
         ),
       ],
-      rail: (b) => b.refused != null
+      rail: (b) => refusedBillWord(bridge, b) != null
           ? MadarTone.danger
           : b.queuedOffline
           ? MadarTone.warning

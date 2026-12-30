@@ -684,6 +684,46 @@ impl MadarCore {
         expense_advance_to: Option<String>,
         label: till::PayOutLabel,
     ) -> Result<till::CashMovementView, CoreError> {
+        let (op, row) = self.cash_movement_op(
+            amount_minor,
+            note,
+            kind.clone(),
+            corrects,
+            expense_advance_to,
+            label,
+        )?;
+        self.store.with_tx_touch(|tx, touched| {
+            crate::ledger::local::commit_cash(tx, &op, &row)?;
+            touched.extend(crate::changes::tables_for_op("cash_movement"));
+            Ok(())
+        })?;
+        self.send_in_background(vec![op.id.clone()]);
+        let (payout_type, payout_item_name) = till::payout_label_of(&row);
+        let text = |k: &str| row[k].as_str().unwrap_or_default().to_string();
+        Ok(till::CashMovementView {
+            id: op.id.clone(),
+            kind: till_views::movement_kind(kind.as_deref(), amount_minor),
+            amount_minor,
+            note: text("note"),
+            moved_by_name: text("moved_by_name"),
+            created_at: text("created_at"),
+            payout_type,
+            payout_item_name,
+            payout: None,
+        })
+    }
+
+    /// A cash movement of the open till, checked and ready to write
+    /// (`ledger::local::commit_cash`): its send and its row.
+    pub(crate) fn cash_movement_op(
+        &self,
+        amount_minor: i64,
+        note: String,
+        kind: Option<String>,
+        corrects: Option<String>,
+        expense_advance_to: Option<String>,
+        label: till::PayOutLabel,
+    ) -> Result<(store::NewOutboxOp, serde_json::Value), CoreError> {
         let t = self.open_till_or_err()?;
         let note = note.trim().to_string();
         if amount_minor == 0 {
@@ -774,7 +814,6 @@ impl MadarCore {
             "payout_item_id": payout_item.as_ref().map(|(u, _)| u.to_string()),
             "payout_item_name": payout_item.as_ref().and_then(|(_, n)| n.clone()),
         });
-        let (view_type, view_item) = till::payout_label_of(&row);
         let op = store::NewOutboxOp {
             id: client_ref.to_string(),
             op_type: "cash_movement".into(),
@@ -789,26 +828,7 @@ impl MadarCore {
             entity_type: Some(crate::ledger::T_CASH.into()),
             entity_id: Some(client_ref.to_string()),
         };
-        self.store.with_tx_touch(|tx, touched| {
-            crate::ledger::local::commit_cash(tx, &op, &row)?;
-            touched.extend(crate::changes::tables_for_op("cash_movement"));
-            Ok(())
-        })?;
-        self.send_in_background(vec![client_ref.to_string()]);
-        Ok(till::CashMovementView {
-            id: client_ref.to_string(),
-            kind: till_views::movement_kind(kind.as_deref(), amount_minor),
-            amount_minor,
-            note,
-            moved_by_name: self
-                .current_session()
-                .map(|s| s.display_name)
-                .unwrap_or_default(),
-            created_at: created_at.rfc3339_own(),
-            payout_type: view_type,
-            payout_item_name: view_item,
-            payout: None,
-        })
+        Ok((op, row))
     }
 
     /// Close the person's till (never blocked). Queues `close_till` with the
@@ -1349,7 +1369,7 @@ impl MadarCore {
 
     /// Requeue one till's dead ops (G4) and try to send now.
     pub async fn retry_till_outbox(&self, till_id: String) -> Result<u32, CoreError> {
-        let n = self.store.requeue_dead_for_till(&till_id)?;
+        let n = self.retry_dead(Some(&till_id))?;
         let _ = self.drain_outbox().await;
         Ok(n)
     }

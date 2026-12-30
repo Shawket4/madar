@@ -20,10 +20,12 @@ String refusedBillKey(RefusedBillView refused) => refused.paid
     ? 'bill.refused'
     : 'bill.refused_round';
 
-/// The word on a bill the server refused, or a round of; null on any other.
+/// The word on a bill that needs a look: the server refused it, or a round of
+/// it, or it may be on the list a second time. Null on any other.
 String? refusedBillWord(MadarBridge bridge, TicketView t) =>
     switch (t.refused) {
       final refused? => chargeTr(bridge, refusedBillKey(refused)),
+      _ when t.maybeThere => chargeTr(bridge, 'bill.maybe_there'),
       _ => null,
     };
 
@@ -57,6 +59,119 @@ Future<TicketView?> resendBeforeCharge(
     ),
   ),
 );
+
+/// Before Charge opens for a bill that may be on the list already: it asks the
+/// server, says so while it waits, and leaves what nobody can say to the
+/// cashier. Answers the bill to charge; null when it is not charged now.
+Future<TicketView?> sureBeforeCharge(BuildContext context, TicketView ticket) =>
+    showMadarSheet<TicketView>(
+      context,
+      size: SheetSize.hug,
+      maxWidth: Responsive.sheetCompactMaxWidth,
+      builder: (sheet) => Padding(
+        padding: const EdgeInsetsDirectional.all(Space.lg),
+        child: UnsureBillNotice(
+          ticket: ticket,
+          onDone: (t) => Navigator.of(sheet).maybePop(t),
+        ),
+      ),
+    );
+
+/// The wait for the server's word on a bill, and the question after it.
+class UnsureBillNotice extends ConsumerStatefulWidget {
+  const UnsureBillNotice({
+    required this.ticket,
+    required this.onDone,
+    super.key,
+  });
+
+  final TicketView ticket;
+
+  /// The bill to charge now, or null: back.
+  final ValueChanged<TicketView?> onDone;
+
+  @override
+  ConsumerState<UnsureBillNotice> createState() => _UnsureBillNoticeState();
+}
+
+class _UnsureBillNoticeState extends ConsumerState<UnsureBillNotice> {
+  /// Null while the server is asked; then the words that stop the payment.
+  String? _key;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_ask());
+  }
+
+  Future<void> _ask() async {
+    final bridge = ref.read(bridgeProvider);
+    String key;
+    try {
+      key = await bridge.beforeChargeKey(ticketId: widget.ticket.id);
+    } on MadarError catch (_) {
+      key = 'bill.unsure';
+    }
+    if (!mounted) return;
+    if (key.isNotEmpty) return setState(() => _key = key);
+    // The bill by the id it has now: the server's, once it has answered.
+    TicketView? now;
+    try {
+      now = await bridge.getTicket(ticketId: widget.ticket.id);
+    } on MadarError catch (_) {}
+    if (mounted) widget.onDone(now ?? widget.ticket);
+  }
+
+  void _anyway() {
+    ref.read(bridgeProvider).chargeAnyway(ticketId: widget.ticket.id);
+    widget.onDone(widget.ticket);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bridge = ref.bridge;
+    final key = _key;
+    return Column(
+      key: const ValueKey('unsure.bill'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.sm,
+      children: [
+        if (key == null)
+          Row(
+            spacing: Space.md,
+            children: [
+              const MadarSpinner(),
+              Expanded(
+                child: Text(
+                  chargeTr(bridge, 'bill.asking'),
+                  style: MadarType.body,
+                ),
+              ),
+            ],
+          )
+        else
+          NoticeBanner(
+            text: chargeTr(bridge, key),
+            icon: 'exclamationmark.circle',
+          ),
+        if (key == 'bill.unsure')
+          MadarButton(
+            key: const ValueKey('unsure.anyway'),
+            label: chargeTr(bridge, 'bill.charge_anyway'),
+            variant: MadarButtonVariant.secondary,
+            onTap: _anyway,
+          ),
+        MadarButton(
+          key: const ValueKey('unsure.back'),
+          label: chargeTr(bridge, 'common.back'),
+          variant: MadarButtonVariant.ghost,
+          onTap: () => widget.onDone(null),
+        ),
+      ],
+    );
+  }
+}
 
 enum _Doing { send, table, noTable }
 

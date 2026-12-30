@@ -141,6 +141,34 @@ Future<ChargeOutcome?> showCharge(
       refusalRead: true,
     );
   }
+  // Sent and never answered: it may be on the list a second time, and paid.
+  if (target case BillChargeTarget(
+    :final ticket,
+    :final tableLabel,
+  ) when ticket.maybeThere && !refusalRead) {
+    final core = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(bridgeProvider);
+    final now = await sureBeforeCharge(context, ticket);
+    try {
+      if (now == null || !context.mounted) return null;
+      return await showCharge(
+        context,
+        ChargeTarget.bill(
+          now,
+          tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
+        ),
+        presentDoneCard: presentDoneCard,
+        onPrinterSettings: onPrinterSettings,
+        onDone: onDone,
+        refusalRead: true,
+      );
+    } finally {
+      // "Charge anyway" was said of this Charge, not of the next one.
+      core.chargeOver(ticketId: ticket.id);
+    }
+  }
   final container = ProviderScope.containerOf(context, listen: false);
   // Every way to a bill's payment comes through here, a bill just sent again
   // too: one that is paid is not asked for a second time.

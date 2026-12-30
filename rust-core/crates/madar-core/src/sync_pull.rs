@@ -1671,7 +1671,13 @@ impl MadarCore {
     pub(crate) async fn pull(&self, full: bool) -> Result<u32, CoreError> {
         // The token the pull goes out with (a refusal is judged against it).
         let pulled_with = self.api.bearer();
-        let res = single_flight(&self.scheduler.pull_flight, full, || self.pull_inner(full)).await;
+        // What was out when this read went out: it says nothing of the rest.
+        let mut out = Vec::new();
+        let res = single_flight(&self.scheduler.pull_flight, full, || {
+            out = self.bills_out();
+            self.pull_inner(full)
+        })
+        .await;
         if let Some(branch) = self.sync_branch() {
             record_pull_outcome(
                 &self.store,
@@ -1686,6 +1692,7 @@ impl MadarCore {
         if res.is_ok() {
             self.reconcile_realtime();
             self.maybe_fill_diag_request();
+            self.match_unanswered_bills(&out);
         }
         if matches!(res, Ok(n) if n > 0) && self.release_waiting_bumps() {
             self.send_in_background(Vec::new());

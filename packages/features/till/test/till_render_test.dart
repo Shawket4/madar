@@ -427,6 +427,9 @@ class _FakeBridge implements MadarBridge {
   final bool online;
   final bool arabic;
 
+  /// Money taken for a bill that was paid already.
+  List<PaidTwiceView> twice = const [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #tillFiguresVisible) return figuresVisible;
@@ -684,6 +687,7 @@ class _FakeBridge implements MadarBridge {
       forceClosed.add(invocation.namedArguments[#tillId] as String);
       return Future<void>.value();
     }
+    if (name == #paidTwice) return twice;
     if (name == #closeTillPreview) {
       return Future<CloseTillPreviewView>.value(
         CloseTillPreviewView(
@@ -1495,6 +1499,49 @@ void main() {
     // The arithmetic closes on the expected figure.
     expect(find.text('+EGP 1,420.00'), findsOneWidget);
   });
+
+  // Money taken twice is in the drawer: the close says how much and why, and
+  // goes on as ever.
+  for (final arabic in [false, true]) {
+    testWidgets('close with money taken twice, arabic $arabic', (tester) async {
+      final words = arabic ? _ar : _en;
+      final short = words['bill.paid_twice_close']!.replaceAll(
+        '{amount}',
+        'EGP 171.00',
+      );
+      PaidTwiceView one(String id, int cash, String till) => PaidTwiceView(
+        id: id,
+        tillId: till,
+        certain: true,
+        amountMinor: 17100,
+        cashMinor: cash,
+        words: short,
+        short: short,
+        who: '',
+      );
+      await _shoot(
+        tester,
+        screen: const CloseTillScreen(),
+        bridge: _FakeBridge(arabic: arabic)
+          ..twice = [
+            one('a', 17100, _till.id),
+            // By card, or in another drawer: nothing to count here.
+            one('b', 0, _till.id),
+            one('c', 17100, 'another'),
+          ],
+        size: _phone,
+        theme: MadarTheme.light(),
+        name: 'close-paid-twice-${arabic ? 'ar' : 'en'}',
+      );
+      expect(find.text(short), findsOneWidget);
+      expect(
+        tester
+            .widgetList<MadarButton>(find.byType(MadarButton))
+            .any((b) => b.label == words['till.close_title']),
+        isTrue,
+      );
+    });
+  }
 
   testWidgets('close shift on a phone, drawer matches', (tester) async {
     await _shoot(

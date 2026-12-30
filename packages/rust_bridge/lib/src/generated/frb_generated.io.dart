@@ -940,6 +940,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<OutboxItemView> dco_decode_list_outbox_item_view(dynamic raw);
 
   @protected
+  List<PaidTwiceView> dco_decode_list_paid_twice_view(dynamic raw);
+
+  @protected
   List<PaymentMethodChoice> dco_decode_list_payment_method_choice(dynamic raw);
 
   @protected
@@ -1384,6 +1387,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   OutboxItemView dco_decode_outbox_item_view(dynamic raw);
+
+  @protected
+  PaidTwiceView dco_decode_paid_twice_view(dynamic raw);
 
   @protected
   PaymentMethodChoice dco_decode_payment_method_choice(dynamic raw);
@@ -2908,6 +2914,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<PaidTwiceView> sse_decode_list_paid_twice_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PaymentMethodChoice> sse_decode_list_payment_method_choice(
     SseDeserializer deserializer,
   );
@@ -3524,6 +3535,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   OutboxItemView sse_decode_outbox_item_view(SseDeserializer deserializer);
+
+  @protected
+  PaidTwiceView sse_decode_paid_twice_view(SseDeserializer deserializer);
 
   @protected
   PaymentMethodChoice sse_decode_payment_method_choice(
@@ -5442,6 +5456,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_paid_twice_view(
+    List<PaidTwiceView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_payment_method_choice(
     List<PaymentMethodChoice> self,
     SseSerializer serializer,
@@ -6229,6 +6249,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
     OutboxItemView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_paid_twice_view(PaidTwiceView self, SseSerializer serializer);
 
   @protected
   void sse_encode_payment_method_choice(

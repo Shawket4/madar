@@ -12,6 +12,7 @@ approve_discard
 approve_discount
 approve_draft_act
 approve_order_act
+approve_second_payment
 approve_ticket_void
 assign_draft_table
 attach_customer
@@ -19,6 +20,7 @@ authorize_manager_actions
 auto_kitchen_chits
 available_payment_methods
 base_url
+before_charge_key
 bill_discount
 bill_paid_key
 bill_with_rewards
@@ -73,6 +75,8 @@ cash_spot_view
 category_art
 category_row
 category_style
+charge_anyway
+charge_over
 check_till_elsewhere
 checkout
 clash_wait
@@ -83,6 +87,7 @@ clock_skew_minutes
 close_count_check
 close_figures
 close_preflight
+close_second_payment
 close_till
 close_till_preview
 complete_draft
@@ -221,6 +226,7 @@ order_receipt_view
 org_logo_local_path
 org_logo_url
 own_open_till
+paid_twice
 payment_method_label
 payout_fix_ready
 payout_history

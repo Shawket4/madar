@@ -247,6 +247,10 @@ name = "discounts_backend"
 required-features = ["backend-tests"]
 
 [[test]]
+name = "one_bill_backend"
+required-features = ["backend-tests"]
+
+[[test]]
 name = "loyalty_backend"
 required-features = ["backend-tests"]
 

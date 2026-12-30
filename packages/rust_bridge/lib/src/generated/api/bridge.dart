@@ -133,6 +133,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
     PlatformInt64? amountMinor,
   });
 
+  /// The PIN of somebody who may say what became of the payment `id`.
+  Future<ApprovalView> approveSecondPayment({
+    required String id,
+    required String approverPin,
+  });
+
   /// A manager unlocks this act with their PIN.
   Future<ApprovalView> approveStaffDrink({required String approverPin});
 
@@ -190,6 +196,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// API base URL the core will talk to (from `.env`).
   String baseUrl();
+
+  /// Asked before Charge opens for a bill that may be on the list already: it
+  /// is sent once more, for a moment. The key of the words that stop the
+  /// payment (`bill.unsure`: a person decides), empty when it can be charged.
+  Future<String> beforeChargeKey({required String ticketId});
 
   /// What the bill's discount really takes off, so the manager prompt shows
   /// the figure they are approving rather than a rule.
@@ -582,6 +593,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Flutter's `CatStyle.of`. `dark` picks the dark-mode palette.
   CatStyleView categoryStyle({required String name, required bool dark});
 
+  /// A person looked at the list and charges this bill all the same: this
+  /// once, until [`Self::charge_over`].
+  void chargeAnyway({required String ticketId});
+
+  /// Charge was put away, paid or not: the next one asks again.
+  void chargeOver({required String ticketId});
+
   Future<TillElsewhereView?> checkTillElsewhere();
 
   Future<ReceiptView> checkout({String? tableId, required CheckoutInput input});
@@ -630,6 +648,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The held-orders warning a close shows first: every order still parked
   /// on this device (and the counter cart), with names and totals. Local.
   ClosePreflightView closePreflight();
+
+  /// A manager says what became of such a payment: given back, or
+  /// (`in_drawer`) the guest has left and the money stays in the drawer.
+  Future<bool> closeSecondPayment({
+    required String id,
+    required bool inDrawer,
+    ApprovalView? approval,
+  });
 
   Future<CloseTillOutcomeView> closeTill({
     required PlatformInt64 closingCashMinor,
@@ -1610,6 +1636,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// decide from. Sync + local, so the shell reads it in the same pass as
   /// those two and every screen reads the shell, never its own copy.
   TillView? ownOpenTill();
+
+  /// The payments taken a second time, or booked differently, oldest first.
+  List<PaidTwiceView> paidTwice();
 
   /// A payment method code in the till's language — never a raw code.
   String paymentMethodLabel({required String code});

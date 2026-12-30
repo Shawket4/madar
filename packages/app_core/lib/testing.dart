@@ -392,6 +392,8 @@ Object? fakeTellerPickInvocation(
   #tellerPick => pick,
   // Asked of every bill beside it before Charge opens: not paid yet.
   #billPaidKey => '',
+  // Nor is any money taken twice.
+  #paidTwice => const <PaidTwiceView>[],
   _ => null,
 };
 

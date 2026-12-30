@@ -66,14 +66,17 @@ class MadarShell extends ConsumerWidget {
             orientationProbe(
               context,
               AppToastLayer(
-                // The update prompt, and the mandatory screen once no order
-                // is in progress (Windows OTA builds only).
-                child: kEdition
-                    ? child ?? const SizedBox.shrink()
-                    : UpdateOverlay.fromScope(
-                        context,
-                        child ?? const SizedBox.shrink(),
-                      ),
+                // Money taken twice is said above every route.
+                child: PaidTwiceLayer(
+                  // The update prompt, and the mandatory screen once no order
+                  // is in progress (Windows OTA builds only).
+                  child: kEdition
+                      ? child ?? const SizedBox.shrink()
+                      : UpdateOverlay.fromScope(
+                          context,
+                          child ?? const SizedBox.shrink(),
+                        ),
+                ),
               ),
             ),
           ),

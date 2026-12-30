@@ -6,6 +6,70 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// A payment answered with a sale that is not its own, or may not be. It waits
+/// in the list of what needs a person until somebody says what became of it.
+class PaidTwiceView {
+  /// Its row in the outbox.
+  final String id;
+  final String tillId;
+
+  /// `true`: taken twice, `amount_minor` goes back to the guest. `false`: the
+  /// sale only reads differently from what was taken here, to be looked at.
+  final bool certain;
+
+  /// What the guest handed over with it, the tip included.
+  final PlatformInt64 amountMinor;
+
+  /// The part of it that is in the drawer.
+  final PlatformInt64 cashMinor;
+
+  /// What to say, in the till's language.
+  final String words;
+
+  /// The same in a few words, for the close of the till.
+  final String short;
+
+  /// Who can clear it, in the till's language; empty when the person signed
+  /// in can.
+  final String who;
+
+  const PaidTwiceView({
+    required this.id,
+    required this.tillId,
+    required this.certain,
+    required this.amountMinor,
+    required this.cashMinor,
+    required this.words,
+    required this.short,
+    required this.who,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      tillId.hashCode ^
+      certain.hashCode ^
+      amountMinor.hashCode ^
+      cashMinor.hashCode ^
+      words.hashCode ^
+      short.hashCode ^
+      who.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PaidTwiceView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          tillId == other.tillId &&
+          certain == other.certain &&
+          amountMinor == other.amountMinor &&
+          cashMinor == other.cashMinor &&
+          words == other.words &&
+          short == other.short &&
+          who == other.who;
+}
+
 /// Why a bill the server refused is still on the floor, and what may be done
 /// about it (`MadarBridge::send_bill_again` and the calls beside it).
 class RefusedBillView {
@@ -265,6 +329,10 @@ class TicketView {
   /// The server refused this bill, or a round of it.
   final RefusedBillView? refused;
 
+  /// Sent, never answered, and the server was read since: it may be on the
+  /// list a second time, as the server's copy.
+  final bool maybeThere;
+
   const TicketView({
     required this.id,
     this.ticketRef,
@@ -285,6 +353,7 @@ class TicketView {
     this.addedAfterPayment,
     this.addedAfterVoid,
     this.refused,
+    this.maybeThere = false,
   });
 
   @override
@@ -307,7 +376,8 @@ class TicketView {
       lines.hashCode ^
       addedAfterPayment.hashCode ^
       addedAfterVoid.hashCode ^
-      refused.hashCode;
+      refused.hashCode ^
+      maybeThere.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -332,5 +402,6 @@ class TicketView {
           lines == other.lines &&
           addedAfterPayment == other.addedAfterPayment &&
           addedAfterVoid == other.addedAfterVoid &&
-          refused == other.refused;
+          refused == other.refused &&
+          maybeThere == other.maybeThere;
 }

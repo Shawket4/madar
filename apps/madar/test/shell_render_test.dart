@@ -46,6 +46,7 @@ part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
 part 'shell_parked.dart';
 part 'shell_two_charges.dart';
+part 'shell_paid_twice.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -681,6 +682,7 @@ class _FakeBridge implements MadarBridge {
     final review = fakeManagerActionsInvocation(invocation);
     if (review != null) return review;
     final name = invocation.memberName;
+    if (name == #paidTwice) return const <PaidTwiceView>[];
     if (name == #getTicket) {
       final id = invocation.namedArguments[#ticketId];
       final t = (tickets ?? _tickets).where((t) => t.id == id).firstOrNull;
@@ -1424,6 +1426,7 @@ void main() {
   group('the Customers tab', customersMain);
   group('parked orders', parkedMain);
   group('two Charges at once', twoChargesMain);
+  group('money taken twice is said above it all', paidTwiceMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,

@@ -943,6 +943,63 @@ void main() {
     }
   }
 
+  // What stands in the way of charging a bill is read whole: on the row of a
+  // tablet, on its own line on a phone.
+  for (final (device, size) in [('phone', _phone), ('ipad', _ipad)]) {
+    for (final arabic in [false, true]) {
+      for (final paid in [false, true]) {
+        final tag =
+            '$device-${arabic ? 'ar' : 'en'}-${paid ? 'paid' : 'unsure'}';
+        testWidgets('the word on a bill is never cut ($tag)', (tester) async {
+          final t = _tickets.first;
+          await _shoot(
+            tester,
+            size: size,
+            theme: MadarTheme.light(),
+            name: 'bills-word-$tag',
+            bridge: _FakeBridge(
+              arabic: arabic,
+              tickets: [
+                _tickets[1],
+                TicketView(
+                  id: 'own',
+                  ticketRef: t.ticketRef,
+                  tableId: t.tableId,
+                  status: t.status,
+                  ready: false,
+                  subtotalMinor: t.subtotalMinor,
+                  openedAt: t.openedAt,
+                  queuedOffline: true,
+                  lines: t.lines,
+                  maybeThere: !paid,
+                  refused: paid
+                      ? const RefusedBillView(
+                          reason: 'No such table',
+                          whole: true,
+                          paid: true,
+                        )
+                      : null,
+                ),
+              ],
+            ),
+            segment: QueueSegment.bills,
+          );
+          final word = coreWord(
+            paid ? 'bill.paid_waiting' : 'bill.maybe_there',
+            arabic: arabic,
+          );
+          final said = find.textContaining(word, findRichText: true);
+          expect(said, findsWidgets);
+          for (final e in said.evaluate()) {
+            if (e.renderObject case final RenderParagraph p) {
+              expect(p.didExceedMaxLines, isFalse, reason: '"$word" is cut');
+            }
+          }
+        });
+      }
+    }
+  }
+
   // A round that came once its bill was paid: whoever charges it sees why the
   // bill is there, on the row and in the bill, and for which table.
   for (final (voided, word) in [

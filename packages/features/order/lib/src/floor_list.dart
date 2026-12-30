@@ -10,6 +10,7 @@
 // This is the same room, sorted by what needs a person. Every row answers the
 // questions the plan makes you tap to ask.
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show refusedBillWord;
 import 'package:flutter/material.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -421,6 +422,7 @@ class FloorListWords {
     this.cleared = 'Cleared',
     this.charge = 'Charge',
     this.seat = 'Seat',
+    this.billWord = _noWord,
   });
 
   factory FloorListWords.of(MadarBridge bridge) => FloorListWords(
@@ -435,12 +437,19 @@ class FloorListWords {
     cleared: bridge.tr(key: 'floor.cleared'),
     charge: bridge.tr(key: 'sell.charge'),
     seat: bridge.tr(key: 'tables.seat_booking'),
+    billWord: (t) => refusedBillWord(bridge, t),
   );
+
+  static String? _noWord(TicketView _) => null;
 
   /// A row's one-tap acts.
   final String cleared;
   final String charge;
   final String seat;
+
+  /// What is wrong with a bill, or null: the server refused it, or it may be
+  /// on the list a second time.
+  final String? Function(TicketView bill) billWord;
 
   /// The short hour/minute letters on a row's clock.
   final DurationUnits units;
@@ -560,6 +569,10 @@ class FloorListView extends StatelessWidget {
       if (guest != null && guest.isNotEmpty) guest,
       if (r.urgency == FloorUrgency.reserved) ?r.table.bookingGuest,
     ];
+    final mark = switch (r.ticket) {
+      final t? => words.billWord(t),
+      _ => null,
+    };
     return Semantics(
       label: '${r.table.label} · ${_statusWord(words, r.urgency)}',
       child: MadarListRow.bill(
@@ -568,9 +581,15 @@ class FloorListView extends StatelessWidget {
         meta: meta.join(' · '),
         minor: model.billTotalMinor,
         currency: currency,
-        rail: _toneOf(r.urgency),
+        // Refused by the server, or maybe on the list a second time. A line of
+        // its own: beside the total and the action it pushes the table's name
+        // off a phone's row.
+        detail: mark,
+        rail: mark == null ? _toneOf(r.urgency) : MadarTone.danger,
         // The plan's blue for a party, not the near-black accent.
-        railColor: r.urgency == FloorUrgency.seated ? colors.info : null,
+        railColor: mark == null && r.urgency == FloorUrgency.seated
+            ? colors.info
+            : null,
         selected: r.table.id == selectedId || r.table.id == armedId,
         ctaLabel: onAction == null ? null : label,
         onCta: onAction == null || act == null

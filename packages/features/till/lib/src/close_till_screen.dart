@@ -166,6 +166,17 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
         if (figures != null) notifier.showFigures(figures);
       },
     );
+    // Money in this drawer that was taken twice: how much, and why. It never
+    // holds the close up.
+    final second = [
+      for (final p in bridge.paidTwice())
+        if (p.tillId == till?.id && p.certain && p.cashMinor > 0)
+          NoticeBanner(
+            key: ValueKey('close.second.${p.id}'),
+            text: p.short,
+            icon: 'exclamationmark.circle',
+          ),
+    ];
     final count = _Count(
       note: _note,
       onClose: () => unawaited(_close()),
@@ -185,6 +196,10 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
             return ListView(
               padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
               children: [
+                for (final notice in second) ...[
+                  notice,
+                  const SizedBox(height: Space.md),
+                ],
                 expected,
                 const SizedBox(height: Space.xl),
                 count,
@@ -198,7 +213,11 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
-                  child: expected,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Space.md,
+                    children: [...second, expected],
+                  ),
                 ),
               ),
               SizedBox(

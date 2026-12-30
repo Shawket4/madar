@@ -206,14 +206,24 @@ impl MadarCore {
                 if cleared.contains(&cmd.ticket_id) || out.iter().any(|t| t.id == cmd.ticket_id) {
                     continue;
                 }
-                out.push(crate::queued_ticket_view(
+                // The server's copy is the bill, open or closed by now. While
+                // the answer that says so is being written, this one still is.
+                let landed = self.server_ticket_id(&cmd.ticket_id);
+                if landed != cmd.ticket_id
+                    && (item.status != "inflight" || out.iter().any(|t| t.id == landed))
+                {
+                    continue;
+                }
+                let mut bill = crate::queued_ticket_view(
                     &cmd,
                     &item.event_at,
                     waiter(item.user_id.as_deref()),
                     &names,
                     &option_prices,
                     policy.as_ref(),
-                ));
+                );
+                bill.maybe_there = self.maybe_there(item);
+                out.push(bill);
             }
         }
         for (item, env) in pending
