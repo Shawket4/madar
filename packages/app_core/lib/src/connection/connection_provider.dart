@@ -195,8 +195,10 @@ class TillConnectionNotifier extends Notifier<TillConnection> {
     requestCheck(force: true);
   }
 
-  /// The app opened (or reopened) the live stream.
+  /// The app opened (or reopened) the live stream. Said again of a stream that
+  /// is open, it changes nothing: no second "connected" would ever come.
   void realtimeArmed() {
+    if (_realtimeArmed) return;
     _realtimeArmed = true;
     _realtimeConnected = null;
     sample();
