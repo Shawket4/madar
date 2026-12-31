@@ -5,10 +5,12 @@ All URIs are relative to *http://localhost:8080*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**add_cash_movement**](TillsApi.md#add_cash_movement) | **POST** /tills/{till_id}/cash-movements | 
+[**add_pay_out**](TillsApi.md#add_pay_out) | **POST** /tills/{till_id}/pay-outs | 
 [**close_preview**](TillsApi.md#close_preview) | **GET** /tills/{till_id}/close-preview | 
 [**close_till**](TillsApi.md#close_till) | **POST** /tills/{till_id}/close | 
 [**create_spot_view**](TillsApi.md#create_spot_view) | **POST** /tills/{till_id}/spot-views | 
 [**delete_till**](TillsApi.md#delete_till) | **DELETE** /tills/{till_id} | 
+[**fix_pay_out_act**](TillsApi.md#fix_pay_out_act) | **POST** /tills/{till_id}/pay-outs/{act_id}/fix | 
 [**fix_payout**](TillsApi.md#fix_payout) | **POST** /tills/{till_id}/cash-movements/{movement_id}/fix | 
 [**force_close_till**](TillsApi.md#force_close_till) | **POST** /tills/{till_id}/force-close | 
 [**get_current_till**](TillsApi.md#get_current_till) | **GET** /tills/branches/{branch_id}/current | 
@@ -21,6 +23,7 @@ Method | HTTP request | Description
 [**list_spot_views**](TillsApi.md#list_spot_views) | **GET** /tills/{till_id}/spot-views | 
 [**list_tills**](TillsApi.md#list_tills) | **GET** /tills/branches/{branch_id} | 
 [**open_till**](TillsApi.md#open_till) | **POST** /tills/branches/{branch_id}/open | 
+[**pay_out_act_history**](TillsApi.md#pay_out_act_history) | **GET** /tills/{till_id}/pay-outs/{act_id}/history | 
 [**payout_history**](TillsApi.md#payout_history) | **GET** /tills/{till_id}/cash-movements/{movement_id}/history | 
 
 
@@ -41,6 +44,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::CashMovement**](CashMovement.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## add_pay_out
+
+> models::PayOutAct add_pay_out(till_id, pay_out_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**till_id** | **uuid::Uuid** | Till ID | [required] |
+**pay_out_request** | [**PayOutRequest**](PayOutRequest.md) |  | [required] |
+
+### Return type
+
+[**models::PayOutAct**](PayOutAct.md)
 
 ### Authorization
 
@@ -164,6 +196,36 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## fix_pay_out_act
+
+> models::PayOutAct fix_pay_out_act(till_id, act_id, pay_out_act_fix)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**till_id** | **uuid::Uuid** | Till ID | [required] |
+**act_id** | **uuid::Uuid** | The pay-out's act | [required] |
+**pay_out_act_fix** | [**PayOutActFix**](PayOutActFix.md) |  | [required] |
+
+### Return type
+
+[**models::PayOutAct**](PayOutAct.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -514,6 +576,35 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## pay_out_act_history
+
+> Vec<models::PayOutActEdit> pay_out_act_history(till_id, act_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**till_id** | **uuid::Uuid** | Till ID | [required] |
+**act_id** | **uuid::Uuid** | The pay-out's act | [required] |
+
+### Return type
+
+[**Vec<models::PayOutActEdit>**](PayOutActEdit.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)

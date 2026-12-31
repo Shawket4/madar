@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**act_id** | Option<**uuid::Uuid**> | The cash part of a pay-out by several ways (`…/pay-outs`), which this is the act of. Sent only then. | [optional]
 **amount** | **i64** |  | 
 **can_fix_amount** | Option<**bool**> | On a pay-out, in `GET /tills/{id}/report`: may THIS caller fix the amount (or cancel it), and its type and note? | [optional]
 **can_fix_labels** | Option<**bool**> |  | [optional]

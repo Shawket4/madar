@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key. A retried request or a replayed offline queue carrying the same key gets the original refund back instead of handing the money out again. | [optional]
 **device_id** | Option<**uuid::Uuid**> | The device issuing the refund (else the `X-Madar-Device` header). | [optional]
 **issued_at** | Option<**String**> | When the refund was issued. Omit for live requests — the server stamps `now()`. An offline till sends the real time; future values are rejected. | [optional]
+**legs** | Option<[**Vec<models::MoneyLeg>**](MoneyLeg.md)> | The ways it goes back, when they are several: one act, together `amount`. `method` is then the first of them. Its `client_ref` is the act. | [optional]
 **lines** | Option<[**Vec<models::RefundLineInput>**](RefundLineInput.md)> |  | [optional]
 **live_approval** | Option<[**models::ReplayApproval**](ReplayApproval.md)> | A manager's on-the-spot unlock for a refund over the issuer's own `max_amount` (the teller default is 0, so every refund asks). Additive. | [optional]
 **method** | **String** | How the money went back — a name from the org's payment-method vocabulary. One tender per refund; a split is two refunds. | 

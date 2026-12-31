@@ -87,6 +87,22 @@ pub struct PreviewRecipeParams {
     pub preview_recipe_request: models::PreviewRecipeRequest,
 }
 
+/// struct for passing parameters to the method [`preview_void_lines`]
+#[derive(Clone, Debug)]
+pub struct PreviewVoidLinesParams {
+    /// Order ID
+    pub order_id: String,
+    pub void_preview_request: models::VoidPreviewRequest,
+}
+
+/// struct for passing parameters to the method [`void_lines`]
+#[derive(Clone, Debug)]
+pub struct VoidLinesParams {
+    /// Order ID
+    pub order_id: String,
+    pub void_lines_request: models::VoidLinesRequest,
+}
+
 /// struct for passing parameters to the method [`void_order`]
 #[derive(Clone, Debug)]
 pub struct VoidOrderParams {
@@ -151,6 +167,32 @@ pub enum ListOrdersError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PreviewRecipeError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`preview_void_lines`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PreviewVoidLinesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`void_lines`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum VoidLinesError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -483,6 +525,106 @@ pub async fn preview_recipe(
     } else {
         let content = resp.text().await?;
         let entity: Option<PreviewRecipeError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn preview_void_lines(
+    configuration: &configuration::Configuration,
+    params: PreviewVoidLinesParams,
+) -> Result<models::VoidPreview, Error<PreviewVoidLinesError>> {
+    let uri_str = format!(
+        "{}/orders/{order_id}/void-lines/preview",
+        configuration.base_path,
+        order_id = crate::apis::urlencode(params.order_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.void_preview_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::VoidPreview`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::VoidPreview`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PreviewVoidLinesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn void_lines(
+    configuration: &configuration::Configuration,
+    params: VoidLinesParams,
+) -> Result<models::VoidLinesResult, Error<VoidLinesError>> {
+    let uri_str = format!(
+        "{}/orders/{order_id}/void-lines",
+        configuration.base_path,
+        order_id = crate::apis::urlencode(params.order_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.void_lines_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::VoidLinesResult`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::VoidLinesResult`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<VoidLinesError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

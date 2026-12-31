@@ -482,6 +482,8 @@ Class | Method | HTTP request | Description
 *OrdersApi* | [**get_order**](docs/OrdersApi.md#get_order) | **GET** /orders/{order_id} | 
 *OrdersApi* | [**list_orders**](docs/OrdersApi.md#list_orders) | **GET** /orders | 
 *OrdersApi* | [**preview_recipe**](docs/OrdersApi.md#preview_recipe) | **POST** /orders/preview-recipe | 
+*OrdersApi* | [**preview_void_lines**](docs/OrdersApi.md#preview_void_lines) | **POST** /orders/{order_id}/void-lines/preview | 
+*OrdersApi* | [**void_lines**](docs/OrdersApi.md#void_lines) | **POST** /orders/{order_id}/void-lines | 
 *OrdersApi* | [**void_order**](docs/OrdersApi.md#void_order) | **POST** /orders/{order_id}/void | 
 *OrgsApi* | [**complete_onboarding**](docs/OrgsApi.md#complete_onboarding) | **POST** /orgs/{id}/onboarding/complete | 
 *OrgsApi* | [**create_dawam_login**](docs/OrgsApi.md#create_dawam_login) | **POST** /orgs/{id}/dawam-logins | 
@@ -901,10 +903,12 @@ Class | Method | HTTP request | Description
 *SyncApi* | [**push**](docs/SyncApi.md#push) | **POST** /sync/hub | The hub's own copy of the shop's log, up to 200 operations, oldest first. Each is answered in order; the hub sends again what was neither kept nor refused. Types: `madar_hub::cloud`.
 *SyncApi* | [**replay_batch**](docs/SyncApi.md#replay_batch) | **POST** /sync/replay/batch | POST /sync/replay/batch
 *TillsApi* | [**add_cash_movement**](docs/TillsApi.md#add_cash_movement) | **POST** /tills/{till_id}/cash-movements | 
+*TillsApi* | [**add_pay_out**](docs/TillsApi.md#add_pay_out) | **POST** /tills/{till_id}/pay-outs | 
 *TillsApi* | [**close_preview**](docs/TillsApi.md#close_preview) | **GET** /tills/{till_id}/close-preview | 
 *TillsApi* | [**close_till**](docs/TillsApi.md#close_till) | **POST** /tills/{till_id}/close | 
 *TillsApi* | [**create_spot_view**](docs/TillsApi.md#create_spot_view) | **POST** /tills/{till_id}/spot-views | 
 *TillsApi* | [**delete_till**](docs/TillsApi.md#delete_till) | **DELETE** /tills/{till_id} | 
+*TillsApi* | [**fix_pay_out_act**](docs/TillsApi.md#fix_pay_out_act) | **POST** /tills/{till_id}/pay-outs/{act_id}/fix | 
 *TillsApi* | [**fix_payout**](docs/TillsApi.md#fix_payout) | **POST** /tills/{till_id}/cash-movements/{movement_id}/fix | 
 *TillsApi* | [**force_close_till**](docs/TillsApi.md#force_close_till) | **POST** /tills/{till_id}/force-close | 
 *TillsApi* | [**get_current_till**](docs/TillsApi.md#get_current_till) | **GET** /tills/branches/{branch_id}/current | 
@@ -917,6 +921,7 @@ Class | Method | HTTP request | Description
 *TillsApi* | [**list_spot_views**](docs/TillsApi.md#list_spot_views) | **GET** /tills/{till_id}/spot-views | 
 *TillsApi* | [**list_tills**](docs/TillsApi.md#list_tills) | **GET** /tills/branches/{branch_id} | 
 *TillsApi* | [**open_till**](docs/TillsApi.md#open_till) | **POST** /tills/branches/{branch_id}/open | 
+*TillsApi* | [**pay_out_act_history**](docs/TillsApi.md#pay_out_act_history) | **GET** /tills/{till_id}/pay-outs/{act_id}/history | 
 *TillsApi* | [**payout_history**](docs/TillsApi.md#payout_history) | **GET** /tills/{till_id}/cash-movements/{movement_id}/history | 
 *UploadsApi* | [**upload_category_image**](docs/UploadsApi.md#upload_category_image) | **POST** /uploads/categories/{category_id} | 
 *UploadsApi* | [**upload_menu_item_image**](docs/UploadsApi.md#upload_menu_item_image) | **POST** /uploads/menu-items/{menu_item_id} | 
@@ -1537,6 +1542,7 @@ Class | Method | HTTP request | Description
  - [MenuItemWithCosts](docs/MenuItemWithCosts.md)
  - [MergeCustomerRequest](docs/MergeCustomerRequest.md)
  - [Message](docs/Message.md)
+ - [MethodPayoutRow](docs/MethodPayoutRow.md)
  - [MethodTotal](docs/MethodTotal.md)
  - [MetricResult](docs/MetricResult.md)
  - [MetricsQueryRequest](docs/MetricsQueryRequest.md)
@@ -1546,6 +1552,7 @@ Class | Method | HTTP request | Description
  - [Mode](docs/Mode.md)
  - [ModifierGroupOut](docs/ModifierGroupOut.md)
  - [ModifierOptionOut](docs/ModifierOptionOut.md)
+ - [MoneyLeg](docs/MoneyLeg.md)
  - [MoveShiftRequest](docs/MoveShiftRequest.md)
  - [MoveTicketTableRequest](docs/MoveTicketTableRequest.md)
  - [MoveView](docs/MoveView.md)
@@ -1621,6 +1628,7 @@ Class | Method | HTTP request | Description
  - [PaginatedOrdersFull](docs/PaginatedOrdersFull.md)
  - [PaginatedShifts](docs/PaginatedShifts.md)
  - [PaginatedTills](docs/PaginatedTills.md)
+ - [PaidLeg](docs/PaidLeg.md)
  - [PassLinks](docs/PassLinks.md)
  - [PastOrder](docs/PastOrder.md)
  - [PastOrders](docs/PastOrders.md)
@@ -1632,6 +1640,10 @@ Class | Method | HTTP request | Description
  - [Pattern](docs/Pattern.md)
  - [PauseInput](docs/PauseInput.md)
  - [PayEstimate](docs/PayEstimate.md)
+ - [PayOutAct](docs/PayOutAct.md)
+ - [PayOutActEdit](docs/PayOutActEdit.md)
+ - [PayOutActFix](docs/PayOutActFix.md)
+ - [PayOutRequest](docs/PayOutRequest.md)
  - [PayState](docs/PayState.md)
  - [PaymentLeg](docs/PaymentLeg.md)
  - [PaymentMethod](docs/PaymentMethod.md)
@@ -1648,6 +1660,7 @@ Class | Method | HTTP request | Description
  - [PayoutFixRequest](docs/PayoutFixRequest.md)
  - [PayoutFixResult](docs/PayoutFixResult.md)
  - [PayoutItemTotal](docs/PayoutItemTotal.md)
+ - [PayoutMethodTotal](docs/PayoutMethodTotal.md)
  - [PayoutRow](docs/PayoutRow.md)
  - [PayoutTellerTotal](docs/PayoutTellerTotal.md)
  - [PayoutTrendPoint](docs/PayoutTrendPoint.md)
@@ -2259,10 +2272,18 @@ Class | Method | HTTP request | Description
  - [VatMonth](docs/VatMonth.md)
  - [VatSummary](docs/VatSummary.md)
  - [Viz](docs/Viz.md)
+ - [VoidLineInput](docs/VoidLineInput.md)
+ - [VoidLinesRequest](docs/VoidLinesRequest.md)
+ - [VoidLinesResult](docs/VoidLinesResult.md)
  - [VoidOpenTicketRequest](docs/VoidOpenTicketRequest.md)
  - [VoidOrderRequest](docs/VoidOrderRequest.md)
+ - [VoidPreview](docs/VoidPreview.md)
+ - [VoidPreviewRequest](docs/VoidPreviewRequest.md)
  - [VoidProductionRequest](docs/VoidProductionRequest.md)
  - [VoidReason](docs/VoidReason.md)
+ - [VoidTill](docs/VoidTill.md)
+ - [VoidableLine](docs/VoidableLine.md)
+ - [VoidedLine](docs/VoidedLine.md)
  - [WaiterStats](docs/WaiterStats.md)
  - [WaiterStatsReport](docs/WaiterStatsReport.md)
  - [WaitingTap](docs/WaitingTap.md)

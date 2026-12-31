@@ -21,6 +21,14 @@ pub struct AddCashMovementParams {
     pub cash_movement_request: models::CashMovementRequest,
 }
 
+/// struct for passing parameters to the method [`add_pay_out`]
+#[derive(Clone, Debug)]
+pub struct AddPayOutParams {
+    /// Till ID
+    pub till_id: String,
+    pub pay_out_request: models::PayOutRequest,
+}
+
 /// struct for passing parameters to the method [`close_preview`]
 #[derive(Clone, Debug)]
 pub struct ClosePreviewParams {
@@ -51,6 +59,16 @@ pub struct CreateSpotViewParams {
 pub struct DeleteTillParams {
     /// Till ID
     pub till_id: String,
+}
+
+/// struct for passing parameters to the method [`fix_pay_out_act`]
+#[derive(Clone, Debug)]
+pub struct FixPayOutActParams {
+    /// Till ID
+    pub till_id: String,
+    /// The pay-out's act
+    pub act_id: String,
+    pub pay_out_act_fix: models::PayOutActFix,
 }
 
 /// struct for passing parameters to the method [`fix_payout`]
@@ -154,6 +172,15 @@ pub struct OpenTillParams {
     pub open_till_request: models::OpenTillRequest,
 }
 
+/// struct for passing parameters to the method [`pay_out_act_history`]
+#[derive(Clone, Debug)]
+pub struct PayOutActHistoryParams {
+    /// Till ID
+    pub till_id: String,
+    /// The pay-out's act
+    pub act_id: String,
+}
+
 /// struct for passing parameters to the method [`payout_history`]
 #[derive(Clone, Debug)]
 pub struct PayoutHistoryParams {
@@ -167,6 +194,19 @@ pub struct PayoutHistoryParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum AddCashMovementError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`add_pay_out`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AddPayOutError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -219,6 +259,19 @@ pub enum CreateSpotViewError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteTillError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`fix_pay_out_act`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FixPayOutActError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -384,6 +437,19 @@ pub enum OpenTillError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`pay_out_act_history`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PayOutActHistoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`payout_history`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -439,6 +505,56 @@ pub async fn add_cash_movement(
     } else {
         let content = resp.text().await?;
         let entity: Option<AddCashMovementError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn add_pay_out(
+    configuration: &configuration::Configuration,
+    params: AddPayOutParams,
+) -> Result<models::PayOutAct, Error<AddPayOutError>> {
+    let uri_str = format!(
+        "{}/tills/{till_id}/pay-outs",
+        configuration.base_path,
+        till_id = crate::apis::urlencode(params.till_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.pay_out_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PayOutAct`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PayOutAct`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<AddPayOutError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -627,6 +743,57 @@ pub async fn delete_till(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteTillError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn fix_pay_out_act(
+    configuration: &configuration::Configuration,
+    params: FixPayOutActParams,
+) -> Result<models::PayOutAct, Error<FixPayOutActError>> {
+    let uri_str = format!(
+        "{}/tills/{till_id}/pay-outs/{act_id}/fix",
+        configuration.base_path,
+        till_id = crate::apis::urlencode(params.till_id),
+        act_id = crate::apis::urlencode(params.act_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.pay_out_act_fix);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PayOutAct`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PayOutAct`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<FixPayOutActError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1230,6 +1397,54 @@ pub async fn open_till(
     } else {
         let content = resp.text().await?;
         let entity: Option<OpenTillError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn pay_out_act_history(
+    configuration: &configuration::Configuration,
+    params: PayOutActHistoryParams,
+) -> Result<Vec<models::PayOutActEdit>, Error<PayOutActHistoryError>> {
+    let uri_str = format!(
+        "{}/tills/{till_id}/pay-outs/{act_id}/history",
+        configuration.base_path,
+        till_id = crate::apis::urlencode(params.till_id),
+        act_id = crate::apis::urlencode(params.act_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::PayOutActEdit&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::PayOutActEdit&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PayOutActHistoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

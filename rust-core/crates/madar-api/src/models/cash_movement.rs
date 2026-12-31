@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CashMovement {
+    /// The cash part of a pay-out by several ways (`…/pay-outs`), which this is the act of. Sent only then.
+    #[serde(
+        rename = "act_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub act_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "amount")]
     pub amount: i64,
     /// On a pay-out in that list: may THIS caller fix the amount (or cancel it), and its type and note? The till report says the same, but an open till's report is kept from a cashier who may not see its figures.
@@ -146,6 +154,7 @@ impl CashMovement {
         till_id: uuid::Uuid,
     ) -> CashMovement {
         CashMovement {
+            act_id: None,
             amount,
             can_fix_amount: None,
             can_fix_labels: None,

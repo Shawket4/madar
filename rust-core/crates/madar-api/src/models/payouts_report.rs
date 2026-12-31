@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub struct PayoutsReport {
     #[serde(rename = "by_branch")]
     pub by_branch: Vec<models::PayoutBranchTotal>,
+    /// By way of paying, largest first. Sent when some was not cash.
+    #[serde(rename = "by_method", skip_serializing_if = "Option::is_none")]
+    pub by_method: Option<Vec<models::PayoutMethodTotal>>,
     #[serde(rename = "by_teller")]
     pub by_teller: Vec<models::PayoutTellerTotal>,
     #[serde(rename = "cash_flow")]
@@ -67,6 +70,7 @@ impl PayoutsReport {
     ) -> PayoutsReport {
         PayoutsReport {
             by_branch,
+            by_method: None,
             by_teller,
             cash_flow: Box::new(cash_flow),
             granularity,

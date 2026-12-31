@@ -9,6 +9,8 @@ Method | HTTP request | Description
 [**get_order**](OrdersApi.md#get_order) | **GET** /orders/{order_id} | 
 [**list_orders**](OrdersApi.md#list_orders) | **GET** /orders | 
 [**preview_recipe**](OrdersApi.md#preview_recipe) | **POST** /orders/preview-recipe | 
+[**preview_void_lines**](OrdersApi.md#preview_void_lines) | **POST** /orders/{order_id}/void-lines/preview | 
+[**void_lines**](OrdersApi.md#void_lines) | **POST** /orders/{order_id}/void-lines | 
 [**void_order**](OrdersApi.md#void_order) | **POST** /orders/{order_id}/void | 
 
 
@@ -169,6 +171,64 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::PreviewIngredient>**](PreviewIngredient.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## preview_void_lines
+
+> models::VoidPreview preview_void_lines(order_id, void_preview_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**order_id** | **uuid::Uuid** | Order ID | [required] |
+**void_preview_request** | [**VoidPreviewRequest**](VoidPreviewRequest.md) |  | [required] |
+
+### Return type
+
+[**models::VoidPreview**](VoidPreview.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## void_lines
+
+> models::VoidLinesResult void_lines(order_id, void_lines_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**order_id** | **uuid::Uuid** | Order ID | [required] |
+**void_lines_request** | [**VoidLinesRequest**](VoidLinesRequest.md) |  | [required] |
+
+### Return type
+
+[**models::VoidLinesResult**](VoidLinesResult.md)
 
 ### Authorization
 

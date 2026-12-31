@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OrderFull {
+    /// Everything on it was voided, item by item: `status` stays `refunded`, and it reads as voided. Sent only then. Additive.
+    #[serde(
+        rename = "all_voided_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub all_voided_at: Option<Option<String>>,
     #[serde(
         rename = "amount_tendered",
         default,
@@ -419,6 +427,14 @@ pub struct OrderFull {
         skip_serializing_if = "Option::is_none"
     )]
     pub void_reason: Option<Option<String>>,
+    /// What the items voided of it came to; its own figures and lines stay as sold. Sent only when some were. Additive.
+    #[serde(
+        rename = "voided_amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voided_amount: Option<Option<i64>>,
     #[serde(
         rename = "voided_at",
         default,
@@ -500,6 +516,7 @@ impl OrderFull {
         items: Vec<models::OrderItemFull>,
     ) -> OrderFull {
         OrderFull {
+            all_voided_at: None,
             amount_tendered: None,
             branch_id,
             change_given: None,
@@ -568,6 +585,7 @@ impl OrderFull {
             verification: None,
             void_note: None,
             void_reason: None,
+            voided_amount: None,
             voided_at: None,
             voided_by: None,
             waiter_id: None,

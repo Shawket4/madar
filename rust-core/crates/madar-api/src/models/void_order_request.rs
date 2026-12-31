@@ -39,6 +39,14 @@ pub struct VoidOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub restore_inventory: Option<Option<bool>>,
+    /// This void's own id, made once when it is asked for and the same if it is sent again. In a branch with a hub, a void of the same sale with another id (a till's, done before it heard of this one) gave the money back too, and is booked and told. Left out: the server names it.
+    #[serde(
+        rename = "void_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub void_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "voided_at",
         default,
@@ -55,6 +63,7 @@ impl VoidOrderRequest {
             note: None,
             reason,
             restore_inventory: None,
+            void_id: None,
             voided_at: None,
         }
     }

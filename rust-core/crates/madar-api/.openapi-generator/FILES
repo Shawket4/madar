@@ -630,6 +630,7 @@ docs/MenuItemRecipe.md
 docs/MenuItemWithCosts.md
 docs/MergeCustomerRequest.md
 docs/Message.md
+docs/MethodPayoutRow.md
 docs/MethodTotal.md
 docs/MetricResult.md
 docs/MetricsApi.md
@@ -640,6 +641,7 @@ docs/MixSlot.md
 docs/Mode.md
 docs/ModifierGroupOut.md
 docs/ModifierOptionOut.md
+docs/MoneyLeg.md
 docs/MoveShiftRequest.md
 docs/MoveTicketTableRequest.md
 docs/MoveView.md
@@ -721,6 +723,7 @@ docs/PaginatedOrders.md
 docs/PaginatedOrdersFull.md
 docs/PaginatedShifts.md
 docs/PaginatedTills.md
+docs/PaidLeg.md
 docs/PassLinks.md
 docs/PastOrder.md
 docs/PastOrders.md
@@ -732,6 +735,10 @@ docs/PatchRecipeBaseRequest.md
 docs/Pattern.md
 docs/PauseInput.md
 docs/PayEstimate.md
+docs/PayOutAct.md
+docs/PayOutActEdit.md
+docs/PayOutActFix.md
+docs/PayOutRequest.md
 docs/PayState.md
 docs/PayablesApi.md
 docs/PaymentLeg.md
@@ -750,6 +757,7 @@ docs/PayoutEdit.md
 docs/PayoutFixRequest.md
 docs/PayoutFixResult.md
 docs/PayoutItemTotal.md
+docs/PayoutMethodTotal.md
 docs/PayoutRow.md
 docs/PayoutTellerTotal.md
 docs/PayoutTrendPoint.md
@@ -1386,10 +1394,18 @@ docs/VariantSet.md
 docs/VatMonth.md
 docs/VatSummary.md
 docs/Viz.md
+docs/VoidLineInput.md
+docs/VoidLinesRequest.md
+docs/VoidLinesResult.md
 docs/VoidOpenTicketRequest.md
 docs/VoidOrderRequest.md
+docs/VoidPreview.md
+docs/VoidPreviewRequest.md
 docs/VoidProductionRequest.md
 docs/VoidReason.md
+docs/VoidTill.md
+docs/VoidableLine.md
+docs/VoidedLine.md
 docs/WaiterStats.md
 docs/WaiterStatsReport.md
 docs/WaitingTap.md
@@ -2078,6 +2094,7 @@ src/models/menu_item_recipe.rs
 src/models/menu_item_with_costs.rs
 src/models/merge_customer_request.rs
 src/models/message.rs
+src/models/method_payout_row.rs
 src/models/method_total.rs
 src/models/metric_result.rs
 src/models/metrics_query_request.rs
@@ -2088,6 +2105,7 @@ src/models/mod.rs
 src/models/mode.rs
 src/models/modifier_group_out.rs
 src/models/modifier_option_out.rs
+src/models/money_leg.rs
 src/models/move_shift_request.rs
 src/models/move_ticket_table_request.rs
 src/models/move_view.rs
@@ -2163,6 +2181,7 @@ src/models/paginated_orders.rs
 src/models/paginated_orders_full.rs
 src/models/paginated_shifts.rs
 src/models/paginated_tills.rs
+src/models/paid_leg.rs
 src/models/pass_links.rs
 src/models/past_order.rs
 src/models/past_orders.rs
@@ -2174,6 +2193,10 @@ src/models/patch_recipe_base_request.rs
 src/models/pattern.rs
 src/models/pause_input.rs
 src/models/pay_estimate.rs
+src/models/pay_out_act.rs
+src/models/pay_out_act_edit.rs
+src/models/pay_out_act_fix.rs
+src/models/pay_out_request.rs
 src/models/pay_state.rs
 src/models/payment_leg.rs
 src/models/payment_method.rs
@@ -2190,6 +2213,7 @@ src/models/payout_edit.rs
 src/models/payout_fix_request.rs
 src/models/payout_fix_result.rs
 src/models/payout_item_total.rs
+src/models/payout_method_total.rs
 src/models/payout_row.rs
 src/models/payout_teller_total.rs
 src/models/payout_trend_point.rs
@@ -2801,10 +2825,18 @@ src/models/variant_set.rs
 src/models/vat_month.rs
 src/models/vat_summary.rs
 src/models/viz.rs
+src/models/void_line_input.rs
+src/models/void_lines_request.rs
+src/models/void_lines_result.rs
 src/models/void_open_ticket_request.rs
 src/models/void_order_request.rs
+src/models/void_preview.rs
+src/models/void_preview_request.rs
 src/models/void_production_request.rs
 src/models/void_reason.rs
+src/models/void_till.rs
+src/models/voidable_line.rs
+src/models/voided_line.rs
 src/models/waiter_stats.rs
 src/models/waiter_stats_report.rs
 src/models/waiting_tap.rs

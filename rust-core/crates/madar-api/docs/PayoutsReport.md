@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **by_branch** | [**Vec<models::PayoutBranchTotal>**](PayoutBranchTotal.md) |  | 
+**by_method** | Option<[**Vec<models::PayoutMethodTotal>**](PayoutMethodTotal.md)> | By way of paying, largest first. Sent when some was not cash. | [optional]
 **by_teller** | [**Vec<models::PayoutTellerTotal>**](PayoutTellerTotal.md) |  | 
 **cash_flow** | [**models::PayoutsCashFlow**](PayoutsCashFlow.md) |  | 
 **granularity** | **String** | `day` | `week` | `month`. | 

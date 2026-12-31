@@ -4,7 +4,8 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**amount** | **i64** | Positive: the cash that left. | 
+**act_id** | Option<**uuid::Uuid**> | `POST /tills/{id}/pay-outs/{act_id}/fix` changes it, where present. | [optional]
+**amount** | **i64** | Positive: what left, by `method`. | 
 **branch_code** | **String** |  | 
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | **String** |  | 
@@ -19,6 +20,8 @@ Name | Type | Description | Notes
 **expense_advance** | **bool** | Handed to an employee as a Dawam expense advance. | 
 **fixes_id** | Option<**uuid::Uuid**> | The first pay-out of the chain this one replaces. | [optional]
 **id** | **uuid::Uuid** |  | 
+**is_cash** | Option<**bool**> |  | [optional]
+**method** | Option<**String**> | The way it was paid. A pay-out by several ways is a row for each, with the same `act_id`. Additive, as `is_cash` and `act_id`. | [optional]
 **note** | **String** |  | 
 **payout_item_id** | Option<**uuid::Uuid**> |  | [optional]
 **payout_item_name** | Option<**String**> |  | [optional]
