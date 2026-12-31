@@ -72,6 +72,20 @@ pub(crate) struct BillsWaiting {
     unanswered: Vec<crate::store::OutboxItem>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// What a test makes happen between the two reads of [`MadarCore::bills_now`].
+    pub(crate) static BETWEEN: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn between_the_reads() {
+    if let Some(happens) = BETWEEN.with(|b| b.borrow_mut().take()) {
+        happens();
+    }
+}
+
 /// A queued "They're here", among [`MadarCore::queued_booking_answers`].
 const HERE: &str = "here";
 
@@ -125,6 +139,8 @@ impl MadarCore {
         // whose answer came in between was in neither, and gone from the floor.
         // This way it may be in both, and what is in both is shown once.
         let waiting = self.bills_waiting()?;
+        #[cfg(test)]
+        between_the_reads();
         let rows = self.bill_source();
         let bills = self.lay_over(waiting, &rows)?;
         Ok((rows, bills))

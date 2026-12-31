@@ -1575,6 +1575,31 @@ async fn a_waiters_bill_paid_offline_does_not_come_back_unpaid() {
     );
 }
 
+/// The floor is read at the very moment a queued bill's answer comes in: it is
+/// on the floor, once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bill_that_lands_while_the_floor_is_read_is_there_once() {
+    let (world, _stub, core, _till) = shop().await;
+    offline(&world, &core);
+    two_plates(&core).await;
+    assert_eq!(core.bills_now().unwrap().1.len(), 1, "waiting to be sent");
+    back_online(&world, &core);
+
+    let sender = core.clone();
+    let rt = tokio::runtime::Handle::current();
+    crate::feed_reads::BETWEEN.with(|b| {
+        *b.borrow_mut() = Some(Box::new(move || {
+            std::thread::spawn(move || rt.block_on(flush(&sender)))
+                .join()
+                .unwrap();
+        }));
+    });
+    let (rows, bills) = tokio::task::block_in_place(|| core.bills_now()).unwrap();
+    assert_eq!(core.store.pending().unwrap().len(), 0, "it landed meanwhile");
+    assert_eq!(rows.len(), 1, "and its row was read");
+    assert_eq!(bills.len(), 1, "shown once");
+}
+
 // ── A bill this till does not know ──────────────────────────────────────────
 
 /// Paid or voided on another till while the sheet was up: it has no price here,
