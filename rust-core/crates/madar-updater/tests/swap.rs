@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use madar_updater::{run, Args, Mode, Timeouts};
+use madar_updater::{run, run_starting, Args, Mode, Outcome, Timeouts};
 
 const FAKE: &str = env!("CARGO_BIN_EXE_madar-fake-app");
 const HELPER: &str = env!("CARGO_BIN_EXE_madar-updater");
@@ -255,6 +255,67 @@ fn a_new_build_that_hangs_is_stopped_and_rolled_back() {
     assert_eq!(o.result, "reverted", "{o:?}");
     assert!(o.detail.unwrap().contains("did not start"));
     assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
+}
+
+/// The swap, with the first `refused` starts of the new build refused as an
+/// antivirus holding the exe does. How often it was tried, and how often a
+/// build was started.
+fn refusing(c: &Case, refused: u32) -> (Outcome, u32, u32) {
+    let (mut tries, mut started) = (0, 0);
+    let t = Timeouts {
+        pause: Duration::from_millis(5),
+        ..fast()
+    };
+    let o = run_starting(&c.args, &t, &mut |cmd, _| {
+        tries += 1;
+        if tries <= refused {
+            return Err(std::io::Error::other("the file is in use"));
+        }
+        started += 1;
+        cmd.spawn()
+    });
+    (o, tries, started)
+}
+
+#[test]
+fn a_start_that_is_refused_for_a_moment_is_tried_again() {
+    let base = temp("start-again");
+    let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
+    let (o, tries, started) = refusing(&c, 2);
+    assert_eq!((o.result, tries, started), ("updated", 3, 1), "{o:?}");
+    assert_eq!(version_of(&c.args.install), "core 0.22.0+40");
+    assert!(!c.args.bad_marker().exists());
+}
+
+#[test]
+fn a_start_that_stays_refused_puts_the_old_build_back() {
+    let base = temp("start-never");
+    let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
+    let (o, tries, started) = refusing(&c, u32::MAX);
+    assert_eq!((o.result, tries, started), ("reverted", 10, 0), "{o:?}");
+    assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
+    assert!(c.args.bad_marker().is_file());
+}
+
+/// It ran, so a second one could run beside it: whatever it did, it is started
+/// once.
+#[test]
+fn a_new_build_that_started_and_failed_is_not_started_again() {
+    for behavior in ["crash", "wrong", "hang"] {
+        let base = temp(&format!("start-once-{behavior}"));
+        let c = case(&base, "0.21.9+30", "0.22.0+40", behavior, Mode::Close);
+        let t = Timeouts {
+            verify: Duration::from_secs(2),
+            ..fast()
+        };
+        let mut started = 0;
+        let o = run_starting(&c.args, &t, &mut |cmd, _| {
+            started += 1;
+            cmd.spawn()
+        });
+        assert_eq!((o.result, started), ("reverted", 1), "{behavior}: {o:?}");
+        assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
+    }
 }
 
 #[test]

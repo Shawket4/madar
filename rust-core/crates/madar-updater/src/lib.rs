@@ -152,7 +152,8 @@ pub struct Timeouts {
     pub app_exit: Duration,
     /// How long the new build may take to start its core.
     pub verify: Duration,
-    /// Tries for a rename an antivirus scan or a closing handle may hold up.
+    /// Tries for a rename, or for the start of the new build, that an antivirus
+    /// scan or a closing handle may hold up.
     pub rename_tries: u32,
     /// Tries to put the old build back (it must come back).
     pub restore_tries: u32,
@@ -269,15 +270,15 @@ pub fn recover_journal(install: &Path, root: &Path) -> Option<&'static str> {
     fixed
 }
 
-fn retry(
+fn retry<T>(
     tries: u32,
     pause: Duration,
-    mut f: impl FnMut() -> std::io::Result<()>,
-) -> std::io::Result<()> {
+    mut f: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
     let mut last = None;
     for i in 0..tries.max(1) {
         match f() {
-            Ok(()) => return Ok(()),
+            Ok(v) => return Ok(v),
             Err(e) => last = Some(e),
         }
         if i + 1 < tries {
@@ -460,13 +461,18 @@ fn marker_ok(a: &Args) -> bool {
         .unwrap_or(false)
 }
 
-fn launch_and_verify(a: &Args, t: &Timeouts) -> Result<(), String> {
+fn launch_and_verify(a: &Args, t: &Timeouts, start: Start<'_>) -> Result<(), String> {
     let mut cmd = app_command(a);
     if a.mode == Mode::Close {
         cmd.arg(VERIFY_BOOT_ARG);
     }
-    let mut child = spawn_app(&mut cmd, a.mode == Mode::Close)
-        .map_err(|e| format!("could not start {}: {e}", a.install.join(&a.exe).display()))?;
+    // Tried again only while the start itself is refused (an antivirus scan holds
+    // the exe that was just moved in): no process exists then. One that started
+    // is never started a second time, whatever it does.
+    let mut child = retry(t.rename_tries, t.pause, || {
+        start(&mut cmd, a.mode == Mode::Close)
+    })
+    .map_err(|e| format!("could not start {}: {e}", a.install.join(&a.exe).display()))?;
     log(
         &a.root,
         &format!("started the new build (pid {}, {:?})", child.id(), a.mode),
@@ -512,8 +518,17 @@ fn launch_and_verify(a: &Args, t: &Timeouts) -> Result<(), String> {
     }
 }
 
+/// Starts the new build: the command, and whether it is started unseen.
+pub type Start<'a> = &'a mut dyn FnMut(&mut Command, bool) -> std::io::Result<Child>;
+
 /// The whole swap. Writes `last-result.json` and returns what it wrote.
 pub fn run(a: &Args, t: &Timeouts) -> Outcome {
+    run_starting(a, t, &mut spawn_app)
+}
+
+/// [`run`] with another way to start the new build, for the tests.
+#[doc(hidden)]
+pub fn run_starting(a: &Args, t: &Timeouts, start: Start<'_>) -> Outcome {
     log(
         &a.root,
         &format!(
@@ -531,7 +546,7 @@ pub fn run(a: &Args, t: &Timeouts) -> Outcome {
             &format!("an interrupted swap was put right first: {f}"),
         );
     }
-    let o = swap(a, t);
+    let o = swap(a, t, start);
     let j = serde_json::json!({
         "result": o.result,
         "detail": o.detail,
@@ -554,7 +569,7 @@ pub fn run(a: &Args, t: &Timeouts) -> Outcome {
     o
 }
 
-fn swap(a: &Args, t: &Timeouts) -> Outcome {
+fn swap(a: &Args, t: &Timeouts, start: Start<'_>) -> Outcome {
     if !wait_for_exit(a.pid, t.app_exit) {
         return out(
             "app_still_running",
@@ -638,7 +653,7 @@ fn swap(a: &Args, t: &Timeouts) -> Outcome {
     let _ = fs::remove_file(a.boot_ok());
     // An older try's result is not this build's: it reads the file as it starts.
     let _ = fs::remove_file(a.result_file());
-    match launch_and_verify(a, t) {
+    match launch_and_verify(a, t, start) {
         Ok(()) => {
             carry_over(a);
             clear_journal(&a.root);
