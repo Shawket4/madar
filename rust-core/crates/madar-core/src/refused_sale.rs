@@ -603,7 +603,8 @@ impl MadarCore {
             touched.extend(changes::tables_for_op("create_order"));
             touched.extend(changes::tables_for_op("open_ticket"));
             Ok(())
-        })?;
+        })
+        .map_err(|e| self.act_in_words(e))?;
         for r in with_it.iter().filter(|r| sent_bill(r).is_some()) {
             // In the sale's own kitchen ticket now.
             self.retract_kitchen_projection(r);

@@ -16,7 +16,8 @@ use crate::store::Store;
 pub(crate) struct VoidOrderCommand {
     pub order_id: String,
     pub request: models::VoidOrderRequest,
-    /// Which void this is, where the branch has a hub ([`madar_hub::cloud::void_name`]).
+    /// Which void this is ([`madar_hub::cloud::void_name`]). Absent on every
+    /// older queued void: it goes as it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub void_id: Option<String>,
     /// What the guest is handed, without the tip (`request.amount` on the
@@ -31,8 +32,7 @@ pub(crate) struct VoidOrderCommand {
 /// The two movements of [`PaidFrom::moves`], by name.
 pub(crate) const VOID_LEGS: [&str; 2] = ["paid_from", "still_in"];
 
-/// A void whose money was handed over from another drawer than the sale's (a
-/// branch with a hub).
+/// A void whose money was handed over from another drawer than the sale's.
 pub(crate) struct PaidFrom<'a> {
     /// The drawer it came from.
     pub from: &'a str,
@@ -80,6 +80,7 @@ impl PaidFrom<'_> {
                 "kind": if amount < 0 { "pay_out" } else { "pay_in" },
                 "note": note.replace("{sale}", order_ref.as_deref().unwrap_or("-")),
                 "moved_by_name": self.by, "created_at": self.at, "device_id": self.device,
+                "void_id": self.void, "void_of": okey,
             })
         };
         let mut all = vec![row(VOID_LEGS[0], self.from, -cash, "till.void_paid_here")];

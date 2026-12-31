@@ -692,11 +692,13 @@ impl MadarCore {
             expense_advance_to,
             label,
         )?;
-        self.store.with_tx_touch(|tx, touched| {
-            crate::ledger::local::commit_cash(tx, &op, &row)?;
-            touched.extend(crate::changes::tables_for_op("cash_movement"));
-            Ok(())
-        })?;
+        self.store
+            .with_tx_touch(|tx, touched| {
+                crate::ledger::local::commit_cash(tx, &op, &row)?;
+                touched.extend(crate::changes::tables_for_op("cash_movement"));
+                Ok(())
+            })
+            .map_err(|e| self.act_in_words(e))?;
         self.send_in_background(vec![op.id.clone()]);
         let (payout_type, payout_item_name) = till::payout_label_of(&row);
         let text = |k: &str| row[k].as_str().unwrap_or_default().to_string();

@@ -5864,6 +5864,10 @@ fn lan_kds_note_tap(store: &store::Store, branch: &str, line: &str) {
 /// op but a kitchen tap is distinct (its own idempotency key), and the first
 /// copy is kept.
 fn mirror_handle<'a>(env: &'a serde_json::Value, op: &'a str) -> &'a str {
+    // Two tills' voids of one sale are two acts: a copy of each is kept.
+    if let (Some(void), "void_order") = (env.get("void_id").and_then(|v| v.as_str()), op) {
+        return void;
+    }
     env.get("request")
         .and_then(|r| {
             r.get("idempotency_key")
@@ -12519,7 +12523,8 @@ impl MadarCore {
                 touched.extend(changes::tables_for_op(ledger::staff_drinks::T_STAFF_DRINK));
             }
             Ok(())
-        })?;
+        })
+        .map_err(|e| self.act_in_words(e))?;
         // The sale is committed locally and its cart is spent: from here on
         // nothing reports the charge as failed. A held order it was resumed
         // from is completed HERE, with the sale, not only by the host's
@@ -13438,6 +13443,27 @@ impl MadarCore {
     }
 
     /// [`Self::void_order`] carrying a manager's approval (phase 5).
+    /// Is this sale voided, as this till knows it? Not by a void of its own that
+    /// the server refused: that one is done again.
+    fn is_voided_here(&self, order_id: &str) -> Result<bool, CoreError> {
+        let okey = self.sale_key(order_id);
+        self.store.with_conn(|c| {
+            let Some(row) = ledger::local::stored_raw(c, ledger::T_ORDER, &okey)? else {
+                return Ok(false);
+            };
+            let sid = row["id"].as_str().unwrap_or(&okey);
+            Ok(
+                ledger::views::shown_status(c, &row, [sid, &okey])? == "voided"
+                    && !c
+                        .prepare(
+                            "SELECT 1 FROM outbox WHERE entity_type='order' AND entity_id=?1
+                                AND op_type='void_order' AND status='dead' LIMIT 1",
+                        )?
+                        .exists([&okey])?,
+            )
+        })
+    }
+
     /// What this till holds as refunded against a sale, named by its server id
     /// or its client key: every refund row, queued or synced.
     fn refunded_on(&self, order_id: &str) -> Result<i64, CoreError> {
@@ -13486,6 +13512,11 @@ impl MadarCore {
                 detail: i18n::tr(&self.current_locale(), "sync.err_order_refunded"),
             });
         }
+        // Voided already, and the screen did not know: its money went back then.
+        // A second void would hand it out again.
+        if self.is_voided_here(&order_id)? {
+            return Err(self.hub_error("SALE_VOIDED", "hub.sale_voided", ""));
+        }
         let voided_at = self.corrected_now();
         // Translate the host reason key to the backend's accepted vocabulary — an
         // unmapped value (e.g. the old "mistake"/"customer"/"quality") would 400 and
@@ -13519,15 +13550,16 @@ impl MadarCore {
             .with_conn(|c| ledger::order_key_for(c, &order_id))?
             .unwrap_or_else(|| order_id.clone());
         let past = self.hub_overruled(&okey);
-        let void_id = self
-            .hub_on()
-            .then(|| madar_hub::cloud::void_name(&okey, &self.lan_device_id()));
+        // Two devices that cannot hear each other may both void a sale, main
+        // device or none: each void has its own name, and says which drawer
+        // paid.
+        let void_id = madar_hub::cloud::void_name(&okey, &self.lan_device_id());
         let drawer = till::current(&self.store)?.map(|s| s.id);
-        let moved = match (&void_id, &drawer) {
-            (Some(void), Some(from)) => {
+        let moved = match &drawer {
+            Some(from) => {
                 let paid = orders::PaidFrom {
                     from,
-                    void,
+                    void: &void_id,
                     at: &voided_at.rfc3339_own(),
                     by: self.current_session().map(|s| s.display_name),
                     device: &self.lan_device_id(),
@@ -13540,7 +13572,7 @@ impl MadarCore {
         let cmd = orders::VoidOrderCommand {
             order_id: order_id.clone(),
             request,
-            void_id,
+            void_id: Some(void_id.clone()),
             amount: self.whole_void_amount(&okey)?,
             approval: approval.as_ref().map(approvals::approval_wire),
         };
@@ -13549,7 +13581,7 @@ impl MadarCore {
         // Where the tills tell each other what they did, one void has one name,
         // whatever id each of them knows the sale by.
         let named = if self.hub_on() { &okey } else { &order_id };
-        let op_id = format!("{named}:void");
+        let op_id = self.void_row_id(named, &void_id)?;
         let op = store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "void_order".into(),
@@ -13593,6 +13625,24 @@ impl MadarCore {
         self.sale_voided_here(&order_id, &okey);
         self.send_in_background(vec![op_id]);
         Ok(())
+    }
+
+    /// The queue's name for the void of a sale. A bill has one name with the sale
+    /// it became, and may have been voided itself before it was brought back and
+    /// paid: that row is another act's.
+    fn void_row_id(&self, named: &str, void_id: &str) -> Result<String, CoreError> {
+        let id = format!("{named}:void");
+        let taken = self.store.with_conn(|c| {
+            Ok(
+                c.prepare("SELECT 1 FROM outbox WHERE id=?1 AND op_type<>'void_order'")?
+                    .exists([&id])?,
+            )
+        })?;
+        Ok(if taken {
+            format!("{id}:{void_id}")
+        } else {
+            id
+        })
     }
 
     fn sale_voided_here(&self, order_id: &str, okey: &str) {
@@ -13753,7 +13803,7 @@ impl MadarCore {
         }
         let act = act.as_deref().map(giveback::parse_act).transpose()?;
         if let Some(act) = &act {
-            if self.is_queued_act(act)? {
+            if self.is_queued_act(act, &legs)? {
                 return Ok(());
             }
         }
@@ -15582,7 +15632,8 @@ impl MadarCore {
             }
             touched.extend(changes::tables_for_op("settle_open_ticket"));
             Ok(())
-        })?;
+        })
+        .map_err(|e| self.act_in_words(e))?;
         self.hub_booked(&ticket_id);
         if let refused_sale::Anyway::WithoutRounds(rounds) = &refused {
             self.say_rounds_charged(rounds);

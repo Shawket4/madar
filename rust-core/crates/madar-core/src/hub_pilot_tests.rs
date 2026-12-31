@@ -499,7 +499,7 @@ async fn a_void_says_which_drawer_paid() {
             .unwrap();
         assert!(a.store.with_conn(read).unwrap().is_empty(), "{sales_till}");
     }
-    // No hub: as ever.
+    // No hub: the same.
     let stub = server(Arc::default()).await;
     let c = crate::branch_hub_tests::till(&stub).await;
     c.set_manual_scheduling(true);
@@ -508,7 +508,7 @@ async fn a_void_says_which_drawer_paid() {
     ring(&c, 5_000, CASH, 5_000).await;
     void(&c, &sales(&c)[0].0).await.unwrap();
     let sent = queued(&c, "void_order").remove(0);
-    assert!(sent.get("till_id").is_none() && sent.get("void_id").is_none());
+    assert!(sent["till_id"].is_string() && sent["void_id"].is_string());
 }
 
 // ── Another branch ──────────────────────────────────────────────────────────

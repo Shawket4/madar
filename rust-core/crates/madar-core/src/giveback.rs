@@ -935,14 +935,59 @@ impl MadarCore {
         }
     }
 
-    pub(crate) fn is_queued_act(&self, act: &str) -> Result<bool, CoreError> {
-        self.store.with_conn(|c| {
-            Ok(c.prepare(
-                "SELECT 1 FROM outbox WHERE idempotency_key=?1
+    /// Was this press done already? `legs`: what it gives back now. The same name
+    /// with other money is another act, which would be lost behind the first:
+    /// the person hears so before anything is handed over.
+    pub(crate) fn is_queued_act(&self, act: &str, legs: &[MoneyLeg]) -> Result<bool, CoreError> {
+        use rusqlite::OptionalExtension;
+        let kept: Option<String> = self.store.with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT payload FROM outbox WHERE idempotency_key=?1
                     AND op_type IN (?2,?3,?4,'refund_order','cash_movement') LIMIT 1",
-            )?
-            .exists(rusqlite::params![act, VOID_LINES, REFUND_SPLIT, PAY_OUT])?)
-        })
+                rusqlite::params![act, VOID_LINES, REFUND_SPLIT, PAY_OUT],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })?;
+        let Some(kept) = kept else {
+            return Ok(false);
+        };
+        let kept: Value = serde_json::from_str(&kept).unwrap_or(Value::Null);
+        let request = &kept["request"];
+        let ways = |of: &[MoneyLeg]| {
+            let mut all: Vec<(String, i64)> = Vec::new();
+            for l in of {
+                match all.iter_mut().find(|(m, _)| *m == l.method) {
+                    Some((_, sum)) => *sum += l.amount_minor,
+                    None => all.push((l.method.clone(), l.amount_minor)),
+                }
+            }
+            all.sort();
+            all
+        };
+        let same = if request["legs"].is_array() {
+            ways(&legs_of(request)) == ways(legs)
+        } else {
+            // By one way; a pay-out in cash does not name it.
+            let total: i64 = legs.iter().map(|l| l.amount_minor).sum();
+            i(request, "amount").abs() == total
+                && s(request, "method").is_none_or(|m| legs.iter().all(|l| l.method == m))
+        };
+        if same {
+            Ok(true)
+        } else {
+            Err(self.refused(ledger::local::ACT_DIFFERS, "giveback.done_otherwise"))
+        }
+    }
+
+    /// The queue's refusal of an act it would have lost, in the person's words.
+    pub(crate) fn act_in_words(&self, e: CoreError) -> CoreError {
+        match e {
+            CoreError::Validation { field, .. } if field == ledger::local::ACT_DIFFERS => {
+                self.refused(&field, "giveback.done_otherwise")
+            }
+            e => e,
+        }
     }
 
     /// Void `lines` of a paid sale (`None`: everything still on it), the money
@@ -965,7 +1010,7 @@ impl MadarCore {
             });
         }
         let act = parse_act(&act)?;
-        if self.is_queued_act(&act)? {
+        if self.is_queued_act(&act, &legs)? {
             return Ok(());
         }
         let sale = self.sale_state(&order_id).await?;
@@ -1265,7 +1310,7 @@ impl MadarCore {
         advance_to: Option<String>,
     ) -> Result<(), CoreError> {
         let act = parse_act(&act)?;
-        if self.is_queued_act(&act)? {
+        if self.is_queued_act(&act, &legs)? {
             return Ok(());
         }
         let total: i64 = legs.iter().map(|l| l.amount_minor).sum();
@@ -1319,11 +1364,13 @@ impl MadarCore {
             entity_id: held.map(|(_, key)| key),
             ..op
         };
-        self.store.with_tx_touch(|tx, touched| {
-            ledger::local::commit_act(tx, &op, &rows)?;
-            touched.extend(crate::changes::tables_for_op(PAY_OUT));
-            Ok(())
-        })?;
+        self.store
+            .with_tx_touch(|tx, touched| {
+                ledger::local::commit_act(tx, &op, &rows)?;
+                touched.extend(crate::changes::tables_for_op(PAY_OUT));
+                Ok(())
+            })
+            .map_err(|e| self.act_in_words(e))?;
         self.send_in_background(vec![op.id]);
         Ok(())
     }

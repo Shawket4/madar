@@ -2084,6 +2084,9 @@ fn en(key: &str) -> Option<&'static str> {
         "giveback.line_gone" => "Some of these were already voided or refunded: {left} left. Check the items again.",
         "giveback.nothing_left" => "Nothing is left on this sale to void.",
         "giveback.whole_only" => "This sale is still waiting to be sent, so only the whole sale can be voided for now.",
+        "giveback.done_otherwise" => {
+            "This was already done here with other figures. Check what was recorded before you give any money."
+        }
         "giveback.amount_changed" => "This sale changed since you opened it. Check the amount again.",
         "giveback.leg_not_above" => "Each way of paying needs an amount above zero.",
         "giveback.leg_twice" => "The same way of paying is there twice.",
@@ -5520,6 +5523,9 @@ fn ar(key: &str) -> Option<&'static str> {
         "giveback.line_gone" => "جزء من الأصناف دي اتلغى أو رجعت فلوسه قبل كده، والباقي {left}. راجع الأصناف تاني.",
         "giveback.nothing_left" => "مفيش حاجة باقية في البيعة دي تتلغي.",
         "giveback.whole_only" => "البيعة دي لسه مستنية تتبعت، فدلوقتي ينفع تتلغي كلها بس.",
+        "giveback.done_otherwise" => {
+            "العملية دي اتسجلت هنا قبل كده بأرقام تانية. راجع اللي اتسجل قبل ما تدي أي فلوس."
+        }
         "giveback.amount_changed" => "البيعة دي اتغيرت من ساعة ما فتحتها. راجع المبلغ تاني.",
         "giveback.leg_not_above" => "كل طريقة دفع لازم يكون مبلغها أكبر من صفر.",
         "giveback.leg_twice" => "نفس طريقة الدفع موجودة مرتين.",

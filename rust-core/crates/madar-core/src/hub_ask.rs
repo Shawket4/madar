@@ -266,7 +266,7 @@ impl MadarCore {
             if let Some(going) = &going {
                 lock(&self.hub.running.asking.unheard).insert(going.key().to_string(), None);
             }
-            return Err(e);
+            return Err(self.act_in_words(e));
         }
         if let Some(going) = going {
             going.done();

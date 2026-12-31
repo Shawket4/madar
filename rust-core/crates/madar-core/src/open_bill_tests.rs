@@ -752,10 +752,11 @@ async fn a_sale_voided_offline_reprints_with_its_void_stamp() {
         ("voided", true),
         "the sale's detail and its reprint"
     );
-    // This shop has no hub: the void is sent as it always was, with no name.
+    // This shop has no hub: the void says its name and its drawer all the same.
     let sent = crate::hub_run_tests::queued(&core, "void_order");
     assert_eq!(sent.len(), 1);
-    assert!(sent[0].get("void_id").is_none(), "{}", sent[0]);
+    assert!(sent[0]["void_id"].is_string(), "{}", sent[0]);
+    assert!(sent[0]["till_id"].is_string(), "{}", sent[0]);
 }
 
 // ── Voids on a bill that is still on its way ────────────────────────────────

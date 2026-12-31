@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use super::report::Method;
 use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
 use crate::checkout::CheckoutCommand;
-use crate::error::CoreResult;
+use crate::error::{CoreError, CoreResult};
 use crate::store::{enqueue_on, NewOutboxOp};
 
 /// The server's `is_cash_of`: the org method of that NAME decides; a name the
@@ -202,6 +202,73 @@ pub(crate) fn queued_receipt(
     Ok(Some(receipt))
 }
 
+/// Queue an act that moved money. The queue keeps the first of two rows with one
+/// id and says nothing, so the same act pressed or written twice is done once;
+/// another act under that id would be lost with its money gone, and is refused
+/// here instead. A copy of a peer's act is the peer's to send.
+fn queue_money(tx: &Connection, op: &NewOutboxOp) -> CoreResult<i64> {
+    if op.op_type != "lan_mirror" {
+        let kept: Option<(String, String)> = tx
+            .query_row(
+                "SELECT op_type, payload FROM outbox WHERE id=?1 AND status<>'dead'",
+                [&op.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((op_type, payload)) = kept {
+            let judged = if op_type == "settle_open_ticket" {
+                // By what the guest handed over, before it comes here
+                // (`refuse_second_payment`); with a main device by its own id.
+                let id = |p: &str| {
+                    serde_json::from_str::<Value>(p)
+                        .map_or(Value::Null, |v| v["payment_id"].clone())
+                };
+                let (first, now) = (id(&payload), id(&op.payload));
+                first == now || first.is_null() || now.is_null()
+            } else {
+                money_of(&op_type, &payload) == money_of(&op_type, &op.payload)
+            };
+            if op_type != op.op_type || !judged {
+                return Err(CoreError::Validation {
+                    field: ACT_DIFFERS.into(),
+                    detail: crate::i18n::tr("en", "giveback.done_otherwise"),
+                });
+            }
+        }
+    }
+    Ok(enqueue_on(tx, op)?)
+}
+
+/// The field of the error [`queue_money`] refuses with; whoever shows it says it
+/// in the person's language (`MadarCore::act_in_words`).
+pub(crate) const ACT_DIFFERS: &str = "act";
+
+/// What makes a queued act the act it is: the money, and what it is for. Not its
+/// time, its note or who approved it, which a second press has anew. Only a void
+/// of a whole sale has its time in it: its row is named after the sale, so two
+/// voids are told apart by nothing else.
+fn money_of(op_type: &str, payload: &str) -> Value {
+    let p: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
+    let r = &p["request"];
+    json!([
+        p["amount"],
+        p["payment_id"],
+        r["amount"],
+        r["method"],
+        r["legs"],
+        r["payment_method"],
+        r["payment_splits"],
+        r["total_amount"],
+        r["tip_amount"],
+        r["corrects_id"],
+        if op_type == "void_order" {
+            r["voided_at"].clone()
+        } else {
+            Value::Null
+        },
+    ])
+}
+
 /// Queue a sale: the outbox op and its local row, one transaction. A bill
 /// charged again after the server refused its payment is the new payment, here
 /// as in the queue ([`enqueue_on`]); a row the server has is left to it.
@@ -211,7 +278,7 @@ pub(crate) fn commit_order(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Co
         [&op.id],
         |r| r.get(0),
     )?;
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     let key = op.entity_id.as_deref().expect("create_order names its row");
     if stored(tx, T_ORDER, key)?.is_none_or(|s| again && s.origin == "local" && !s.acked) {
         write_row(tx, T_ORDER, key, row, Origin::Local, None)?;
@@ -390,7 +457,7 @@ pub(crate) fn commit_void(
     reason: &str,
     note: Option<&str>,
 ) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     if let Some(key) = op.entity_id.as_deref() {
         modify(tx, T_ORDER, key, |v| {
             void_fields(v, voided_at, reason, note)
@@ -401,7 +468,7 @@ pub(crate) fn commit_void(
 
 /// Queue a cash movement and its row.
 pub(crate) fn commit_cash(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     let key = op
         .entity_id
         .as_deref()
@@ -434,9 +501,60 @@ pub(crate) fn void_moves_gone(tx: &Connection, payload: &str) -> CoreResult<bool
     let Some(void) = void.and_then(|v| uuid::Uuid::parse_str(v).ok()) else {
         return Ok(false);
     };
+    void_legs_gone(tx, &void)
+}
+
+/// A void the server took as the second one of its sale, or as the rest of one
+/// some items of which were gone, is booked there by another key than the two
+/// rows it wrote here ([`crate::orders::PaidFrom::moves`]). Once that row is
+/// here they go: the money left one drawer once. Read after every page of the
+/// feed.
+pub(crate) fn void_moves_settled(tx: &Connection) -> CoreResult<bool> {
+    let held: Vec<(String, String)> = tx
+        .prepare_cached(
+            "SELECT DISTINCT json_extract(raw,'$.void_id'), json_extract(raw,'$.void_of')
+               FROM ledger_cash WHERE origin='local' AND acked=0 AND srv_seq=0
+                AND json_extract(raw,'$.void_id') IS NOT NULL AND json_extract(raw,'$.void_of') IS NOT NULL",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut any = false;
+    for (void, okey) in held {
+        let Ok(id) = uuid::Uuid::parse_str(&void) else {
+            continue;
+        };
+        // The server's names (MadarRust `refunds::named::void_gave_back`,
+        // `refunds::giveback::twice_id`).
+        let sale: Option<String> = tx
+            .query_row(
+                "SELECT server_id FROM ledger_orders WHERE okey=?1",
+                [&okey],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let second = sale
+            .and_then(|s| uuid::Uuid::parse_str(&s).ok())
+            .map(|s| uuid::Uuid::new_v5(&s, format!("void:{id}:cash").as_bytes()).to_string());
+        let twice = uuid::Uuid::new_v5(&id, b"given back twice").to_string();
+        let booked: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM ledger_cash WHERE srv_seq>0
+                             AND (ckey=?1 OR json_extract(raw,'$.act_id')=?2))
+                 OR EXISTS (SELECT 1 FROM ledger_refunds WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?3)",
+            params![second, twice, id.to_string()],
+            |r| r.get(0),
+        )?;
+        if booked {
+            any |= void_legs_gone(tx, &id)?;
+        }
+    }
+    Ok(any)
+}
+
+fn void_legs_gone(tx: &Connection, void: &uuid::Uuid) -> CoreResult<bool> {
     let mut gone = 0;
     for leg in crate::orders::VOID_LEGS {
-        let key = uuid::Uuid::new_v5(&void, leg.as_bytes()).to_string();
+        let key = uuid::Uuid::new_v5(void, leg.as_bytes()).to_string();
         gone += tx.execute(
             "DELETE FROM ledger_cash WHERE ckey=?1 AND origin='local' AND acked=0",
             [key],
@@ -447,7 +565,7 @@ pub(crate) fn void_moves_gone(tx: &Connection, payload: &str) -> CoreResult<bool
 
 /// Queue a refund and its row.
 pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     let key = op.entity_id.as_deref().expect("refund_order names its row");
     // Heard of late, after the server booked it as cash: nothing to add.
     if stored(tx, T_REFUND, key)?.is_none() && stored(tx, T_CASH, key)?.is_none() {
@@ -463,7 +581,7 @@ pub(crate) fn commit_act(
     op: &NewOutboxOp,
     rows: &[(String, Value)],
 ) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     write_act(tx, act_of(op), rows)?;
     Ok(seq)
 }
