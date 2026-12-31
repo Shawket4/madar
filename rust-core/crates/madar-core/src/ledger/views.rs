@@ -38,26 +38,6 @@ pub(crate) fn payment_method_rows(store: &Store) -> Vec<Method> {
         .collect()
 }
 
-/// `queued` / `failed` / `None` for the ops holding one row.
-fn op_state(conn: &Connection, ty: &str, key: &str) -> CoreResult<Option<&'static str>> {
-    let statuses: Vec<String> = {
-        let mut st = conn.prepare(
-            "SELECT status FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND status IN ('pending','inflight','dead')",
-        )?;
-        let v = st
-            .query_map(params![ty, key], |r| r.get(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        v
-    };
-    Ok(if statuses.iter().any(|s| s == "dead") {
-        Some("failed")
-    } else if statuses.is_empty() {
-        None
-    } else {
-        Some("queued")
-    })
-}
-
 /// Whether the row's own create is still unsent (a queued sale, not a synced
 /// sale with a queued void).
 fn create_state(conn: &Connection, key: &str) -> CoreResult<Option<&'static str>> {
@@ -701,7 +681,8 @@ pub(crate) fn order_full(
     store: &Store,
     order_id: &str,
 ) -> CoreResult<Option<madar_api::models::OrderFull>> {
-    let (detail, row, voided): (Option<String>, Option<(Option<String>, String)>, bool) =
+    type Row = (Option<String>, String);
+    let (detail, row, voided): (Option<String>, Option<Row>, bool) =
         store.with_conn(|c| {
             let detail = c
                 .query_row(

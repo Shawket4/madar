@@ -6213,7 +6213,7 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
                 let heard =
                     giveback::heard(tx, &env, &teller_name, &event_at, &methods, payout_item_name)?;
                 let Some((rows, till)) = heard else { return enqueue_plain(tx, &backup) };
-                let held = giveback::held_by(&handle, &rows);
+                let held = giveback::held_by(handle, &rows);
                 backup.entity_type = held.as_ref().map(|(ty, _)| ty.clone());
                 backup.entity_id = held.map(|(_, key)| key);
                 backup.till_id = Some(till);

@@ -399,6 +399,9 @@ pub(crate) fn from_before(op_type: &str, said: &str) -> bool {
             .any(|op| said.contains(&format!("unknown variant `{op}`")))
 }
 
+/// Rows of an act, `(type, row)`.
+type Rows = Vec<(String, Value)>;
+
 /// What another till did, out of the envelope it sent: `(rows, till)`.
 pub(crate) fn heard(
     tx: &rusqlite::Connection,
@@ -407,7 +410,7 @@ pub(crate) fn heard(
     event_at: &str,
     methods: &[ledger::report::Method],
     item_name: Option<String>,
-) -> crate::error::CoreResult<Option<(Vec<(String, Value)>, String)>> {
+) -> crate::error::CoreResult<Option<(Rows, String)>> {
     let request = env.get("request").cloned().unwrap_or_default();
     let op = s(env, "op").unwrap_or("");
     let act = if op == REFUND_SPLIT {
@@ -829,13 +832,13 @@ impl MadarCore {
     }
 
     pub(crate) fn is_queued_act(&self, act: &str) -> Result<bool, CoreError> {
-        Ok(self.store.with_conn(|c| {
+        self.store.with_conn(|c| {
             Ok(c.prepare(
                 "SELECT 1 FROM outbox WHERE idempotency_key=?1
                     AND op_type IN (?2,?3,?4,'refund_order','cash_movement') LIMIT 1",
             )?
             .exists(rusqlite::params![act, VOID_LINES, REFUND_SPLIT, PAY_OUT])?)
-        })?)
+        })
     }
 
     /// Void `lines` of a paid sale (`None`: everything still on it), the money
