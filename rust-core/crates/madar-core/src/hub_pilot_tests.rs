@@ -100,7 +100,9 @@ async fn a_void_and_a_refund_name_a_sale_this_till_never_pulled() {
     let ids = [3u128, 4].map(|n| uuid::Uuid::from_u128(n).to_string());
     pulled(b, &sold[2].0, &ids[0]);
     pulled(b, &sold[3].0, &ids[1]);
-    b.hub_mend(&b.hub_running().unwrap());
+    // One pass is enough: the names are put right before anything is posted.
+    let mut report = madar_outbox::pump::PassReport::default();
+    b.hub_pass(&mut report).await.unwrap();
     pass(&[hub, b], 2).await;
     send(&[hub, b], 4).await;
     assert!(named("void_order", |e| &e["order_id"]).contains(&json!(ids[0])));
