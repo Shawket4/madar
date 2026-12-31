@@ -381,11 +381,11 @@ class _FakeBridge implements MadarBridge {
   final bool arabic;
 
   /// The one sale with refunds on it has had ALL of its money given back.
-  final bool fullyRefunded;
+  bool fullyRefunded;
 
   /// Whether that sale has any refund at all (a sale with one cannot be
   /// voided, so the void sheet is shown on one without).
-  final bool refunded;
+  bool refunded;
 
   /// Who each sale is for, as the core's `orderCustomer` answers it: what
   /// `attachCustomer` last wrote for that sale, by the id the screen passed.
@@ -396,6 +396,9 @@ class _FakeBridge implements MadarBridge {
 
   /// This till's rows as the local store holds them now.
   List<OrderSummaryView> tillOrders = _tillOrders;
+
+  /// Every till's rows, as the server's search answers.
+  List<OrderSummaryView> pastOrders = _pastOrders;
 
   /// What `orderDetail` / `orderReceiptView` answer for the open sale.
   OrderDetailView detail = _detail1042;
@@ -747,8 +750,8 @@ class _FakeBridge implements MadarBridge {
       final page = invocation.namedArguments[#page] as int;
       final status = invocation.namedArguments[#status] as String?;
       final rows = status == 'voided'
-          ? _pastOrders.where((o) => o.status == 'voided').toList()
-          : _pastOrders;
+          ? pastOrders.where((o) => o.status == 'voided').toList()
+          : pastOrders;
       return Future<OrderSearchPage>.value(
         OrderSearchPage(
           orders: page == 1 ? rows : const [],
@@ -1288,6 +1291,149 @@ void main() {
       find.widgetWithText(MadarButton, 'Refund'),
     );
     expect(refund.enabled, isTrue);
+  });
+
+  // The sale open in the pane changed under it: another till gave its money
+  // back, or this one did. What the pane says follows, in both lists.
+  for (final all in [false, true]) {
+    testWidgets('an open sale follows what another till did, '
+        '${all ? 'every till' : 'this till'}', (tester) async {
+      final bridge = _FakeBridge(refunded: false)..pastOrders = _tillOrders;
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'ipad-open-sale-follows-$all',
+        then: (t) async {
+          if (all) {
+            ProviderScope.containerOf(
+              t.element(find.byType(OrderHistoryScreen)),
+            ).read(historyProvider.notifier).setScope(OrdersScope.all);
+            await _frames(t);
+          }
+          await _open(t, 1042);
+        },
+      );
+      expect(find.text(_en['history.refund_left_label']!), findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OrderHistoryScreen)),
+      );
+      bridge.refunded = true;
+      container.read(drawerTickProvider.notifier).bump();
+      await tester.pump();
+      expect(
+        find.byType(SkeletonList),
+        findsNothing,
+        reason: 'the sale stays on screen while it is read again',
+      );
+      await _frames(tester);
+      expect(find.text(_en['history.refund_left_label']!), findsOneWidget);
+      bridge.fullyRefunded = true;
+      container.read(drawerTickProvider.notifier).bump();
+      await _frames(tester);
+      expect(find.text(_en['history.refund_left_label']!), findsNothing);
+      expect(
+        tester
+            .widget<MadarButton>(find.widgetWithText(MadarButton, 'Refund'))
+            .enabled,
+        isFalse,
+      );
+    });
+  }
+
+  testWidgets('a sale voided on another till reads voided under every till', (
+    tester,
+  ) async {
+    final bridge = _FakeBridge(refunded: false)..pastOrders = _tillOrders;
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: bridge,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-open-sale-voided-elsewhere',
+      then: (t) async {
+        ProviderScope.containerOf(
+          t.element(find.byType(OrderHistoryScreen)),
+        ).read(historyProvider.notifier).setScope(OrdersScope.all);
+        await _frames(t);
+        await _open(t, 1042);
+      },
+    );
+    final voidSale = find.widgetWithText(MadarButton, 'Void sale');
+    expect(tester.widget<MadarButton>(voidSale).enabled, isTrue);
+    const d = _detail1042;
+    bridge.detail = OrderDetailView(
+      id: d.id,
+      orderNumber: d.orderNumber,
+      status: 'voided',
+      paymentLabel: d.paymentLabel,
+      subtotalMinor: d.subtotalMinor,
+      grossSubtotalMinor: d.grossSubtotalMinor,
+      discountMinor: d.discountMinor,
+      taxMinor: d.taxMinor,
+      totalMinor: d.totalMinor,
+      createdAt: d.createdAt,
+      lines: d.lines,
+      deals: d.deals,
+    );
+    ProviderScope.containerOf(
+      tester.element(find.byType(OrderHistoryScreen)),
+    ).read(drawerTickProvider.notifier).bump();
+    await _frames(tester);
+    expect(tester.widget<MadarButton>(voidSale).enabled, isFalse);
+  });
+
+  // A press meant for the sheet's button, landing just after the sheet went.
+  testWidgets('a slow second press after a refund opens no new sheet', (
+    tester,
+  ) async {
+    final bridge = _FakeBridge(refundLines: true);
+    final refund = find.widgetWithText(MadarButton, 'Refund');
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: bridge,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refund-second-press',
+      then: (t) async {
+        await _open(t, 1042);
+        await t.ensureVisible(refund);
+        await t.tap(refund);
+        await _frames(t);
+      },
+    );
+    final reason = find.text(_en['history.refund_reason_customer']!);
+    await tester.ensureVisible(reason);
+    await tester.tap(reason);
+    await _frames(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MadarEnterKey),
+        matching: find.byWidgetPredicate(
+          (b) => b is MadarButton && b.glyph == MadarGlyph.receipt,
+        ),
+      ),
+    );
+    await _frames(tester);
+    expect(bridge.refundsAsked, hasLength(1));
+    expect(find.byType(MadarAmountField), findsNothing, reason: 'it closed');
+    for (final button in [
+      refund,
+      find.widgetWithText(MadarButton, 'Void sale'),
+    ]) {
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(MadarEnterKey), findsNothing);
+    }
+    // Another one, meant this time.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(refund);
+    await _frames(tester);
+    expect(find.byType(MadarAmountField), findsOneWidget);
   });
 
   // TILL-U7: un-picking every line put nothing back — the amount stayed at

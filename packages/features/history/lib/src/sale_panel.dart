@@ -502,30 +502,55 @@ class _Refunded extends ConsumerWidget {
 /// offered on a queued sale too — the award names it by the client key it
 /// was rung under — and disappears on its own when the core's 24-hour
 /// window closes.
-class _Actions extends ConsumerWidget {
+class _Actions extends ConsumerStatefulWidget {
   const _Actions({required this.order, required this.receipt});
 
   final OrderSummaryView order;
   final ReceiptView? receipt;
 
-  Future<void> _void(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<_Actions> createState() => _ActionsState();
+}
+
+/// How long the money buttons rest once a sheet did its act. These sit where
+/// the sheet's own button was: a slow second press meant for that one opened
+/// a new sheet.
+const Duration _restAfterAct = Duration(seconds: 2);
+
+class _ActionsState extends ConsumerState<_Actions> {
+  OrderSummaryView get order => widget.order;
+  ReceiptView? get receipt => widget.receipt;
+
+  Timer? _rest;
+
+  void _restNow() {
+    _rest?.cancel();
+    setState(() {
+      _rest = Timer(_restAfterAct, () => setState(() => _rest = null));
+    });
+  }
+
+  @override
+  void dispose() {
+    _rest?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _void() async {
     final voided = await showMadarSheet<bool>(
       context,
       size: SheetSize.hug,
       maxWidth: _sheetMaxWidth,
       builder: (_) => _VoidSheet(order: order),
     );
-    if (voided ?? false) {
+    if ((voided ?? false) && mounted) {
+      _restNow();
       await ref.read(historyProvider.notifier).reloadAfterVoid();
     }
   }
 
   /// [restMinor]: what the voided sale still holds, the one thing to give back.
-  Future<void> _refund(
-    BuildContext context,
-    WidgetRef ref, {
-    int? restMinor,
-  }) async {
+  Future<void> _refund({int? restMinor}) async {
     final refunded = await showMadarSheet<bool>(
       context,
       size: SheetSize.hug,
@@ -536,13 +561,14 @@ class _Actions extends ConsumerWidget {
         restMinor: restMinor,
       ),
     );
-    if ((refunded ?? false) && context.mounted) {
+    if ((refunded ?? false) && mounted) {
+      _restNow();
       await ref.read(historyProvider.notifier).reloadAfterVoid();
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     final o = order;
@@ -677,8 +703,8 @@ class _Actions extends ConsumerWidget {
                   glyph: MadarGlyph.receipt,
                   variant: MadarButtonVariant.secondary,
                   size: MadarButtonSize.compact,
-                  enabled: refundBlocked == null,
-                  onTap: () => unawaited(_refund(context, ref)),
+                  enabled: refundBlocked == null && _rest == null,
+                  onTap: () => unawaited(_refund()),
                 ),
               ),
               Expanded(
@@ -687,8 +713,8 @@ class _Actions extends ConsumerWidget {
                   glyph: MadarGlyph.trash,
                   variant: MadarButtonVariant.danger,
                   size: MadarButtonSize.compact,
-                  enabled: voidBlocked == null,
-                  onTap: () => unawaited(_void(context, ref)),
+                  enabled: voidBlocked == null && _rest == null,
+                  onTap: () => unawaited(_void()),
                 ),
               ),
             ],
@@ -719,8 +745,8 @@ class _Actions extends ConsumerWidget {
               glyph: MadarGlyph.receipt,
               variant: MadarButtonVariant.secondary,
               size: MadarButtonSize.compact,
-              onTap: () =>
-                  unawaited(_refund(context, ref, restMinor: restMinor)),
+              enabled: _rest == null,
+              onTap: () => unawaited(_refund(restMinor: restMinor)),
             ),
           ],
         ],
