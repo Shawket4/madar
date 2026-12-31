@@ -1393,6 +1393,7 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     payoutType: isIn ? null : state.payoutType,
     payoutItem: isIn ? null : state.payoutItem,
     payoutItemName: isIn ? null : state.payoutItemName,
+    error: null,
   );
 
   /// What the pay-out was for. Only a stock purchase keeps an item.
@@ -1402,18 +1403,27 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     payoutItemName: !kEdition && type == 'stock_purchase'
         ? state.payoutItemName
         : null,
+    error: null,
   );
 
   /// The stock purchase's inventory item, or none (null).
   void setPayoutItem(String? id, String? name) =>
-      state = state.copyWith(payoutItem: id, payoutItemName: name);
+      state = state.copyWith(payoutItem: id, payoutItemName: name, error: null);
+
+  /// What was said of the last press is about what was asked then.
+  void changed() {
+    if (state.error != null) state = state.copyWith(error: null);
+  }
 
   /// Show an error on the form (a picker that could not load).
   void fail(UiText error) => state = state.copyWith(error: error);
 
   /// Tag the pay-out as someone's expense advance, or untag it (null).
-  void setAdvanceTo(String? employeeId, String? name) =>
-      state = state.copyWith(advanceTo: employeeId, advanceToName: name);
+  void setAdvanceTo(String? employeeId, String? name) => state = state.copyWith(
+    advanceTo: employeeId,
+    advanceToName: name,
+    error: null,
+  );
 
   /// Pick what the movement IS. A safe drop and a correction both take money
   /// out; `corrects` is cleared when the kind is no longer a correction, so a
@@ -1422,11 +1432,12 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     kind: kind,
     isIn: kind == 'pay_in',
     corrects: kind == 'correction' ? corrects : null,
+    error: null,
   );
 
   /// The teller edited the amount.
   void setAmount(int minor) {
-    state = state.copyWith(amountMinor: minor);
+    state = state.copyWith(amountMinor: minor, error: null);
     if (ref.read(moneyWaysProvider(kPayOutWays)).methods.isEmpty) {
       return _paidBy.startWithCash(minor);
     }
@@ -1434,7 +1445,7 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   }
 
   /// The teller edited the note.
-  void setNote(String note) => state = state.copyWith(note: note);
+  void setNote(String note) => state = state.copyWith(note: note, error: null);
 
   /// The open till's cash movements — server rows merged with still-queued
   /// ones in the core. A failure keeps what was on screen and says so with a

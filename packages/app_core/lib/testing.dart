@@ -20,6 +20,33 @@ import 'package:app_core/src/generated/capabilities.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:rust_bridge/rust_bridge.dart';
 
+/// The rooms a sheet that moves money must still say its refusal in: the till's
+/// usual window and the smallest it allows, plain and at the largest text, and
+/// two tablets with the keyboard up.
+const List<
+  ({String name, double width, double height, double keyboard, double text})
+>
+kMoneySheetRooms = [
+  (name: 'usual', width: 1280, height: 720, keyboard: 0, text: 1),
+  (name: 'usual, large text', width: 1280, height: 720, keyboard: 0, text: 1.6),
+  (name: 'smallest', width: 720, height: 460, keyboard: 0, text: 1),
+  (
+    name: 'smallest, large text',
+    width: 720,
+    height: 460,
+    keyboard: 0,
+    text: 1.6,
+  ),
+  (name: 'tablet, keyboard', width: 1024, height: 768, keyboard: 380, text: 1),
+  (
+    name: 'small tablet, keyboard',
+    width: 960,
+    height: 600,
+    keyboard: 330,
+    text: 1,
+  ),
+];
+
 final Map<String, Map<String, String>> _tables = {};
 
 /// The core's table for [lang] (`en` or `ar`), parsed once per test process.

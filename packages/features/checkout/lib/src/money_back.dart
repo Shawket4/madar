@@ -270,6 +270,7 @@ class MoneyGoesBack extends ConsumerStatefulWidget {
     required this.title,
     this.enabled = true,
     this.canSplit = true,
+    this.onChanged,
     super.key,
   });
 
@@ -282,6 +283,9 @@ class MoneyGoesBack extends ConsumerStatefulWidget {
 
   /// Off where only one way is taken.
   final bool canSplit;
+
+  /// Told that the person changed how the money goes.
+  final VoidCallback? onChanged;
 
   @override
   ConsumerState<MoneyGoesBack> createState() => _MoneyGoesBackState();
@@ -324,6 +328,7 @@ class _MoneyGoesBackState extends ConsumerState<MoneyGoesBack> {
     final s = ref.read(moneyWaysProvider(widget.sheet));
     if (!s.split && s.amountMinor > 0 && n <= s.methods.length) {
       _ways.pick(s.methods[n - 1].id);
+      widget.onChanged?.call();
     }
     return true;
   }
@@ -350,8 +355,14 @@ class _MoneyGoesBackState extends ConsumerState<MoneyGoesBack> {
               split: s.split,
               canSplit: widget.canSplit && s.methods.length >= 2,
               tr: t,
-              onSelect: _ways.pick,
-              onToggleSplit: _ways.toggleSplit,
+              onSelect: (id) {
+                _ways.pick(id);
+                widget.onChanged?.call();
+              },
+              onToggleSplit: () {
+                _ways.toggleSplit();
+                widget.onChanged?.call();
+              },
             ),
             if (s.split)
               SplitAllocator(
@@ -361,8 +372,14 @@ class _MoneyGoesBackState extends ConsumerState<MoneyGoesBack> {
                 currency: s.currency,
                 remainingLabel: bridge.tr(key: 'order.split_remaining'),
                 restLabel: t('charge.rest_here'),
-                onAmount: _ways.type,
-                onRest: _ways.restHere,
+                onAmount: (id, minor) {
+                  _ways.type(id, minor);
+                  widget.onChanged?.call();
+                },
+                onRest: (id) {
+                  _ways.restHere(id);
+                  widget.onChanged?.call();
+                },
               ),
           ],
         ),

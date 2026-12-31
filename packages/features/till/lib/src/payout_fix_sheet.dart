@@ -217,6 +217,11 @@ class PayoutFixNotifier extends Notifier<PayoutFixState> {
     );
   }
 
+  /// What was said of the last press is about what was asked then.
+  void changed() {
+    if (state.error != null) state = state.copyWith(error: null);
+  }
+
   /// How it was paid; none is all cash.
   void setLegs(List<MoneyLeg> legs) => _want(legs: legs);
 
@@ -436,6 +441,7 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
             sheet: _ways,
             title: t('cash.paid_by'),
             enabled: !state.busy,
+            onChanged: notifier.changed,
           ),
         if (payout.canFixLabels) ...[
           PayoutTypeChips(
@@ -470,23 +476,13 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
       ],
       if (payout.edited && !cancelling)
         _History(state: state, onRetry: notifier.loadHistory),
-      if (state.error case final error?)
-        NoticeBanner(
-          text: error.of(bridge),
-          tone: ChipTone.danger,
-          icon: 'exclamationmark.circle',
-        ),
     ];
 
-    final fields = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.lg,
-      children: form,
-    );
-    Widget sheet({required bool short}) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    return MadarSheetForm(
+      gap: Space.lg,
+      shortBelow: _shortSheet,
+      refusal: state.error?.of(bridge),
+      header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.lg,
         children: [
@@ -501,10 +497,17 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
               t(cancelling ? 'cash.fix.cancel_hint' : 'cash.fix.hint'),
               style: MadarType.body.copyWith(color: colors.textSecondary),
             ),
-          if (short)
-            fields
-          else
-            Flexible(child: SingleChildScrollView(child: fields)),
+        ],
+      ),
+      form: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.lg,
+        children: form,
+      ),
+      buttons: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.lg,
+        children: [
           if (fixing)
             MadarButton(
               label: t(cancelling ? 'cash.fix.cancel' : 'common.save'),
@@ -531,14 +534,6 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
             ),
         ],
       ),
-    );
-    // The form scrolls between its title and its buttons, so Save stays in
-    // reach. With the keyboard up on a small till there is no room for that:
-    // the whole sheet scrolls.
-    return LayoutBuilder(
-      builder: (context, box) => box.maxHeight < _shortSheet
-          ? SingleChildScrollView(child: sheet(short: true))
-          : sheet(short: false),
     );
   }
 }

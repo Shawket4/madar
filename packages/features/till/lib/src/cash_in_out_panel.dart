@@ -62,6 +62,8 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
     if (state.asksPayoutType && ways.methods.isNotEmpty && ways.legs == null) {
       return;
     }
+    // The person is done typing: the keyboard makes room for the answer.
+    if (!madarOnDesktop) FocusManager.instance.primaryFocus?.unfocus();
     // Money leaving the drawer is asked once, with the figure: a pay-out
     // mistyped by a zero is a real shortage at the close.
     if (!state.isIn) {
@@ -164,6 +166,7 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                   sheet: kPayOutWays,
                   title: t('cash.paid_by'),
                   enabled: !busy,
+                  onChanged: notifier.changed,
                 ),
               // What it was for comes before the note: the chips say the
               // kind of spend, the note the detail.
@@ -191,12 +194,7 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
               ),
               if (!kEdition && !isIn && tillDawamOn(ref.bridge))
                 const _AdvanceToPicker(),
-              if (error != null)
-                NoticeBanner(
-                  text: error.of(bridge),
-                  tone: ChipTone.danger,
-                  icon: 'exclamationmark.circle',
-                ),
+              if (error != null) MadarRefusal(error.of(bridge)),
               MadarButton(
                 label: t(isIn ? 'cash.record_pay_in' : 'cash.record_pay_out'),
                 loading: busy,

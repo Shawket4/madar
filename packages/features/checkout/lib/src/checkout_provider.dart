@@ -1311,12 +1311,15 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   void openTip() => _update((s) => s.copyWith(tipOpen: true));
 
   void closeTip() => _update(
-    (s) => s.copyWith(tipOpen: false, tipMinor: 0, tipMethodId: null),
+    (s) =>
+        s.copyWith(tipOpen: false, tipMinor: 0, tipMethodId: null, error: null),
   );
 
-  void setTip(int minor) => _update((s) => s.copyWith(tipMinor: minor));
+  void setTip(int minor) =>
+      _update((s) => s.copyWith(tipMinor: minor, error: null));
 
-  void setTipMethod(String id) => _update((s) => s.copyWith(tipMethodId: id));
+  void setTipMethod(String id) =>
+      _update((s) => s.copyWith(tipMethodId: id, error: null));
 
   /// Split on or off. Turning it OFF drops every leg: the amounts typed for a
   /// split must never ride along with the single payment that replaced it.
@@ -1367,6 +1370,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// Apply or clear the CART discount, then re-read the applied id and the
   /// totals so the hero updates live (natives' setDiscount).
   Future<void> setDiscount(String? id) async {
+    setError(null);
     final bridge = _bridge;
     final session = _session;
     await _quiet(() async {
@@ -1382,7 +1386,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 
   /// Re-read the cart's discount and totals after the discount sheet changed
   /// them (a preset, a typed amount or percent, an approval).
-  Future<void> reloadCartDiscount() => _reloadCartDiscount(_session);
+  Future<void> reloadCartDiscount() {
+    setError(null);
+    return _reloadCartDiscount(_session);
+  }
 
   Future<void> _reloadCartDiscount(int session) async {
     final bridge = _bridge;
@@ -1425,6 +1432,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         // A different discount is a different act: the manager approved the
         // OLD one, and an approval must never stretch to a figure nobody saw.
         billDiscountApproval: null,
+        error: null,
       ),
     );
     _refillSplit();
@@ -1476,7 +1484,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// signed-in user holds `orders:waive_service`; the server checks it again.
   void setWaiveService({required bool waive}) {
     if (waive && !state.canWaiveService) return;
-    _update((s) => s.copyWith(waiveService: waive && s.isBill));
+    _update((s) => s.copyWith(waiveService: waive && s.isBill, error: null));
     _refillSplit();
   }
 

@@ -905,6 +905,58 @@ Future<void> _frames(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 600));
 }
 
+/// The window of [room]: its size, its text and its keyboard.
+void _roomOf(
+  WidgetTester t,
+  ({String name, double width, double height, double keyboard, double text})
+  room,
+) {
+  t.view
+    ..devicePixelRatio = 1
+    ..physicalSize = Size(room.width, room.height)
+    ..viewInsets = FakeViewPadding(bottom: room.keyboard);
+  t.platformDispatcher.textScaleFactorTestValue = room.text;
+  addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+/// Why the last press did nothing.
+final Finder _refusal = find.byWidgetPredicate(
+  (w) => w is NoticeBanner && w.tone == ChipTone.danger,
+);
+
+/// The refusal is read without scrolling: whole on the screen, above the
+/// keyboard, with nothing over it.
+void _saidInView(WidgetTester t, String when) {
+  expect(_refusal, findsOneWidget, reason: when);
+  final at = t.getRect(_refusal);
+  final view = t.view;
+  final bottom =
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+  expect(at.top, greaterThanOrEqualTo(0), reason: when);
+  expect(at.bottom, lessThanOrEqualTo(bottom), reason: when);
+  for (final y in [-0.9, 0.9]) {
+    expect(
+      _refusal.hitTestable(at: Alignment(0, y)),
+      findsOneWidget,
+      reason: '$when, $at',
+    );
+  }
+}
+
+/// Nothing of the sheet runs over its edge.
+void _fits(WidgetTester t) {
+  final all = find.descendant(
+    of: find.byType(MadarEnterKey),
+    matching: find.byWidgetPredicate((w) => w is Flex),
+  );
+  expect(all, findsWidgets);
+  for (final flex in t.renderObjectList<RenderFlex>(all)) {
+    expect(flex.toStringShort(), isNot(contains('OVERFLOWING')));
+  }
+}
+
 /// Every word on a button of the open sheet is there whole.
 void _uncut(WidgetTester t) {
   final words = find.descendant(
@@ -1447,6 +1499,159 @@ void main() {
       );
     });
   }
+
+  // A cashier who sees nothing presses again: why a press did nothing stands
+  // right above the buttons, whatever the sheet, the window and the text.
+  group('why nothing happened is read without scrolling', () {
+    for (final arabic in [false, true]) {
+      for (final room in kMoneySheetRooms) {
+        final tag = '${room.name}, ${arabic ? 'ar' : 'en'}';
+        String w(String key) => (arabic ? _ar : _en)[key]!;
+
+        Future<void> openSheet(
+          WidgetTester t,
+          _FakeBridge bridge,
+          int sale,
+          Finder press,
+        ) async {
+          await _shoot(
+            t,
+            screen: const OrderHistoryScreen(),
+            bridge: bridge,
+            size: _ipad,
+            theme: MadarTheme.light(),
+            name: 'refused',
+            then: (t) async {
+              await _open(t, sale);
+              await t.ensureVisible(press);
+              await _frames(t);
+              await t.tap(press);
+              await _frames(t);
+            },
+          );
+          _roomOf(t, room);
+          await _frames(t);
+          // The page behind may not fit over a keyboard; the sheet must.
+          t.takeException();
+          _fits(t);
+        }
+
+        final send = find.descendant(
+          of: find.byType(MadarEnterKey),
+          matching: find.byWidgetPredicate(
+            (b) =>
+                b is MadarButton &&
+                (b.glyph == MadarGlyph.receipt || b.glyph == MadarGlyph.trash),
+          ),
+        );
+        Future<void> pressSend(WidgetTester t) async {
+          await t.ensureVisible(send);
+          await _frames(t);
+          await t.tap(send);
+          await _frames(t);
+          expect(t.takeException(), isNull);
+          _fits(t);
+        }
+
+        Future<void> pick(WidgetTester t, String words) async {
+          final chip = find.descendant(
+            of: find.byType(MadarEnterKey),
+            matching: find.text(words),
+          );
+          await t.ensureVisible(chip);
+          await _frames(t);
+          await t.tap(chip);
+          await _frames(t);
+        }
+
+        Future<void> note(WidgetTester t) async {
+          final field = find
+              .descendant(
+                of: find.byType(MadarEnterKey),
+                matching: find.byType(EditableText),
+              )
+              .last;
+          await t.ensureVisible(field);
+          await t.enterText(field, 'x');
+          await _frames(t);
+        }
+
+        const refused = MadarError.validation(field: 'amount', detail: 'no');
+
+        /// No reason, then refused by the server, then said again after a
+        /// change and a new press.
+        Future<void> walk(
+          WidgetTester t,
+          FakeMoneyBack money,
+          String reason, {
+          bool ways = true,
+        }) async {
+          await pressSend(t);
+          _saidInView(t, 'no reason');
+          expect(find.text(w('history.reason_required')), findsOneWidget);
+          await pick(t, reason);
+          expect(_refusal, findsNothing, reason: 'a reason was picked');
+          money.refuse = refused;
+          await pressSend(t);
+          _saidInView(t, 'refused');
+          await note(t);
+          expect(_refusal, findsNothing, reason: 'the note changed');
+          money.refuse = refused;
+          await pressSend(t);
+          _saidInView(t, 'refused again');
+          if (!ways) return;
+          await pick(t, arabic ? 'فيزا' : 'Card');
+          expect(_refusal, findsNothing, reason: 'another way was picked');
+        }
+
+        testWidgets('refund, $tag', (t) async {
+          final bridge = _FakeBridge(refundLines: true, arabic: arabic);
+          await openSheet(
+            t,
+            bridge,
+            1042,
+            find.widgetWithText(MadarButton, w('history.refund_sale')),
+          );
+          await walk(t, bridge.money, w('history.refund_reason_customer'));
+        });
+
+        testWidgets('give it back, $tag', (t) async {
+          final bridge = _FakeBridge(arabic: arabic)..stillHeld = 500;
+          await openSheet(
+            t,
+            bridge,
+            1039,
+            find.byKey(const ValueKey('sale.give_rest')),
+          );
+          await walk(t, bridge.money, w('history.refund_reason_customer'));
+        });
+
+        for (final byItem in [false, true]) {
+          testWidgets('void, by item $byItem, $tag', (t) async {
+            final bridge = _FakeBridge(refunded: false, arabic: arabic);
+            await openSheet(
+              t,
+              bridge,
+              1042,
+              find.widgetWithText(MadarButton, w('history.void_sale')),
+            );
+            if (byItem) {
+              t
+                  .widget<MadarStepper>(
+                    find.descendant(
+                      of: find.byKey(const ValueKey('void.line.li-latte')),
+                      matching: find.byType(MadarStepper),
+                    ),
+                  )
+                  .onChanged(1);
+              await _frames(t);
+            }
+            await walk(t, bridge.money, w('void.reason_mistake'));
+          });
+        }
+      }
+    }
+  });
 
   group('a bill two tills were paid for', () {
     const own = HubPaymentView(

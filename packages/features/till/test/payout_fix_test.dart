@@ -308,6 +308,46 @@ Future<void> _loadFonts() async {
   await loader?.load();
 }
 
+/// The window of [room]: its size, its text and its keyboard.
+void _roomOf(
+  WidgetTester t,
+  ({String name, double width, double height, double keyboard, double text})
+  room,
+) {
+  t.view
+    ..devicePixelRatio = 1
+    ..physicalSize = Size(room.width, room.height)
+    ..viewInsets = FakeViewPadding(bottom: room.keyboard);
+  t.platformDispatcher.textScaleFactorTestValue = room.text;
+  addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+/// Why the last press did nothing.
+final Finder _refusal = find.byWidgetPredicate(
+  (w) => w is NoticeBanner && w.tone == ChipTone.danger,
+);
+
+/// The refusal is read without scrolling: whole on the screen, above the
+/// keyboard, with nothing over it.
+void _saidInView(WidgetTester t, String when) {
+  expect(_refusal, findsOneWidget, reason: when);
+  final at = t.getRect(_refusal);
+  final view = t.view;
+  final bottom =
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+  expect(at.top, greaterThanOrEqualTo(0), reason: when);
+  expect(at.bottom, lessThanOrEqualTo(bottom), reason: when);
+  for (final y in [-0.9, 0.9]) {
+    expect(
+      _refusal.hitTestable(at: Alignment(0, y)),
+      findsOneWidget,
+      reason: '$when, $at',
+    );
+  }
+}
+
 void main() {
   setUpAll(() async {
     if (_render) await _loadFonts();
@@ -514,6 +554,106 @@ void main() {
         expect(b.fixes.single.want.amountMinor, 5000);
       });
     });
+  }
+
+  // A cashier who sees nothing presses again: why a press did nothing stands
+  // right above the buttons, whatever the window and the text.
+  for (final locale in ['en', 'ar']) {
+    for (final room in kMoneySheetRooms) {
+      final words = _words(locale);
+      String w(String key) => words[key]!;
+      const refused = MadarError.transient(detail: 'x');
+
+      testWidgets('a refused fix is read without scrolling: '
+          '${room.name}, $locale', (t) async {
+        final b = _Bridge(words, [_payout()])
+          ..answers.addAll([refused, refused, refused]);
+        await _pump(t, b, const Size(1194, 834), locale);
+        await t.ensureVisible(find.byType(PayoutFixButton));
+        await t.tap(find.byType(PayoutFixButton));
+        await t.pumpAndSettle();
+        _roomOf(t, room);
+        await t.pumpAndSettle();
+        Finder on(Finder f) =>
+            find.descendant(of: find.byType(PayoutFixSheet), matching: f);
+        Future<void> note(String words) async {
+          await t.ensureVisible(on(find.byType(EditableText)).last);
+          await t.enterText(on(find.byType(EditableText)).last, words);
+          await t.pumpAndSettle();
+        }
+
+        Future<void> press(String label) async {
+          final button = on(find.widgetWithText(MadarButton, w(label)));
+          await t.ensureVisible(button);
+          await t.pumpAndSettle();
+          await t.tap(button);
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        }
+
+        await note('Bus');
+        await press('common.save');
+        _saidInView(t, 'refused');
+        await note('Bus 2');
+        expect(_refusal, findsNothing, reason: 'changed');
+        await press('common.save');
+        _saidInView(t, 'refused again');
+        await press('cash.fix.cancel');
+        expect(_refusal, findsNothing);
+        await note('no');
+        await press('cash.fix.cancel');
+        _saidInView(t, 'the cancel is refused');
+      });
+
+      testWidgets('a refused pay-out is read without scrolling: '
+          '${room.name}, $locale', (t) async {
+        final b = _Bridge(words, [_payout()]);
+        await _pump(
+          t,
+          b,
+          const Size(1194, 834),
+          locale,
+          child: const CashMovementsScreen(),
+        );
+        _roomOf(t, room);
+        await t.pumpAndSettle();
+        final fields = find.byType(EditableText);
+        await t.enterText(fields.first, '15');
+        await t.pumpAndSettle();
+        final type = find.byType(MadarChip).first;
+        await t.ensureVisible(type);
+        await t.tap(type);
+        Future<void> note(String words) async {
+          await t.ensureVisible(fields.last);
+          await t.enterText(fields.last, words);
+          await t.pumpAndSettle();
+        }
+
+        Future<void> press() async {
+          b.money.refuse = refused;
+          final button = find.widgetWithText(
+            MadarButton,
+            w('cash.record_pay_out'),
+          );
+          await t.ensureVisible(button.first);
+          await t.pumpAndSettle();
+          await t.tap(button.first);
+          await t.pumpAndSettle();
+          // Asked once, with the figure.
+          await t.tap(button.last);
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        }
+
+        await note('Bus');
+        await press();
+        _saidInView(t, 'refused');
+        await note('Bus 2');
+        expect(_refusal, findsNothing, reason: 'changed');
+        await press();
+        _saidInView(t, 'refused again');
+      });
+    }
   }
 
   testWidgets('a small till with the keyboard up: Save is a scroll away', (

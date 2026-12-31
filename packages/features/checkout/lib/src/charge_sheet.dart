@@ -445,6 +445,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   /// view the moment a figure was typed with the keyboard up; and a sheet
   /// short enough to scroll as one keeps the field being typed in on screen.
   bool _followsFoot = false;
+
+  /// Why the last press did nothing, kept as it moves in and out of what
+  /// scrolls: it comes into view when it is said, not when a keyboard does.
+  final GlobalKey _refusal = GlobalKey();
   final ScrollController _scroll = ScrollController();
 
   /// "Who's serving?" on a branch that asks: who to offer, from the core's
@@ -774,7 +778,13 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // One arrangement for the box Charge is given (see [chargeTwoColumns]).
     Widget arrange(double width, double height) {
       final wide = chargeTwoColumns(width, MediaQuery.textScalerOf(context));
-      _followsFoot = !wide && height >= _chargeScrollsAsOneBelow;
+      // Why the last press did nothing is pinned with the bar: it needs room.
+      final said = s.error == null
+          ? 0.0
+          : (MadarRefusal.maxHeight + Space.lg) *
+                math.max(1, MediaQuery.textScalerOf(context).scale(1));
+      final short = height < _chargeScrollsAsOneBelow + said;
+      _followsFoot = !wide && !short;
       // A narrow box (a phone's sheet, a portrait tablet's panel) keeps the
       // phone's 16 inset: 24 either side of a 355 panel leaves the cash row 307.
       final pad = layout.isPhone || width < Responsive.tablet
@@ -900,11 +910,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       // A refused bill's note says it already, with its ways on.
       final error = s.error == null || refusedNote != null
           ? null
-          : NoticeBanner(
-              text: s.error!.of(bridge),
-              tone: ChipTone.danger,
-              icon: 'exclamationmark.circle',
-            );
+          : MadarRefusal(s.error!.of(bridge), key: _refusal);
       final bar = MadarKeyHint(
         keys: 'Enter',
         child: MadarMoneyBar(
@@ -997,6 +1003,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                             // focus, so the swap costs nothing.
                             if (column.maxHeight <
                                 _readoutScrollsBelow +
+                                    said +
                                     (refusedNote == null
                                         ? 0
                                         : _refusedNoteHeight)) {
@@ -1056,9 +1063,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
         // What is between them keeps its place in the tree either way: the
         // amount field must keep its focus when the keyboard it raised makes
         // the sheet short.
-        final short = height < _chargeScrollsAsOneBelow;
         const gap = SizedBox(height: Space.lg);
         final foot = <Widget>[
+          if (error != null) ...[gap, error],
           // Pinned with the bar: money is not taken for a bill another till is
           // being paid for, so it must be read without scrolling.
           if (hubNote != null) ...[gap, hubNote],
@@ -1093,7 +1100,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                           if (quiet != null)
                             IgnorePointer(ignoring: paying, child: quiet),
                           if (tender.isNotEmpty) lockedTender(Space.lg),
-                          ?error,
                         ],
                       ),
                       if (short) ...foot,
