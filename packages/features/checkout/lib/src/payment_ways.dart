@@ -3,6 +3,8 @@
 /// a void, a refund and a pay-out give it back or out (`money_back.dart`).
 library;
 
+import 'dart:math' as math;
+
 import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -61,14 +63,12 @@ class PaymentWays extends StatelessWidget {
         // amount; the tiles above it were the same list twice.
         if (!split)
           for (final (i, m) in methods.indexed)
-            MadarKeyHint(
+            _MethodTile(
+              method: m,
               keys: 'F${i + 1}',
-              child: _MethodTile(
-                method: m,
-                tr: tr,
-                selected: m.id == selected,
-                onTap: () => onSelect(m.id),
-              ),
+              tr: tr,
+              selected: m.id == selected,
+              onTap: () => onSelect(m.id),
             ),
         if (canSplit)
           SizedBox(
@@ -102,12 +102,16 @@ class PaymentWays extends StatelessWidget {
 class _MethodTile extends StatelessWidget {
   const _MethodTile({
     required this.method,
+    required this.keys,
     required this.tr,
     required this.selected,
     required this.onTap,
   });
 
   final PaymentMethodView method;
+
+  /// The key that picks it, on a computer.
+  final String keys;
   final String Function(String) tr;
   final bool selected;
   final VoidCallback onTap;
@@ -132,10 +136,14 @@ class _MethodTile extends StatelessWidget {
         child: Container(
           // At least a button's height, not exactly: a name over its kind
           // ("InstaPay" over "Wallet") is taller than 56 at larger text.
-          constraints: const BoxConstraints(
+          constraints: BoxConstraints(
             minHeight: Metrics.buttonHeight,
             minWidth: _methodTileMinWidth,
-            maxWidth: _methodTileMaxWidth,
+            // Large text gets the room its words take.
+            maxWidth: math.max(
+              _methodTileMaxWidth,
+              MediaQuery.textScalerOf(context).scale(_methodTileMaxWidth),
+            ),
           ),
           padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.md),
           decoration: BoxDecoration(
@@ -170,7 +178,7 @@ class _MethodTile extends StatelessWidget {
                   children: [
                     MadarClippedText(
                       method.name,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: MadarType.buttonSm.copyWith(color: fg),
                     ),
@@ -188,12 +196,21 @@ class _MethodTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (selected)
-                MadarGlyphIcon(
-                  MadarGlyph.check,
-                  size: IconSize.md,
-                  color: colors.textOnAccent,
-                ),
+              // Beside the name, never over it.
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 2,
+                children: [
+                  MadarInlineKey(keys),
+                  if (selected)
+                    MadarGlyphIcon(
+                      MadarGlyph.check,
+                      size: IconSize.md,
+                      color: colors.textOnAccent,
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -268,6 +285,9 @@ const double kSplitRowOneLineMinWidth = 460;
 /// text size.
 const double _kAmountMinWidth = 170;
 
+/// The names' column where they are all short.
+const double _kNameMinWidth = 96;
+
 /// Per-method amount entry + a live remaining indicator (must reach 0).
 class SplitAllocator extends StatelessWidget {
   /// Creates the allocator.
@@ -302,6 +322,25 @@ class SplitAllocator extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.madarColors;
     final settled = remaining == 0;
+    final scaler = MediaQuery.textScalerOf(context);
+    final nameStyle = MadarType.title.copyWith(color: colors.textPrimary);
+    // The names share one column, as wide as the longest of them.
+    final nameWidth = methods.fold<double>(_kNameMinWidth, (widest, m) {
+      final said = TextPainter(
+        text: TextSpan(text: m.name, style: nameStyle),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = said.width.ceilToDouble() + 1;
+      said.dispose();
+      return math.max(widest, width);
+    });
+    final restWidth = MadarButton.widthFor(
+      context,
+      restLabel,
+      size: MadarButtonSize.compact,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm,
@@ -311,9 +350,9 @@ class SplitAllocator extends StatelessWidget {
             builder: (context, box) {
               final name = MadarClippedText(
                 m.name,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: MadarType.title.copyWith(color: colors.textPrimary),
+                style: nameStyle,
               );
               final field = Expanded(
                 child: MadarAmountField(
@@ -332,12 +371,15 @@ class SplitAllocator extends StatelessWidget {
               // Name, field and "Rest here" on one line need room for a
               // four-figure amount in the field. A narrower column (an iPad
               // 9th gen in portrait) puts the name above, so the field is
-              // never squeezed to "EGP 0.…".
-              if (box.maxWidth >= kSplitRowOneLineMinWidth) {
+              // never squeezed to "EGP 0.…". A long name, or large text, asks
+              // for more.
+              if (box.maxWidth >= kSplitRowOneLineMinWidth &&
+                  box.maxWidth - nameWidth - restWidth - 2 * Space.md >=
+                      scaler.scale(_kAmountMinWidth)) {
                 return Row(
                   spacing: Space.md,
                   children: [
-                    SizedBox(width: 96, child: name),
+                    SizedBox(width: nameWidth, child: name),
                     field,
                     rest,
                   ],
@@ -346,14 +388,8 @@ class SplitAllocator extends StatelessWidget {
               // On a phone set to large text the two do not fit either: the
               // button goes beside the name, and the field has the line.
               final beside =
-                  box.maxWidth -
-                      Space.md -
-                      MadarButton.widthFor(
-                        context,
-                        restLabel,
-                        size: MadarButtonSize.compact,
-                      ) >=
-                  MediaQuery.textScalerOf(context).scale(_kAmountMinWidth);
+                  box.maxWidth - Space.md - restWidth >=
+                  scaler.scale(_kAmountMinWidth);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: Space.xs,
