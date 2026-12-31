@@ -1806,6 +1806,348 @@ async fn the_rest_comes_back_as_part_of_the_void() {
     assert_eq!(report.expected_cash_minor, 50_000 - 500);
 }
 
+/// Another till gave the rest back at the same moment. The server books this one
+/// as money given back twice, out of this drawer, and answers with no refund:
+/// it is done, and it is counted once, by every way it went, whichever comes
+/// first, the answer or the feed.
+#[tokio::test]
+async fn the_rest_given_back_on_two_tills_leaves_each_drawer_once() {
+    for legs in [
+        vec![leg("Cash", 500)],
+        vec![leg("Card", 500)],
+        vec![leg("Cash", 200), leg("Card", 300)],
+        vec![leg("Card", 300), leg("Wallet", 200)],
+    ] {
+        for feed_first in [false, true] {
+            let ways: Vec<String> = legs.iter().map(|l| l.method.clone()).collect();
+            let case = format!("{ways:?}, feed first: {feed_first}");
+            let (core, till) = sold_elsewhere().await;
+            with_wallet(&core);
+            elsewhere(&core, GOODS_BACK, "void", LATTE, 2, 10_000);
+            emptied(&core, 5, Some(500));
+            let act = core.new_act();
+            give_rest(&core, &act, legs.clone()).await.unwrap();
+            let op = ["refund_order", "refund_split"][legs.len() - 1];
+            let (item, _) = on_the_wire(&core, op);
+            let answer = || {
+                core.store
+                    .with_tx(|tx| {
+                        tx.execute("UPDATE outbox SET status='acked' WHERE seq=?1", [item.seq])?;
+                        ledger::fold::fold(tx, &item, Some(&json!({ "ok": true })), &[])
+                    })
+                    .unwrap();
+            };
+            let twice = uuid::Uuid::new_v5(
+                &uuid::Uuid::parse_str(&act).unwrap(),
+                b"given back twice",
+            )
+            .to_string();
+            let feed = |seq: i64| {
+                let at = madar_time::OffsetDateTime::now_utc().rfc3339();
+                for (n, l) in legs.iter().enumerate() {
+                    let id = uuid::Uuid::from_u128(0xf00 + n as u128).to_string();
+                    let mut row = json!({ "id": id, "act_id": twice, "till_id": till,
+                        "amount": -l.amount_minor, "kind": "pay_out", "note": "x", "created_at": at });
+                    let ty = if l.method == "Cash" {
+                        "cash_movement"
+                    } else {
+                        row["client_ref"] = json!(twice);
+                        row["method"] = json!(l.method);
+                        row["is_cash"] = json!(false);
+                        "method_payout"
+                    };
+                    page(&core, seq + n as i64, ty, row);
+                }
+            };
+            let sum = |name: &str| -> i64 {
+                legs.iter()
+                    .filter(|l| l.method == name)
+                    .map(|l| l.amount_minor)
+                    .sum()
+            };
+            let right = |step: &'static str| {
+                let (core, case) = (&core, &case);
+                let (cash, others) = (sum("Cash"), sum("Card") + sum("Wallet"));
+                async move {
+                    let r = core.till_report().await.unwrap();
+                    assert_eq!(r.expected_cash_minor, 50_000 - cash, "{case}, {step}");
+                    let out: i64 = core
+                        .store
+                        .with_conn(|c| {
+                            Ok(c.query_row(
+                                "SELECT (SELECT COALESCE(SUM(-amount),0) FROM ledger_method_payouts)
+                                      + (SELECT COALESCE(SUM(amount),0) FROM ledger_refunds
+                                          WHERE is_cash=0 AND srv_seq=0)",
+                                [],
+                                |r| r.get(0),
+                            )?)
+                        })
+                        .unwrap();
+                    assert_eq!(out, others, "{case}, {step}: the other ways");
+                    assert_eq!(held(core).await, 0, "{case}, {step}: not offered again");
+                }
+            };
+            right("made").await;
+            if feed_first {
+                feed(7);
+                right("fed").await;
+                answer();
+            } else {
+                answer();
+                right("answered").await;
+                feed(7);
+            }
+            right("both").await;
+            let r = core.list_order_refunds(SALE.into()).await.unwrap();
+            assert_eq!(r.refunds.len(), 1, "{case}: only the void before it");
+            assert_eq!(r.order_status, "voided", "{case}");
+        }
+    }
+}
+
+/// Another till gave back a part of the rest first: the sale takes what is
+/// left of this one, and the remainder is a pay-out by its other name. This
+/// drawer loses what it handed out, once.
+#[tokio::test]
+async fn a_rest_that_is_part_refund_part_pay_out_is_counted_once() {
+    for split in [false, true] {
+        for feed_first in [false, true] {
+            let case = format!("split: {split}, feed first: {feed_first}");
+            let (core, till) = sold_elsewhere().await;
+            elsewhere(&core, GOODS_BACK, "void", LATTE, 2, 10_000);
+            emptied(&core, 5, Some(500));
+            let act = core.new_act();
+            let (legs, op) = match split {
+                false => (vec![leg("Cash", 500)], "refund_order"),
+                true => (vec![leg("Cash", 200), leg("Card", 300)], "refund_split"),
+            };
+            let cash = legs[0].amount_minor;
+            give_rest(&core, &act, legs).await.unwrap();
+            let (item, _) = on_the_wire(&core, op);
+            let at = madar_time::OffsetDateTime::now_utc().rfc3339();
+            let refund = |n: u128, amount: i64, method: &str| {
+                let mut row = json!({ "id": uuid::Uuid::from_u128(n), "act_id": act, "order_id": SALE,
+                    "till_id": till, "amount": amount, "tip_amount": amount, "method": method,
+                    "is_cash": method == "Cash", "kind": "void", "issued_at": at, "lines": [] });
+                if n == 1 {
+                    row["client_ref"] = json!(act);
+                }
+                row
+            };
+            let twice = uuid::Uuid::new_v5(
+                &uuid::Uuid::parse_str(&act).unwrap(),
+                b"given back twice",
+            );
+            let mut out = json!({ "id": uuid::Uuid::from_u128(9), "act_id": twice, "till_id": till,
+                "amount": -200, "kind": "pay_out", "note": "x", "created_at": at });
+            // 3.00 of the 5.00 was left.
+            let rows = if split {
+                out["method"] = json!("Card");
+                out["is_cash"] = json!(false);
+                vec![
+                    ("refund", refund(1, 200, "Cash")),
+                    ("refund", refund(2, 100, "Card")),
+                    ("method_payout", out),
+                ]
+            } else {
+                vec![("refund", refund(1, 300, "Cash")), ("cash_movement", out)]
+            };
+            let mut body = rows[0].1.clone();
+            body["order_status"] = json!("voided");
+            let answer = || {
+                core.store
+                    .with_tx(|tx| {
+                        tx.execute("UPDATE outbox SET status='acked' WHERE seq=?1", [item.seq])?;
+                        ledger::fold::fold(tx, &item, Some(&body), &[])
+                    })
+                    .unwrap();
+            };
+            let feed = || {
+                for (n, (ty, row)) in rows.iter().enumerate() {
+                    page(&core, 7 + n as i64, ty, row.clone());
+                }
+            };
+            if feed_first {
+                feed();
+                answer();
+            } else {
+                answer();
+                feed();
+            }
+            let r = core.till_report().await.unwrap();
+            assert_eq!(r.expected_cash_minor, 50_000 - cash, "{case}");
+            let card: i64 = core
+                .store
+                .with_conn(|c| {
+                    Ok(c.query_row(
+                        "SELECT (SELECT COALESCE(SUM(-amount),0) FROM ledger_method_payouts)
+                              + (SELECT COALESCE(SUM(amount),0) FROM ledger_refunds
+                                  WHERE is_cash=0)",
+                        [],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(card, 500 - cash, "{case}");
+        }
+    }
+}
+
+/// Two tills refund one sale and the server hears this one second: it is no
+/// refund of the sale. Cash is a drawer row by the refund's own name, a card
+/// has no row at all, and several ways are a pay-out by another name.
+#[tokio::test]
+async fn a_second_refund_the_sale_has_no_room_for_is_counted_once() {
+    for legs in [
+        vec![leg("Cash", 10_000)],
+        vec![leg("Card", 10_000)],
+        vec![leg("Cash", 4_000), leg("Card", 6_000)],
+    ] {
+        let (core, till) = sold_elsewhere().await;
+        let act = core.new_act();
+        give_rest(&core, &act, legs.clone()).await.unwrap();
+        let op = ["refund_order", "refund_split"][legs.len() - 1];
+        let (item, _) = on_the_wire(&core, op);
+        core.store
+            .with_tx(|tx| {
+                tx.execute("UPDATE outbox SET status='acked' WHERE seq=?1", [item.seq])?;
+                ledger::fold::fold(tx, &item, Some(&json!({ "ok": true })), &[])
+            })
+            .unwrap();
+        let ways: Vec<&str> = legs.iter().map(|l| l.method.as_str()).collect();
+        let r = core.list_order_refunds(SALE.into()).await.unwrap();
+        assert!(r.refunds.is_empty(), "{ways:?}: no refund of the sale");
+        let cash: i64 = legs
+            .iter()
+            .filter(|l| l.method == "Cash")
+            .map(|l| l.amount_minor)
+            .sum();
+        let drawer = || async { core.till_report().await.unwrap().expected_cash_minor };
+        assert_eq!(drawer().await, 50_000 - cash, "{ways:?}, answered");
+        if cash > 0 {
+            let twice = uuid::Uuid::new_v5(
+                &uuid::Uuid::parse_str(&act).unwrap(),
+                b"given back twice",
+            );
+            let mut row = json!({ "id": uuid::Uuid::new_v4(), "till_id": till, "amount": -cash,
+                "kind": "pay_out", "note": "x",
+                "created_at": madar_time::OffsetDateTime::now_utc().rfc3339() });
+            match legs.len() {
+                1 => row["client_ref"] = json!(act),
+                _ => row["act_id"] = json!(twice),
+            }
+            page(&core, 9, "cash_movement", row);
+            assert_eq!(drawer().await, 50_000 - cash, "{ways:?}, fed");
+        }
+        let card: i64 = core
+            .store
+            .with_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT COALESCE(SUM(-amount),0) FROM ledger_method_payouts",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(card, if legs.len() == 2 { 6_000 } else { 0 }, "{ways:?}");
+    }
+}
+
+/// The server books a refund by the other name than this till takes from the
+/// answer. The till had not heard that the sale was voided, sent an ordinary
+/// refund, and it was the rest that another till gave back first; or it gave
+/// back the rest of a sale that was voided whole meanwhile. Counted once, the
+/// answer first or the feed first.
+#[tokio::test]
+async fn a_refund_booked_by_its_other_name_is_counted_once() {
+    for (legs, knew) in [
+        (vec![leg("Cash", 500)], false),
+        (vec![leg("Card", 500)], false),
+        (vec![leg("Cash", 200), leg("Card", 300)], false),
+        (vec![leg("Cash", 500)], true),
+    ] {
+        for feed_first in [false, true] {
+            let ways: Vec<&str> = legs.iter().map(|l| l.method.as_str()).collect();
+            let case = format!("{ways:?}, knew: {knew}, feed first: {feed_first}");
+            let (core, till) = sold_elsewhere().await;
+            if knew {
+                elsewhere(&core, GOODS_BACK, "void", LATTE, 2, 10_000);
+                emptied(&core, 5, Some(500));
+            }
+            let act = core.new_act();
+            give_rest(&core, &act, legs.clone()).await.unwrap();
+            let op = ["refund_order", "refund_split"][legs.len() - 1];
+            let (item, _) = on_the_wire(&core, op);
+            let answer = || {
+                core.store
+                    .with_tx(|tx| {
+                        tx.execute("UPDATE outbox SET status='acked' WHERE seq=?1", [item.seq])?;
+                        ledger::fold::fold(tx, &item, Some(&json!({ "ok": true })), &[])
+                    })
+                    .unwrap();
+            };
+            let feed = || {
+                let twice = uuid::Uuid::new_v5(
+                    &uuid::Uuid::parse_str(&act).unwrap(),
+                    b"given back twice",
+                );
+                for (n, l) in legs.iter().enumerate() {
+                    let mut row = json!({ "id": uuid::Uuid::from_u128(0xf00 + n as u128),
+                        "till_id": till, "amount": -l.amount_minor, "kind": "pay_out", "note": "x",
+                        "created_at": madar_time::OffsetDateTime::now_utc().rfc3339() });
+                    if knew {
+                        row["client_ref"] = json!(act);
+                    } else {
+                        row["act_id"] = json!(twice);
+                    }
+                    let ty = if l.method == "Cash" {
+                        "cash_movement"
+                    } else {
+                        row["method"] = json!(l.method);
+                        row["is_cash"] = json!(false);
+                        "method_payout"
+                    };
+                    page(&core, 7 + n as i64, ty, row);
+                }
+            };
+            if feed_first {
+                feed();
+                answer();
+            } else {
+                answer();
+                feed();
+            }
+            let sum = |name: &str| -> i64 {
+                legs.iter()
+                    .filter(|l| l.method == name)
+                    .map(|l| l.amount_minor)
+                    .sum()
+            };
+            let mine: i64 = drawers(&core)
+                .iter()
+                .filter(|d| d.0 == till)
+                .map(|d| d.1)
+                .sum();
+            assert_eq!(mine, -sum("Cash"), "{case}: {:?}", drawers(&core));
+            let r = core.till_report().await.unwrap();
+            assert_eq!(r.expected_cash_minor, 50_000 - sum("Cash"), "{case}");
+            let card: i64 = core
+                .store
+                .with_conn(|c| {
+                    Ok(c.query_row(
+                        "SELECT (SELECT COALESCE(SUM(-amount),0) FROM ledger_method_payouts)
+                              + (SELECT COALESCE(SUM(amount),0) FROM ledger_refunds
+                                  WHERE is_cash=0)",
+                        [],
+                        |r| r.get(0),
+                    )?)
+                })
+                .unwrap();
+            assert_eq!(card, sum("Card"), "{case}");
+        }
+    }
+}
+
 /// A server that does not say what is held: nothing is offered, and a refund
 /// sheet left open over the void hands nothing out.
 #[tokio::test]

@@ -563,11 +563,141 @@ fn void_legs_gone(tx: &Connection, void: &uuid::Uuid) -> CoreResult<bool> {
     Ok(gone > 0)
 }
 
+/// The server's name for money an act gave back twice (MadarRust
+/// `refunds::giveback::twice_id`).
+fn twice_of(act: &str) -> Option<String> {
+    let act = uuid::Uuid::parse_str(act).ok()?;
+    Some(uuid::Uuid::new_v5(&act, b"given back twice").to_string())
+}
+
+/// Has the server's own row of it reached this device?
+fn booked_apart(conn: &Connection, act: &str) -> CoreResult<bool> {
+    let Some(twice) = twice_of(act) else {
+        return Ok(false);
+    };
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM ledger_cash WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?1)
+             OR EXISTS (SELECT 1 FROM ledger_method_payouts WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?1)",
+        [twice],
+        |r| r.get(0),
+    )?)
+}
+
+/// Is a refund the server answered with no refund booked as money given back
+/// twice, by a name of its own? So is the rest of a voided sale, and any by
+/// several ways. Another is booked by its own name, or not at all.
+pub(crate) fn is_apart(
+    conn: &Connection,
+    item: &crate::store::OutboxItem,
+    act: Option<&str>,
+) -> CoreResult<bool> {
+    if item.op_type == crate::giveback::REFUND_SPLIT {
+        return Ok(true);
+    }
+    let row = act.map(|act| stored(conn, T_REFUND, act)).transpose()?;
+    Ok(row.flatten().is_some_and(|r| r.raw["rest"] == true))
+}
+
+/// The refund `act` is no refund of its sale: the money left the drawer, and
+/// that is all. Its rows give way to the pay-out the server booked, or to the
+/// same until the feed brings that. Its sale holds nothing any more.
+pub(crate) fn refund_went_apart(conn: &Connection, act: &str) -> CoreResult<bool> {
+    let mut keys = vec![act.to_string()];
+    keys.extend(
+        super::siblings(conn, T_REFUND, act)?
+            .into_iter()
+            .map(|(_, k)| k),
+    );
+    let mut rows = Vec::new();
+    for key in keys {
+        if let Some(row) = stored(conn, T_REFUND, &key)?.filter(|r| r.srv_seq == 0) {
+            super::delete_row(conn, T_REFUND, &key)?;
+            rows.push(row.raw);
+        }
+    }
+    let (Some(first), Some(twice)) = (rows.first(), twice_of(act)) else {
+        return Ok(false);
+    };
+    if !booked_apart(conn, act)? {
+        let base = json!({
+            "till_id": first["till_id"], "note": first["note"],
+            "moved_by_name": first["issued_by_name"], "created_at": first["issued_at"],
+            "stands_for": act,
+        });
+        let cash = |name: &str| {
+            rows.iter()
+                .any(|r| s(r, "method") == Some(name) && r["is_cash"] == true)
+        };
+        let legs: Vec<_> = rows
+            .iter()
+            .map(|r| crate::giveback::MoneyLeg {
+                method: s(r, "method").unwrap_or("").to_string(),
+                amount_minor: super::i(r, "amount"),
+            })
+            .collect();
+        for (ty, row) in crate::giveback::pay_out_rows(&base, &twice, &legs, &cash) {
+            let key = crate::giveback::row_key(&ty, &twice, &row);
+            write_row(conn, &ty, &key, &row, Origin::Ack, None)?;
+        }
+    }
+    if first["rest"] == true {
+        let sale = super::order_key_for(conn, s(first, "order_id").unwrap_or(""))?;
+        if let Some(okey) = sale {
+            // The server's figure is from before the other till's refund.
+            conn.execute(
+                "UPDATE ledger_orders SET raw=json_remove(raw,'$.still_held') WHERE okey=?1",
+                [okey],
+            )?;
+        }
+    }
+    Ok(true)
+}
+
+/// Money a refund took out of a drawer is in the books once. The feed may bring
+/// its pay-out before the answer, while the refund's own rows are here; and the
+/// server may book it by the other of its two names than this device took from
+/// the answer: it did not know of a void, or of a second one. Read after every
+/// page.
+pub(crate) fn refunds_apart_settled(tx: &Connection) -> CoreResult<bool> {
+    let read = |sql: &str| -> CoreResult<Vec<(String, String)>> {
+        let mut st = tx.prepare_cached(sql)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    };
+    let mut any = false;
+    for (act, _) in
+        read("SELECT rkey, '' FROM ledger_refunds WHERE srv_seq=0 AND instr(rkey,':')=0")?
+    {
+        if booked_apart(tx, &act)? {
+            any |= refund_went_apart(tx, &act)?;
+        }
+    }
+    // Taken for cash by the act's own name, booked by the other.
+    for (act, _) in read("SELECT ckey, '' FROM ledger_cash WHERE srv_seq=0 AND instr(ckey,':')=0")? {
+        if booked_apart(tx, &act)? {
+            any |= super::delete_row(tx, T_CASH, &act)? > 0;
+        }
+    }
+    // And the other way round.
+    for (key, act) in read(
+        "SELECT ckey, json_extract(raw,'$.stands_for') FROM ledger_cash
+          WHERE srv_seq=0 AND json_extract(raw,'$.stands_for') IS NOT NULL",
+    )? {
+        if stored(tx, T_CASH, &act)?.is_some_and(|r| r.srv_seq > 0) {
+            any |= super::delete_row(tx, T_CASH, &key)? > 0;
+        }
+    }
+    Ok(any)
+}
+
 /// Queue a refund and its row.
 pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
     let seq = queue_money(tx, op)?;
     let key = op.entity_id.as_deref().expect("refund_order names its row");
     // Heard of late, after the server booked it as cash: nothing to add.
+    if booked_apart(tx, key)? {
+        return Ok(seq);
+    }
     if stored(tx, T_REFUND, key)?.is_none() && stored(tx, T_CASH, key)?.is_none() {
         write_row(tx, T_REFUND, key, row, Origin::Local, None)?;
     }
@@ -594,7 +724,11 @@ fn act_of(op: &NewOutboxOp) -> &str {
 }
 
 fn write_act(tx: &Connection, act: &str, rows: &[(String, Value)]) -> CoreResult<()> {
+    let apart = booked_apart(tx, act)?;
     for (ty, row) in rows {
+        if apart && ty == T_REFUND {
+            continue;
+        }
         let key = crate::giveback::row_key(ty, act, row);
         // Heard of late: the server's own row is here.
         if stored(tx, ty, &key)?.is_none() {

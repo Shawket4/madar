@@ -372,13 +372,21 @@ pub(crate) fn fold(
             }
             touched.extend([c::REFUNDS, c::ORDERS, c::TILLS]);
         }
-        // Not a refund of the sale: it named a payment and was more than the
-        // sale had left. Cash given is a cash movement, which the feed brings.
-        ("refund_order", Some(b))
+        // No refund of the sale: what a voided sale still held, that another till
+        // gave back first, or one by several ways that was more than was left.
+        // It is a pay-out by a name of its own, which the feed brings.
+        ("refund_order" | crate::giveback::REFUND_SPLIT, Some(b))
             if b["ok"] == true
                 && ty == T_REFUND
-                && crate::hub_run::payment_of(&item.payload).is_some() =>
+                && super::local::is_apart(conn, item, key.as_deref())? =>
         {
+            super::local::refund_went_apart(conn, key.as_deref().unwrap_or_default())?;
+            touched.extend([c::REFUNDS, c::CASH_MOVEMENTS, c::ORDERS, c::TILLS]);
+        }
+        // Not a refund of the sale: it was more than the sale had left. Cash
+        // given is a cash movement, which the feed brings; of another way the
+        // server keeps a record and no row.
+        ("refund_order", Some(b)) if b["ok"] == true && ty == T_REFUND => {
             let key = key.unwrap_or_default();
             if let Some(refund) = stored(conn, T_REFUND, &key)? {
                 if refund.raw["is_cash"] == true && stored(conn, T_CASH, &key)?.is_none() {
