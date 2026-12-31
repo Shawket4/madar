@@ -16,6 +16,7 @@ import 'api/diag.dart';
 import 'api/drawer.dart';
 import 'api/error.dart';
 import 'api/floor.dart';
+import 'api/giveback.dart';
 import 'api/kds.dart';
 import 'api/loyalty.dart';
 import 'api/metrics.dart';
@@ -98,7 +99,7 @@ class RustBridge
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1670552154;
+  int get rustContentHash => 536554217;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1290,6 +1291,12 @@ abstract class RustBridgeApi extends BaseApi {
     required MadarBridge that,
   });
 
+  void crateApiBridgeMadarBridgeHubVoidAnyway({
+    required MadarBridge that,
+    required String orderId,
+    required bool moneyBack,
+  });
+
   int? crateApiBridgeMadarBridgeHubYesSeconds({
     required MadarBridge that,
     required String ticketId,
@@ -1651,6 +1658,11 @@ abstract class RustBridgeApi extends BaseApi {
     required String status,
   });
 
+  List<PaymentMethodView> crateApiBridgeMadarBridgeMoneyWays({
+    required MadarBridge that,
+    required List<String> used,
+  });
+
   Future<BookingView> crateApiBridgeMadarBridgeMoveBooking({
     required MadarBridge that,
     required String bookingId,
@@ -1663,6 +1675,8 @@ abstract class RustBridgeApi extends BaseApi {
   Future<MadarBridge> crateApiBridgeMadarBridgeNew({
     required MadarConfig config,
   });
+
+  String crateApiBridgeMadarBridgeNewAct({required MadarBridge that});
 
   Future<void> crateApiBridgeMadarBridgeNoShowBooking({
     required MadarBridge that,
@@ -1924,6 +1938,16 @@ abstract class RustBridgeApi extends BaseApi {
     String? advanceTo,
   });
 
+  Future<void> crateApiBridgeMadarBridgeRecordPayOutBy({
+    required MadarBridge that,
+    required String act,
+    required List<MoneyLeg> legs,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
+  });
+
   Future<String?> crateApiBridgeMadarBridgeRecordRefusedPayment({
     required MadarBridge that,
     required String ticketId,
@@ -1971,6 +1995,18 @@ abstract class RustBridgeApi extends BaseApi {
     required MadarBridge that,
   });
 
+  Future<void> crateApiBridgeMadarBridgeRefundBy({
+    required MadarBridge that,
+    required String act,
+    required String orderId,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    required List<RefundLinePick> lines,
+    ApprovalView? approval,
+    String? paymentId,
+  });
+
   RefundMethodPlan crateApiBridgeMadarBridgeRefundMethodPlan({
     required MadarBridge that,
     required String orderPaymentMethod,
@@ -2006,6 +2042,12 @@ abstract class RustBridgeApi extends BaseApi {
     required List<RefundLinePick> lines,
     ApprovalView? approval,
     String? paymentId,
+  });
+
+  Future<List<MoneyLeg>> crateApiBridgeMadarBridgeRefundWay({
+    required MadarBridge that,
+    required String orderId,
+    required PlatformInt64 amountMinor,
   });
 
   Future<List<RefundableLineView>> crateApiBridgeMadarBridgeRefundableLines({
@@ -2755,6 +2797,23 @@ abstract class RustBridgeApi extends BaseApi {
 
   String crateApiBridgeMadarBridgeVersion({required MadarBridge that});
 
+  Future<VoidDueView> crateApiBridgeMadarBridgeVoidDue({
+    required MadarBridge that,
+    required String orderId,
+    List<RefundLinePick>? lines,
+  });
+
+  Future<void> crateApiBridgeMadarBridgeVoidLines({
+    required MadarBridge that,
+    required String act,
+    required String orderId,
+    List<RefundLinePick>? lines,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    ApprovalView? approval,
+  });
+
   Future<void> crateApiBridgeMadarBridgeVoidOrder({
     required MadarBridge that,
     required String orderId,
@@ -2770,6 +2829,11 @@ abstract class RustBridgeApi extends BaseApi {
     String? note,
     required bool restoreInventory,
     ApprovalView? approval,
+  });
+
+  Future<VoidSheetView> crateApiBridgeMadarBridgeVoidSheet({
+    required MadarBridge that,
+    required String orderId,
   });
 
   Future<bool> crateApiBridgeMadarBridgeVoidTicket({
@@ -11160,6 +11224,45 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  void crateApiBridgeMadarBridgeHubVoidAnyway({
+    required MadarBridge that,
+    required String orderId,
+    required bool moneyBack,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(orderId, serializer);
+          sse_encode_bool(moneyBack, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 208,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeHubVoidAnywayConstMeta,
+        argValues: [that, orderId, moneyBack],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeHubVoidAnywayConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_hub_void_anyway",
+        argNames: ["that", "orderId", "moneyBack"],
+      );
+
+  @override
   int? crateApiBridgeMadarBridgeHubYesSeconds({
     required MadarBridge that,
     required String ticketId,
@@ -11176,7 +11279,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 208,
+            funcId: 209,
           )!;
         },
         codec: SseCodec(
@@ -11213,7 +11316,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 209,
+            funcId: 210,
             port: port_,
           );
         },
@@ -11247,7 +11350,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 210,
+            funcId: 211,
           )!;
         },
         codec: SseCodec(
@@ -11282,7 +11385,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 211,
+            funcId: 212,
           )!;
         },
         codec: SseCodec(
@@ -11315,7 +11418,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 212,
+            funcId: 213,
           )!;
         },
         codec: SseCodec(
@@ -11349,7 +11452,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 213,
+            funcId: 214,
           )!;
         },
         codec: SseCodec(
@@ -11386,7 +11489,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 214,
+            funcId: 215,
           )!;
         },
         codec: SseCodec(
@@ -11435,7 +11538,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 215,
+            funcId: 216,
             port: port_,
           );
         },
@@ -11491,7 +11594,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 216,
+            funcId: 217,
             port: port_,
           );
         },
@@ -11531,7 +11634,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 217,
+            funcId: 218,
           )!;
         },
         codec: SseCodec(
@@ -11568,7 +11671,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 218,
+            funcId: 219,
             port: port_,
           );
         },
@@ -11604,7 +11707,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 219,
+            funcId: 220,
             port: port_,
           );
         },
@@ -11642,7 +11745,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 220,
+            funcId: 221,
             port: port_,
           );
         },
@@ -11680,7 +11783,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 221,
+            funcId: 222,
             port: port_,
           );
         },
@@ -11734,7 +11837,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 222,
+            funcId: 223,
             port: port_,
           );
         },
@@ -11792,7 +11895,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 223,
+            funcId: 224,
           )!;
         },
         codec: SseCodec(
@@ -11833,7 +11936,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 224,
+            funcId: 225,
           )!;
         },
         codec: SseCodec(
@@ -11870,7 +11973,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 225,
+            funcId: 226,
           )!;
         },
         codec: SseCodec(
@@ -11907,7 +12010,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 226,
+            funcId: 227,
           )!;
         },
         codec: SseCodec(
@@ -11944,7 +12047,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 227,
+            funcId: 228,
           )!;
         },
         codec: SseCodec(
@@ -11987,7 +12090,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 228,
+            funcId: 229,
           )!;
         },
         codec: SseCodec(
@@ -12028,7 +12131,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 229,
+            funcId: 230,
           )!;
         },
         codec: SseCodec(
@@ -12077,7 +12180,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 230,
+            funcId: 231,
           )!;
         },
         codec: SseCodec(
@@ -12130,7 +12233,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 231,
+            funcId: 232,
             port: port_,
           );
         },
@@ -12168,7 +12271,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 232,
+            funcId: 233,
             port: port_,
           );
         },
@@ -12202,7 +12305,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 233,
+            funcId: 234,
           )!;
         },
         codec: SseCodec(
@@ -12237,7 +12340,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 234,
+            funcId: 235,
           )!;
         },
         codec: SseCodec(
@@ -12272,7 +12375,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 235,
+            funcId: 236,
           )!;
         },
         codec: SseCodec(
@@ -12321,7 +12424,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 236,
+            funcId: 237,
           )!;
         },
         codec: SseCodec(
@@ -12372,7 +12475,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 237,
+            funcId: 238,
           )!;
         },
         codec: SseCodec(
@@ -12405,7 +12508,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 238,
+            funcId: 239,
             port: port_,
           );
         },
@@ -12441,7 +12544,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 239,
+            funcId: 240,
           )!;
         },
         codec: SseCodec(
@@ -12474,7 +12577,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 240,
+            funcId: 241,
             port: port_,
           );
         },
@@ -12512,7 +12615,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 241,
+            funcId: 242,
           )!;
         },
         codec: SseCodec(
@@ -12547,7 +12650,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 242,
+            funcId: 243,
             port: port_,
           );
         },
@@ -12583,7 +12686,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 243,
+            funcId: 244,
             port: port_,
           );
         },
@@ -12619,7 +12722,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 244,
+            funcId: 245,
             port: port_,
           );
         },
@@ -12655,7 +12758,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 245,
+            funcId: 246,
             port: port_,
           );
         },
@@ -12691,7 +12794,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 246,
+            funcId: 247,
             port: port_,
           );
         },
@@ -12726,7 +12829,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 247,
+            funcId: 248,
             port: port_,
           );
         },
@@ -12764,7 +12867,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 248,
+            funcId: 249,
             port: port_,
           );
         },
@@ -12802,7 +12905,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 249,
+            funcId: 250,
             port: port_,
           );
         },
@@ -12839,7 +12942,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 250,
+            funcId: 251,
             port: port_,
           );
         },
@@ -12875,7 +12978,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 251,
+            funcId: 252,
             port: port_,
           );
         },
@@ -12913,7 +13016,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 252,
+            funcId: 253,
             port: port_,
           );
         },
@@ -12953,7 +13056,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 253,
+            funcId: 254,
             port: port_,
           );
         },
@@ -12992,7 +13095,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 254,
+            funcId: 255,
             port: port_,
           );
         },
@@ -13028,7 +13131,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 255,
+            funcId: 256,
             port: port_,
           );
         },
@@ -13064,7 +13167,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 256,
+            funcId: 257,
             port: port_,
           );
         },
@@ -13100,7 +13203,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 257,
+            funcId: 258,
             port: port_,
           );
         },
@@ -13138,7 +13241,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 258,
+            funcId: 259,
             port: port_,
           );
         },
@@ -13176,7 +13279,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 259,
+            funcId: 260,
             port: port_,
           );
         },
@@ -13212,7 +13315,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 260,
+            funcId: 261,
             port: port_,
           );
         },
@@ -13248,7 +13351,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 261,
+            funcId: 262,
             port: port_,
           );
         },
@@ -13284,7 +13387,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 262,
+            funcId: 263,
             port: port_,
           );
         },
@@ -13320,7 +13423,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 263,
+            funcId: 264,
             port: port_,
           );
         },
@@ -13358,7 +13461,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 264,
+            funcId: 265,
             port: port_,
           );
         },
@@ -13394,7 +13497,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 265,
+            funcId: 266,
             port: port_,
           );
         },
@@ -13430,7 +13533,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 266,
+            funcId: 267,
             port: port_,
           );
         },
@@ -13464,7 +13567,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 267,
+            funcId: 268,
           )!;
         },
         codec: SseCodec(
@@ -13498,7 +13601,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 268,
+            funcId: 269,
             port: port_,
           );
         },
@@ -13536,7 +13639,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 269,
+            funcId: 270,
             port: port_,
           );
         },
@@ -13584,7 +13687,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 270,
+            funcId: 271,
             port: port_,
           );
         },
@@ -13638,7 +13741,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 271,
+            funcId: 272,
           )!;
         },
         codec: SseCodec(
@@ -13677,7 +13780,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 272,
+            funcId: 273,
             port: port_,
           );
         },
@@ -13715,7 +13818,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 273,
+            funcId: 274,
             port: port_,
           );
         },
@@ -13753,7 +13856,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 274,
+            funcId: 275,
           )!;
         },
         codec: SseCodec(
@@ -13788,7 +13891,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 275,
+            funcId: 276,
             port: port_,
           );
         },
@@ -13832,7 +13935,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 276,
+            funcId: 277,
             port: port_,
           );
         },
@@ -13870,7 +13973,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 277,
+            funcId: 278,
           )!;
         },
         codec: SseCodec(
@@ -13915,7 +14018,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 278,
+            funcId: 279,
           )!;
         },
         codec: SseCodec(
@@ -13961,7 +14064,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 279,
+            funcId: 280,
             port: port_,
           );
         },
@@ -13980,6 +14083,43 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       const TaskConstMeta(
         debugName: "MadarBridge_mirror_table_status",
         argNames: ["that", "tableId", "status"],
+      );
+
+  @override
+  List<PaymentMethodView> crateApiBridgeMadarBridgeMoneyWays({
+    required MadarBridge that,
+    required List<String> used,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_list_String(used, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 281,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_payment_method_view,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeMoneyWaysConstMeta,
+        argValues: [that, used],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeMoneyWaysConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_money_ways",
+        argNames: ["that", "used"],
       );
 
   @override
@@ -14007,7 +14147,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 280,
+            funcId: 282,
             port: port_,
           );
         },
@@ -14047,7 +14187,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 281,
+            funcId: 283,
             port: port_,
           );
         },
@@ -14067,6 +14207,36 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       const TaskConstMeta(debugName: "MadarBridge_new", argNames: ["config"]);
 
   @override
+  String crateApiBridgeMadarBridgeNewAct({required MadarBridge that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 284,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeNewActConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeNewActConstMeta =>
+      const TaskConstMeta(debugName: "MadarBridge_new_act", argNames: ["that"]);
+
+  @override
   Future<void> crateApiBridgeMadarBridgeNoShowBooking({
     required MadarBridge that,
     required String bookingId,
@@ -14083,7 +14253,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 282,
+            funcId: 285,
             port: port_,
           );
         },
@@ -14119,7 +14289,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 283,
+            funcId: 286,
           )!;
         },
         codec: SseCodec(
@@ -14155,7 +14325,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 284,
+            funcId: 287,
             port: port_,
           );
         },
@@ -14195,7 +14365,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 285,
+            funcId: 288,
             port: port_,
           );
         },
@@ -14231,7 +14401,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 286,
+            funcId: 289,
             port: port_,
           );
         },
@@ -14270,7 +14440,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 287,
+            funcId: 290,
           )!;
         },
         codec: SseCodec(
@@ -14307,7 +14477,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 288,
+            funcId: 291,
             port: port_,
           );
         },
@@ -14345,7 +14515,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 289,
+            funcId: 292,
             port: port_,
           );
         },
@@ -14385,7 +14555,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 290,
+            funcId: 293,
             port: port_,
           );
         },
@@ -14423,7 +14593,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 291,
+            funcId: 294,
             port: port_,
           );
         },
@@ -14463,7 +14633,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 292,
+            funcId: 295,
             port: port_,
           );
         },
@@ -14501,7 +14671,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 293,
+            funcId: 296,
           )!;
         },
         codec: SseCodec(
@@ -14538,7 +14708,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 294,
+            funcId: 297,
           )!;
         },
         codec: SseCodec(
@@ -14575,7 +14745,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 295,
+            funcId: 298,
             port: port_,
           );
         },
@@ -14611,7 +14781,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 296,
+            funcId: 299,
           )!;
         },
         codec: SseCodec(
@@ -14648,7 +14818,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 297,
+            funcId: 300,
           )!;
         },
         codec: SseCodec(
@@ -14685,7 +14855,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 298,
+            funcId: 301,
             port: port_,
           );
         },
@@ -14721,7 +14891,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 299,
+            funcId: 302,
           )!;
         },
         codec: SseCodec(
@@ -14756,7 +14926,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 300,
+            funcId: 303,
             port: port_,
           );
         },
@@ -14790,7 +14960,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 301,
+            funcId: 304,
           )!;
         },
         codec: SseCodec(
@@ -14825,7 +14995,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 302,
+            funcId: 305,
           )!;
         },
         codec: SseCodec(
@@ -14862,7 +15032,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 303,
+            funcId: 306,
           )!;
         },
         codec: SseCodec(
@@ -14901,7 +15071,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 304,
+            funcId: 307,
           )!;
         },
         codec: SseCodec(
@@ -14940,7 +15110,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 305,
+            funcId: 308,
             port: port_,
           );
         },
@@ -14978,7 +15148,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 306,
+            funcId: 309,
           )!;
         },
         codec: SseCodec(
@@ -15013,7 +15183,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 307,
+            funcId: 310,
           )!;
         },
         codec: SseCodec(
@@ -15048,7 +15218,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 308,
+            funcId: 311,
           )!;
         },
         codec: SseCodec(
@@ -15083,7 +15253,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 309,
+            funcId: 312,
             port: port_,
           );
         },
@@ -15119,7 +15289,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 310,
+            funcId: 313,
           )!;
         },
         codec: SseCodec(
@@ -15152,7 +15322,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 311,
+            funcId: 314,
           )!;
         },
         codec: SseCodec(
@@ -15187,7 +15357,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 312,
+            funcId: 315,
             port: port_,
           );
         },
@@ -15221,7 +15391,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 313,
+            funcId: 316,
           )!;
         },
         codec: SseCodec(
@@ -15254,7 +15424,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 314,
+            funcId: 317,
           )!;
         },
         codec: SseCodec(
@@ -15295,7 +15465,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 315,
+            funcId: 318,
             port: port_,
           );
         },
@@ -15335,7 +15505,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 316,
+            funcId: 319,
           )!;
         },
         codec: SseCodec(
@@ -15372,7 +15542,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 317,
+            funcId: 320,
           )!;
         },
         codec: SseCodec(
@@ -15413,7 +15583,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 318,
+            funcId: 321,
             port: port_,
           );
         },
@@ -15449,7 +15619,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 319,
+            funcId: 322,
           )!;
         },
         codec: SseCodec(
@@ -15496,7 +15666,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 320,
+            funcId: 323,
             port: port_,
           );
         },
@@ -15550,7 +15720,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 321,
+            funcId: 324,
           )!;
         },
         codec: SseCodec(
@@ -15587,7 +15757,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 322,
+            funcId: 325,
           )!;
         },
         codec: SseCodec(
@@ -15624,7 +15794,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 323,
+            funcId: 326,
             port: port_,
           );
         },
@@ -15660,7 +15830,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 324,
+            funcId: 327,
             port: port_,
           );
         },
@@ -15694,7 +15864,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 325,
+            funcId: 328,
           )!;
         },
         codec: SseCodec(
@@ -15729,7 +15899,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 326,
+            funcId: 329,
             port: port_,
           );
         },
@@ -15767,7 +15937,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 327,
+            funcId: 330,
             port: port_,
           );
         },
@@ -15804,7 +15974,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 328,
+            funcId: 331,
           )!;
         },
         codec: SseCodec(
@@ -15839,7 +16009,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 329,
+            funcId: 332,
             port: port_,
           );
         },
@@ -15875,7 +16045,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 330,
+            funcId: 333,
           )!;
         },
         codec: SseCodec(
@@ -15918,7 +16088,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 331,
+            funcId: 334,
             port: port_,
           );
         },
@@ -15956,7 +16126,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 332,
+            funcId: 335,
             port: port_,
           );
         },
@@ -15992,7 +16162,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 333,
+            funcId: 336,
             port: port_,
           );
         },
@@ -16034,7 +16204,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 334,
+            funcId: 337,
             port: port_,
           );
         },
@@ -16080,7 +16250,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 335,
+            funcId: 338,
             port: port_,
           );
         },
@@ -16109,6 +16279,62 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiBridgeMadarBridgeRecordPayOutBy({
+    required MadarBridge that,
+    required String act,
+    required List<MoneyLeg> legs,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(act, serializer);
+          sse_encode_list_money_leg(legs, serializer);
+          sse_encode_String(note, serializer);
+          sse_encode_String(payoutType, serializer);
+          sse_encode_opt_String(item, serializer);
+          sse_encode_opt_String(advanceTo, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 339,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeRecordPayOutByConstMeta,
+        argValues: [that, act, legs, note, payoutType, item, advanceTo],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeRecordPayOutByConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_record_pay_out_by",
+        argNames: [
+          "that",
+          "act",
+          "legs",
+          "note",
+          "payoutType",
+          "item",
+          "advanceTo",
+        ],
+      );
+
+  @override
   Future<String?> crateApiBridgeMadarBridgeRecordRefusedPayment({
     required MadarBridge that,
     required String ticketId,
@@ -16125,7 +16351,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 336,
+            funcId: 340,
             port: port_,
           );
         },
@@ -16165,7 +16391,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 337,
+            funcId: 341,
             port: port_,
           );
         },
@@ -16205,7 +16431,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 338,
+            funcId: 342,
             port: port_,
           );
         },
@@ -16241,7 +16467,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 339,
+            funcId: 343,
             port: port_,
           );
         },
@@ -16277,7 +16503,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 340,
+            funcId: 344,
             port: port_,
           );
         },
@@ -16313,7 +16539,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 341,
+            funcId: 345,
             port: port_,
           );
         },
@@ -16349,7 +16575,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 342,
+            funcId: 346,
             port: port_,
           );
         },
@@ -16389,7 +16615,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 343,
+            funcId: 347,
             port: port_,
           );
         },
@@ -16425,7 +16651,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 344,
+            funcId: 348,
             port: port_,
           );
         },
@@ -16461,7 +16687,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 345,
+            funcId: 349,
             port: port_,
           );
         },
@@ -16483,6 +16709,78 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  Future<void> crateApiBridgeMadarBridgeRefundBy({
+    required MadarBridge that,
+    required String act,
+    required String orderId,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    required List<RefundLinePick> lines,
+    ApprovalView? approval,
+    String? paymentId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(act, serializer);
+          sse_encode_String(orderId, serializer);
+          sse_encode_list_money_leg(legs, serializer);
+          sse_encode_String(reason, serializer);
+          sse_encode_opt_String(note, serializer);
+          sse_encode_list_refund_line_pick(lines, serializer);
+          sse_encode_opt_box_autoadd_approval_view(approval, serializer);
+          sse_encode_opt_String(paymentId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 350,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeRefundByConstMeta,
+        argValues: [
+          that,
+          act,
+          orderId,
+          legs,
+          reason,
+          note,
+          lines,
+          approval,
+          paymentId,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeRefundByConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_refund_by",
+        argNames: [
+          "that",
+          "act",
+          "orderId",
+          "legs",
+          "reason",
+          "note",
+          "lines",
+          "approval",
+          "paymentId",
+        ],
+      );
+
+  @override
   RefundMethodPlan crateApiBridgeMadarBridgeRefundMethodPlan({
     required MadarBridge that,
     required String orderPaymentMethod,
@@ -16501,7 +16799,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 346,
+            funcId: 351,
           )!;
         },
         codec: SseCodec(
@@ -16546,7 +16844,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 347,
+            funcId: 352,
             port: port_,
           );
         },
@@ -16601,7 +16899,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 348,
+            funcId: 353,
             port: port_,
           );
         },
@@ -16661,7 +16959,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 349,
+            funcId: 354,
             port: port_,
           );
         },
@@ -16704,6 +17002,46 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  Future<List<MoneyLeg>> crateApiBridgeMadarBridgeRefundWay({
+    required MadarBridge that,
+    required String orderId,
+    required PlatformInt64 amountMinor,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(orderId, serializer);
+          sse_encode_i_64(amountMinor, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 355,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_money_leg,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeRefundWayConstMeta,
+        argValues: [that, orderId, amountMinor],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeRefundWayConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_refund_way",
+        argNames: ["that", "orderId", "amountMinor"],
+      );
+
+  @override
   Future<List<RefundableLineView>> crateApiBridgeMadarBridgeRefundableLines({
     required MadarBridge that,
     required String orderId,
@@ -16720,7 +17058,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 350,
+            funcId: 356,
             port: port_,
           );
         },
@@ -16760,7 +17098,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 351,
+            funcId: 357,
             port: port_,
           );
         },
@@ -16798,7 +17136,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 352,
+            funcId: 358,
             port: port_,
           );
         },
@@ -16838,7 +17176,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 353,
+            funcId: 359,
             port: port_,
           );
         },
@@ -16880,7 +17218,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 354,
+            funcId: 360,
             port: port_,
           );
         },
@@ -16920,7 +17258,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 355,
+            funcId: 361,
           )!;
         },
         codec: SseCodec(
@@ -16965,7 +17303,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 356,
+            funcId: 362,
             port: port_,
           );
         },
@@ -17018,7 +17356,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 357,
+            funcId: 363,
             port: port_,
           );
         },
@@ -17073,7 +17411,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 358,
+            funcId: 364,
             port: port_,
           );
         },
@@ -17117,7 +17455,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 359,
+            funcId: 365,
             port: port_,
           );
         },
@@ -17157,7 +17495,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 360,
+            funcId: 366,
             port: port_,
           );
         },
@@ -17195,7 +17533,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 361,
+            funcId: 367,
             port: port_,
           );
         },
@@ -17231,7 +17569,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 362,
+            funcId: 368,
           )!;
         },
         codec: SseCodec(
@@ -17266,7 +17604,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 363,
+            funcId: 369,
             port: port_,
           );
         },
@@ -17304,7 +17642,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 364,
+            funcId: 370,
             port: port_,
           );
         },
@@ -17346,7 +17684,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 365,
+            funcId: 371,
           )!;
         },
         codec: SseCodec(
@@ -17385,7 +17723,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 366,
+            funcId: 372,
           )!;
         },
         codec: SseCodec(
@@ -17426,7 +17764,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 367,
+            funcId: 373,
           )!;
         },
         codec: SseCodec(
@@ -17463,7 +17801,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 368,
+            funcId: 374,
           )!;
         },
         codec: SseCodec(
@@ -17500,7 +17838,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 369,
+            funcId: 375,
             port: port_,
           );
         },
@@ -17546,7 +17884,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 370,
+            funcId: 376,
             port: port_,
           );
         },
@@ -17594,7 +17932,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 371,
+            funcId: 377,
           )!;
         },
         codec: SseCodec(
@@ -17638,7 +17976,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 372,
+            funcId: 378,
           )!;
         },
         codec: SseCodec(
@@ -17691,7 +18029,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 373,
+            funcId: 379,
           )!;
         },
         codec: SseCodec(
@@ -17738,7 +18076,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 374,
+            funcId: 380,
             port: port_,
           );
         },
@@ -17786,7 +18124,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 375,
+            funcId: 381,
             port: port_,
           );
         },
@@ -17830,7 +18168,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 376,
+            funcId: 382,
             port: port_,
           );
         },
@@ -17868,7 +18206,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 377,
+            funcId: 383,
             port: port_,
           );
         },
@@ -17908,7 +18246,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 378,
+            funcId: 384,
             port: port_,
           );
         },
@@ -17950,7 +18288,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 379,
+            funcId: 385,
           )!;
         },
         codec: SseCodec(
@@ -17987,7 +18325,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 380,
+            funcId: 386,
             port: port_,
           );
         },
@@ -18029,7 +18367,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 381,
+            funcId: 387,
             port: port_,
           );
         },
@@ -18071,7 +18409,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 382,
+            funcId: 388,
             port: port_,
           );
         },
@@ -18109,7 +18447,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 383,
+            funcId: 389,
           )!;
         },
         codec: SseCodec(
@@ -18146,7 +18484,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 384,
+            funcId: 390,
           )!;
         },
         codec: SseCodec(
@@ -18183,7 +18521,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 385,
+            funcId: 391,
           )!;
         },
         codec: SseCodec(
@@ -18220,7 +18558,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 386,
+            funcId: 392,
           )!;
         },
         codec: SseCodec(
@@ -18257,7 +18595,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 387,
+            funcId: 393,
           )!;
         },
         codec: SseCodec(
@@ -18300,7 +18638,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 388,
+            funcId: 394,
           )!;
         },
         codec: SseCodec(
@@ -18343,7 +18681,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 389,
+            funcId: 395,
           )!;
         },
         codec: SseCodec(
@@ -18384,7 +18722,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 390,
+            funcId: 396,
           )!;
         },
         codec: SseCodec(
@@ -18429,7 +18767,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 391,
+            funcId: 397,
           )!;
         },
         codec: SseCodec(
@@ -18481,7 +18819,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 392,
+            funcId: 398,
           )!;
         },
         codec: SseCodec(
@@ -18522,7 +18860,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 393,
+            funcId: 399,
           )!;
         },
         codec: SseCodec(
@@ -18561,7 +18899,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 394,
+            funcId: 400,
             port: port_,
           );
         },
@@ -18599,7 +18937,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 395,
+            funcId: 401,
           )!;
         },
         codec: SseCodec(
@@ -18636,7 +18974,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 396,
+            funcId: 402,
             port: port_,
           );
         },
@@ -18678,7 +19016,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 397,
+            funcId: 403,
             port: port_,
           );
         },
@@ -18718,7 +19056,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 398,
+            funcId: 404,
             port: port_,
           );
         },
@@ -18756,7 +19094,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 399,
+            funcId: 405,
             port: port_,
           );
         },
@@ -18794,7 +19132,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 400,
+            funcId: 406,
             port: port_,
           );
         },
@@ -18835,7 +19173,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 401,
+            funcId: 407,
             port: port_,
           );
         },
@@ -18873,7 +19211,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 402,
+            funcId: 408,
             port: port_,
           );
         },
@@ -18912,7 +19250,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 403,
+            funcId: 409,
             port: port_,
           );
         },
@@ -18951,7 +19289,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 404,
+            funcId: 410,
             port: port_,
           );
         },
@@ -18989,7 +19327,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 405,
+            funcId: 411,
             port: port_,
           );
         },
@@ -19027,7 +19365,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 406,
+            funcId: 412,
             port: port_,
           );
         },
@@ -19065,7 +19403,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 407,
+            funcId: 413,
             port: port_,
           );
         },
@@ -19103,7 +19441,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 408,
+            funcId: 414,
             port: port_,
           );
         },
@@ -19141,7 +19479,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 409,
+            funcId: 415,
           )!;
         },
         codec: SseCodec(
@@ -19178,7 +19516,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 410,
+            funcId: 416,
             port: port_,
           );
         },
@@ -19220,7 +19558,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 411,
+            funcId: 417,
             port: port_,
           );
         },
@@ -19260,7 +19598,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 412,
+            funcId: 418,
           )!;
         },
         codec: SseCodec(
@@ -19334,7 +19672,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 413,
+            funcId: 419,
             port: port_,
           );
         },
@@ -19412,7 +19750,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 414,
+            funcId: 420,
             port: port_,
           );
         },
@@ -19448,7 +19786,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 415,
+            funcId: 421,
           )!;
         },
         codec: SseCodec(
@@ -19491,7 +19829,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 416,
+            funcId: 422,
           )!;
         },
         codec: SseCodec(
@@ -19532,7 +19870,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 417,
+            funcId: 423,
           )!;
         },
         codec: SseCodec(
@@ -19567,7 +19905,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 418,
+            funcId: 424,
           )!;
         },
         codec: SseCodec(
@@ -19602,7 +19940,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 419,
+            funcId: 425,
           )!;
         },
         codec: SseCodec(
@@ -19639,7 +19977,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 420,
+            funcId: 426,
           )!;
         },
         codec: SseCodec(
@@ -19674,7 +20012,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 421,
+            funcId: 427,
           )!;
         },
         codec: SseCodec(
@@ -19713,7 +20051,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 422,
+            funcId: 428,
             port: port_,
           );
         },
@@ -19749,7 +20087,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 423,
+            funcId: 429,
             port: port_,
           );
         },
@@ -19789,7 +20127,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 424,
+            funcId: 430,
             port: port_,
           );
         },
@@ -19827,7 +20165,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 425,
+            funcId: 431,
           )!;
         },
         codec: SseCodec(
@@ -19866,7 +20204,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 426,
+            funcId: 432,
             port: port_,
           );
         },
@@ -19904,7 +20242,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 427,
+            funcId: 433,
             port: port_,
           );
         },
@@ -19942,7 +20280,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 428,
+            funcId: 434,
             port: port_,
           );
         },
@@ -19978,7 +20316,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 429,
+            funcId: 435,
             port: port_,
           );
         },
@@ -20019,7 +20357,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 430,
+            funcId: 436,
             port: port_,
           );
         },
@@ -20065,7 +20403,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 431,
+            funcId: 437,
             port: port_,
           );
         },
@@ -20108,7 +20446,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 432,
+            funcId: 438,
             port: port_,
           );
         },
@@ -20144,7 +20482,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 433,
+            funcId: 439,
             port: port_,
           );
         },
@@ -20180,7 +20518,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 434,
+            funcId: 440,
           )!;
         },
         codec: SseCodec(
@@ -20215,7 +20553,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 435,
+            funcId: 441,
           )!;
         },
         codec: SseCodec(
@@ -20252,7 +20590,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 436,
+            funcId: 442,
             port: port_,
           );
         },
@@ -20290,7 +20628,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 437,
+            funcId: 443,
             port: port_,
           );
         },
@@ -20326,7 +20664,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 438,
+            funcId: 444,
           )!;
         },
         codec: SseCodec(
@@ -20363,7 +20701,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 439,
+            funcId: 445,
           )!;
         },
         codec: SseCodec(
@@ -20400,7 +20738,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 440,
+            funcId: 446,
           )!;
         },
         codec: SseCodec(
@@ -20433,7 +20771,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 441,
+            funcId: 447,
           )!;
         },
         codec: SseCodec(
@@ -20466,7 +20804,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 442,
+            funcId: 448,
           )!;
         },
         codec: SseCodec(
@@ -20496,7 +20834,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 443,
+            funcId: 449,
           )!;
         },
         codec: SseCodec(
@@ -20545,7 +20883,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 444,
+            funcId: 450,
           )!;
         },
         codec: SseCodec(
@@ -20600,7 +20938,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 445,
+            funcId: 451,
           )!;
         },
         codec: SseCodec(
@@ -20637,7 +20975,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 446,
+            funcId: 452,
           )!;
         },
         codec: SseCodec(
@@ -20670,7 +21008,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 447,
+            funcId: 453,
           )!;
         },
         codec: SseCodec(
@@ -20703,7 +21041,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 448,
+            funcId: 454,
           )!;
         },
         codec: SseCodec(
@@ -20738,7 +21076,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 449,
+            funcId: 455,
           )!;
         },
         codec: SseCodec(
@@ -20771,7 +21109,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 450,
+            funcId: 456,
           )!;
         },
         codec: SseCodec(
@@ -20808,7 +21146,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 451,
+            funcId: 457,
             port: port_,
           );
         },
@@ -20844,7 +21182,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 452,
+            funcId: 458,
             port: port_,
           );
         },
@@ -20882,7 +21220,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 453,
+            funcId: 459,
             port: port_,
           );
         },
@@ -20918,7 +21256,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 454,
+            funcId: 460,
             port: port_,
           );
         },
@@ -20956,7 +21294,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 455,
+            funcId: 461,
             port: port_,
           );
         },
@@ -20994,7 +21332,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 456,
+            funcId: 462,
             port: port_,
           );
         },
@@ -21038,7 +21376,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 457,
+            funcId: 463,
           )!;
         },
         codec: SseCodec(
@@ -21083,7 +21421,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 458,
+            funcId: 464,
           )!;
         },
         codec: SseCodec(
@@ -21120,7 +21458,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 459,
+            funcId: 465,
           )!;
         },
         codec: SseCodec(
@@ -21159,7 +21497,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 460,
+            funcId: 466,
           )!;
         },
         codec: SseCodec(
@@ -21200,7 +21538,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 461,
+            funcId: 467,
             port: port_,
           );
         },
@@ -21240,7 +21578,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 462,
+            funcId: 468,
             port: port_,
           );
         },
@@ -21280,7 +21618,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 463,
+            funcId: 469,
             port: port_,
           );
         },
@@ -21318,7 +21656,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 464,
+            funcId: 470,
             port: port_,
           );
         },
@@ -21356,7 +21694,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 465,
+            funcId: 471,
             port: port_,
           );
         },
@@ -21392,7 +21730,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 466,
+            funcId: 472,
           )!;
         },
         codec: SseCodec(
@@ -21425,7 +21763,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 467,
+            funcId: 473,
           )!;
         },
         codec: SseCodec(
@@ -21462,7 +21800,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 468,
+            funcId: 474,
           )!;
         },
         codec: SseCodec(
@@ -21497,7 +21835,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 469,
+            funcId: 475,
             port: port_,
           );
         },
@@ -21541,7 +21879,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 470,
+            funcId: 476,
           )!;
         },
         codec: SseCodec(
@@ -21582,7 +21920,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 471,
+            funcId: 477,
           )!;
         },
         codec: SseCodec(
@@ -21617,7 +21955,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 472,
+            funcId: 478,
             port: port_,
           );
         },
@@ -21655,7 +21993,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 473,
+            funcId: 479,
           )!;
         },
         codec: SseCodec(
@@ -21688,7 +22026,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 474,
+            funcId: 480,
           )!;
         },
         codec: SseCodec(
@@ -21723,7 +22061,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 475,
+            funcId: 481,
           )!;
         },
         codec: SseCodec(
@@ -21764,7 +22102,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 476,
+            funcId: 482,
             port: port_,
           );
         },
@@ -21800,7 +22138,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 477,
+            funcId: 483,
           )!;
         },
         codec: SseCodec(
@@ -21837,7 +22175,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 478,
+            funcId: 484,
           )!;
         },
         codec: SseCodec(
@@ -21872,7 +22210,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 479,
+            funcId: 485,
           )!;
         },
         codec: SseCodec(
@@ -21913,7 +22251,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 480,
+            funcId: 486,
             port: port_,
           );
         },
@@ -21949,7 +22287,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 481,
+            funcId: 487,
             port: port_,
           );
         },
@@ -21992,7 +22330,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 482,
+            funcId: 488,
             port: port_,
           );
         },
@@ -22026,7 +22364,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 483,
+            funcId: 489,
           )!;
         },
         codec: SseCodec(
@@ -22042,6 +22380,105 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
 
   TaskConstMeta get kCrateApiBridgeMadarBridgeVersionConstMeta =>
       const TaskConstMeta(debugName: "MadarBridge_version", argNames: ["that"]);
+
+  @override
+  Future<VoidDueView> crateApiBridgeMadarBridgeVoidDue({
+    required MadarBridge that,
+    required String orderId,
+    List<RefundLinePick>? lines,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(orderId, serializer);
+          sse_encode_opt_list_refund_line_pick(lines, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 490,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_void_due_view,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeVoidDueConstMeta,
+        argValues: [that, orderId, lines],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeVoidDueConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_void_due",
+        argNames: ["that", "orderId", "lines"],
+      );
+
+  @override
+  Future<void> crateApiBridgeMadarBridgeVoidLines({
+    required MadarBridge that,
+    required String act,
+    required String orderId,
+    List<RefundLinePick>? lines,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    ApprovalView? approval,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(act, serializer);
+          sse_encode_String(orderId, serializer);
+          sse_encode_opt_list_refund_line_pick(lines, serializer);
+          sse_encode_list_money_leg(legs, serializer);
+          sse_encode_String(reason, serializer);
+          sse_encode_opt_String(note, serializer);
+          sse_encode_opt_box_autoadd_approval_view(approval, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 491,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeVoidLinesConstMeta,
+        argValues: [that, act, orderId, lines, legs, reason, note, approval],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeVoidLinesConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_void_lines",
+        argNames: [
+          "that",
+          "act",
+          "orderId",
+          "lines",
+          "legs",
+          "reason",
+          "note",
+          "approval",
+        ],
+      );
 
   @override
   Future<void> crateApiBridgeMadarBridgeVoidOrder({
@@ -22066,7 +22503,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 484,
+            funcId: 492,
             port: port_,
           );
         },
@@ -22112,7 +22549,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 485,
+            funcId: 493,
             port: port_,
           );
         },
@@ -22141,6 +22578,44 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  Future<VoidSheetView> crateApiBridgeMadarBridgeVoidSheet({
+    required MadarBridge that,
+    required String orderId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(orderId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 494,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_void_sheet_view,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeVoidSheetConstMeta,
+        argValues: [that, orderId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeVoidSheetConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_void_sheet",
+        argNames: ["that", "orderId"],
+      );
+
+  @override
   Future<bool> crateApiBridgeMadarBridgeVoidTicket({
     required MadarBridge that,
     required String ticketId,
@@ -22161,7 +22636,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 486,
+            funcId: 495,
             port: port_,
           );
         },
@@ -22205,7 +22680,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 487,
+            funcId: 496,
             port: port_,
           );
         },
@@ -22243,7 +22718,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 488,
+            funcId: 497,
           )!;
         },
         codec: SseCodec(
@@ -22280,7 +22755,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 489,
+            funcId: 498,
           )!;
         },
         codec: SseCodec(
@@ -22317,7 +22792,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 490,
+            funcId: 499,
           )!;
         },
         codec: SseCodec(
@@ -22352,7 +22827,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 491,
+            funcId: 500,
           )!;
         },
         codec: SseCodec(
@@ -22390,7 +22865,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 492,
+              funcId: 501,
               port: port_,
             );
           },
@@ -22422,7 +22897,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 493,
+            funcId: 502,
           )!;
         },
         codec: SseCodec(
@@ -22448,7 +22923,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 494,
+            funcId: 503,
           )!;
         },
         codec: SseCodec(
@@ -22475,7 +22950,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 495,
+            funcId: 504,
           )!;
         },
         codec: SseCodec(
@@ -22502,7 +22977,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 496,
+            funcId: 505,
           )!;
         },
         codec: SseCodec(
@@ -22531,7 +23006,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 497,
+            funcId: 506,
           )!;
         },
         codec: SseCodec(
@@ -22566,7 +23041,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 498,
+            funcId: 507,
             port: port_,
           );
         },
@@ -22606,7 +23081,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 499,
+            funcId: 508,
             port: port_,
           );
         },
@@ -22637,7 +23112,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 500,
+            funcId: 509,
           )!;
         },
         codec: SseCodec(
@@ -22663,7 +23138,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 501,
+            funcId: 510,
           )!;
         },
         codec: SseCodec(
@@ -22690,7 +23165,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 502,
+            funcId: 511,
           )!;
         },
         codec: SseCodec(
@@ -23281,6 +23756,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  ReceiptVoidedView dco_decode_box_autoadd_receipt_voided_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_receipt_voided_view(raw);
+  }
+
+  @protected
   RefusedBillView dco_decode_box_autoadd_refused_bill_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_refused_bill_view(raw);
@@ -23629,8 +24110,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   CashMovementView dco_decode_cash_movement_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return CashMovementView(
       id: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
@@ -23641,6 +24122,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       payoutType: dco_decode_opt_String(arr[6]),
       payoutItemName: dco_decode_opt_String(arr[7]),
       payout: dco_decode_opt_box_autoadd_payout_state_view(arr[8]),
+      cashMinor: dco_decode_i_64(arr[9]),
+      legs: dco_decode_list_money_leg(arr[10]),
     );
   }
 
@@ -25782,6 +26265,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  List<MoneyLeg> dco_decode_list_money_leg(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_money_leg).toList();
+  }
+
+  @protected
   List<OptionalFieldView> dco_decode_list_optional_field_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_optional_field_view).toList();
@@ -25925,6 +26414,16 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   List<ReceiptPaymentView> dco_decode_list_receipt_payment_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_receipt_payment_view).toList();
+  }
+
+  @protected
+  List<ReceiptVoidedLineView> dco_decode_list_receipt_voided_line_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_receipt_voided_line_view)
+        .toList();
   }
 
   @protected
@@ -26159,6 +26658,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   List<UsbPrinterView> dco_decode_list_usb_printer_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_usb_printer_view).toList();
+  }
+
+  @protected
+  List<VoidableLineView> dco_decode_list_voidable_line_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_voidable_line_view).toList();
   }
 
   @protected
@@ -26617,6 +27122,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  MoneyLeg dco_decode_money_leg(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MoneyLeg(
+      method: dco_decode_String(arr[0]),
+      amountMinor: dco_decode_i_64(arr[1]),
+    );
+  }
+
+  @protected
   NewBookingInput dco_decode_new_booking_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -26870,6 +27387,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  ReceiptVoidedView? dco_decode_opt_box_autoadd_receipt_voided_view(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_receipt_voided_view(raw);
+  }
+
+  @protected
   RefusedBillView? dco_decode_opt_box_autoadd_refused_bill_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_refused_bill_view(raw);
@@ -26965,6 +27490,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   List<ClashAlertView>? dco_decode_opt_list_clash_alert_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_clash_alert_view(raw);
+  }
+
+  @protected
+  List<RefundLinePick>? dco_decode_opt_list_refund_line_pick(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_refund_line_pick(raw);
   }
 
   @protected
@@ -27176,14 +27707,15 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   PayoutFields dco_decode_payout_fields(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return PayoutFields(
       amountMinor: dco_decode_i_64(arr[0]),
       payoutType: dco_decode_opt_String(arr[1]),
       payoutItemId: dco_decode_opt_String(arr[2]),
       payoutItemName: dco_decode_opt_String(arr[3]),
       note: dco_decode_String(arr[4]),
+      legs: dco_decode_list_money_leg(arr[5]),
     );
   }
 
@@ -27500,8 +28032,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   ReceiptView dco_decode_receipt_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 40)
-      throw Exception('unexpected arr length: expect 40 but see ${arr.length}');
+    if (arr.length != 41)
+      throw Exception('unexpected arr length: expect 41 but see ${arr.length}');
     return ReceiptView(
       localOrderId: dco_decode_String(arr[0]),
       orderNumber: dco_decode_opt_box_autoadd_i_64(arr[1]),
@@ -27543,6 +28075,34 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       staffNotice: dco_decode_opt_String(arr[37]),
       deals: dco_decode_list_receipt_deal_view(arr[38]),
       serviceMode: dco_decode_opt_String(arr[39]),
+      voided: dco_decode_opt_box_autoadd_receipt_voided_view(arr[40]),
+    );
+  }
+
+  @protected
+  ReceiptVoidedLineView dco_decode_receipt_voided_line_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ReceiptVoidedLineView(
+      name: dco_decode_String(arr[0]),
+      qty: dco_decode_i_64(arr[1]),
+      amountMinor: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  ReceiptVoidedView dco_decode_receipt_voided_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return ReceiptVoidedView(
+      lines: dco_decode_list_receipt_voided_line_view(arr[0]),
+      tipMinor: dco_decode_i_64(arr[1]),
+      ways: dco_decode_list_receipt_payment_view(arr[2]),
+      totalLeftMinor: dco_decode_i_64(arr[3]),
     );
   }
 
@@ -27680,8 +28240,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   RefundView dco_decode_refund_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return RefundView(
       id: dco_decode_String(arr[0]),
       orderId: dco_decode_String(arr[1]),
@@ -27694,6 +28254,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       issuedByName: dco_decode_String(arr[8]),
       lines: dco_decode_list_refund_line_view(arr[9]),
       queued: dco_decode_bool(arr[10]),
+      kind: dco_decode_String(arr[11]),
+      actId: dco_decode_opt_String(arr[12]),
+      tipMinor: dco_decode_i_64(arr[13]),
     );
   }
 
@@ -28631,8 +29194,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TillReportCashLine dco_decode_till_report_cash_line(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return TillReportCashLine(
       id: dco_decode_String(arr[0]),
       amountMinor: dco_decode_i_64(arr[1]),
@@ -28642,6 +29205,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       payoutType: dco_decode_opt_String(arr[5]),
       payoutItemName: dco_decode_opt_String(arr[6]),
       payout: dco_decode_opt_box_autoadd_payout_state_view(arr[7]),
+      cashMinor: dco_decode_i_64(arr[8]),
+      legs: dco_decode_list_money_leg(arr[9]),
     );
   }
 
@@ -28663,8 +29228,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TillReportView dco_decode_till_report_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 41)
-      throw Exception('unexpected arr length: expect 41 but see ${arr.length}');
+    if (arr.length != 45)
+      throw Exception('unexpected arr length: expect 45 but see ${arr.length}');
     return TillReportView(
       tellerName: dco_decode_String(arr[0]),
       openedAt: dco_decode_String(arr[1]),
@@ -28683,30 +29248,34 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       refundsIssuedMinor: dco_decode_i_64(arr[14]),
       refundsIssuedCashMinor: dco_decode_i_64(arr[15]),
       refundsIssuedCount: dco_decode_i_64(arr[16]),
-      cashInRefundedSalesMinor: dco_decode_i_64(arr[17]),
-      cashTipsMinor: dco_decode_i_64(arr[18]),
-      totalTaxMinor: dco_decode_i_64(arr[19]),
-      totalServiceChargeMinor: dco_decode_i_64(arr[20]),
-      serviceChargeWaivedCount: dco_decode_i_64(arr[21]),
-      serviceChargeWaivedMinor: dco_decode_i_64(arr[22]),
-      cashMovementsNetMinor: dco_decode_i_64(arr[23]),
-      cashInMinor: dco_decode_i_64(arr[24]),
-      cashOutMinor: dco_decode_i_64(arr[25]),
-      paymentLines: dco_decode_list_till_report_payment_line(arr[26]),
-      cashMovements: dco_decode_list_till_report_cash_line(arr[27]),
-      fromServer: dco_decode_bool(arr[28]),
-      deviceCode: dco_decode_opt_String(arr[29]),
-      orderNumberFirst: dco_decode_opt_box_autoadd_i_64(arr[30]),
-      orderNumberLast: dco_decode_opt_box_autoadd_i_64(arr[31]),
-      reconciliation: dco_decode_list_reconciliation_line_view(arr[32]),
-      oldBillsCount: dco_decode_opt_box_autoadd_i_64(arr[33]),
-      openBillsCount: dco_decode_opt_box_autoadd_i_64(arr[34]),
-      heldOrdersLeftOpen: dco_decode_opt_box_autoadd_i_64(arr[35]),
-      heldOrdersLeftOpenTotalMinor: dco_decode_opt_box_autoadd_i_64(arr[36]),
-      openedWhileAnotherOpen: dco_decode_bool(arr[37]),
-      verification: dco_decode_String(arr[38]),
-      spotViews: dco_decode_list_spot_view_line_view(arr[39]),
-      byPerson: dco_decode_list_till_person_line_view(arr[40]),
+      voidsIssuedMinor: dco_decode_i_64(arr[17]),
+      voidsIssuedCashMinor: dco_decode_i_64(arr[18]),
+      voidsIssuedCount: dco_decode_i_64(arr[19]),
+      payoutsOther: dco_decode_list_money_leg(arr[20]),
+      cashInRefundedSalesMinor: dco_decode_i_64(arr[21]),
+      cashTipsMinor: dco_decode_i_64(arr[22]),
+      totalTaxMinor: dco_decode_i_64(arr[23]),
+      totalServiceChargeMinor: dco_decode_i_64(arr[24]),
+      serviceChargeWaivedCount: dco_decode_i_64(arr[25]),
+      serviceChargeWaivedMinor: dco_decode_i_64(arr[26]),
+      cashMovementsNetMinor: dco_decode_i_64(arr[27]),
+      cashInMinor: dco_decode_i_64(arr[28]),
+      cashOutMinor: dco_decode_i_64(arr[29]),
+      paymentLines: dco_decode_list_till_report_payment_line(arr[30]),
+      cashMovements: dco_decode_list_till_report_cash_line(arr[31]),
+      fromServer: dco_decode_bool(arr[32]),
+      deviceCode: dco_decode_opt_String(arr[33]),
+      orderNumberFirst: dco_decode_opt_box_autoadd_i_64(arr[34]),
+      orderNumberLast: dco_decode_opt_box_autoadd_i_64(arr[35]),
+      reconciliation: dco_decode_list_reconciliation_line_view(arr[36]),
+      oldBillsCount: dco_decode_opt_box_autoadd_i_64(arr[37]),
+      openBillsCount: dco_decode_opt_box_autoadd_i_64(arr[38]),
+      heldOrdersLeftOpen: dco_decode_opt_box_autoadd_i_64(arr[39]),
+      heldOrdersLeftOpenTotalMinor: dco_decode_opt_box_autoadd_i_64(arr[40]),
+      openedWhileAnotherOpen: dco_decode_bool(arr[41]),
+      verification: dco_decode_String(arr[42]),
+      spotViews: dco_decode_list_spot_view_line_view(arr[43]),
+      byPerson: dco_decode_list_till_person_line_view(arr[44]),
     );
   }
 
@@ -28901,6 +29470,50 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   BigInt dco_decode_usize(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeU64(raw);
+  }
+
+  @protected
+  VoidDueView dco_decode_void_due_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return VoidDueView(
+      amountMinor: dco_decode_i_64(arr[0]),
+      tipMinor: dco_decode_i_64(arr[1]),
+      handedMinor: dco_decode_i_64(arr[2]),
+      whole: dco_decode_bool(arr[3]),
+      legs: dco_decode_list_money_leg(arr[4]),
+    );
+  }
+
+  @protected
+  VoidSheetView dco_decode_void_sheet_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return VoidSheetView(
+      lines: dco_decode_list_voidable_line_view(arr[0]),
+      wholeOnly: dco_decode_opt_String(arr[1]),
+      touched: dco_decode_bool(arr[2]),
+      nothingLeft: dco_decode_bool(arr[3]),
+    );
+  }
+
+  @protected
+  VoidableLineView dco_decode_voidable_line_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return VoidableLineView(
+      orderItemId: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      sizeLabel: dco_decode_opt_String(arr[2]),
+      soldQty: dco_decode_i_32(arr[3]),
+      leftQty: dco_decode_i_32(arr[4]),
+    );
   }
 
   @protected
@@ -29690,6 +30303,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  ReceiptVoidedView sse_decode_box_autoadd_receipt_voided_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_receipt_voided_view(deserializer));
+  }
+
+  @protected
   RefusedBillView sse_decode_box_autoadd_refused_bill_view(
     SseDeserializer deserializer,
   ) {
@@ -30119,6 +30740,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_payoutType = sse_decode_opt_String(deserializer);
     var var_payoutItemName = sse_decode_opt_String(deserializer);
     var var_payout = sse_decode_opt_box_autoadd_payout_state_view(deserializer);
+    var var_cashMinor = sse_decode_i_64(deserializer);
+    var var_legs = sse_decode_list_money_leg(deserializer);
     return CashMovementView(
       id: var_id,
       kind: var_kind,
@@ -30129,6 +30752,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       payoutType: var_payoutType,
       payoutItemName: var_payoutItemName,
       payout: var_payout,
+      cashMinor: var_cashMinor,
+      legs: var_legs,
     );
   }
 
@@ -33267,6 +33892,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  List<MoneyLeg> sse_decode_list_money_leg(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MoneyLeg>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_money_leg(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<OptionalFieldView> sse_decode_list_optional_field_view(
     SseDeserializer deserializer,
   ) {
@@ -33561,6 +34198,20 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var ans_ = <ReceiptPaymentView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_receipt_payment_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<ReceiptVoidedLineView> sse_decode_list_receipt_voided_line_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ReceiptVoidedLineView>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_receipt_voided_line_view(deserializer));
     }
     return ans_;
   }
@@ -34049,6 +34700,20 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var ans_ = <UsbPrinterView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_usb_printer_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<VoidableLineView> sse_decode_list_voidable_line_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <VoidableLineView>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_voidable_line_view(deserializer));
     }
     return ans_;
   }
@@ -34650,6 +35315,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  MoneyLeg sse_decode_money_leg(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_method = sse_decode_String(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    return MoneyLeg(method: var_method, amountMinor: var_amountMinor);
+  }
+
+  @protected
   NewBookingInput sse_decode_new_booking_input(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_clientRef = sse_decode_String(deserializer);
@@ -35093,6 +35766,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  ReceiptVoidedView? sse_decode_opt_box_autoadd_receipt_voided_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_receipt_voided_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   RefusedBillView? sse_decode_opt_box_autoadd_refused_bill_view(
     SseDeserializer deserializer,
   ) {
@@ -35272,6 +35958,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_list_clash_alert_view(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  List<RefundLinePick>? sse_decode_opt_list_refund_line_pick(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_refund_line_pick(deserializer));
     } else {
       return null;
     }
@@ -35543,12 +36242,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_payoutItemId = sse_decode_opt_String(deserializer);
     var var_payoutItemName = sse_decode_opt_String(deserializer);
     var var_note = sse_decode_String(deserializer);
+    var var_legs = sse_decode_list_money_leg(deserializer);
     return PayoutFields(
       amountMinor: var_amountMinor,
       payoutType: var_payoutType,
       payoutItemId: var_payoutItemId,
       payoutItemName: var_payoutItemName,
       note: var_note,
+      legs: var_legs,
     );
   }
 
@@ -35947,6 +36648,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_staffNotice = sse_decode_opt_String(deserializer);
     var var_deals = sse_decode_list_receipt_deal_view(deserializer);
     var var_serviceMode = sse_decode_opt_String(deserializer);
+    var var_voided = sse_decode_opt_box_autoadd_receipt_voided_view(
+      deserializer,
+    );
     return ReceiptView(
       localOrderId: var_localOrderId,
       orderNumber: var_orderNumber,
@@ -35988,6 +36692,39 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       staffNotice: var_staffNotice,
       deals: var_deals,
       serviceMode: var_serviceMode,
+      voided: var_voided,
+    );
+  }
+
+  @protected
+  ReceiptVoidedLineView sse_decode_receipt_voided_line_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_qty = sse_decode_i_64(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    return ReceiptVoidedLineView(
+      name: var_name,
+      qty: var_qty,
+      amountMinor: var_amountMinor,
+    );
+  }
+
+  @protected
+  ReceiptVoidedView sse_decode_receipt_voided_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_lines = sse_decode_list_receipt_voided_line_view(deserializer);
+    var var_tipMinor = sse_decode_i_64(deserializer);
+    var var_ways = sse_decode_list_receipt_payment_view(deserializer);
+    var var_totalLeftMinor = sse_decode_i_64(deserializer);
+    return ReceiptVoidedView(
+      lines: var_lines,
+      tipMinor: var_tipMinor,
+      ways: var_ways,
+      totalLeftMinor: var_totalLeftMinor,
     );
   }
 
@@ -36153,6 +36890,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_issuedByName = sse_decode_String(deserializer);
     var var_lines = sse_decode_list_refund_line_view(deserializer);
     var var_queued = sse_decode_bool(deserializer);
+    var var_kind = sse_decode_String(deserializer);
+    var var_actId = sse_decode_opt_String(deserializer);
+    var var_tipMinor = sse_decode_i_64(deserializer);
     return RefundView(
       id: var_id,
       orderId: var_orderId,
@@ -36165,6 +36905,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       issuedByName: var_issuedByName,
       lines: var_lines,
       queued: var_queued,
+      kind: var_kind,
+      actId: var_actId,
+      tipMinor: var_tipMinor,
     );
   }
 
@@ -37281,6 +38024,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_payoutType = sse_decode_opt_String(deserializer);
     var var_payoutItemName = sse_decode_opt_String(deserializer);
     var var_payout = sse_decode_opt_box_autoadd_payout_state_view(deserializer);
+    var var_cashMinor = sse_decode_i_64(deserializer);
+    var var_legs = sse_decode_list_money_leg(deserializer);
     return TillReportCashLine(
       id: var_id,
       amountMinor: var_amountMinor,
@@ -37290,6 +38035,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       payoutType: var_payoutType,
       payoutItemName: var_payoutItemName,
       payout: var_payout,
+      cashMinor: var_cashMinor,
+      legs: var_legs,
     );
   }
 
@@ -37334,6 +38081,10 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_refundsIssuedMinor = sse_decode_i_64(deserializer);
     var var_refundsIssuedCashMinor = sse_decode_i_64(deserializer);
     var var_refundsIssuedCount = sse_decode_i_64(deserializer);
+    var var_voidsIssuedMinor = sse_decode_i_64(deserializer);
+    var var_voidsIssuedCashMinor = sse_decode_i_64(deserializer);
+    var var_voidsIssuedCount = sse_decode_i_64(deserializer);
+    var var_payoutsOther = sse_decode_list_money_leg(deserializer);
     var var_cashInRefundedSalesMinor = sse_decode_i_64(deserializer);
     var var_cashTipsMinor = sse_decode_i_64(deserializer);
     var var_totalTaxMinor = sse_decode_i_64(deserializer);
@@ -37382,6 +38133,10 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       refundsIssuedMinor: var_refundsIssuedMinor,
       refundsIssuedCashMinor: var_refundsIssuedCashMinor,
       refundsIssuedCount: var_refundsIssuedCount,
+      voidsIssuedMinor: var_voidsIssuedMinor,
+      voidsIssuedCashMinor: var_voidsIssuedCashMinor,
+      voidsIssuedCount: var_voidsIssuedCount,
+      payoutsOther: var_payoutsOther,
       cashInRefundedSalesMinor: var_cashInRefundedSalesMinor,
       cashTipsMinor: var_cashTipsMinor,
       totalTaxMinor: var_totalTaxMinor,
@@ -37647,6 +38402,55 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getBigUint64();
+  }
+
+  @protected
+  VoidDueView sse_decode_void_due_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_tipMinor = sse_decode_i_64(deserializer);
+    var var_handedMinor = sse_decode_i_64(deserializer);
+    var var_whole = sse_decode_bool(deserializer);
+    var var_legs = sse_decode_list_money_leg(deserializer);
+    return VoidDueView(
+      amountMinor: var_amountMinor,
+      tipMinor: var_tipMinor,
+      handedMinor: var_handedMinor,
+      whole: var_whole,
+      legs: var_legs,
+    );
+  }
+
+  @protected
+  VoidSheetView sse_decode_void_sheet_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_lines = sse_decode_list_voidable_line_view(deserializer);
+    var var_wholeOnly = sse_decode_opt_String(deserializer);
+    var var_touched = sse_decode_bool(deserializer);
+    var var_nothingLeft = sse_decode_bool(deserializer);
+    return VoidSheetView(
+      lines: var_lines,
+      wholeOnly: var_wholeOnly,
+      touched: var_touched,
+      nothingLeft: var_nothingLeft,
+    );
+  }
+
+  @protected
+  VoidableLineView sse_decode_voidable_line_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_orderItemId = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_sizeLabel = sse_decode_opt_String(deserializer);
+    var var_soldQty = sse_decode_i_32(deserializer);
+    var var_leftQty = sse_decode_i_32(deserializer);
+    return VoidableLineView(
+      orderItemId: var_orderItemId,
+      name: var_name,
+      sizeLabel: var_sizeLabel,
+      soldQty: var_soldQty,
+      leftQty: var_leftQty,
+    );
   }
 
   @protected
@@ -38465,6 +39269,15 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_receipt_voided_view(
+    ReceiptVoidedView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_receipt_voided_view(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_refused_bill_view(
     RefusedBillView self,
     SseSerializer serializer,
@@ -38818,6 +39631,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.payoutType, serializer);
     sse_encode_opt_String(self.payoutItemName, serializer);
     sse_encode_opt_box_autoadd_payout_state_view(self.payout, serializer);
+    sse_encode_i_64(self.cashMinor, serializer);
+    sse_encode_list_money_leg(self.legs, serializer);
   }
 
   @protected
@@ -41147,6 +41962,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_money_leg(
+    List<MoneyLeg> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_money_leg(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_optional_field_view(
     List<OptionalFieldView> self,
     SseSerializer serializer,
@@ -41415,6 +42242,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_receipt_payment_view(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_receipt_voided_line_view(
+    List<ReceiptVoidedLineView> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_receipt_voided_line_view(item, serializer);
     }
   }
 
@@ -41848,6 +42687,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_voidable_line_view(
+    List<VoidableLineView> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_voidable_line_view(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_waste_ingredient_view(
     List<WasteIngredientView> self,
     SseSerializer serializer,
@@ -42268,6 +43119,13 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_i_64(self.chargedPriceMinor, serializer);
+  }
+
+  @protected
+  void sse_encode_money_leg(MoneyLeg self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.method, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
   }
 
   @protected
@@ -42695,6 +43553,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_receipt_voided_view(
+    ReceiptVoidedView? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_receipt_voided_view(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_refused_bill_view(
     RefusedBillView? self,
     SseSerializer serializer,
@@ -42877,6 +43748,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_list_clash_alert_view(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_refund_line_pick(
+    List<RefundLinePick>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_refund_line_pick(self, serializer);
     }
   }
 
@@ -43069,6 +43953,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.payoutItemId, serializer);
     sse_encode_opt_String(self.payoutItemName, serializer);
     sse_encode_String(self.note, serializer);
+    sse_encode_list_money_leg(self.legs, serializer);
   }
 
   @protected
@@ -43382,6 +44267,30 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.staffNotice, serializer);
     sse_encode_list_receipt_deal_view(self.deals, serializer);
     sse_encode_opt_String(self.serviceMode, serializer);
+    sse_encode_opt_box_autoadd_receipt_voided_view(self.voided, serializer);
+  }
+
+  @protected
+  void sse_encode_receipt_voided_line_view(
+    ReceiptVoidedLineView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_i_64(self.qty, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+  }
+
+  @protected
+  void sse_encode_receipt_voided_view(
+    ReceiptVoidedView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_receipt_voided_line_view(self.lines, serializer);
+    sse_encode_i_64(self.tipMinor, serializer);
+    sse_encode_list_receipt_payment_view(self.ways, serializer);
+    sse_encode_i_64(self.totalLeftMinor, serializer);
   }
 
   @protected
@@ -43510,6 +44419,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_String(self.issuedByName, serializer);
     sse_encode_list_refund_line_view(self.lines, serializer);
     sse_encode_bool(self.queued, serializer);
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.actId, serializer);
+    sse_encode_i_64(self.tipMinor, serializer);
   }
 
   @protected
@@ -44291,6 +45203,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.payoutType, serializer);
     sse_encode_opt_String(self.payoutItemName, serializer);
     sse_encode_opt_box_autoadd_payout_state_view(self.payout, serializer);
+    sse_encode_i_64(self.cashMinor, serializer);
+    sse_encode_list_money_leg(self.legs, serializer);
   }
 
   @protected
@@ -44328,6 +45242,10 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_64(self.refundsIssuedMinor, serializer);
     sse_encode_i_64(self.refundsIssuedCashMinor, serializer);
     sse_encode_i_64(self.refundsIssuedCount, serializer);
+    sse_encode_i_64(self.voidsIssuedMinor, serializer);
+    sse_encode_i_64(self.voidsIssuedCashMinor, serializer);
+    sse_encode_i_64(self.voidsIssuedCount, serializer);
+    sse_encode_list_money_leg(self.payoutsOther, serializer);
     sse_encode_i_64(self.cashInRefundedSalesMinor, serializer);
     sse_encode_i_64(self.cashTipsMinor, serializer);
     sse_encode_i_64(self.totalTaxMinor, serializer);
@@ -44525,6 +45443,41 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_void_due_view(VoidDueView self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_i_64(self.tipMinor, serializer);
+    sse_encode_i_64(self.handedMinor, serializer);
+    sse_encode_bool(self.whole, serializer);
+    sse_encode_list_money_leg(self.legs, serializer);
+  }
+
+  @protected
+  void sse_encode_void_sheet_view(
+    VoidSheetView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_voidable_line_view(self.lines, serializer);
+    sse_encode_opt_String(self.wholeOnly, serializer);
+    sse_encode_bool(self.touched, serializer);
+    sse_encode_bool(self.nothingLeft, serializer);
+  }
+
+  @protected
+  void sse_encode_voidable_line_view(
+    VoidableLineView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.orderItemId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.sizeLabel, serializer);
+    sse_encode_i_32(self.soldQty, serializer);
+    sse_encode_i_32(self.leftQty, serializer);
   }
 
   @protected
@@ -46521,6 +47474,16 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   Future<void> hubUnlockDesktop() => RustBridge.instance.api
       .crateApiBridgeMadarBridgeHubUnlockDesktop(that: this);
 
+  /// `HUB_VOID_UNCONFIRMED` (a till was allowed to void this sale and never
+  /// said it did), and the person asked the guest whether they had their money
+  /// back: the next void of the sale is booked, and flagged.
+  void hubVoidAnyway({required String orderId, required bool moneyBack}) =>
+      RustBridge.instance.api.crateApiBridgeMadarBridgeHubVoidAnyway(
+        that: this,
+        orderId: orderId,
+        moneyBack: moneyBack,
+      );
+
   /// Seconds left to take the money of a bill this phone was given through
   /// the internet; it asks again by itself before that. `None` otherwise.
   int? hubYesSeconds({required String ticketId}) => RustBridge.instance.api
@@ -47065,6 +48028,14 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     status: status,
   );
 
+  /// The ways money can go back or out by, as Charge offers them; `id` is
+  /// what a [`MoneyLeg`] names. `used`: ways on the sale, good though
+  /// switched off since.
+  List<PaymentMethodView> moneyWays({required List<String> used}) => RustBridge
+      .instance
+      .api
+      .crateApiBridgeMadarBridgeMoneyWays(that: this, used: used);
+
   /// Move a booking to another time, table or party size. An empty
   /// `table_ids` keeps the table when it still fits. Asks the server.
   Future<BookingView> moveBooking({
@@ -47081,6 +48052,11 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     tableIds: tableIds,
     force: force,
   );
+
+  /// A name for one press of a sheet that moves money: the same act sent
+  /// twice is done once.
+  String newAct() =>
+      RustBridge.instance.api.crateApiBridgeMadarBridgeNewAct(that: this);
 
   /// The party never came: release the table. Optimistic-local + queued.
   Future<void> noShowBooking({required String bookingId}) => RustBridge
@@ -47491,6 +48467,25 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     advanceTo: advanceTo,
   );
 
+  /// A pay-out by any ways of paying. Only its cash leaves the drawer.
+  /// Offline.
+  Future<void> recordPayOutBy({
+    required String act,
+    required List<MoneyLeg> legs,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeRecordPayOutBy(
+    that: this,
+    act: act,
+    legs: legs,
+    note: note,
+    payoutType: payoutType,
+    item: item,
+    advanceTo: advanceTo,
+  );
+
   /// The guest has paid and the server refused the bill: record that payment
   /// as a sale. Answers the order once the server has it.
   Future<String?> recordRefusedPayment({required String ticketId}) =>
@@ -47563,6 +48558,28 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
 
   Future<TillView?> refreshTill() =>
       RustBridge.instance.api.crateApiBridgeMadarBridgeRefreshTill(that: this);
+
+  /// Refund by any ways of paying, together what goes back. Offline.
+  Future<void> refundBy({
+    required String act,
+    required String orderId,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    required List<RefundLinePick> lines,
+    ApprovalView? approval,
+    String? paymentId,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeRefundBy(
+    that: this,
+    act: act,
+    orderId: orderId,
+    legs: legs,
+    reason: reason,
+    note: note,
+    lines: lines,
+    approval: approval,
+    paymentId: paymentId,
+  );
 
   /// The methods a refund of this sale may go back by, the sale's own when
   /// allowed, and whether the refund lands in a later shift than the sale.
@@ -47642,6 +48659,16 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
         approval: approval,
         paymentId: paymentId,
       );
+
+  /// The way the guest paid, for a refund of `amount_minor`.
+  Future<List<MoneyLeg>> refundWay({
+    required String orderId,
+    required PlatformInt64 amountMinor,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeRefundWay(
+    that: this,
+    orderId: orderId,
+    amountMinor: amountMinor,
+  );
 
   /// The sale's lines and how many units of each may still be refunded.
   /// Refunded items were served: their stock stays deducted as waste.
@@ -48854,6 +49881,37 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   String version() =>
       RustBridge.instance.api.crateApiBridgeMadarBridgeVersion(that: this);
 
+  /// What voiding `lines` gives back now; none = everything still on it.
+  Future<VoidDueView> voidDue({
+    required String orderId,
+    List<RefundLinePick>? lines,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeVoidDue(
+    that: this,
+    orderId: orderId,
+    lines: lines,
+  );
+
+  /// Void `lines` of a paid sale (none = everything still on it), the money
+  /// going back by `legs`. Offline.
+  Future<void> voidLines({
+    required String act,
+    required String orderId,
+    List<RefundLinePick>? lines,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    ApprovalView? approval,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeVoidLines(
+    that: this,
+    act: act,
+    orderId: orderId,
+    lines: lines,
+    legs: legs,
+    reason: reason,
+    note: note,
+    approval: approval,
+  );
+
   /// Void a synced order (mistake/refund). Queues an idempotent `void_order`
   /// command and tries to send now; works offline. History reflects it
   /// immediately via the pending-void overlay.
@@ -48885,6 +49943,12 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     restoreInventory: restoreInventory,
     approval: approval,
   );
+
+  /// The void sheet of a paid sale: its lines and what is left of each.
+  Future<VoidSheetView> voidSheet({required String orderId}) => RustBridge
+      .instance
+      .api
+      .crateApiBridgeMadarBridgeVoidSheet(that: this, orderId: orderId);
 
   /// VOID an open ticket (and pull its kitchen tickets off the KDS). Offline-first.
   Future<bool> voidTicket({

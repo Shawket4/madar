@@ -412,6 +412,39 @@ pub(crate) fn commit_cash(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Cor
     Ok(seq)
 }
 
+/// Cash movements the server makes of another act, shown at once; by the
+/// server's own keys, so the feed's take their place.
+pub(crate) fn write_moves(tx: &Connection, rows: &[Value]) -> CoreResult<()> {
+    for row in rows {
+        let Some(key) = super::key_of(T_CASH, row) else {
+            continue;
+        };
+        if stored(tx, T_CASH, &key)?.is_none() {
+            write_row(tx, T_CASH, &key, row, Origin::Local, None)?;
+        }
+    }
+    Ok(())
+}
+
+/// A void that will never be sent moved no money between drawers: its two rows
+/// go with it. Those the server has stay.
+pub(crate) fn void_moves_gone(tx: &Connection, payload: &str) -> CoreResult<bool> {
+    let payload: Value = serde_json::from_str(payload)?;
+    let void = payload["void_id"].as_str();
+    let Some(void) = void.and_then(|v| uuid::Uuid::parse_str(v).ok()) else {
+        return Ok(false);
+    };
+    let mut gone = 0;
+    for leg in crate::orders::VOID_LEGS {
+        let key = uuid::Uuid::new_v5(&void, leg.as_bytes()).to_string();
+        gone += tx.execute(
+            "DELETE FROM ledger_cash WHERE ckey=?1 AND origin='local' AND acked=0",
+            [key],
+        )?;
+    }
+    Ok(gone > 0)
+}
+
 /// Queue a refund and its row.
 pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
     let seq = enqueue_on(tx, op)?;

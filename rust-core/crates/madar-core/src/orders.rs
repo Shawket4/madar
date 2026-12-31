@@ -16,7 +16,7 @@ use crate::store::Store;
 pub(crate) struct VoidOrderCommand {
     pub order_id: String,
     pub request: models::VoidOrderRequest,
-    /// Which void this is, where the branch has a hub ([`void_name`]).
+    /// Which void this is, where the branch has a hub ([`madar_hub::cloud::void_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub void_id: Option<String>,
     /// A manager's approval (phase 5); absent on every older queued void.
@@ -24,12 +24,66 @@ pub(crate) struct VoidOrderCommand {
     pub approval: Option<serde_json::Value>,
 }
 
-/// The name of `device`'s void of the sale `okey`: the same however often it is
-/// pressed or sent, and another device's is another one. Two halves of a cut-off
-/// shop can both void a sale, and the server tells their two voids by it.
-pub(crate) fn void_name(okey: &str, device: &str) -> String {
-    let name = format!("void:{}:{}", okey.to_lowercase(), device.to_lowercase());
-    uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, name.as_bytes()).to_string()
+/// The two movements of [`PaidFrom::moves`], by name.
+pub(crate) const VOID_LEGS: [&str; 2] = ["paid_from", "still_in"];
+
+/// A void whose money was handed over from another drawer than the sale's (a
+/// branch with a hub).
+pub(crate) struct PaidFrom<'a> {
+    /// The drawer it came from.
+    pub from: &'a str,
+    /// The void's own id.
+    pub void: &'a str,
+    pub at: &'a str,
+    pub by: Option<String>,
+    pub device: &'a str,
+    pub locale: &'a str,
+}
+
+impl PaidFrom<'_> {
+    /// The two movements the server makes of it (MadarRust `refunds::named`),
+    /// by its keys: out of the drawer it came from, and back into the sale's,
+    /// which a void takes the sale's cash out of though it is still in there.
+    /// None when both are one, the sale is not on this device, or no cash was
+    /// taken. A drawer that is closed keeps the sale: nothing goes back in it.
+    pub(crate) fn moves(
+        &self,
+        c: &rusqlite::Connection,
+        okey: &str,
+    ) -> CoreResult<Vec<serde_json::Value>> {
+        use rusqlite::OptionalExtension;
+        let sql = "SELECT o.till_id, o.order_ref, t.status FROM ledger_orders o \
+                   LEFT JOIN ledger_tills t ON t.id = o.till_id WHERE o.okey = ?1";
+        type Row = (Option<String>, Option<String>, Option<String>);
+        let sale: Option<Row> = c
+            .query_row(sql, [okey], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        let Some((Some(own), order_ref, status)) = sale else {
+            return Ok(Vec::new());
+        };
+        let cash = crate::ledger::report::cash_in_of(c, &own, okey)?;
+        let Ok(void) = uuid::Uuid::parse_str(self.void) else {
+            return Ok(Vec::new());
+        };
+        if own.eq_ignore_ascii_case(self.from) || cash == 0 {
+            return Ok(Vec::new());
+        }
+        let row = |leg: &str, till: &str, amount: i64, words: &str| {
+            let key = uuid::Uuid::new_v5(&void, leg.as_bytes()).to_string();
+            let note = crate::i18n::tr(self.locale, words);
+            serde_json::json!({
+                "id": key, "client_ref": key, "till_id": till, "amount": amount,
+                "kind": if amount < 0 { "pay_out" } else { "pay_in" },
+                "note": note.replace("{sale}", order_ref.as_deref().unwrap_or("-")),
+                "moved_by_name": self.by, "created_at": self.at, "device_id": self.device,
+            })
+        };
+        let mut all = vec![row(VOID_LEGS[0], self.from, -cash, "till.void_paid_here")];
+        if status.as_deref() == Some("open") {
+            all.push(row(VOID_LEGS[1], &own, cash, "till.void_paid_elsewhere"));
+        }
+        Ok(all)
+    }
 }
 
 /// Outbox payload for a refund. The whole request travels, including the shift

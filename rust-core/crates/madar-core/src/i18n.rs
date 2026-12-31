@@ -2079,6 +2079,8 @@ fn en(key: &str) -> Option<&'static str> {
         "till.cash_in_refunded" => "Cash on refunded sales",
         "till.cash_tips" => "Tips in cash",
         "till.cash_moves" => "Cash in/out",
+        "till.void_paid_here" => "Void of {sale}, paid back from this drawer",
+        "till.void_paid_elsewhere" => "Void of {sale}, paid back from another drawer",
         "till.cash_in" => "Cash in",
         "till.cash_out" => "Cash out",
         "till.expected_cash" => "Expected cash",
@@ -2836,6 +2838,13 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.claim_ended" => "This bill is no longer held here. Ask again before you take money.",
         "hub.refund_given" => "This refund was allowed. Did you give the money back?",
         "hub.void_given" => "Voiding this sale was allowed. Did you give the money back?",
+        "hub.void_unconfirmed" => {
+            "{device} was allowed to void this sale and hasn't confirmed it. Did the guest get the money back?"
+        }
+        "hub.void_had_money" => "{device} was allowed to void it and never confirmed. The guest said they had the money back.",
+        "hub.void_no_money" => "{device} was allowed to void it and never confirmed. The guest said they did not get the money back.",
+        "hub.void_yes_back" => "Yes, they have it",
+        "hub.void_not_back" => "No, give it back now",
         "hub.gave_it" => "Yes, I gave it back",
         "hub.gave_nothing" => "No, I gave nothing",
         "hub.finish_first" => {
@@ -5466,6 +5475,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "till.cash_in_refunded" => "نقد مبيعات مستردة",
         "till.cash_tips" => "البقشيش النقدي",
         "till.cash_moves" => "إيداع/سحب",
+        "till.void_paid_here" => "إلغاء {sale}، الفلوس رجعت من الدرج ده",
+        "till.void_paid_elsewhere" => "إلغاء {sale}، الفلوس رجعت من درج تاني",
         "till.cash_in" => "إيداع نقدي",
         "till.cash_out" => "سحب نقدي",
         "till.expected_cash" => "النقد المتوقع",
@@ -6173,6 +6184,11 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.claim_ended" => "الفاتورة مابقتش محجوزة هنا. اطلبها تاني قبل ما تقبض.",
         "hub.refund_given" => "الاسترجاع ده اتسمح بيه. رجّعت الفلوس للضيف؟",
         "hub.void_given" => "إلغاء البيعة دي اتسمح بيه. رجّعت الفلوس للضيف؟",
+        "hub.void_unconfirmed" => "{device} اتسمحله يلغي البيعة دي ولسه ماأكدش. الضيف خد فلوسه؟",
+        "hub.void_had_money" => "{device} اتسمحله يلغيها وماأكدش. الضيف قال إنه خد فلوسه.",
+        "hub.void_no_money" => "{device} اتسمحله يلغيها وماأكدش. الضيف قال إنه ماخدش فلوسه.",
+        "hub.void_yes_back" => "أيوه، خدها",
+        "hub.void_not_back" => "لأ، رجّعها دلوقتي",
         "hub.gave_it" => "أيوه، رجّعتها",
         "hub.gave_nothing" => "لأ، مارجّعتش حاجة",
         "hub.finish_first" => {

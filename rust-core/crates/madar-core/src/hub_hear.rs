@@ -20,7 +20,7 @@ use crate::{hub_run, kds, lan_sync, mirror_id, LanBridge, MadarCore};
 /// out of it ([`HubAct::cut`]).
 pub(crate) const K_ACT: &str = "hub:act:";
 /// What the feed deleted while the hub did not run here, for its log.
-const K_HEARD: &str = "hub:heard:";
+pub(crate) const K_HEARD: &str = "hub:heard:";
 
 impl MadarCore {
     /// Tell the shop's devices something nobody books. `false`: the branch has
@@ -74,7 +74,7 @@ impl MadarCore {
     }
 
     fn hub_show_said(&self, bridge: &LanBridge, said: HubSaid) {
-        if said.topic == madar_hub::cloud::MAIL {
+        if [madar_hub::cloud::MAIL, madar_hub::cloud::MENDED.0].contains(&said.topic.as_str()) {
             // Between the main devices and the server: no screen's.
             return;
         }

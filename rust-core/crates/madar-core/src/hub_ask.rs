@@ -62,6 +62,10 @@ pub(crate) enum What {
         at: String,
         reason: String,
         note: Option<String>,
+        /// The money came from another drawer than the sale's: what that does
+        /// to the two of them.
+        #[serde(default)]
+        moved: Vec<Value>,
     },
     Refund {
         row: Value,
@@ -98,7 +102,7 @@ pub(crate) enum Before {
 
 /// A question that outlived the hub, by the intent's key: a refund or a void
 /// was allowed, the answer was lost, and the hub was switched off.
-const K_ASKING: &str = "hub:asking:";
+pub(crate) const K_ASKING: &str = "hub:asking:";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct StillAsked {
@@ -291,9 +295,14 @@ impl MadarCore {
                     }
                 }
                 What::VoidSale {
-                    at, reason, note, ..
+                    at,
+                    reason,
+                    note,
+                    moved,
+                    ..
                 } => {
                     ledger::local::commit_void(tx, op, at, reason, note.as_deref())?;
+                    ledger::local::write_moves(tx, moved)?;
                 }
                 What::Refund { row } => {
                     ledger::local::commit_refund(tx, op, row)?;
@@ -437,6 +446,13 @@ impl MadarCore {
 
     fn hub_still_asked(&self) -> Vec<StillAsked> {
         let rows = self.store.kv_list_prefix(K_ASKING).unwrap_or_default();
+        // Of the branch this device was in before: a yes would book it here.
+        if !rows.is_empty() && self.hub_left_its_branch() {
+            for (key, _) in rows {
+                let _ = self.store.kv_delete(&key);
+            }
+            return Vec::new();
+        }
         let read = |(_, v): (String, String)| serde_json::from_str(&v).ok();
         rows.into_iter().filter_map(read).collect()
     }

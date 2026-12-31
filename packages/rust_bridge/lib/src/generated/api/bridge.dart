@@ -1176,6 +1176,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The same on Windows and Linux, where the core keeps the secret.
   Future<void> hubUnlockDesktop();
 
+  /// `HUB_VOID_UNCONFIRMED` (a till was allowed to void this sale and never
+  /// said it did), and the person asked the guest whether they had their money
+  /// back: the next void of the sale is booked, and flagged.
+  void hubVoidAnyway({required String orderId, required bool moneyBack});
+
   /// Seconds left to take the money of a bill this phone was given through
   /// the internet; it asks again by itself before that. `None` otherwise.
   int? hubYesSeconds({required String ticketId});

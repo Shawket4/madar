@@ -44,7 +44,7 @@ use crate::{changes, net, outbox_words, till_review, MadarCore};
 /// same row queued again after that is a person's next try.
 pub(crate) const K_ANSWERED: &str = "hub:answered:";
 /// Since when the hub is off here, until its log is with the server.
-const K_AFTER: &str = "hub:after";
+pub(crate) const K_AFTER: &str = "hub:after";
 /// Kept by the server for the owner to look at: never sent again.
 const KEPT_FOR_REVIEW: &str = "KEPT_FOR_REVIEW";
 /// Posts in one pass, so that a day's work does not hold a punch behind it.
@@ -165,6 +165,9 @@ impl MadarCore {
             return Ok(false);
         }
         self.hub_sending().wants.store(false, SeqCst);
+        if let Some(hub) = self.hub_running() {
+            self.hub_mend(&hub);
+        }
         self.hub_post().await;
         self.hub_mail().await;
         let Some(hub) = self.hub_running() else {
@@ -339,8 +342,17 @@ impl MadarCore {
             let Some((generation, mut ops)) = lock(&self.hub_sending().out).take() else {
                 return;
             };
+            // The server's time first: what was done here while nobody could tell
+            // it goes with the right one.
+            if !self.api.clock_is_sure() && self.probe_connectivity().await {
+                self.hub_mend(&hub);
+            }
             let now = self.pump.clock.now_ms();
-            let next = lock(&self.hub_sending().post).next(now, &generation, &ops);
+            let next = {
+                let mut post = lock(&self.hub_sending().post);
+                let ready = hub.with(|r| post.ready(now, r.node().saved(), ops.clone()));
+                post.next(now, &generation, &ready)
+            };
             // Not yet: the rules say it all again.
             let Some(push) = next else {
                 return;

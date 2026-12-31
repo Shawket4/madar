@@ -546,6 +546,14 @@ impl MadarBridge {
         self.inner.hub_took_it(ticket_id).map_err(MadarError::from)
     }
 
+    /// `HUB_VOID_UNCONFIRMED` (a till was allowed to void this sale and never
+    /// said it did), and the person asked the guest whether they had their money
+    /// back: the next void of the sale is booked, and flagged.
+    #[frb(sync)]
+    pub fn hub_void_anyway(&self, order_id: String, money_back: bool) {
+        self.inner.hub_void_anyway(order_id, money_back);
+    }
+
     /// Money the main device allowed to go back, with nobody here to hear it.
     #[frb(sync)]
     pub fn hub_unfinished(&self) -> Vec<HubUnfinishedView> {

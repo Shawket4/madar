@@ -142,6 +142,15 @@ type MovementRow = (
     String,
 );
 
+/// The cash the sale `okey` put in the drawer of `till_id`.
+pub(crate) fn cash_in_of(conn: &Connection, till_id: &str, okey: &str) -> CoreResult<i64> {
+    let all = sales(conn, till_id)?;
+    Ok(all
+        .iter()
+        .find(|l| l.sale.key == okey)
+        .map_or(0, |l| l.sale.cash_in()))
+}
+
 fn sales(conn: &Connection, till_id: &str) -> CoreResult<Vec<Loaded>> {
     let rows: Vec<SaleRow> = {
         let mut st = conn.prepare(&format!(

@@ -51,6 +51,8 @@ pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
     for _ in 0..n {
         let core = till(stub).await;
         core.set_manual_scheduling(true);
+        // The stub's answers say no time.
+        core.api.clock_as_it_is();
         seed_methods(&core);
         bundle(&core, Some(list(1, false, &[(&core, None)]))).await;
         core.hub_unlock(core.hub_new_secret().unwrap())
@@ -95,15 +97,19 @@ pub(crate) async fn link(cores: &[&MadarCore]) {
 }
 
 /// The offline list of [`crate::testkit::offline_core`]: Sara, PIN 1234.
-pub(crate) fn people_of(core: &MadarCore) -> Value {
+pub(crate) fn pin_hash(pin: &str) -> String {
     use argon2::password_hash::SaltString;
     use argon2::{Argon2, PasswordHasher};
-    let _ = core;
     let salt = SaltString::encode_b64(b"madar-test-salt").unwrap();
     let phc = Argon2::default()
-        .hash_password(b"1234", &salt)
-        .unwrap()
-        .to_string();
+        .hash_password(pin.as_bytes(), &salt)
+        .unwrap();
+    phc.to_string()
+}
+
+pub(crate) fn people_of(core: &MadarCore) -> Value {
+    let _ = core;
+    let phc = pin_hash("1234");
     json!([{ "user_id": TELLER, "name": "Sara", "role": "teller",
              "is_active": true, "offline_pin_hash": phc }])
 }

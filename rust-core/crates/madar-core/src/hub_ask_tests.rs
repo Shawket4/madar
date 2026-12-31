@@ -20,7 +20,7 @@ use crate::MadarCore;
 const MANAGER: &str = "00000000-0000-0000-0000-0000000000c3";
 
 /// The queue's disk is full, or is not again.
-fn full(core: &MadarCore, full: bool) {
+pub(crate) fn full(core: &MadarCore, full: bool) {
     let sql = if full {
         "CREATE TRIGGER full BEFORE INSERT ON outbox BEGIN SELECT RAISE(ABORT, 'full'); END"
     } else {
@@ -30,7 +30,7 @@ fn full(core: &MadarCore, full: bool) {
 }
 
 /// The app is killed and started again.
-async fn killed(core: &MadarCore) {
+pub(crate) async fn killed(core: &MadarCore) {
     core.hub.running.killed();
     core.hub_run_sync();
     assert!(core.hub_running().is_some());
@@ -471,7 +471,7 @@ async fn a_main_device_that_is_back_is_asked_before_the_money() {
 }
 
 /// A sale at the counter, in the shop's log.
-fn counter_sale(core: &MadarCore, sale: &str) {
+pub(crate) fn counter_sale(core: &MadarCore, sale: &str) {
     let made = OpBody::SaleMade {
         sale: madar_hub::SaleId::new(sale),
         cart: None,

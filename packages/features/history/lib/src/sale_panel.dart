@@ -874,6 +874,7 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
     required String orderId,
     required String note,
     required Future<ApprovalView?> Function(String reason) askManager,
+    required Future<bool?> Function(String question) askGuest,
   }) async {
     final reason = state.reason;
     if (reason == null) {
@@ -898,14 +899,27 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       if (approval == null) return false;
     }
     state = state.copyWith(busy: true, error: null);
+    Future<void> send() => bridge.voidOrderApproved(
+      orderId: orderId,
+      reason: reason,
+      note: note.isEmpty ? null : note,
+      restoreInventory: true,
+      approval: approval,
+    );
     try {
-      await bridge.voidOrderApproved(
-        orderId: orderId,
-        reason: reason,
-        note: note.isEmpty ? null : note,
-        restoreInventory: true,
-        approval: approval,
-      );
+      try {
+        await send();
+      } on MadarError catch (e) {
+        // Another till was allowed to void it and never said it did.
+        if (hubCodeOf(e) != 'HUB_VOID_UNCONFIRMED' || !_alive) rethrow;
+        final back = await askGuest(UiText.error(e).of(bridge));
+        if (back == null) {
+          if (_alive) state = state.copyWith(busy: false);
+          return false;
+        }
+        bridge.hubVoidAnyway(orderId: orderId, moneyBack: back);
+        await send();
+      }
       // A kitchen that works from paper is told on paper.
       unawaited(
         printOwnKitchenPapers(bridge, ref.read(printerServiceProvider)),
@@ -1522,8 +1536,32 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
             capKey: 'orders.void',
             orderId: widget.order.id,
           ),
+          askGuest: _askGuest,
         );
     if (ok && mounted) await Navigator.of(context).maybePop(true);
+  }
+
+  /// Whether the guest had their money from the till that never confirmed its
+  /// void. Turned away from: nothing is voided.
+  Future<bool?> _askGuest(String question) {
+    if (!mounted) return Future.value();
+    final bridge = ref.read(bridgeProvider);
+    return showMadarModal<bool>(
+      context,
+      builder: (sheet) => MadarModalBody(
+        key: const ValueKey('hub.void_unconfirmed'),
+        title: historyTr(bridge, 'void.title'),
+        body: question,
+        secondary: MadarModalAction(
+          historyTr(bridge, 'hub.void_not_back'),
+          () => Navigator.of(sheet).maybePop(false),
+        ),
+        primary: MadarModalAction(
+          historyTr(bridge, 'hub.void_yes_back'),
+          () => Navigator.of(sheet).maybePop(true),
+        ),
+      ),
+    );
   }
 
   @override
