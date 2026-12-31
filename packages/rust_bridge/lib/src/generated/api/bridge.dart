@@ -16,6 +16,7 @@ import 'diag.dart';
 import 'drawer.dart';
 import 'error.dart';
 import 'floor.dart';
+import 'giveback.dart';
 import 'kds.dart';
 import 'loyalty.dart';
 import 'metrics.dart';
@@ -1533,6 +1534,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String status,
   });
 
+  /// The ways money can go back or out by, as Charge offers them; `id` is
+  /// what a [`MoneyLeg`] names. `used`: ways on the sale, good though
+  /// switched off since.
+  List<PaymentMethodView> moneyWays({required List<String> used});
+
   /// Move a booking to another time, table or party size. An empty
   /// `table_ids` keeps the table when it still fits. Asks the server.
   Future<BookingView> moveBooking({
@@ -1548,6 +1554,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// nothing — session restore is a separate explicit step.
   static Future<MadarBridge> newInstance({required MadarConfig config}) =>
       RustBridge.instance.api.crateApiBridgeMadarBridgeNew(config: config);
+
+  /// A name for one press of a sheet that moves money: the same act sent
+  /// twice is done once.
+  String newAct();
 
   /// The party never came: release the table. Optimistic-local + queued.
   Future<void> noShowBooking({required String bookingId});
@@ -1808,6 +1818,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? advanceTo,
   });
 
+  /// A pay-out by any ways of paying. Only its cash leaves the drawer.
+  /// Offline.
+  Future<void> recordPayOutBy({
+    required String act,
+    required List<MoneyLeg> legs,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
+  });
+
   /// The guest has paid and the server refused the bill: record that payment
   /// as a sale. Answers the order once the server has it.
   Future<String?> recordRefusedPayment({required String ticketId});
@@ -1859,6 +1880,18 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   Future<TillView?> refreshTill();
 
+  /// Refund by any ways of paying, together what goes back. Offline.
+  Future<void> refundBy({
+    required String act,
+    required String orderId,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    required List<RefundLinePick> lines,
+    ApprovalView? approval,
+    String? paymentId,
+  });
+
   /// The methods a refund of this sale may go back by, the sale's own when
   /// allowed, and whether the refund lands in a later shift than the sale.
   RefundMethodPlan refundMethodPlan({
@@ -1906,6 +1939,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<RefundLinePick> lines,
     ApprovalView? approval,
     String? paymentId,
+  });
+
+  /// The way the guest paid, for a refund of `amount_minor`.
+  Future<List<MoneyLeg>> refundWay({
+    required String orderId,
+    required PlatformInt64 amountMinor,
   });
 
   /// The sale's lines and how many units of each may still be refunded.
@@ -2652,6 +2691,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Core crate version.
   String version();
 
+  /// What voiding `lines` gives back now; none = everything still on it.
+  Future<VoidDueView> voidDue({
+    required String orderId,
+    List<RefundLinePick>? lines,
+  });
+
+  /// Void `lines` of a paid sale (none = everything still on it), the money
+  /// going back by `legs`. Offline.
+  Future<void> voidLines({
+    required String act,
+    required String orderId,
+    List<RefundLinePick>? lines,
+    required List<MoneyLeg> legs,
+    required String reason,
+    String? note,
+    ApprovalView? approval,
+  });
+
   /// Void a synced order (mistake/refund). Queues an idempotent `void_order`
   /// command and tries to send now; works offline. History reflects it
   /// immediately via the pending-void overlay.
@@ -2670,6 +2727,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required bool restoreInventory,
     ApprovalView? approval,
   });
+
+  /// The void sheet of a paid sale: its lines and what is left of each.
+  Future<VoidSheetView> voidSheet({required String orderId});
 
   /// VOID an open ticket (and pull its kitchen tickets off the KDS). Offline-first.
   Future<bool> voidTicket({

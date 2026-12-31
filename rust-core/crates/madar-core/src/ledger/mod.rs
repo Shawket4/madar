@@ -38,13 +38,16 @@ pub(crate) const T_TILL: &str = "till";
 pub(crate) const T_ORDER: &str = "order";
 pub(crate) const T_CASH: &str = "cash_movement";
 pub(crate) const T_REFUND: &str = "refund";
+/// The part of a pay-out that was not cash.
+pub(crate) const T_PAYOUT: &str = "method_payout";
 
 /// The status of the sale `o` (`ledger_orders`) as every figure reads it:
-/// `refunded` as soon as the refunds this device holds reach its total. The
+/// `refunded` as soon as the refunds this device holds, voids by line among them
+/// and a tip given back out of them, reach its total. The
 /// server says so in its answer; a refund still waiting here, or thrown away,
 /// needs nothing written on the sale.
 pub(crate) const ORDER_STATUS: &str = "CASE WHEN o.status NOT IN ('voided','refunded') AND o.total_amount > 0 \
-      AND (SELECT COALESCE(SUM(r.amount),0) FROM ledger_refunds r WHERE r.order_id IN (o.okey, o.server_id)) >= o.total_amount \
+      AND (SELECT COALESCE(SUM(r.amount - COALESCE(json_extract(r.raw,'$.tip_amount'),0)),0) FROM ledger_refunds r WHERE r.order_id IN (o.okey, o.server_id)) >= o.total_amount \
      THEN 'refunded' ELSE o.status END";
 
 pub(crate) fn now_ms() -> i64 {
@@ -65,7 +68,7 @@ pub(crate) fn b(v: &Value, k: &str) -> Option<bool> {
 pub(crate) fn key_of(ty: &str, v: &Value) -> Option<String> {
     let client = match ty {
         T_ORDER => s(v, "idempotency_key"),
-        T_CASH | T_REFUND => s(v, "client_ref"),
+        T_CASH | T_REFUND | T_PAYOUT => s(v, "client_ref"),
         _ => None,
     };
     client.or_else(|| s(v, "id")).map(str::to_string)
@@ -78,8 +81,80 @@ pub(crate) fn table_of(ty: &str) -> Option<(&'static str, &'static str)> {
         T_ORDER => ("ledger_orders", "okey"),
         T_CASH => ("ledger_cash", "ckey"),
         T_REFUND => ("ledger_refunds", "rkey"),
+        T_PAYOUT => ("ledger_method_payouts", "pkey"),
         _ => return None,
     })
+}
+
+/// The key this device gives a row of an act that went by several ways of
+/// paying, until the server's row of it comes: one row per way, so the act and
+/// the way name it. A refund's or a void's first row has the act's own name.
+/// The cash of a pay-out is one row, whatever its method is called.
+pub(crate) fn act_key(ty: &str, act: &str, method: &str) -> String {
+    match ty {
+        T_CASH => format!("{act}:drawer"),
+        _ => format!("{act}:{method}"),
+    }
+}
+
+/// The act a key is of: [`act_key`]'s, or the first row's own.
+fn act_of_key<'a>(ty: &str, key: &'a str) -> Option<&'a str> {
+    match (ty, key.split_once(':')) {
+        (T_CASH | T_REFUND | T_PAYOUT, Some((act, _))) => Some(act),
+        (T_REFUND, None) => Some(key),
+        _ => None,
+    }
+}
+
+/// The other rows of the act `key` is a row of, on this device, as
+/// `(type, key)`. Rows the server has named already are not among them.
+pub(crate) fn siblings(
+    conn: &Connection,
+    ty: &str,
+    key: &str,
+) -> CoreResult<Vec<(&'static str, String)>> {
+    let Some(act) = act_of_key(ty, key) else {
+        return Ok(Vec::new());
+    };
+    let of: &[&'static str] = if ty == T_REFUND {
+        &[T_REFUND]
+    } else {
+        &[T_CASH, T_PAYOUT]
+    };
+    let mut out = Vec::new();
+    for ty in of {
+        let (table, kcol) = table_of(ty).expect("ledger type");
+        // `;` is the character after `:`.
+        let mut st = conn.prepare_cached(&format!(
+            "SELECT {kcol} FROM {table} WHERE {kcol}>?1 AND {kcol}<?2 AND {kcol}<>?3 AND server_id IS NULL"
+        ))?;
+        let rows = st
+            .query_map(params![format!("{act}:"), format!("{act};"), key], |r| {
+                r.get::<_, String>(0)
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        out.extend(rows.into_iter().map(|k| (*ty, k)));
+    }
+    Ok(out)
+}
+
+/// The row this device wrote for the very thing the server's row `v` is, when
+/// `v` is a part of an act by several ways and has no key of its own.
+fn act_row(conn: &Connection, ty: &str, v: &Value) -> CoreResult<Option<String>> {
+    if s(v, "kind") == Some("correction") {
+        return Ok(None);
+    }
+    let Some(act) = s(v, "act_id").filter(|_| matches!(ty, T_CASH | T_REFUND | T_PAYOUT)) else {
+        return Ok(None);
+    };
+    let (table, kcol) = table_of(ty).expect("ledger type");
+    let key = act_key(ty, act, s(v, "method").unwrap_or(""));
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT {kcol} FROM {table} WHERE {kcol}=?1 AND server_id IS NULL"
+        ))?
+        .query_row([key], |r| r.get(0))
+        .optional()?)
 }
 
 pub(crate) fn is_ledger_type(ty: &str) -> bool {
@@ -94,6 +169,18 @@ fn exec<P: rusqlite::Params>(conn: &Connection, sql: &str, params: P) -> rusqlit
 }
 
 pub(crate) fn is_protected(conn: &Connection, ty: &str, key: &str) -> CoreResult<bool> {
+    // One op holds every row of an act by several ways of paying.
+    if let (Some(act), true) = (act_of_key(ty, key), key.contains(':')) {
+        return Ok(conn
+            .prepare_cached(
+                "SELECT 1 FROM outbox WHERE entity_type IN ('refund','cash_movement','method_payout')
+                    AND (entity_id=?1 OR (entity_id>?2 AND entity_id<?3))
+                    AND status IN ('pending','inflight','dead') LIMIT 1",
+            )?
+            .query_row(params![act, format!("{act}:"), format!("{act};")], |_| Ok(()))
+            .optional()?
+            .is_some());
+    }
     Ok(conn
         .prepare_cached(
             "SELECT 1 FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND status IN ('pending','inflight','dead') LIMIT 1",
@@ -276,6 +363,11 @@ pub(crate) fn resolve_key(
             .optional()?
         {
             add(hit, &mut found);
+        }
+    }
+    if client.is_none() && found.is_empty() {
+        if let Some(own) = act_row(conn, ty, v)? {
+            add(own, &mut found);
         }
     }
     if ty == T_ORDER {
@@ -577,6 +669,34 @@ pub(crate) fn write_row(
                 ],
             )?;
         }
+        T_PAYOUT => {
+            exec(conn,
+                "INSERT INTO ledger_method_payouts(pkey, server_id, till_id, amount, method, kind, corrects_id, created_at,
+                                                   raw, srv_raw, srv_seq, origin, acked, local_updated_at)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+                 ON CONFLICT(pkey) DO UPDATE SET server_id=COALESCE(excluded.server_id, ledger_method_payouts.server_id),
+                   till_id=excluded.till_id, amount=excluded.amount, method=excluded.method, kind=excluded.kind,
+                   corrects_id=excluded.corrects_id, created_at=excluded.created_at, raw=excluded.raw,
+                   srv_raw=excluded.srv_raw, srv_seq=excluded.srv_seq, origin=excluded.origin,
+                   acked=excluded.acked, local_updated_at=excluded.local_updated_at",
+                params![
+                    key,
+                    server_id_of(ty, key, v, origin),
+                    s(v, "till_id").unwrap_or(""),
+                    i(v, "amount"),
+                    s(v, "method").unwrap_or(""),
+                    s(v, "kind").unwrap_or("pay_out"),
+                    s(v, "corrects_id"),
+                    s(v, "created_at").unwrap_or(""),
+                    raw,
+                    srv,
+                    srv_seq,
+                    origin_word,
+                    acked as i64,
+                    now
+                ],
+            )?;
+        }
         _ => {}
     }
     match origin {
@@ -624,6 +744,13 @@ pub(crate) fn set_ack_seq(conn: &Connection, ty: &str, key: &str, seq: i64) -> C
         &format!("UPDATE {table} SET ack_seq=MAX(COALESCE(ack_seq, 0), ?1) WHERE {kcol}=?2 AND acked=1 AND srv_seq=0"),
         params![seq, key],
     )?;
+    for (ty, key) in siblings(conn, ty, key)? {
+        let (table, kcol) = table_of(ty).expect("ledger type");
+        conn.execute(
+            &format!("UPDATE {table} SET ack_seq=MAX(COALESCE(ack_seq, 0), ?1) WHERE {kcol}=?2 AND acked=1 AND srv_seq=0"),
+            params![seq, key],
+        )?;
+    }
     Ok(())
 }
 

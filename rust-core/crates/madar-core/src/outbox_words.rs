@@ -29,6 +29,9 @@ pub(crate) fn refusal(locale: &str, op_type: &str, status: u16, body: &str) -> S
             }
         }
     }
+    if crate::giveback::from_before(op_type, body) {
+        return i18n::tr(locale, "giveback.old_server");
+    }
     if let Some(said) =
         crate::net::extract_error_message(body).and_then(|m| server_sentence(locale, status, &m))
     {

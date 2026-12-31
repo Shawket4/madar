@@ -97,12 +97,15 @@ pub mod error;
 #[cfg(test)]
 mod feed_catch_up_tests;
 mod feed_reads;
+pub mod giveback;
 mod filestore;
 /// Static UI-string localization — one source of truth for both hosts.
 /// Server-backed held orders (parked carts that own floor tables), the
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
 mod hub_ask;
+#[cfg(test)]
+mod giveback_tests;
 #[cfg(test)]
 mod hub_ask_tests;
 mod hub_far;
@@ -454,6 +457,9 @@ fn discard_is_money(op_type: &str, payload: &str) -> bool {
         "create_order",
         "refund_order",
         "cash_movement",
+        giveback::VOID_LINES,
+        giveback::REFUND_SPLIT,
+        giveback::PAY_OUT,
         "settle_open_ticket",
         "record_waste",
         "record_staff_drink",
@@ -495,6 +501,7 @@ fn discard_amount(op_type: &str, payload: &str) -> Option<i64> {
         "refund_order" | "cash_movement" => &["request", "amount"],
         "open_till" | "open_shift" => &["request", "opening_cash"],
         "close_till" | "close_shift" => &["request", "closing_cash_declared"],
+        op if giveback::NEW_ACTS.contains(&op) => return giveback::handed_of(&v),
         _ => return None,
     };
     path.iter().try_fold(&v, |at, k| at.get(*k))?.as_i64()
@@ -1464,6 +1471,7 @@ impl MadarCore {
             return Ok(report);
         }
 
+        self.retry_newer_acts()?;
         // A bill whose sale is booked is not opened any more.
         self.drop_sold_bills()?;
 
@@ -2592,6 +2600,23 @@ impl MadarCore {
                     Idem::Yes(&[]),
                 )
             }
+            op @ (giveback::VOID_LINES | giveback::REFUND_SPLIT | giveback::PAY_OUT) => {
+                let device = item
+                    .device_id
+                    .clone()
+                    .unwrap_or_else(|| self.lan_device_id());
+                let envelope = giveback::envelope(
+                    &self.store,
+                    op,
+                    &item.payload,
+                    &teller_id,
+                    &device,
+                    |id| self.server_order_id(id),
+                    |at| time_compat::rebase_text(at, delta),
+                )
+                .map_err(SendOutcome::Dead)?;
+                (envelope, Idem::Yes(&[]))
+            }
             "spot_report_view" => {
                 let mut cmd: cash_spot::SpotViewCommand = match serde_json::from_str(&item.payload)
                 {
@@ -3067,7 +3092,10 @@ impl MadarCore {
         }
         // The money of a settle by its own id, the same.
         // And what a refund gives back.
-        if matches!(item.op_type.as_str(), "settle_open_ticket" | "refund_order") {
+        if matches!(
+            item.op_type.as_str(),
+            "settle_open_ticket" | "refund_order" | giveback::REFUND_SPLIT
+        ) {
             if let Some(payment) = hub_run::payment_of(&item.payload) {
                 envelope["payment_id"] = payment.into();
             }
@@ -3439,6 +3467,12 @@ impl MadarCore {
                                 ))
                             };
                         }
+                    }
+                    if raw
+                        .as_ref()
+                        .is_some_and(|(_, t)| giveback::from_before(&item.op_type, t))
+                    {
+                        self.wait_for_newer_server(&item.id);
                     }
                     *refusal_out = raw;
                     classify_send(e, idem, code.as_deref())
@@ -5874,6 +5908,11 @@ fn called_off_by(store: &store::Store, branch: &str, envelope: &str) -> Vec<Stri
         Some("void_order") => (s(&env, "order_id"), None),
         Some("void_open_ticket") => (s(&env, "ticket_id"), None),
         Some("void_ticket_line") => (None, s(&env, "item_id")),
+        // Only a sale with nothing left on it: what is off one with items left
+        // is the server's to say.
+        Some(giveback::VOID_LINES) if env["request"]["whole"] == true => {
+            (s(&env, "order_id"), None)
+        }
         _ => return Vec::new(),
     };
     // A sale is also known by the key it was rung under, which names its ticket.
@@ -6170,6 +6209,16 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
                 backup.till_id = str_of(&request, "till_id");
                 ledger::local::commit_refund(tx, &backup, &row)?;
             }
+            op if giveback::NEW_ACTS.contains(&op) => {
+                let heard =
+                    giveback::heard(tx, &env, &teller_name, &event_at, &methods, payout_item_name)?;
+                let Some((rows, till)) = heard else { return enqueue_plain(tx, &backup) };
+                let held = giveback::held_by(&handle, &rows);
+                backup.entity_type = held.as_ref().map(|(ty, _)| ty.clone());
+                backup.entity_id = held.map(|(_, key)| key);
+                backup.till_id = Some(till);
+                ledger::local::commit_act(tx, &backup, &rows)?;
+            }
             "cash_movement" => {
                 let Some(key) = str_of(&request, "client_ref") else { return enqueue_plain(tx, &backup) };
                 let amount = request.get("amount").and_then(|a| a.as_i64()).unwrap_or(0);
@@ -6328,8 +6377,9 @@ impl MadarCore {
         let event = match item.op_type.as_str() {
             "create_order" => "order.created",
             "void_order" => "order.voided",
-            "refund_order" => "order.refunded",
-            "cash_movement" => "till.cash_movement",
+            giveback::VOID_LINES => "order.voided",
+            "refund_order" | giveback::REFUND_SPLIT => "order.refunded",
+            "cash_movement" | giveback::PAY_OUT => "till.cash_movement",
             "settle_open_ticket" => "ticket.settled",
             "void_ticket" => "ticket.voided",
             "void_ticket_line" => "ticket.line_voided",
@@ -6458,8 +6508,9 @@ impl MadarCore {
                 "void_ticket_line" => ("tickets", "ticket.line_voided"),
                 "create_order" => ("orders", "order.created"),
                 "void_order" => ("orders", "order.voided"),
-                "refund_order" => ("orders", "order.refunded"),
-                "cash_movement" => ("orders", "till.cash_movement"),
+                giveback::VOID_LINES => ("orders", "order.voided"),
+                "refund_order" | giveback::REFUND_SPLIT => ("orders", "order.refunded"),
+                "cash_movement" | giveback::PAY_OUT => ("orders", "till.cash_movement"),
                 "record_staff_drink" => ("orders", "staff_drink.recorded"),
                 order_flow::OP => ("orders", order_flow::EVENT),
                 "create_customer" => ("customers", "customer.created"),
@@ -7622,6 +7673,8 @@ impl MadarCore {
                 order: tr("receipt.order"),
                 reference: tr("receipt.ref"),
                 voided: tr("receipt.voided"),
+                voided_items: tr("history.voided_items"),
+                total_left: tr("receipt.total_left"),
                 delivery: tr("receipt.delivery"),
                 channel_in_mall: tr("delivery.in_mall"),
                 channel_outside: tr("delivery.outside"),
@@ -7713,6 +7766,10 @@ impl MadarCore {
             o.payment_label = self.payment_method_label(std::mem::take(&mut o.payment_label));
         }
         for l in &mut report.payment_lines {
+            l.method = self.payment_method_label(std::mem::take(&mut l.method));
+        }
+        let went = report.cash_movements.iter_mut().flat_map(|m| &mut m.legs);
+        for l in went.chain(&mut report.payouts_other) {
             l.method = self.payment_method_label(std::mem::take(&mut l.method));
         }
         // `report.printed_at` came from whenever this report was fetched or
@@ -10557,7 +10614,7 @@ impl MadarCore {
     pub(crate) fn restore_to_kitchen(&self, item: &store::OutboxItem) {
         if !matches!(
             item.op_type.as_str(),
-            "void_order" | "void_ticket" | "void_ticket_line"
+            "void_order" | "void_ticket" | "void_ticket_line" | giveback::VOID_LINES
         ) {
             return;
         }
@@ -13200,17 +13257,41 @@ impl MadarCore {
         if let Some(full) = ledger::views::order_full(&self.store, order_id)? {
             let mut r = orders::order_to_receipt_with(&full, &locale, &names);
             r.staff_notice = old_server;
+            self.add_voided(&mut r, order_id).await;
             self.name_payments(&mut r);
             return Ok(r);
         }
-        if let Some(receipt) = ledger::local::queued_receipt(&self.store, order_id)? {
+        if let Some(mut receipt) = ledger::local::queued_receipt(&self.store, order_id)? {
+            self.add_voided(&mut receipt, order_id).await;
+            if let Some(v) = &mut receipt.voided {
+                self.name_ways(v);
+            }
             return Ok(receipt);
         }
         let o = self.order_full_for(order_id).await?;
         let mut r = orders::order_to_receipt_with(&o, &locale, &names);
         r.staff_notice = old_server;
+        self.add_voided(&mut r, order_id).await;
         self.name_payments(&mut r);
         Ok(r)
+    }
+
+    /// Items voided on the paid sale, under its total. What cannot be read is
+    /// left out: a receipt is never held up by it.
+    async fn add_voided(&self, r: &mut checkout::ReceiptView, order_id: &str) {
+        let Ok(back) = self.list_order_refunds(order_id.to_string()).await else {
+            return;
+        };
+        r.voided = checkout::ReceiptVoidedView::of(&back.refunds, r.total_minor);
+        r.is_voided |= r.voided.as_ref().is_some_and(|v| v.total_left_minor <= 0)
+            && back.refunds.iter().all(|x| x.kind == "void")
+            && self.nothing_left_on(order_id).await;
+    }
+
+    fn name_ways(&self, v: &mut checkout::ReceiptVoidedView) {
+        for w in &mut v.ways {
+            w.label = self.payment_method_label(std::mem::take(&mut w.label));
+        }
     }
 
     /// A server's order names its payments by code (`card`); the first receipt
@@ -13219,6 +13300,9 @@ impl MadarCore {
         r.payment_label = self.payment_method_label(std::mem::take(&mut r.payment_label));
         for p in &mut r.payments {
             p.label = self.payment_method_label(std::mem::take(&mut p.label));
+        }
+        if let Some(v) = &mut r.voided {
+            self.name_ways(v);
         }
         r.payment_hint = r.payment_hint.take().map(|h| self.payment_method_label(h));
     }
@@ -13628,11 +13712,57 @@ impl MadarCore {
         approval: Option<approvals::ApprovalView>,
         payment_id: Option<String>,
     ) -> Result<(), CoreError> {
+        let legs = vec![giveback::MoneyLeg {
+            method,
+            amount_minor,
+        }];
+        self.refund_by(None, order_id, legs, reason, note, lines, approval, payment_id)
+            .await
+    }
+
+    /// A refund by any ways of paying, together what goes back. `act`: the
+    /// sheet's name for this one press ([`Self::new_act`]), so that pressed
+    /// twice it is done once. By one way it is the refund it always was.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn refund_by(
+        &self,
+        act: Option<String>,
+        order_id: String,
+        legs: Vec<giveback::MoneyLeg>,
+        reason: String,
+        note: Option<String>,
+        lines: Vec<orders::RefundLinePick>,
+        approval: Option<approvals::ApprovalView>,
+        payment_id: Option<String>,
+    ) -> Result<(), CoreError> {
         if !self.is_authenticated() {
             return Err(CoreError::Unauthenticated {
                 detail: "not signed in".into(),
             });
         }
+        let act = act.as_deref().map(giveback::parse_act).transpose()?;
+        if let Some(act) = &act {
+            if self.is_queued_act(act)? {
+                return Ok(());
+            }
+        }
+        let amount_minor: i64 = legs.iter().map(|l| l.amount_minor).sum();
+        let Some(method) = legs.first().map(|l| l.method.clone()) else {
+            return Err(CoreError::Validation {
+                field: "legs".into(),
+                detail: i18n::tr(&self.current_locale(), "giveback.legs_sum"),
+            });
+        };
+        let ways = match legs.as_slice() {
+            [_] => method.clone(),
+            several => {
+                self.check_legs(several, amount_minor)?;
+                let ways = several
+                    .iter()
+                    .map(|l| format!("{}={}", l.method, l.amount_minor));
+                ways.collect::<Vec<_>>().join("+")
+            }
+        };
         let order_uuid = uuid::Uuid::parse_str(&order_id).map_err(|_| CoreError::Validation {
             field: "order_id".into(),
             detail: "a refund names a SYNCED sale; a queued one has no server id yet".into(),
@@ -13643,6 +13773,12 @@ impl MadarCore {
             None
         };
         let extra = back.as_ref().is_some_and(|b| b.extra);
+        if extra && legs.len() > 1 {
+            return Err(CoreError::Validation {
+                field: "legs".into(),
+                detail: i18n::tr(&self.current_locale(), "giveback.one_way_here"),
+            });
+        }
         // Its items were never sold twice: only the money goes back.
         let lines = if extra { Vec::new() } else { lines };
         // A refund belongs to a drawer. Without an open shift there is nothing
@@ -13663,11 +13799,14 @@ impl MadarCore {
         let client_ref = uuid::Uuid::new_v5(
             &uuid::Uuid::NAMESPACE_OID,
             format!(
-                "refund:{order_id}:{amount_minor}:{method}:{}",
+                "refund:{order_id}:{amount_minor}:{ways}:{}",
                 issued_at.rfc3339_own()
             )
             .as_bytes(),
         );
+        let client_ref = act
+            .and_then(|a| uuid::Uuid::parse_str(&a).ok())
+            .unwrap_or(client_ref);
         // The very refund an earlier press asked the shop's main device for,
         // with no answer: the same one again, never a second.
         let hub_key = if self.hub_on() {
@@ -13680,9 +13819,9 @@ impl MadarCore {
             let of = of.join(",");
             match &payment_id {
                 Some(of_these) => {
-                    format!("refund:{order_id}:{amount_minor}:{method}:{of}:{of_these}")
+                    format!("refund:{order_id}:{amount_minor}:{ways}:{of}:{of_these}")
                 }
-                None => format!("refund:{order_id}:{amount_minor}:{method}:{of}"),
+                None => format!("refund:{order_id}:{amount_minor}:{ways}:{of}"),
             }
         } else {
             String::new()
@@ -13784,6 +13923,22 @@ impl MadarCore {
             "created_at": issued_at.rfc3339_own(),
             "lines": line_rows,
         });
+        if legs.len() > 1 {
+            let okey = self.sale_key(&order_id);
+            return self
+                .refund_split(
+                    serde_json::to_value(&request)?,
+                    row,
+                    &legs,
+                    issued_at,
+                    &drawer,
+                    &okey,
+                    &hub_key,
+                    back.as_ref(),
+                    approval,
+                )
+                .await;
+        }
         let what = if extra {
             hub_ask::What::PaymentBack {
                 order_id: order_id.clone(),

@@ -152,8 +152,35 @@ pub(crate) fn pending_refunds(
             issued_by_name: teller.to_string(),
             lines: Vec::new(),
             queued: true,
+            kind: kind_refund(),
+            act_id: None,
+            tip_minor: 0,
         });
     }
+    // An act by several ways: one row per way, as the ledger has them.
+    let (mut acts, ids) = store.with_conn(|c| {
+        let ids = crate::ledger::order_key_for(c, order_id)?;
+        let mut st = c.prepare(
+            "SELECT r.rkey, r.raw FROM ledger_refunds r
+              WHERE r.order_id IN (?1, ?2) AND json_extract(r.raw,'$.act_id') IN
+                (SELECT idempotency_key FROM outbox WHERE op_type IN ('void_lines','refund_split')
+                    AND status IN ('pending','inflight','dead'))",
+        )?;
+        let rows = st
+            .query_map(
+                rusqlite::params![order_id, ids.as_deref().unwrap_or(order_id)],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut acts = Vec::new();
+        for (key, raw) in rows {
+            let v = serde_json::from_str(&raw).unwrap_or_default();
+            acts.push(crate::ledger::views::refund_view(c, &key, None, &v)?);
+        }
+        Ok((acts, ids))
+    })?;
+    let _ = ids;
+    out.append(&mut acts);
     out.sort_by(|a, b| a.issued_at.cmp(&b.issued_at));
     Ok(out)
 }
@@ -361,6 +388,19 @@ pub struct RefundView {
     /// server has not acknowledged it yet. The row shows so the teller does
     /// not hand the same refund over twice while the link is down.
     pub queued: bool,
+    /// `refund`, or `void`: items that were voided on the paid sale.
+    #[serde(default = "kind_refund")]
+    pub kind: String,
+    /// What the rows of one press share, when it went back several ways.
+    #[serde(default)]
+    pub act_id: Option<String>,
+    /// The guest's tip in the amount.
+    #[serde(default)]
+    pub tip_minor: i64,
+}
+
+fn kind_refund() -> String {
+    "refund".into()
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -388,6 +428,9 @@ pub(crate) fn refund_view(r: &models::RefundFull) -> RefundView {
         issued_at: r.issued_at.rfc3339_own(),
         issued_by_name: r.issued_by_name.clone(),
         queued: false,
+        kind: r.kind.clone().flatten().unwrap_or_else(kind_refund),
+        act_id: r.act_id.flatten().map(|a| a.to_string()),
+        tip_minor: r.tip_amount.flatten().unwrap_or(0),
         lines: r
             .lines
             .iter()
@@ -486,6 +529,65 @@ pub(crate) fn refundable_lines(
             }
         })
         .collect()
+}
+
+/// The sale's lines as the money-back rule reads them: a combo as one, by its
+/// header. Nothing is gone from them yet.
+pub(crate) fn giveback_lines(
+    o: &models::OrderFull,
+    locale: &str,
+) -> Vec<(
+    madar_money::giveback::LineState,
+    crate::giveback::VoidableLineView,
+)> {
+    o.items
+        .iter()
+        .filter(|it| it.quantity > 0 && line_kind(it) != "combo_part")
+        .map(|it| {
+            let weight = if line_kind(it) == crate::menu::KIND_COMBO {
+                parts_of(o, it).iter().map(|p| with_extras(p)).sum::<i64>()
+            } else {
+                with_extras(it)
+            };
+            let state = madar_money::giveback::LineState {
+                id: it.id.to_string(),
+                quantity: i64::from(it.quantity),
+                gone: 0,
+                weight: madar_money::Minor::new(weight.max(0)),
+            };
+            let view = crate::giveback::VoidableLineView {
+                order_item_id: state.id.clone(),
+                name: loc(&it.name_translations, &it.item_name, locale),
+                size_label: crate::cart::real_size(it.size_label.clone().flatten()),
+                sold_qty: it.quantity,
+                left_qty: it.quantity,
+            };
+            (state, view)
+        })
+        .collect()
+}
+
+/// The lines of a refund or a void with each combo as one: a part's money on
+/// its header, where the header is there.
+pub(crate) fn combos_in_one(o: &models::OrderFull, lines: &mut Vec<RefundLineView>) {
+    let header_of = |id: &str| {
+        let part = o.items.iter().find(|it| it.id.to_string() == id)?;
+        part.combo_line_id.flatten().map(|h| h.to_string())
+    };
+    let mut parts = Vec::new();
+    lines.retain(|l| match header_of(&l.order_item_id) {
+        Some(header) => {
+            parts.push((header, l.clone()));
+            false
+        }
+        None => true,
+    });
+    for (header, part) in parts {
+        match lines.iter_mut().find(|l| l.order_item_id == header) {
+            Some(l) => l.amount_minor += part.amount_minor,
+            None => lines.push(part),
+        }
+    }
 }
 
 /// Each picked line's share of a refund of `amount_minor`: unit share × qty,
@@ -818,6 +920,7 @@ pub(crate) fn order_to_receipt_with(
     });
 
     crate::checkout::ReceiptView {
+        voided: None,
         local_order_id: o.id.to_string(),
         order_number: Some(o.order_number as i64),
         display_number: crate::checkout::server_display_number(
@@ -1637,6 +1740,9 @@ mod tests {
                 restocked: false,
             }],
             queued: false,
+            kind: "refund".into(),
+            act_id: None,
+            tip_minor: 0,
         }];
         let lines = refundable_lines(&o, &done, "en");
         assert_eq!(lines[0].refundable_qty, 1);

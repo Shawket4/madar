@@ -83,6 +83,12 @@ pub(crate) struct TillFigures {
     pub refunds_issued_count: i64,
     pub refunds_issued_amount: i64,
     pub refunds_issued_cash: i64,
+    /// The part of the three above that is voids by line.
+    pub voids_issued_count: i64,
+    pub voids_issued_amount: i64,
+    pub voids_issued_cash: i64,
+    /// The pay-outs by way of paying, cash too, corrections taken off.
+    pub payouts_by_method: Vec<madar_till::report::PayoutLine>,
     pub cash_in_refunded_sales: i64,
     /// Tax / service charge on this till's sold sales, less what their refunds
     /// took back (`report_figures`' `total_tax` / `total_service_charge`).
@@ -108,7 +114,7 @@ pub(crate) struct TillFigures {
     pub complete: bool,
 }
 
-use madar_till::report::{Leg, Refund, Sale};
+use madar_till::report::{Leg, MethodPayout, Refund, Sale};
 
 /// A sale and the server's id for it, once it has one (what a refund names).
 struct Loaded {
@@ -243,6 +249,7 @@ fn sales(conn: &Connection, till_id: &str) -> CoreResult<Vec<Loaded>> {
                         // Filled in by `compute`, from the refunds of this sale.
                         refunded_tax: 0,
                         refunded_service_charge: 0,
+                        voided_by_line: 0,
                         // Who was picked at checkout, and who was signed in:
                         // the "by person" section folds on these.
                         sold_by: s(&v, "sold_by").map(str::to_string),
@@ -349,7 +356,7 @@ fn movements(conn: &Connection, till_id: &str) -> CoreResult<Vec<Movement>> {
 
 fn refunds(conn: &Connection, till_id: &str) -> CoreResult<Vec<Refund>> {
     let mut st = conn.prepare(
-        "SELECT rkey, amount, method, is_cash, order_id FROM ledger_refunds WHERE till_id=?1",
+        "SELECT rkey, amount, method, is_cash, order_id, raw FROM ledger_refunds WHERE till_id=?1",
     )?;
     let rows = st
         .query_map([till_id], |r| {
@@ -359,11 +366,13 @@ fn refunds(conn: &Connection, till_id: &str) -> CoreResult<Vec<Refund>> {
                 r.get::<_, String>(2)?,
                 r.get::<_, i64>(3)? != 0,
                 r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
     let mut out = Vec::with_capacity(rows.len());
-    for (rkey, amount, method, is_cash, order_id) in rows {
+    for (rkey, amount, method, is_cash, order_id, raw) in rows {
+        let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
         let (tax, service_charge) = refund_splits(conn, &order_id)?
             .remove(&rkey)
             .unwrap_or((0, 0));
@@ -373,9 +382,36 @@ fn refunds(conn: &Connection, till_id: &str) -> CoreResult<Vec<Refund>> {
             is_cash,
             tax,
             service_charge,
+            void: s(&v, "kind") == Some("void"),
+            act: s(&v, "act_id").map(str::to_string),
         });
     }
     Ok(out)
+}
+
+/// The parts of this till's pay-outs that were not cash.
+fn method_payouts(conn: &Connection, till_id: &str) -> CoreResult<Vec<MethodPayout>> {
+    let mut st =
+        conn.prepare("SELECT method, amount FROM ledger_method_payouts WHERE till_id=?1")?;
+    let rows = st
+        .query_map([till_id], |r| {
+            Ok(MethodPayout {
+                method: r.get(0)?,
+                amount: r.get(1)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// What was voided by line on the sale `ids` name, the tip out.
+fn voided_by_line(conn: &Connection, ids: [&str; 2]) -> CoreResult<i64> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT COALESCE(SUM(amount - COALESCE(json_extract(raw,'$.tip_amount'),0)),0)
+               FROM ledger_refunds WHERE order_id IN (?1, ?2) AND json_extract(raw,'$.kind')='void'",
+        )?
+        .query_row(ids, |r| r.get(0))?)
 }
 
 /// The tax and service charge each refund of `order_id` took back, by refund
@@ -417,7 +453,8 @@ fn refund_splits(conn: &Connection, order_id: &str) -> CoreResult<HashMap<String
             let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
             madar_till::report::OrderRefund {
                 key: rkey,
-                amount,
+                // A tip carries no tax.
+                amount: amount - i(&v, "tip_amount"),
                 known: match (
                     v.get("tax_amount").and_then(Value::as_i64),
                     v.get("service_charge_amount").and_then(Value::as_i64),
@@ -473,14 +510,21 @@ pub(crate) fn compute(
         o.sale.refunded_tax = taken.0;
         o.sale.refunded_service_charge = taken.1;
     }
+    for o in &mut sales {
+        let sid = o.server_id.as_deref().unwrap_or(&o.sale.key);
+        o.sale.voided_by_line = voided_by_line(conn, [sid, &o.sale.key])?;
+    }
+    let payouts = method_payouts(conn, till_id)?;
     let sales: Vec<Sale> = sales.into_iter().map(|o| o.sale).collect();
     let methods: Vec<madar_till::report::Method> = methods.iter().map(Into::into).collect();
     let snapshot = till.get("closing_cash_system").and_then(Value::as_i64);
-    let f = madar_till::report::fold(opening, snapshot, &sales, &moves, &refunds, &methods);
+    let f = madar_till::report::fold_with(
+        opening, snapshot, &sales, &moves, &refunds, &payouts, &methods,
+    );
 
     let unsynced: i64 = conn.query_row(
         "SELECT (SELECT COUNT(*) FROM outbox WHERE till_id=?1 AND status IN ('pending','inflight','dead')
-                   AND op_type IN ('create_order','void_order','refund_order','cash_movement','spot_report_view','settle_open_ticket','close_till','close_shift'))",
+                   AND op_type IN ('create_order','void_order','refund_order','cash_movement','void_lines','refund_split','pay_out','spot_report_view','settle_open_ticket','close_till','close_shift'))",
         params![till_id],
         |r| r.get(0),
     )?;
@@ -493,7 +537,8 @@ pub(crate) fn compute(
     let unconfirmed: i64 = conn.query_row(
         "SELECT (SELECT COUNT(*) FROM ledger_orders WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (ack_seq IS NULL OR ack_seq > ?2))
               + (SELECT COUNT(*) FROM ledger_cash WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (ack_seq IS NULL OR ack_seq > ?2))
-              + (SELECT COUNT(*) FROM ledger_refunds WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (ack_seq IS NULL OR ack_seq > ?2))",
+              + (SELECT COUNT(*) FROM ledger_refunds WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (ack_seq IS NULL OR ack_seq > ?2))
+              + (SELECT COUNT(*) FROM ledger_method_payouts WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (ack_seq IS NULL OR ack_seq > ?2))",
         params![till_id, cursor],
         |r| r.get(0),
     )?;
@@ -518,6 +563,10 @@ pub(crate) fn compute(
         refunds_issued_count: f.refunds_issued_count,
         refunds_issued_amount: f.refunds_issued_amount,
         refunds_issued_cash: f.refunds_issued_cash,
+        voids_issued_count: f.voids_issued_count,
+        voids_issued_amount: f.voids_issued_amount,
+        voids_issued_cash: f.voids_issued_cash,
+        payouts_by_method: f.payouts_by_method,
         cash_in_refunded_sales: f.cash_in_refunded_sales,
         total_tax: f.total_tax,
         total_service_charge: f.total_service_charge,

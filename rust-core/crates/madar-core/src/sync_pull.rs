@@ -776,6 +776,7 @@ const EDITION_TYPES: &[&str] = &[
     "addon_item",
     "customer",
     "kitchen_ticket",
+    "method_payout",
 ];
 #[cfg(test)]
 pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
@@ -784,7 +785,7 @@ pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
 /// is applied when a server sends it, but a server that predates it still
 /// completes — a till never waits on the customer list to open.
 pub(crate) const REQUIRED_TYPES: &[&str] = if crate::EDITION {
-    EDITION_TYPES.split_at(EDITION_TYPES.len() - 3).0
+    EDITION_TYPES.split_at(EDITION_TYPES.len() - 4).0
 } else {
     madar_sync::REQUIRED_TYPES
 };

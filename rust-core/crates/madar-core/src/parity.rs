@@ -75,6 +75,13 @@ pub(crate) fn report_keyed(r: &crate::till::TillReportView) -> BTreeMap<String, 
     put("refunds", r.refunds_issued_minor.to_string());
     put("refunds_cash", r.refunds_issued_cash_minor.to_string());
     put("refunds_count", r.refunds_issued_count.to_string());
+    put("voids_by_line", r.voids_issued_minor.to_string());
+    put(
+        "voids_by_line_cash",
+        r.voids_issued_cash_minor.to_string(),
+    );
+    put("voids_by_line_count", r.voids_issued_count.to_string());
+    put("payouts_other", format!("{:?}", r.payouts_other));
     put(
         "cash_in_refunded_sales",
         r.cash_in_refunded_sales_minor.to_string(),

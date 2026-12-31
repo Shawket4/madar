@@ -2019,6 +2019,8 @@ pub(crate) fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
             order: l("Order"),
             reference: l("Ref:"),
             voided: l("VOIDED"),
+            voided_items: l("Items voided"),
+            total_left: l("Total now"),
             delivery: l("DELIVERY"),
             channel_in_mall: l("In-Mall"),
             channel_outside: l("Outside"),

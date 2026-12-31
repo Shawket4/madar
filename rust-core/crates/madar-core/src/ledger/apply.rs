@@ -15,7 +15,8 @@ use rusqlite::{params, Connection};
 use serde_json::Value;
 
 use super::{
-    is_protected, key_of, stored_meta, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL,
+    is_protected, key_of, stored_meta, write_row, Origin, T_CASH, T_ORDER, T_PAYOUT, T_REFUND,
+    T_TILL,
 };
 use crate::error::CoreResult;
 
@@ -88,6 +89,14 @@ pub(crate) fn upsert(
             // The op's row was not on this device (a void of a sale this device
             // never held): put the teller's intent back over the server row.
             super::local::reapply_pending(conn, ty, &key)?;
+        }
+    }
+    // The server books an act by several ways in one go, and may book less of
+    // it than this device did (the units were gone already): what it did not
+    // name goes, what it did follows this row.
+    if ty == T_REFUND && super::s(v, "act_id").is_some_and(|a| a == key) {
+        for (ty, k) in super::siblings(conn, ty, &key)? {
+            super::delete_row(conn, ty, &k)?;
         }
     }
     if ty == T_TILL {
@@ -206,7 +215,7 @@ pub(crate) fn sweep_absent(
     let time_cols = match ty {
         T_TILL => "COALESCE(closed_at, opened_at)",
         T_ORDER => "created_at",
-        T_CASH => "created_at",
+        T_CASH | T_PAYOUT => "created_at",
         T_REFUND => "issued_at",
         _ => return Ok(0),
     };
@@ -214,7 +223,7 @@ pub(crate) fn sweep_absent(
         T_TILL => "branch_id=?1",
         T_ORDER => "branch_id=?1",
         // Movements and refunds belong to the branch through their till.
-        T_CASH | T_REFUND => "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        T_CASH | T_REFUND | T_PAYOUT => "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
         _ => unreachable!(),
     };
     let rows: Vec<(String, String, Option<String>)> = {

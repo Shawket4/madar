@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'cash_spot.dart';
 import 'delivery.dart';
+import 'giveback.dart';
 import 'kds.dart';
 import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';

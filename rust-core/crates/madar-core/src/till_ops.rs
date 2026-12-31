@@ -710,6 +710,8 @@ impl MadarCore {
             payout_type,
             payout_item_name,
             payout: None,
+            cash_minor: amount_minor,
+            legs: Vec::new(),
         })
     }
 
@@ -738,7 +740,7 @@ impl MadarCore {
                 detail: "a note is required for cash movements".into(),
             });
         }
-        let client_ref = uuid::Uuid::new_v4();
+        let client_ref = label.named.unwrap_or_else(uuid::Uuid::new_v4);
         let created_at = self.corrected_now();
         let mut request = madar_api::models::CashMovementRequest::new(
             cash_i32(amount_minor, "amount")?,

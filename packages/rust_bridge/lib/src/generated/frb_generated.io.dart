@@ -16,6 +16,7 @@ import 'api/diag.dart';
 import 'api/drawer.dart';
 import 'api/error.dart';
 import 'api/floor.dart';
+import 'api/giveback.dart';
 import 'api/kds.dart';
 import 'api/loyalty.dart';
 import 'api/metrics.dart';
@@ -271,6 +272,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ReceiptView dco_decode_box_autoadd_receipt_view(dynamic raw);
+
+  @protected
+  ReceiptVoidedView dco_decode_box_autoadd_receipt_voided_view(dynamic raw);
 
   @protected
   RefusedBillView dco_decode_box_autoadd_refused_bill_view(dynamic raw);
@@ -928,6 +932,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<ModifierOptionView> dco_decode_list_modifier_option_view(dynamic raw);
 
   @protected
+  List<MoneyLeg> dco_decode_list_money_leg(dynamic raw);
+
+  @protected
   List<OptionalFieldView> dco_decode_list_optional_field_view(dynamic raw);
 
   @protected
@@ -995,6 +1002,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ReceiptPaymentView> dco_decode_list_receipt_payment_view(dynamic raw);
+
+  @protected
+  List<ReceiptVoidedLineView> dco_decode_list_receipt_voided_line_view(
+    dynamic raw,
+  );
 
   @protected
   List<RecipeLineView> dco_decode_list_recipe_line_view(dynamic raw);
@@ -1111,6 +1123,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<UsbPrinterView> dco_decode_list_usb_printer_view(dynamic raw);
 
   @protected
+  List<VoidableLineView> dco_decode_list_voidable_line_view(dynamic raw);
+
+  @protected
   List<WasteIngredientView> dco_decode_list_waste_ingredient_view(dynamic raw);
 
   @protected
@@ -1202,6 +1217,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ModifierOptionView dco_decode_modifier_option_view(dynamic raw);
+
+  @protected
+  MoneyLeg dco_decode_money_leg(dynamic raw);
 
   @protected
   NewBookingInput dco_decode_new_booking_input(dynamic raw);
@@ -1317,6 +1335,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ReceiptView? dco_decode_opt_box_autoadd_receipt_view(dynamic raw);
 
   @protected
+  ReceiptVoidedView? dco_decode_opt_box_autoadd_receipt_voided_view(
+    dynamic raw,
+  );
+
+  @protected
   RefusedBillView? dco_decode_opt_box_autoadd_refused_bill_view(dynamic raw);
 
   @protected
@@ -1366,6 +1389,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ClashAlertView>? dco_decode_opt_list_clash_alert_view(dynamic raw);
+
+  @protected
+  List<RefundLinePick>? dco_decode_opt_list_refund_line_pick(dynamic raw);
 
   @protected
   OptionalFieldView dco_decode_optional_field_view(dynamic raw);
@@ -1468,6 +1494,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ReceiptView dco_decode_receipt_view(dynamic raw);
+
+  @protected
+  ReceiptVoidedLineView dco_decode_receipt_voided_line_view(dynamic raw);
+
+  @protected
+  ReceiptVoidedView dco_decode_receipt_voided_view(dynamic raw);
 
   @protected
   RecipeLineView dco_decode_recipe_line_view(dynamic raw);
@@ -1726,6 +1758,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  VoidDueView dco_decode_void_due_view(dynamic raw);
+
+  @protected
+  VoidSheetView dco_decode_void_sheet_view(dynamic raw);
+
+  @protected
+  VoidableLineView dco_decode_voidable_line_view(dynamic raw);
 
   @protected
   WalkInWarningView dco_decode_walk_in_warning_view(dynamic raw);
@@ -2019,6 +2060,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ReceiptView sse_decode_box_autoadd_receipt_view(SseDeserializer deserializer);
+
+  @protected
+  ReceiptVoidedView sse_decode_box_autoadd_receipt_voided_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RefusedBillView sse_decode_box_autoadd_refused_bill_view(
@@ -2894,6 +2940,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<MoneyLeg> sse_decode_list_money_leg(SseDeserializer deserializer);
+
+  @protected
   List<OptionalFieldView> sse_decode_list_optional_field_view(
     SseDeserializer deserializer,
   );
@@ -2997,6 +3046,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ReceiptPaymentView> sse_decode_list_receipt_payment_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ReceiptVoidedLineView> sse_decode_list_receipt_voided_line_view(
     SseDeserializer deserializer,
   );
 
@@ -3165,6 +3219,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<VoidableLineView> sse_decode_list_voidable_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasteIngredientView> sse_decode_list_waste_ingredient_view(
     SseDeserializer deserializer,
   );
@@ -3294,6 +3353,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ModifierOptionView sse_decode_modifier_option_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  MoneyLeg sse_decode_money_leg(SseDeserializer deserializer);
 
   @protected
   NewBookingInput sse_decode_new_booking_input(SseDeserializer deserializer);
@@ -3447,6 +3509,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  ReceiptVoidedView? sse_decode_opt_box_autoadd_receipt_voided_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RefusedBillView? sse_decode_opt_box_autoadd_refused_bill_view(
     SseDeserializer deserializer,
   );
@@ -3508,6 +3575,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ClashAlertView>? sse_decode_opt_list_clash_alert_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RefundLinePick>? sse_decode_opt_list_refund_line_pick(
     SseDeserializer deserializer,
   );
 
@@ -3626,6 +3698,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ReceiptView sse_decode_receipt_view(SseDeserializer deserializer);
+
+  @protected
+  ReceiptVoidedLineView sse_decode_receipt_voided_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReceiptVoidedView sse_decode_receipt_voided_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RecipeLineView sse_decode_recipe_line_view(SseDeserializer deserializer);
@@ -3918,6 +4000,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  VoidDueView sse_decode_void_due_view(SseDeserializer deserializer);
+
+  @protected
+  VoidSheetView sse_decode_void_sheet_view(SseDeserializer deserializer);
+
+  @protected
+  VoidableLineView sse_decode_voidable_line_view(SseDeserializer deserializer);
 
   @protected
   WalkInWarningView sse_decode_walk_in_warning_view(
@@ -4309,6 +4400,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_receipt_view(
     ReceiptView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_receipt_voided_view(
+    ReceiptVoidedView self,
     SseSerializer serializer,
   );
 
@@ -5432,6 +5529,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_money_leg(List<MoneyLeg> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_optional_field_view(
     List<OptionalFieldView> self,
     SseSerializer serializer,
@@ -5563,6 +5663,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_receipt_payment_view(
     List<ReceiptPaymentView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_receipt_voided_line_view(
+    List<ReceiptVoidedLineView> self,
     SseSerializer serializer,
   );
 
@@ -5777,6 +5883,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_voidable_line_view(
+    List<VoidableLineView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_waste_ingredient_view(
     List<WasteIngredientView> self,
     SseSerializer serializer,
@@ -5943,6 +6055,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
     ModifierOptionView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_money_leg(MoneyLeg self, SseSerializer serializer);
 
   @protected
   void sse_encode_new_booking_input(
@@ -6131,6 +6246,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_receipt_voided_view(
+    ReceiptVoidedView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_refused_bill_view(
     RefusedBillView? self,
     SseSerializer serializer,
@@ -6205,6 +6326,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_opt_list_clash_alert_view(
     List<ClashAlertView>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_refund_line_pick(
+    List<RefundLinePick>? self,
     SseSerializer serializer,
   );
 
@@ -6390,6 +6517,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_receipt_view(ReceiptView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_receipt_voided_line_view(
+    ReceiptVoidedLineView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_receipt_voided_view(
+    ReceiptVoidedView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_recipe_line_view(
@@ -6804,6 +6943,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_void_due_view(VoidDueView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_void_sheet_view(VoidSheetView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_voidable_line_view(
+    VoidableLineView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_walk_in_warning_view(

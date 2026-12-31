@@ -472,11 +472,15 @@ async fn a_main_device_that_is_back_is_asked_before_the_money() {
 
 /// A sale at the counter, in the shop's log.
 pub(crate) fn counter_sale(core: &MadarCore, sale: &str) {
+    counter_sale_of(core, sale, 5_000);
+}
+
+pub(crate) fn counter_sale_of(core: &MadarCore, sale: &str, total: i64) {
     let made = OpBody::SaleMade {
         sale: madar_hub::SaleId::new(sale),
         cart: None,
         lines: vec![],
-        total: 5_000,
+        total,
         papers: vec![],
         at: 1,
     };

@@ -318,6 +318,67 @@ pub struct ReceiptView {
     /// receipt; `None` on a stash from before it was recorded (nothing
     /// prints), and never printed on a delivery.
     pub service_mode: Option<String>,
+    /// Items voided on the paid sale, printed under its total; `None` when
+    /// there were none.
+    pub voided: Option<ReceiptVoidedView>,
+}
+
+/// What was voided on a paid sale: the items, how the money went back, and
+/// what the sale comes to after it.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ReceiptVoidedView {
+    pub lines: Vec<ReceiptVoidedLineView>,
+    /// The guest's tip that went back with them.
+    pub tip_minor: i64,
+    /// By way of paying, the tip in it.
+    pub ways: Vec<ReceiptPaymentView>,
+    pub total_left_minor: i64,
+}
+
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ReceiptVoidedLineView {
+    pub name: String,
+    pub qty: i64,
+    pub amount_minor: i64,
+}
+
+impl ReceiptVoidedView {
+    /// From what went back on a sale of `total_minor`; refunds are not in it.
+    pub(crate) fn of(
+        refunds: &[crate::orders::RefundView],
+        total_minor: i64,
+    ) -> Option<ReceiptVoidedView> {
+        let mut out = ReceiptVoidedView {
+            total_left_minor: total_minor,
+            ..Default::default()
+        };
+        let mut any = false;
+        for r in refunds.iter().filter(|r| r.kind == "void") {
+            any = true;
+            out.tip_minor += r.tip_minor;
+            out.total_left_minor -= r.amount_minor - r.tip_minor;
+            for l in &r.lines {
+                out.lines.push(ReceiptVoidedLineView {
+                    name: l.item_name.clone(),
+                    qty: i64::from(l.qty),
+                    amount_minor: l.amount_minor,
+                });
+            }
+            match out.ways.iter_mut().find(|w| w.label == r.method) {
+                Some(w) => w.amount_minor += r.amount_minor,
+                None if r.amount_minor != 0 => out.ways.push(ReceiptPaymentView {
+                    label: r.method.clone(),
+                    amount_minor: r.amount_minor,
+                }),
+                None => {}
+            }
+        }
+        any.then_some(out)
+    }
 }
 
 impl ReceiptView {
@@ -1032,6 +1093,7 @@ pub(crate) fn prepare(
         Vec::new()
     };
     let receipt = ReceiptView {
+        voided: None,
         local_order_id: order_id.to_string(),
         order_number: mint_number,
         display_number: mint_number
@@ -1583,7 +1645,14 @@ pub(crate) fn queued_cash_total_for(store: &Store, till_id: &str) -> CoreResult<
         .map(|p| p.name.clone())
         .collect();
     let mut total = 0i64;
-    for item in store.list_active_of_types(&["create_order", "cash_movement"])? {
+    let types = [
+        "create_order",
+        "cash_movement",
+        crate::giveback::VOID_LINES,
+        crate::giveback::REFUND_SPLIT,
+        crate::giveback::PAY_OUT,
+    ];
+    for item in store.list_active_of_types(&types)? {
         if item.till_id.as_deref() != Some(till_id) {
             continue;
         }
@@ -1604,6 +1673,10 @@ pub(crate) fn queued_cash_total_for(store: &Store, till_id: &str) -> CoreResult<
                 {
                     total += cmd.request.amount;
                 }
+            }
+            op if crate::giveback::NEW_ACTS.contains(&op) => {
+                let payload = serde_json::from_str(&item.payload).unwrap_or_default();
+                total -= crate::giveback::handed_by(&payload, |m| cash_names.contains(m));
             }
             _ => {}
         }

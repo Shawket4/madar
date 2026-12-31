@@ -117,11 +117,11 @@ pub struct BatchAuthorizeView {
 /// problem and does not belong in this list.
 pub(crate) fn capability_for_op(op_type: &str, payload: &str) -> Option<&'static str> {
     Some(match op_type {
-        "void_order" => "orders.void",
+        "void_order" | crate::giveback::VOID_LINES => "orders.void",
         // A bill's void is the ticket's own capability (`tickets.void`, the
         // server's `open_tickets:delete`), never the sale's (TILL-6).
         "void_ticket" | "void_ticket_line" => "tickets.void",
-        "refund_order" => "refunds.create",
+        "refund_order" | crate::giveback::REFUND_SPLIT => "refunds.create",
         "record_waste" => "inventory.waste.record",
         "record_staff_drink" => "orders.staff_drink.record",
         "spot_report_view" => "till.cash_spot_check",

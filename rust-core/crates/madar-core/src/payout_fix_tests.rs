@@ -552,11 +552,11 @@ fn only_what_changed_is_sent() {
         payout_item_id: Some(MILK.into()),
         ..fields(5_000, "milk")
     };
-    assert_eq!(changes(&seen, &seen), None);
+    assert_eq!(changes(&seen, &seen, "Cash"), None);
     let with = |f: fn(&mut PayoutFields)| {
         let mut w = seen.clone();
         f(&mut w);
-        changes(&seen, &w)
+        changes(&seen, &w, "Cash")
     };
     assert_eq!(with(|w| w.amount_minor = 0), None, "an amount is needed");
     assert_eq!(with(|w| w.note = "  ".into()), None, "a note too");
@@ -570,4 +570,18 @@ fn only_what_changed_is_sent() {
         Some(json!({ "payout_type": "expense" })),
         "the item goes by itself"
     );
+    let leg = |method: &str, amount_minor| MoneyLeg {
+        method: method.into(),
+        amount_minor,
+    };
+    let by_card = PayoutFields {
+        legs: vec![leg("Card", 5_000)],
+        ..seen.clone()
+    };
+    assert!(changes(&seen, &by_card, "Cash").is_some(), "another way");
+    let just_cash = PayoutFields {
+        legs: vec![leg("Cash", 5_000)],
+        ..seen.clone()
+    };
+    assert_eq!(changes(&seen, &just_cash, "Cash"), None, "cash is cash");
 }

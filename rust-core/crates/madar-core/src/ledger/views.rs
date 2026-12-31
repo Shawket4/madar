@@ -73,6 +73,36 @@ fn create_state(conn: &Connection, key: &str) -> CoreResult<Option<&'static str>
     Ok(status.map(|s| if s == "dead" { "failed" } else { "queued" }))
 }
 
+/// The sale's create or settle has not landed yet.
+pub(crate) fn is_unsent(conn: &Connection, okey: &str) -> CoreResult<bool> {
+    Ok(create_state(conn, okey)?.is_some())
+}
+
+/// How a sale's status reads. Items voided until nothing was left make it
+/// Voided: the server keeps `refunded` for the tills that know no more, and
+/// says it apart. Until it has, the void that took the last of them says so.
+pub(crate) fn shown_status<'a>(conn: &Connection, v: &'a Value, ids: [&str; 2]) -> CoreResult<&'a str> {
+    let status = s(v, "status").unwrap_or("completed");
+    if s(v, "all_voided_at").is_some() {
+        return Ok("voided");
+    }
+    if status != "refunded" && i(v, "total_amount") > 0 {
+        return Ok(status);
+    }
+    let (whole, others): (i64, i64) = conn
+        .prepare_cached(
+            "SELECT COALESCE(SUM(json_extract(raw,'$.whole') IS 1),0),
+                    COALESCE(SUM(json_extract(raw,'$.kind') IS NOT 'void'),0)
+               FROM ledger_refunds WHERE order_id IN (?1, ?2)",
+        )?
+        .query_row(ids, |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(if whole > 0 && others == 0 {
+        "voided"
+    } else {
+        status
+    })
+}
+
 fn order_summary(
     conn: &Connection,
     okey: &str,
@@ -80,7 +110,7 @@ fn order_summary(
     v: &Value,
 ) -> CoreResult<OrderSummaryView> {
     let unsent = create_state(conn, okey)?;
-    let status = s(v, "status").unwrap_or("completed");
+    let status = shown_status(conn, v, [server_id.as_deref().unwrap_or(okey), okey])?;
     let order_number = v.get("order_number").and_then(Value::as_i64);
     Ok(OrderSummaryView {
         // A synced sale is named by its server id (void, refund and detail take
@@ -190,18 +220,24 @@ pub(crate) fn unsent_orders(store: &Store) -> CoreResult<Vec<OrderSummaryView>> 
 
 /// A till's drawer movements, oldest first (the order the report prints).
 pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<CashMovementView>> {
+    let cash = crate::giveback::cash_name(store);
     store.with_conn(|c| {
-        let mut st = c.prepare("SELECT ckey, raw FROM ledger_cash WHERE till_id=?1")?;
-        let rows: Vec<(String, String)> = st
-            .query_map([till_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        // The cash first: it names a pay-out that went by several ways.
+        let mut st = c.prepare(
+            "SELECT ckey, raw, 1 FROM ledger_cash WHERE till_id=?1
+             UNION ALL SELECT pkey, raw, 0 FROM ledger_method_payouts WHERE till_id=?1
+             ORDER BY 3 DESC, 1",
+        )?;
+        let rows: Vec<(String, String, bool)> = st
+            .query_map([till_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<Result<Vec<_>, _>>()?;
-        let mut out: Vec<CashMovementView> = rows
+        let rows = rows
             .into_iter()
-            .map(|(ckey, raw)| {
+            .map(|(ckey, raw, is_cash)| {
                 let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
                 let amount = i(&v, "amount");
                 let (payout_type, payout_item_name) = crate::pay_out::current_label(c, &v);
-                CashMovementView {
+                let line = CashMovementView {
                     // The client_ref (the key) is the movement's identity across
                     // the boundary, as `till::cash_movement_view` has it.
                     id: ckey,
@@ -213,9 +249,13 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
                     payout_type,
                     payout_item_name,
                     payout: None,
-                }
+                    cash_minor: if is_cash { amount } else { 0 },
+                    legs: Vec::new(),
+                };
+                (v, line)
             })
             .collect();
+        let mut out = crate::giveback::together(rows, &cash);
         out.sort_by(|a, b| {
             let ta = madar_time::wire::parse_rfc3339(&a.created_at);
             let tb = madar_time::wire::parse_rfc3339(&b.created_at);
@@ -357,9 +397,21 @@ pub(crate) fn till_report_rows(
         total_payments_minor: f.total_payments,
         net_payments_minor: f.net_payments,
         voided_amount_minor: f.voided_amount,
-        refunds_issued_minor: f.refunds_issued_amount,
-        refunds_issued_cash_minor: f.refunds_issued_cash,
-        refunds_issued_count: f.refunds_issued_count,
+        refunds_issued_minor: f.refunds_issued_amount - f.voids_issued_amount,
+        refunds_issued_cash_minor: f.refunds_issued_cash - f.voids_issued_cash,
+        refunds_issued_count: f.refunds_issued_count - f.voids_issued_count,
+        voids_issued_minor: f.voids_issued_amount,
+        voids_issued_cash_minor: f.voids_issued_cash,
+        voids_issued_count: f.voids_issued_count,
+        payouts_other: f
+            .payouts_by_method
+            .iter()
+            .filter(|p| !p.is_cash && p.amount != 0)
+            .map(|p| crate::giveback::MoneyLeg {
+                method: p.method.clone(),
+                amount_minor: p.amount,
+            })
+            .collect(),
         cash_in_refunded_sales_minor: f.cash_in_refunded_sales,
         cash_tips_minor: f.cash_tips,
         total_tax_minor: f.total_tax,
@@ -379,7 +431,13 @@ pub(crate) fn till_report_rows(
                 total_minor: p.total,
             })
             .collect(),
-        cash_movements: f
+        cash_movements: if f.payouts_by_method.iter().any(|p| !p.is_cash) {
+            // Some of what went out was not cash: one line for each pay-out.
+            cash_movements(store, till_id)?
+                .into_iter()
+                .map(TillReportCashLine::from)
+                .collect()
+        } else { f
             .cash_movements
             .iter()
             .map(|m| {
@@ -394,9 +452,11 @@ pub(crate) fn till_report_rows(
                     created_at: m.created_at.clone(),
                     payout_type,
                     payout_item_name,
+                    cash_minor: m.amount,
+                    legs: Vec::new(),
                 }
             })
-            .collect(),
+            .collect() },
         // Computed HERE, from the rows: never the server's figures. A report the
         // server produced is served by the caller instead (`server_authority`).
         from_server: false,
@@ -496,7 +556,7 @@ pub(crate) fn tills(store: &Store, branch: &str) -> CoreResult<Vec<TillSummaryVi
     })
 }
 
-fn refund_view(
+pub(crate) fn refund_view(
     conn: &Connection,
     rkey: &str,
     server_id: Option<String>,
@@ -529,7 +589,11 @@ fn refund_view(
                     .collect()
             })
             .unwrap_or_default(),
-        queued: op_state(conn, T_REFUND, rkey)?.is_some(),
+        // The other ways of an act wait with its first.
+        queued: super::is_protected(conn, T_REFUND, rkey)?,
+        kind: s(v, "kind").unwrap_or("refund").to_string(),
+        act_id: s(v, "act_id").map(str::to_string),
+        tip_minor: i(v, "tip_amount"),
     })
 }
 
@@ -552,6 +616,15 @@ fn refunds_where(conn: &Connection, clause: &str, arg: &str) -> CoreResult<Vec<R
     Ok(out)
 }
 
+/// How often money went back: several ways at once are one.
+fn acts(refunds: &[RefundView]) -> i64 {
+    let of: std::collections::HashSet<&str> = refunds
+        .iter()
+        .map(|r| r.act_id.as_deref().unwrap_or(&r.id))
+        .collect();
+    of.len() as i64
+}
+
 /// Everything given back from a till's drawer.
 fn issued_instant(r: &RefundView) -> i64 {
     // chrono's `timestamp_micros()`: whole microseconds, rounded down.
@@ -567,7 +640,7 @@ pub(crate) fn till_refunds(store: &Store, till_id: &str) -> CoreResult<TillRefun
         refunds.sort_by_key(|r| std::cmp::Reverse(issued_instant(r)));
         Ok(TillRefundsView {
             till_id: till_id.to_string(),
-            refund_count: refunds.len() as i64,
+            refund_count: acts(&refunds),
             refunded_minor: refunds.iter().map(|r| r.amount_minor).sum(),
             refunded_cash_minor: refunds
                 .iter()
@@ -603,11 +676,12 @@ pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<
         }
         // Oldest first, as the server lists one sale's refunds.
         refunds.sort_by_key(issued_instant);
-        let refunded: i64 = refunds.iter().map(|r| r.amount_minor).sum();
+        // A tip given back is not of the sale's total.
+        let refunded: i64 = refunds.iter().map(|r| r.amount_minor - r.tip_minor).sum();
         let total = i(&v, "total_amount");
         Ok(Some(OrderRefundsView {
+            order_status: shown_status(c, &v, [&server, &okey])?.to_string(),
             order_id: server,
-            order_status: s(&v, "status").unwrap_or("completed").to_string(),
             total_minor: total,
             refunded_minor: refunded,
             refunded_cash_minor: refunds
@@ -627,7 +701,7 @@ pub(crate) fn order_full(
     store: &Store,
     order_id: &str,
 ) -> CoreResult<Option<madar_api::models::OrderFull>> {
-    let (detail, row): (Option<String>, Option<(Option<String>, String)>) =
+    let (detail, row, voided): (Option<String>, Option<(Option<String>, String)>, bool) =
         store.with_conn(|c| {
             let detail = c
                 .query_row(
@@ -636,14 +710,27 @@ pub(crate) fn order_full(
                     |r| r.get(0),
                 )
                 .optional()?;
-            let row = c
-            .query_row(
-                "SELECT server_id, raw FROM ledger_orders WHERE server_id=?1 OR okey=?1 LIMIT 1",
-                [order_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-            Ok((detail, row))
+            let row: Option<(Option<String>, String, String, String)> = c
+                .query_row(
+                    &format!(
+                        "SELECT o.server_id, o.raw, o.okey, {} FROM ledger_orders o
+                          WHERE o.server_id=?1 OR o.okey=?1 LIMIT 1",
+                        super::ORDER_STATUS
+                    ),
+                    [order_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()?;
+            let mut voided = false;
+            if let Some((sid, raw, okey, status)) = &row {
+                let mut v: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
+                if status == "refunded" {
+                    v["status"] = json!(status);
+                    let sid = sid.as_deref().unwrap_or(okey);
+                    voided = shown_status(c, &v, [sid, okey])? == "voided";
+                }
+            }
+            Ok((detail, row.map(|(sid, raw, ..)| (sid, raw)), voided))
         })?;
     if let Some(raw) = detail {
         let mut v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
@@ -656,13 +743,18 @@ pub(crate) fn order_full(
             for k in ["status", "voided_at", "void_reason", "void_note"] {
                 v[k] = row[k].clone();
             }
+        } else if voided {
+            v["status"] = json!("voided");
         }
         if let Some(full) = decode_order_full(&v) {
             return Ok(Some(full));
         }
     }
     if let Some((Some(_server_id), raw)) = row {
-        let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        let mut v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        if voided {
+            v["status"] = json!("voided");
+        }
         if v.get("items")
             .and_then(Value::as_array)
             .map(|a| !a.is_empty())
@@ -775,7 +867,8 @@ pub(crate) fn newest_seq(store: &Store, till_id: &str) -> CoreResult<i64> {
                 SELECT COALESCE(MAX(srv_seq),0) m FROM ledger_tills WHERE id=?1
                 UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_orders WHERE till_id=?1
                 UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_cash WHERE till_id=?1
-                UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_refunds WHERE till_id=?1)",
+                UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_refunds WHERE till_id=?1
+                UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_method_payouts WHERE till_id=?1)",
             [till_id],
             |r| r.get(0),
         )?)
@@ -813,7 +906,8 @@ pub(crate) fn server_authority(
                 SELECT COALESCE(MAX(srv_seq),0) m FROM ledger_tills WHERE id=?1
                 UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_orders WHERE till_id=?1
                 UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_cash WHERE till_id=?1
-                UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_refunds WHERE till_id=?1)",
+                UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_refunds WHERE till_id=?1
+                UNION ALL SELECT COALESCE(MAX(srv_seq),0) FROM ledger_method_payouts WHERE till_id=?1)",
             [till_id],
             |r| r.get(0),
         )?;

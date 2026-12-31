@@ -256,12 +256,21 @@ pub struct CashMovementView {
     /// (`crate::payout_fix`); `None` for any other movement.
     #[serde(skip)]
     pub payout: Option<crate::payout_fix::PayoutStateView>,
+    /// The cash of it; all of it unless [`Self::legs`] says otherwise.
+    #[serde(default)]
+    pub cash_minor: i64,
+    /// The ways a pay-out went when it was not cash alone; empty when it was.
+    #[serde(default)]
+    pub legs: Vec<crate::giveback::MoneyLeg>,
 }
 
 /// A pay-out's label as the sheet picked it (`crate::pay_out`): the type, and
 /// for a stock purchase the item's id and (when the feed knows it) name.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PayOutLabel {
+    /// The sheet's own name for this one press, so that pressed twice it is
+    /// one movement.
+    pub named: Option<uuid::Uuid>,
     pub payout_type: Option<String>,
     pub item: Option<(String, Option<String>)>,
 }
@@ -409,6 +418,13 @@ pub struct TillReportView {
     pub refunds_issued_minor: i64,
     pub refunds_issued_cash_minor: i64,
     pub refunds_issued_count: i64,
+    /// Items voided on paid sales, out of this drawer: as the refunds above,
+    /// and not in them.
+    pub voids_issued_minor: i64,
+    pub voids_issued_cash_minor: i64,
+    pub voids_issued_count: i64,
+    /// Paid out of this till by ways that are not cash, positive, by way.
+    pub payouts_other: Vec<crate::giveback::MoneyLeg>,
     /// Cash taken on this shift's sales that were later fully refunded. The
     /// payment lines leave those sales out — they are revenue, and the sale
     /// was undone — but the notes DID go into the drawer, so expected cash
@@ -494,6 +510,98 @@ pub struct TillReportCashLine {
     /// How a pay-out stands and whether it may be fixed here
     /// (`crate::payout_fix`); `None` for any other movement.
     pub payout: Option<crate::payout_fix::PayoutStateView>,
+    /// The cash of it; all of it unless [`Self::legs`] says otherwise.
+    pub cash_minor: i64,
+    /// The ways a pay-out went when it was not cash alone; empty when it was.
+    pub legs: Vec<crate::giveback::MoneyLeg>,
+}
+
+impl From<CashMovementView> for TillReportCashLine {
+    fn from(m: CashMovementView) -> Self {
+        TillReportCashLine {
+            id: m.id,
+            amount_minor: m.amount_minor,
+            note: m.note,
+            moved_by_name: m.moved_by_name,
+            created_at: m.created_at,
+            payout_type: m.payout_type,
+            payout_item_name: m.payout_item_name,
+            payout: m.payout,
+            cash_minor: m.cash_minor,
+            legs: m.legs,
+        }
+    }
+}
+
+/// A server report's movements: a pay-out that went by several ways is one line.
+fn report_movements(report: &models::TillReportResponse) -> Vec<TillReportCashLine> {
+    let cash = report
+        .payment_summary
+        .iter()
+        .find(|p| p.is_cash)
+        .map_or("cash", |p| &p.payment_method);
+    let others = report.method_payouts.iter().flatten();
+    let row = |act: Option<String>, kind: &str, at: &str, method: Option<&str>, amount: i64| {
+        serde_json::json!({
+            "act_id": act, "kind": kind, "created_at": at, "method": method, "amount": amount,
+        })
+    };
+    let lines = report
+        .cash_movements
+        .iter()
+            .map(|m| TillReportCashLine {
+                id: m.id.to_string(),
+                payout: None,
+                cash_minor: m.amount,
+                legs: Vec::new(),
+                amount_minor: m.amount,
+                note: m.note.clone(),
+                moved_by_name: m.moved_by_name.clone(),
+                created_at: m.created_at.rfc3339_own(),
+                payout_type: m
+                    .payout_type
+                    .clone()
+                    .flatten()
+                    .filter(|t| PAYOUT_TYPES.contains(&t.as_str())),
+                payout_item_name: m
+                    .payout_item_name
+                    .clone()
+                    .flatten()
+                    .filter(|n| !n.trim().is_empty()),
+            })
+        .collect::<Vec<_>>();
+    let mut rows: Vec<(serde_json::Value, TillReportCashLine)> = report
+        .cash_movements
+        .iter()
+        .zip(lines)
+        .map(|(m, line)| {
+            let act = m.act_id.flatten().map(|a| a.to_string());
+            let kind = m.kind.to_string();
+            (row(act, &kind, &line.created_at, None, m.amount), line)
+        })
+        .collect();
+    rows.extend(others.map(|m| {
+        let at = m.created_at.rfc3339_own();
+        let line = TillReportCashLine {
+            id: m.id.to_string(),
+            amount_minor: m.amount,
+            note: m.note.clone(),
+            moved_by_name: m.moved_by_name.clone(),
+            created_at: at.clone(),
+            payout_type: m.payout_type.clone().flatten().map(|t| t.to_string()),
+            payout_item_name: m.payout_item_name.clone().flatten(),
+            payout: None,
+            cash_minor: 0,
+            legs: Vec::new(),
+        };
+        let act = Some(m.act_id.to_string());
+        (row(act, &m.kind, &at, Some(&m.method), m.amount), line)
+    }));
+    let mut out = crate::giveback::together(rows, cash);
+    if report.method_payouts.iter().flatten().next().is_some() {
+        out.sort_by_cached_key(|l| madar_time::wire::parse_rfc3339(&l.created_at));
+    }
+    out
 }
 
 /// Project the server report, adding still-queued cash sales to expected cash.
@@ -524,9 +632,26 @@ pub(crate) fn report_view(
         voided_amount_minor: report.voided_amount,
         // `#[serde(default)]` on the wire: a server older than refunds simply
         // reports nothing given back, which is what it means.
-        refunds_issued_minor: report.refunds_issued_amount.unwrap_or(0),
-        refunds_issued_cash_minor: report.refunds_issued_cash.unwrap_or(0),
-        refunds_issued_count: report.refunds_issued_count.unwrap_or(0),
+        // The voids by line are in them there, for the tills that know no more.
+        refunds_issued_minor: report.refunds_issued_amount.unwrap_or(0)
+            - report.voids_issued_amount.unwrap_or(0),
+        refunds_issued_cash_minor: report.refunds_issued_cash.unwrap_or(0)
+            - report.voids_issued_cash.unwrap_or(0),
+        refunds_issued_count: report.refunds_issued_count.unwrap_or(0)
+            - report.voids_issued_count.unwrap_or(0),
+        voids_issued_minor: report.voids_issued_amount.unwrap_or(0),
+        voids_issued_cash_minor: report.voids_issued_cash.unwrap_or(0),
+        voids_issued_count: report.voids_issued_count.unwrap_or(0),
+        payouts_other: report
+            .payouts_by_method
+            .iter()
+            .flatten()
+            .filter(|p| !p.is_cash && p.amount != 0)
+            .map(|p| crate::giveback::MoneyLeg {
+                method: p.method.clone(),
+                amount_minor: p.amount,
+            })
+            .collect(),
         cash_in_refunded_sales_minor: report.cash_in_refunded_sales.unwrap_or(0),
         cash_tips_minor: report.cash_tips,
         total_tax_minor: report.total_tax.unwrap_or(0),
@@ -546,28 +671,7 @@ pub(crate) fn report_view(
                 total_minor: p.total,
             })
             .collect(),
-        cash_movements: report
-            .cash_movements
-            .iter()
-            .map(|m| TillReportCashLine {
-                id: m.id.to_string(),
-                payout: None,
-                amount_minor: m.amount,
-                note: m.note.clone(),
-                moved_by_name: m.moved_by_name.clone(),
-                created_at: m.created_at.rfc3339_own(),
-                payout_type: m
-                    .payout_type
-                    .clone()
-                    .flatten()
-                    .filter(|t| PAYOUT_TYPES.contains(&t.as_str())),
-                payout_item_name: m
-                    .payout_item_name
-                    .clone()
-                    .flatten()
-                    .filter(|n| !n.trim().is_empty()),
-            })
-            .collect(),
+        cash_movements: report_movements(report),
         from_server: true,
         device_code: shift
             .device_code
@@ -641,14 +745,14 @@ pub(crate) fn cached_report_view(
     view.cash_in_minor = view
         .cash_movements
         .iter()
-        .filter(|m| m.amount_minor > 0)
-        .map(|m| m.amount_minor)
+        .filter(|m| m.cash_minor > 0)
+        .map(|m| m.cash_minor)
         .sum();
     view.cash_out_minor = view
         .cash_movements
         .iter()
-        .filter(|m| m.amount_minor < 0)
-        .map(|m| -m.amount_minor)
+        .filter(|m| m.cash_minor < 0)
+        .map(|m| -m.cash_minor)
         .sum();
     view.cash_movements_net_minor = view.cash_in_minor - view.cash_out_minor;
     view
@@ -2148,6 +2252,8 @@ mod tests {
                 id: String::new(),
                 payout: None,
                 amount_minor: 1500,
+                cash_minor: 1500,
+                legs: vec![],
                 note: "pay-in".into(),
                 moved_by_name: "Ali".into(),
                 created_at: "2026-09-06T10:00:00Z".into(),
@@ -2158,6 +2264,8 @@ mod tests {
                 id: String::new(),
                 payout: None,
                 amount_minor: -500,
+                cash_minor: -500,
+                legs: vec![],
                 note: "pay-out".into(),
                 moved_by_name: "Ali".into(),
                 created_at: "2026-09-06T11:00:00Z".into(),
@@ -2318,6 +2426,8 @@ mod tests {
             payout_type: None,
             payout_item_name: None,
             payout: None,
+            cash_minor: amt,
+            legs: vec![],
         };
         // 'ref-1' synced (server row id == client_ref) AND still queued → must dedup.
         let server = vec![view("ref-1", 100)];

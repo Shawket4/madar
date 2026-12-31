@@ -366,7 +366,8 @@ pub(crate) fn op_key(envelope: &Value) -> Option<String> {
     // A customer's create is one per customer (its client-minted id), an edit
     // one per edit: without these every create keyed as one event, and a
     // peer that had heard one customer dropped the next as already heard.
-    if op == "create_customer" {
+    // An act by several ways of paying is one per act.
+    if op == "create_customer" || op == crate::giveback::VOID_LINES || op == crate::giveback::PAY_OUT {
         let id = envelope
             .get("request")
             .and_then(|r| r.get("id"))
@@ -736,6 +737,12 @@ pub(crate) fn rows_page(
             "refund",
             "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
         ),
+        (
+            "ledger_method_payouts",
+            "pkey",
+            "method_payout",
+            "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        ),
     ] {
         // The server's version of the row (`srv_raw` while a local op holds
         // it), or a peer's newer one at the seq the peer claimed (round 2:
@@ -848,7 +855,7 @@ pub(crate) fn author_and_cell(ty: &str, v: &Value) -> Option<(String, &'static s
         }
         crate::ledger::T_ORDER => s("teller_id").map(|a| (a, "orders:create")),
         crate::ledger::T_REFUND => s("issued_by").map(|a| (a, "refunds:create")),
-        crate::ledger::T_CASH => s("moved_by").map(|a| (a, "tills:update")),
+        crate::ledger::T_CASH | crate::ledger::T_PAYOUT => s("moved_by").map(|a| (a, "tills:update")),
         crate::ledger::T_TILL => s("teller_id").map(|a| (a, "tills:create")),
         _ => None,
     }
@@ -1252,6 +1259,12 @@ pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) ->
             "ledger_refunds",
             "rkey",
             "refund",
+            "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        ),
+        (
+            "ledger_method_payouts",
+            "pkey",
+            "method_payout",
             "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
         ),
         ("ledger_tills", "id", "till", "branch_id=?1"),

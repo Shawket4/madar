@@ -79,7 +79,7 @@ pub fn table_for_sync_type(ty: &str) -> &'static str {
     match ty {
         "till" => TILLS,
         "order" => ORDERS,
-        "cash_movement" => CASH_MOVEMENTS,
+        "cash_movement" | "method_payout" => CASH_MOVEMENTS,
         "refund" => REFUNDS,
         "open_ticket" => OPEN_TICKETS,
         "kitchen_ticket" => KITCHEN,
@@ -108,8 +108,10 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "void_order" => &[ORDERS, TILLS, CUSTOMERS][..],
         "order_flow_event" => &[ORDER_FLOW][..],
         // A refund changes what the customer it names spent.
-        "refund_order" => &[REFUNDS, ORDERS, TILLS, CUSTOMERS][..],
-        "cash_movement" => &[CASH_MOVEMENTS, TILLS][..],
+        "refund_order" | crate::giveback::REFUND_SPLIT | crate::giveback::VOID_LINES => {
+            &[REFUNDS, ORDERS, TILLS, CUSTOMERS][..]
+        }
+        "cash_movement" | crate::giveback::PAY_OUT => &[CASH_MOVEMENTS, TILLS][..],
         "spot_report_view" | "drawer_opened" => &[TILLS][..],
         // The pool count lives on the order screen, beside the cart it is spent from.
         "record_staff_drink" => &[ORDERS][..],
@@ -163,6 +165,8 @@ pub fn lan_mirror_tables(inner_op: &str) -> Vec<&'static str> {
             | "create_order"
             | "void_order"
             | "refund_order"
+            | crate::giveback::REFUND_SPLIT
+            | crate::giveback::VOID_LINES
             | "settle_open_ticket"
             | "attach_customer"
     ) {

@@ -198,9 +198,9 @@ pub(crate) fn resume_interrupted_wipe(store: &Store, db_path: &str) -> bool {
 fn noun_of(op_type: &str) -> &'static str {
     match op_type {
         "create_order" | "settle_open_ticket" => "sale",
-        "refund_order" => "refund",
-        "void_order" | "void_ticket" | "void_ticket_line" => "void",
-        "cash_movement" | "spot_report_view" => "cash",
+        "refund_order" | crate::giveback::REFUND_SPLIT => "refund",
+        "void_order" | "void_ticket" | "void_ticket_line" | crate::giveback::VOID_LINES => "void",
+        "cash_movement" | "spot_report_view" | crate::giveback::PAY_OUT => "cash",
         "open_till" | "close_till" | "open_shift" | "close_shift" | "force_close_till" => "till",
         _ => "change",
     }

@@ -456,6 +456,36 @@ pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> C
     Ok(seq)
 }
 
+/// Queue an act by several ways of paying and every row of it, `(type, row)`:
+/// all of them or none.
+pub(crate) fn commit_act(
+    tx: &Connection,
+    op: &NewOutboxOp,
+    rows: &[(String, Value)],
+) -> CoreResult<i64> {
+    let seq = enqueue_on(tx, op)?;
+    write_act(tx, act_of(op), rows)?;
+    Ok(seq)
+}
+
+/// The act an op by several ways is, whoever queued it.
+fn act_of(op: &NewOutboxOp) -> &str {
+    op.entity_id
+        .as_deref()
+        .map_or("", |k| k.split(':').next().unwrap_or(k))
+}
+
+fn write_act(tx: &Connection, act: &str, rows: &[(String, Value)]) -> CoreResult<()> {
+    for (ty, row) in rows {
+        let key = crate::giveback::row_key(ty, act, row);
+        // Heard of late: the server's own row is here.
+        if stored(tx, ty, &key)?.is_none() {
+            write_row(tx, ty, &key, row, Origin::Local, None)?;
+        }
+    }
+    Ok(())
+}
+
 /// Queue a till open and the till's row.
 pub(crate) fn commit_open_till(
     tx: &Connection,
@@ -559,6 +589,10 @@ pub(crate) fn discard(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> 
             write_row(conn, ty, key, server, Origin::Feed(p.srv_seq), None)?;
         }
         (None, "local") if !p.acked && p.srv_seq == 0 => {
+            // The other ways an act went by go with it.
+            for (ty, key) in super::siblings(conn, ty, key)? {
+                super::delete_row(conn, ty, &key)?;
+            }
             super::delete_row(conn, ty, key)?;
         }
         _ => {}

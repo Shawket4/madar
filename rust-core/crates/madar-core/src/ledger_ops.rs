@@ -367,13 +367,21 @@ impl MadarCore {
             .store
             .list_active_for_till(till_id)?
             .into_iter()
-            .filter(|i| i.op_type == "cash_movement" && i.status != "dead")
+            .filter(|i| i.status != "dead")
             .filter_map(|i| {
+                if i.op_type == crate::giveback::PAY_OUT {
+                    return self.queued_pay_out(&i, &teller);
+                }
+                if i.op_type != "cash_movement" {
+                    return None;
+                }
                 serde_json::from_str::<till::CashMovementCommand>(&i.payload)
                     .ok()
                     .map(|cmd| till::TillReportCashLine {
                         id: i.id.clone(),
                         payout: None,
+                        cash_minor: cmd.request.amount,
+                        legs: Vec::new(),
                         amount_minor: cmd.request.amount,
                         note: cmd.request.note,
                         moved_by_name: teller.clone(),
@@ -515,7 +523,7 @@ impl MadarCore {
         order_id: String,
     ) -> Result<orders::OrderRefundsView, CoreError> {
         if let Some(v) = views::order_refunds(&self.store, &order_id)? {
-            return Ok(v);
+            return Ok(self.combos_whole(v));
         }
         if !self.online() {
             return Err(CoreError::Offline {
@@ -529,7 +537,20 @@ impl MadarCore {
             refunds_api::ListOrderRefundsParams { order_id },
         ))
         .await?;
-        Ok(self.with_pending_refunds(orders::order_refunds_view(&r)))
+        Ok(self.combos_whole(self.with_pending_refunds(orders::order_refunds_view(&r))))
+    }
+
+    /// The server books a combo's units as its header for nothing and each part
+    /// for its share; here it is one line again, as it was sold.
+    fn combos_whole(&self, mut v: orders::OrderRefundsView) -> orders::OrderRefundsView {
+        if v.refunds.iter().any(|r| r.lines.len() > 1) {
+            if let Ok(Some(full)) = views::order_full(&self.store, &v.order_id) {
+                for r in &mut v.refunds {
+                    orders::combos_in_one(&full, &mut r.lines);
+                }
+            }
+        }
+        v
     }
 
     /// The sale's lines and how many units of each may still be refunded —

@@ -6,6 +6,7 @@ use flutter_rust_bridge::frb;
 
 use crate::api::approvals::ApprovalView;
 use crate::api::bridge::MadarBridge;
+use crate::api::giveback::MoneyLeg;
 use crate::api::error::MadarError;
 use crate::api::orders::OrderSummaryView;
 use crate::api::types::TillView;
@@ -74,6 +75,10 @@ pub struct _CashMovementView {
     /// How a pay-out stands and whether it may be fixed here; none for any
     /// other movement.
     pub payout: Option<PayoutStateView>,
+    /// The cash of it.
+    pub cash_minor: i64,
+    /// The ways it went when it was not cash alone; empty when it was.
+    pub legs: Vec<MoneyLeg>,
 }
 
 pub use madar_core::payout_fix::{
@@ -88,6 +93,8 @@ pub struct _PayoutFields {
     pub payout_item_id: Option<String>,
     pub payout_item_name: Option<String>,
     pub note: String,
+    /// The ways it went when it was not cash alone; empty when it was.
+    pub legs: Vec<MoneyLeg>,
 }
 
 /// A listed pay-out as it stands, and whether this person may fix it now.
@@ -194,6 +201,10 @@ pub struct _TillReportCashLine {
     pub payout_item_name: Option<String>,
     /// How a pay-out stands and whether it may be fixed here.
     pub payout: Option<PayoutStateView>,
+    /// The cash of it.
+    pub cash_minor: i64,
+    /// The ways it went when it was not cash alone; empty when it was.
+    pub legs: Vec<MoneyLeg>,
 }
 
 /// The till report (Z report / close figures).
@@ -216,6 +227,12 @@ pub struct _TillReportView {
     pub refunds_issued_minor: i64,
     pub refunds_issued_cash_minor: i64,
     pub refunds_issued_count: i64,
+    /// Items voided on paid sales, out of this drawer; not in the refunds.
+    pub voids_issued_minor: i64,
+    pub voids_issued_cash_minor: i64,
+    pub voids_issued_count: i64,
+    /// Paid out of this till by ways that are not cash, by way.
+    pub payouts_other: Vec<MoneyLeg>,
     pub cash_in_refunded_sales_minor: i64,
     /// Cash tips: in expected cash, never in the payment lines.
     pub cash_tips_minor: i64,

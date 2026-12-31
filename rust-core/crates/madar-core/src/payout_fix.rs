@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::error::{CoreError, CoreResult};
+use crate::giveback::MoneyLeg;
 use crate::ledger::{self, b, i, s, Origin, T_CASH};
 use crate::store::Store;
 use crate::{attempts, i18n, till, MadarCore};
@@ -44,12 +45,14 @@ pub(crate) const NEEDS_CONNECTION: &str = "fixing a pay-out needs a connection";
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PayoutFields {
-    /// The cash that left the drawer: positive.
+    /// All that was paid out: positive.
     pub amount_minor: i64,
     pub payout_type: Option<String>,
     pub payout_item_id: Option<String>,
     pub payout_item_name: Option<String>,
     pub note: String,
+    /// The ways it went, when it was not cash alone; empty when it was.
+    pub legs: Vec<MoneyLeg>,
 }
 
 /// A listed pay-out as it stands: struck through or not, and whether this
@@ -176,14 +179,30 @@ impl Kept {
 
 /// Only what the person changed, against what they saw. `None` when nothing
 /// did, or when what they typed can't be sent (no amount, an emptied note).
-fn changes(seen: &PayoutFields, want: &PayoutFields) -> Option<Value> {
+fn changes(seen: &PayoutFields, want: &PayoutFields, cash: &str) -> Option<Value> {
     let (was, note) = (seen.note.trim(), want.note.trim());
     if want.amount_minor <= 0 || (note.is_empty() && !was.is_empty()) {
         return None;
     }
     let mut out = serde_json::Map::new();
-    if want.amount_minor != seen.amount_minor {
-        out.insert("amount".into(), json!(want.amount_minor));
+    if seen.legs.is_empty() && want.legs.is_empty() {
+        if want.amount_minor != seen.amount_minor {
+            out.insert("amount".into(), json!(want.amount_minor));
+        }
+    } else {
+        // The amount and the ways it went are changed together.
+        let legs = ways(want, cash);
+        if legs.iter().any(|l| l.1 <= 0)
+            || legs.iter().map(|l| l.1).sum::<i64>() != want.amount_minor
+        {
+            return None;
+        }
+        if legs != ways(seen, cash) {
+            let legs = legs
+                .iter()
+                .map(|(m, a)| json!({ "method": m, "amount": a }));
+            out.insert("legs".into(), legs.collect());
+        }
     }
     if want.payout_type != seen.payout_type {
         out.insert("payout_type".into(), json!(want.payout_type));
@@ -198,6 +217,20 @@ fn changes(seen: &PayoutFields, want: &PayoutFields) -> Option<Value> {
         out.insert("note".into(), json!(note));
     }
     (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// The ways a pay-out went, in one order.
+fn ways(f: &PayoutFields, cash: &str) -> Vec<(String, i64)> {
+    if f.legs.is_empty() {
+        return vec![(cash.to_string(), f.amount_minor)];
+    }
+    let mut out: Vec<_> = f
+        .legs
+        .iter()
+        .map(|l| (l.method.clone(), l.amount_minor))
+        .collect();
+    out.sort();
+    out
 }
 
 /// A refusal that means what is on screen is old.
@@ -222,8 +255,13 @@ struct Rows {
 impl Rows {
     fn load(store: &Store, till_id: &str) -> CoreResult<Rows> {
         store.with_conn(|c| {
+            // Its cash first, then what went by other ways.
             let rows = c
-                .prepare("SELECT ckey, server_id, raw FROM ledger_cash WHERE till_id=?1")?
+                .prepare(
+                    "SELECT ckey, server_id, raw FROM ledger_cash WHERE till_id=?1
+                     UNION ALL
+                     SELECT pkey, server_id, raw FROM ledger_method_payouts WHERE till_id=?1",
+                )?
                 .query_map([till_id], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
@@ -271,9 +309,58 @@ pub(crate) struct Lens {
     /// The answer on this till, and whether it was given to who is signed in.
     said: HashMap<String, Said>,
     mine: bool,
+    /// What the shop calls its cash.
+    cash: String,
+    user_id: Option<String>,
+    /// May close another's till: whoever may, may fix another's pay-out.
+    manager: bool,
+}
+
+/// Written at one moment of one pay-out: the parts of it that stand together.
+fn is_part(a: &Value, b: &Value) -> bool {
+    s(a, "act_id").is_some()
+        && ["act_id", "kind", "created_at"]
+            .iter()
+            .all(|k| a.get(*k) == b.get(*k))
 }
 
 impl Lens {
+    /// The row of `id`, and every part of the pay-out it is of.
+    fn parts(&self, id: &str) -> Vec<&Value> {
+        let said = self.said.get(id).map(|x| &x.row);
+        let Some(row) = self.rows.find(id).map(|(_, _, v)| v).or(said) else {
+            return Vec::new();
+        };
+        let mut out = vec![row];
+        let held = self.rows.rows.iter().map(|(_, _, v)| v);
+        let said = self.said.values().map(|x| &x.row);
+        let others: Vec<&Value> = if self.rows.rows.is_empty() {
+            said.collect()
+        } else {
+            held.collect()
+        };
+        out.extend(
+            others
+                .into_iter()
+                .filter(|v| !std::ptr::eq(*v, row) && is_part(v, row)),
+        );
+        out
+    }
+
+    /// The ways the pay-out of `id` went; empty when it was cash alone.
+    fn legs(&self, parts: &[&Value]) -> Vec<MoneyLeg> {
+        if parts.iter().all(|v| s(v, "method").is_none()) {
+            return Vec::new();
+        }
+        parts
+            .iter()
+            .map(|v| MoneyLeg {
+                method: s(v, "method").unwrap_or(&self.cash).to_string(),
+                amount_minor: i(v, "amount").abs(),
+            })
+            .collect()
+    }
+
     /// The state of the movement `id` (its key or its server id); `None` for
     /// one that is not a pay-out, or that nothing is known of.
     pub(crate) fn state(&self, store: &Store, id: &str) -> Option<PayoutStateView> {
@@ -301,10 +388,19 @@ impl Lens {
             Some(x) if x.replaced => tr("cash.fix.was_replaced"),
             _ => tr("cash.fix.was_corrected"),
         });
+        let parts = self.parts(id);
+        let legs = self.legs(&parts);
+        // The list of cash movements says nothing of a pay-out that was not cash
+        // alone, so this till goes by the server's own rule.
+        let own = self.rows.open && self.user_id.as_deref() == s(row, "moved_by");
+        let by_rule = (!legs.is_empty()).then_some(own || self.manager);
         let answered = said.filter(|_| self.mine);
-        let may_labels = !struck && answered.is_some_and(|x| x.can_fix_labels);
-        let may_amount = !struck && self.rows.open && answered.is_some_and(|x| x.can_fix_amount);
-        let offer = if struck || !self.supported {
+        let may_labels =
+            !struck && by_rule.unwrap_or_else(|| answered.is_some_and(|x| x.can_fix_labels));
+        let may_amount = !struck
+            && self.rows.open
+            && by_rule.unwrap_or_else(|| answered.is_some_and(|x| x.can_fix_amount));
+        let offer = if struck || !(self.supported || by_rule.is_some()) {
             "none"
         } else if server_id.is_none() {
             "unsent"
@@ -314,7 +410,7 @@ impl Lens {
             } else {
                 "offline"
             }
-        } else if answered.is_none() && !self.reachable && self.rows.open {
+        } else if by_rule.is_none() && answered.is_none() && !self.reachable && self.rows.open {
             // Not asked about yet, and it can't be now.
             "offline"
         } else {
@@ -327,7 +423,8 @@ impl Lens {
             till_id: self.till_id.clone(),
             movement_id: server_id.unwrap_or_default(),
             fields: PayoutFields {
-                amount_minor: i(row, "amount").abs(),
+                amount_minor: parts.iter().map(|v| i(v, "amount").abs()).sum(),
+                legs,
                 payout_item_id: s(row, "payout_item_id").map(str::to_string),
                 payout_type,
                 payout_item_name,
@@ -387,6 +484,9 @@ impl MadarCore {
             reachable: self.fixes_reachable(),
             mine: answer.is_some_and(|a| Some(&a.user_id) == self.signed_in_id().as_ref()),
             said: answer.map(|a| a.rows.clone()).unwrap_or_default(),
+            cash: crate::giveback::cash_name(&self.store),
+            user_id: self.signed_in_id(),
+            manager: self.can("till.force_close".into()),
         })
     }
 
@@ -412,7 +512,8 @@ impl MadarCore {
             let waiting = Rows::load(&self.store, till_id)?
                 .rows
                 .iter()
-                .filter(|(_, _, v)| kind_of(v) == "pay_out")
+                // One that was not cash is not in the list this asks for.
+                .filter(|(_, _, v)| kind_of(v) == "pay_out" && s(v, "method").is_none())
                 .filter_map(|(_, sid, _)| sid.as_ref())
                 .any(|sid| answer.is_none_or(|a| !a.rows.contains_key(sid)));
             if before.supported == Some(false) || !waiting {
@@ -442,10 +543,12 @@ impl MadarCore {
                 // The list is the rows themselves; the report holds them.
                 let rows_of = answer.as_array();
                 let is_report = rows_of.is_none();
-                let list: Vec<Value> = rows_of
+                let mut list: Vec<Value> = rows_of
                     .or_else(|| answer["cash_movements"].as_array())
                     .cloned()
                     .unwrap_or_default();
+                let others = answer.get("method_payouts").and_then(Value::as_array);
+                list.extend(others.into_iter().flatten().cloned());
                 let corrected: std::collections::HashSet<&str> =
                     list.iter().filter_map(|m| s(m, "corrects_id")).collect();
                 let mut said_so = None;
@@ -515,7 +618,7 @@ impl MadarCore {
 
     /// Whether Save has something to send.
     pub fn payout_fix_ready(&self, seen: PayoutFields, want: PayoutFields) -> bool {
-        changes(&seen, &want).is_some()
+        changes(&seen, &want, &crate::giveback::cash_name(&self.store)).is_some()
     }
 
     /// Fix a pay-out: only what changed from what the person `seen` is sent.
@@ -526,7 +629,8 @@ impl MadarCore {
         seen: PayoutFields,
         want: PayoutFields,
     ) -> Result<PayoutFixOutcome, CoreError> {
-        let Some(body) = changes(&seen, &want) else {
+        let cash = crate::giveback::cash_name(&self.store);
+        let Some(body) = changes(&seen, &want, &cash) else {
             return Err(CoreError::Validation {
                 field: String::new(),
                 detail: i18n::tr(&self.current_locale(), "cash.fix.nothing"),
@@ -534,6 +638,9 @@ impl MadarCore {
         };
         if let Some(amount) = body.get("amount").and_then(Value::as_i64) {
             crate::cash_i32(amount, "amount")?;
+        }
+        if body.get("legs").is_some() {
+            crate::cash_i32(want.amount_minor, "amount")?;
         }
         self.send_payout_act(&till_id, &movement_id, body, "cash.fix.saved")
             .await
@@ -558,6 +665,16 @@ impl MadarCore {
             .await
     }
 
+    /// The act a pay-out goes by when it is more than cash, now (`legs`) or
+    /// since it was made; `None` for one that was always cash.
+    fn act_of(&self, till_id: &str, movement_id: &str, legs: bool) -> CoreResult<Option<String>> {
+        let lens = self.payout_lens(till_id)?;
+        let row = lens.parts(movement_id).first().map(|v| (*v).clone());
+        let row = row.unwrap_or(Value::Null);
+        Ok((legs || s(&row, "act_id").is_some())
+            .then(|| crate::giveback::act_of_row(&row, movement_id).to_string()))
+    }
+
     async fn send_payout_act(
         &self,
         till_id: &str,
@@ -572,7 +689,11 @@ impl MadarCore {
         }
         let (cref, _) = attempts::act_ref(&self.store, K_ATTEMPTS, movement_id, &body.to_string())?;
         body["client_ref"] = json!(cref);
-        let path = format!("/tills/{till_id}/cash-movements/{movement_id}/fix");
+        let act = self.act_of(till_id, movement_id, body.get("legs").is_some())?;
+        let path = match &act {
+            Some(act) => format!("/tills/{till_id}/pay-outs/{act}/fix"),
+            None => format!("/tills/{till_id}/cash-movements/{movement_id}/fix"),
+        };
         let sent = self
             .api
             .send_json_raw(reqwest::Method::POST, &path, Some(&body))
@@ -605,9 +726,15 @@ impl MadarCore {
             }
         };
         attempts::settle(&self.store, K_ATTEMPTS, movement_id);
+        if act.is_some() {
+            // Its rows are the server's to write: read them now.
+            self.pull_soon().await;
+            self.store
+                .emit_changes(crate::changes::tables_for_op(crate::giveback::PAY_OUT));
+        }
         // It is done on the server whatever happens here: a device that can't
         // fold the answer reads it from the feed.
-        if let Ok(answer) = serde_json::from_str::<Value>(&text) {
+        else if let Ok(answer) = serde_json::from_str::<Value>(&text) {
             let _ = self.fold_payout_fix(till_id, movement_id, &answer);
         }
         if !crate::ledger::views::till_complete(&self.store, till_id) {
@@ -689,7 +816,10 @@ impl MadarCore {
                 detail: NEEDS_CONNECTION.into(),
             });
         }
-        let path = format!("/tills/{till_id}/cash-movements/{movement_id}/history");
+        let path = match self.act_of(&till_id, &movement_id, false)? {
+            Some(act) => format!("/tills/{till_id}/pay-outs/{act}/history"),
+            None => format!("/tills/{till_id}/cash-movements/{movement_id}/history"),
+        };
         let text = match self.api.send_json(reqwest::Method::GET, &path, None).await {
             Ok(t) => t,
             // The hosts word a bare `Offline` as a refused offline sign-in.
@@ -719,8 +849,27 @@ impl MadarCore {
             None => tr("cash.payout_item_none"),
         };
         let cancelled = e["action"] == json!("cancel");
+        // An act by several ways says them all; cash alone reads as it did.
+        let went = |k: &str, amount: &str| {
+            let Some(legs) = e.get(k).and_then(Value::as_array) else {
+                return money(amount);
+            };
+            let paid = |l: &Value| self.format_money(i(l, "amount"), currency.clone(), false);
+            let named = |l: &Value| {
+                let method = s(l, "method").unwrap_or("").to_string();
+                format!("{} {}", self.payment_method_label(method), paid(l))
+            };
+            match legs.as_slice() {
+                [one] if b(one, "is_cash") == Some(true) => paid(one),
+                many => many.iter().map(named).collect::<Vec<_>>().join(" + "),
+            }
+        };
         let pairs = [
-            ("cash.amount", money("old_amount"), money("new_amount")),
+            (
+                "cash.amount",
+                went("old_legs", "old_amount"),
+                went("new_legs", "new_amount"),
+            ),
             (
                 "cash.fix.type",
                 kind("old_payout_type"),

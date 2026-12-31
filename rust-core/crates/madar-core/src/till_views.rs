@@ -98,6 +98,7 @@ pub fn cash_sales_minor(report: &till::TillReportView) -> i64 {
         - report.cash_tips_minor
         - report.cash_in_refunded_sales_minor
         + report.refunds_issued_cash_minor
+        + report.voids_issued_cash_minor
 }
 
 /// Whether a settled sale's tax was INCLUDED in its prices, read from the
