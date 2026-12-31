@@ -602,6 +602,37 @@ void main() {
     });
   });
 
+  for (final arabic in [false, true]) {
+    testWidgets('money given back twice says how, and opens its sale '
+        '(${arabic ? 'Arabic' : 'English'})', (tester) async {
+      const sale = '0b7f3c1e-5a52-4a5e-9a51-1c0f7d2f3a10';
+      final s = reviewServer();
+      addFlags(s.db, 1);
+      flagRows(s.db).rows.firstWhere((r) => r['id'] == 101).addAll({
+        'reason': 'refund_over_payment',
+        'details': {
+          'why': 'voided_twice',
+          'order_id': sale,
+          'amount_minor': 12000,
+          'left_minor': 0,
+        },
+      });
+      final h = await pumpReview(
+        tester,
+        server: s.server,
+        db: s.db,
+        locale: arabic ? 'ar' : 'en',
+      );
+      expect(
+        find.textContaining(h.t('access.review.detail.whyTwice.voided_twice')),
+        findsOneWidget,
+      );
+      final open = find.byKey(const ValueKey('review-sale-101'));
+      await h.tap(open);
+      expect(h.location.toString(), startsWith('/orders?order=$sale'));
+    });
+  }
+
   testWidgets('intent: resting on Show reviewed warms that list; pressing '
       'asks nothing more', (tester) async {
     final h = await pumpReview(tester);

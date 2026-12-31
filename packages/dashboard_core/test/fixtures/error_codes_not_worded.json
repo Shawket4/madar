@@ -12,6 +12,7 @@
     "SHIM_WRITE_REMOVED": "an old till's removed write route",
     "CLIENT_UPGRADE_REQUIRED": "the version gate: a browser is never gated, and only a till build that declares `upgrade-required` gets the 426, which its update screen shows (madar-core updates.rs)",
     "TABLE_HELD": "the till's floor and open tickets; the till words it (madar-core)",
+    "BILL_ALREADY_SOLD": "the till's floor and open tickets; the till words it (madar-core)",
     "TICKET_SETTLED": "the till's floor and open tickets; the till words it (madar-core)",
     "TICKET_VOIDED": "the till's floor and open tickets; the till words it (madar-core)",
     "LINE_ALREADY_VOIDED": "the till's floor and open tickets; the till words it (madar-core)",

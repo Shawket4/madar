@@ -10,6 +10,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../shared/capability_catalog.dart';
 import '../shared/org_errors.dart' show orgErrorWords;
@@ -119,6 +120,9 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
     final phone = DashBreakpoints.isPhone(context);
     final c = context.madarColors;
 
+    final canSeeOrders = ref.watch(
+      authzProvider.select((a) => a.can(Cap.ordersRead)),
+    );
     final q = ref.watch(reviewFlagsProvider(_showReviewed));
     final rows = q.value ?? const <ReplayFlag>[];
     final open = [
@@ -295,7 +299,8 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
                 small: true,
                 wrap: true,
               );
-              if (lines.isEmpty) {
+              final sale = canSeeOrders ? flagSale(f.details) : null;
+              if (lines.isEmpty && sale == null) {
                 return Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: pill,
@@ -308,11 +313,22 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
                 children: [
                   pill,
                   // One muted line, its parts joined like the web's.
-                  Text(
-                    [for (final l in lines) t(l.key, args: l.args)].join(' · '),
-                    key: ValueKey('review-detail-${f.id}'),
-                    style: DashType.small.copyWith(color: c.textSecondary),
-                  ),
+                  if (lines.isNotEmpty)
+                    Text(
+                      [
+                        for (final l in lines) t(l.key, args: l.args),
+                      ].join(' · '),
+                      key: ValueKey('review-detail-${f.id}'),
+                      style: DashType.small.copyWith(color: c.textSecondary),
+                    ),
+                  if (sale != null)
+                    DashButton(
+                      key: ValueKey('review-sale-${f.id}'),
+                      label: t('access.review.detail.openSale'),
+                      variant: DashButtonVariant.link,
+                      size: DashButtonSize.compact,
+                      onPressed: () => context.go('/orders?order=$sale'),
+                    ),
                 ],
               );
             },
