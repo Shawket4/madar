@@ -705,11 +705,9 @@ pub(crate) fn order_full(
             let mut voided = false;
             if let Some((sid, raw, okey, status)) = &row {
                 let mut v: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
-                if status == "refunded" {
-                    v["status"] = json!(status);
-                    let sid = sid.as_deref().unwrap_or(okey);
-                    voided = shown_status(c, &v, [sid, okey])? == "voided";
-                }
+                v["status"] = json!(status);
+                let sid = sid.as_deref().unwrap_or(okey);
+                voided = shown_status(c, &v, [sid, okey])? == "voided";
             }
             Ok((detail, row.map(|(sid, raw, ..)| (sid, raw)), voided))
         })?;
@@ -724,7 +722,7 @@ pub(crate) fn order_full(
             for k in ["status", "voided_at", "void_reason", "void_note"] {
                 v[k] = row[k].clone();
             }
-        } else if voided {
+        } else if voided || s(&v, "all_voided_at").is_some() {
             v["status"] = json!("voided");
         }
         if let Some(full) = decode_order_full(&v) {

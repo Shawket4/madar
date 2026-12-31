@@ -1173,3 +1173,31 @@ async fn an_item_not_sent_yet_is_refunded_where_the_shop_has_a_main_device() {
     assert!(refund(core, &id, all(), picked()).await.is_err());
     assert_eq!(queued(core, "refund_order").len(), 1);
 }
+
+/// A whole void that handed back less than was left: the server calls the sale
+/// voided (`all_voided_at`) while its status is still `completed`. It reads as
+/// voided everywhere here, and the drawer is short only of what left it.
+#[tokio::test]
+async fn a_whole_void_that_gave_less_reads_as_voided() {
+    let (core, till) = till("http://127.0.0.1:1").await;
+    paid(&core, &till, &[("Cash", 10_000)], 0);
+    let at = madar_time::OffsetDateTime::now_utc().rfc3339();
+    core.store
+        .with_tx(|tx| {
+            let mut row = ledger::local::stored_raw(tx, T_ORDER, SALE)?.unwrap();
+            row["all_voided_at"] = json!(at);
+            ledger::write_row(tx, T_ORDER, SALE, &row, Origin::Feed(3), None)?;
+            let void = json!({ "id": LATTE, "order_id": SALE, "till_id": till, "amount": 6_000,
+                "method": "Cash", "is_cash": true, "kind": "void", "issued_at": at, "lines": [] });
+            ledger::write_row(tx, T_REFUND, LATTE, &void, Origin::Feed(4), None)?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(core.hub_sale_is_voided(SALE));
+    let refunds = core.list_order_refunds(SALE.into()).await.unwrap();
+    assert_eq!(refunds.order_status, "voided");
+    let full = ledger::views::order_full(&core.store, SALE).unwrap();
+    assert_eq!(full.unwrap().status, "voided");
+    let r = core.till_report().await.unwrap();
+    assert_eq!(r.expected_cash_minor, 50_000 + 10_000 - 6_000);
+}

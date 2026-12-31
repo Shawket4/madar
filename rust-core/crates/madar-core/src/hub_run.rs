@@ -1873,12 +1873,15 @@ impl MadarCore {
         })
     }
 
-    fn hub_sale_is_voided(&self, okey: &str) -> bool {
+    pub(crate) fn hub_sale_is_voided(&self, okey: &str) -> bool {
         self.store
             .with_conn(|c| ledger::stored(c, ledger::T_ORDER, okey))
             .ok()
             .flatten()
-            .is_some_and(|r| ledger::s(&r.raw, "status") == Some("voided"))
+            .is_some_and(|r| {
+                ledger::s(&r.raw, "status") == Some("voided")
+                    || ledger::s(&r.raw, "all_voided_at").is_some()
+            })
     }
 
     /// The payment a refund of this sale gives back, and the drawer it leaves:
