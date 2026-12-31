@@ -520,13 +520,21 @@ class _Actions extends ConsumerWidget {
     }
   }
 
-  Future<void> _refund(BuildContext context, WidgetRef ref) async {
+  /// [restMinor]: what the voided sale still holds, the one thing to give back.
+  Future<void> _refund(
+    BuildContext context,
+    WidgetRef ref, {
+    int? restMinor,
+  }) async {
     final refunded = await showMadarSheet<bool>(
       context,
       size: SheetSize.hug,
       maxWidth: _sheetMaxWidth,
-      builder: (_) =>
-          _RefundSheet(order: order, deliveryMinor: receipt?.deliveryFeeMinor),
+      builder: (_) => _RefundSheet(
+        order: order,
+        deliveryMinor: receipt?.deliveryFeeMinor,
+        restMinor: restMinor,
+      ),
     );
     if ((refunded ?? false) && context.mounted) {
       await ref.read(historyProvider.notifier).reloadAfterVoid();
@@ -599,6 +607,11 @@ class _Actions extends ConsumerWidget {
         bridge.hubPayments(orderId: o.id).any((p) => !p.isSale);
     final refundBlocked = otherPaid ? null : nothingLeft;
     final blocked = {?voidBlocked, ?refundBlocked}.join(' ');
+    // Two tills emptied it, each without hearing of the other: the tip, say,
+    // never went back. By the server's own figure.
+    final restMinor = refunds != null && refunds.orderId == o.id
+        ? refunds.stillHeldMinor
+        : 0;
 
     return Padding(
       padding: const EdgeInsetsDirectional.all(Space.lg),
@@ -685,6 +698,31 @@ class _Actions extends ConsumerWidget {
               blocked,
               style: MadarType.bodySm.copyWith(color: colors.textSecondary),
             ),
+          if (restMinor > 0) ...[
+            NoticeBanner(
+              key: const ValueKey('sale.still_held'),
+              text: t('history.still_held').replaceAll(
+                '{amount}',
+                bridge.formatMoney(
+                  minor: restMinor,
+                  currency: ref.watch(
+                    shellProvider.select((s) => s.session?.currencyCode ?? ''),
+                  ),
+                  signed: false,
+                ),
+              ),
+              icon: 'exclamationmark.circle',
+            ),
+            MadarButton(
+              key: const ValueKey('sale.give_rest'),
+              label: t('history.give_rest'),
+              glyph: MadarGlyph.receipt,
+              variant: MadarButtonVariant.secondary,
+              size: MadarButtonSize.compact,
+              onTap: () =>
+                  unawaited(_refund(context, ref, restMinor: restMinor)),
+            ),
+          ],
         ],
       ),
     );
@@ -1234,13 +1272,21 @@ int refundAmountForPicks({
 /// is for are picked here; the server keeps their stock deducted and logs it
 /// as waste (reason `refund`). Picking none is a money-only refund.
 class _RefundSheet extends ConsumerStatefulWidget {
-  const _RefundSheet({required this.order, required this.deliveryMinor});
+  const _RefundSheet({
+    required this.order,
+    required this.deliveryMinor,
+    this.restMinor,
+  });
 
   final OrderSummaryView order;
 
   /// The sale's delivery fee, which a refund of every item keeps; null while
   /// the sale's receipt is not loaded.
   final int? deliveryMinor;
+
+  /// What a voided sale still holds: all of it goes back, no items, no other
+  /// amount. Null for every other refund.
+  final int? restMinor;
 
   @override
   ConsumerState<_RefundSheet> createState() => _RefundSheetState();
@@ -1255,7 +1301,8 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     ('other', 'history.refund_reason_other'),
   ];
 
-  late int _amountMinor = widget.order.totalMinor;
+  int? get _rest => widget.restMinor;
+  late int _amountMinor = _rest ?? widget.order.totalMinor;
   final TextEditingController _note = TextEditingController();
 
   /// Null until chosen: no silent "customer asked" on the books.
@@ -1285,6 +1332,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   bool get _moneyOnly => _payment != null && !_payment!.isSale;
 
   int get _cap {
+    if (_rest case final rest?) return rest;
     final left = _remainingMinor ?? widget.order.totalMinor;
     final payment = _payment;
     if (payment == null) return left;
@@ -1295,7 +1343,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
 
   void _loadPayments() {
     final bridge = ref.read(bridgeProvider);
-    if (!bridge.hubStatus().isOn) return;
+    if (_rest != null || !bridge.hubStatus().isOn) return;
     _payments = bridge.hubPayments(orderId: widget.order.id);
     final id = _payment?.paymentId;
     _payment = _payments.length == 1
@@ -1441,14 +1489,16 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     // The panel usually has this already; pressed before it does, the sheet
     // asks for itself.
     final prior = ref.read(historyProvider).refunds;
-    if (prior != null && prior.orderId == widget.order.id) {
+    if (_rest != null) {
+      _remainingMinor = _rest;
+    } else if (prior != null && prior.orderId == widget.order.id) {
       _remainingMinor = prior.refundableRemainingMinor;
       _amountMinor = _cap;
     } else {
       _checking = true;
       unawaited(_loadRemaining());
     }
-    unawaited(_loadLines());
+    if (_rest == null) unawaited(_loadLines());
     unawaited(
       Future<void>.microtask(() {
         if (!mounted) return;
@@ -1581,17 +1631,25 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                 spacing: Space.lg,
                 children: [
                   MadarHeader(
-                    title: t('history.refund_sale'),
+                    title: t(
+                      _rest == null
+                          ? 'history.refund_sale'
+                          : 'history.give_rest',
+                    ),
                     subtitle: [
                       saleTitle(bridge, o),
                       money(o.totalMinor),
                       // What is left, whenever it differs from the sale — the
                       // figure this sheet is bounded by.
                       if (_remainingMinor case final left?
-                          when left != o.totalMinor && left <= 0)
+                          when _rest == null &&
+                              left != o.totalMinor &&
+                              left <= 0)
                         t('history.refund_all'),
                       if (_remainingMinor case final left?
-                          when left != o.totalMinor && left > 0)
+                          when _rest == null &&
+                              left != o.totalMinor &&
+                              left > 0)
                         t(
                           'history.refund_left',
                         ).replaceAll('{amount}', money(left)),
@@ -1605,7 +1663,11 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                     ],
                   ),
                   Text(
-                    t('history.refund_teach'),
+                    t(
+                      _rest == null
+                          ? 'history.refund_teach'
+                          : 'history.give_rest_hint',
+                    ),
                     style: MadarType.bodySm.copyWith(
                       color: colors.textSecondary,
                     ),
@@ -1683,16 +1745,25 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                       ),
                   ],
                   MadarSectionHeader(text: t('history.refund_amount')),
-                  MadarAmountField(
-                    amountMinor: _amountMinor,
-                    onAmountMinor: (v) => setState(() {
-                      _typed = true;
-                      _amountMinor = v;
-                      _error = null;
-                      unawaited(_follow());
-                    }),
-                    currencyCode: currency,
-                  ),
+                  if (_rest case final rest?)
+                    Text(
+                      money(rest),
+                      key: const ValueKey('refund.rest'),
+                      style: MadarType.title.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    )
+                  else
+                    MadarAmountField(
+                      amountMinor: _amountMinor,
+                      onAmountMinor: (v) => setState(() {
+                        _typed = true;
+                        _amountMinor = v;
+                        _error = null;
+                        unawaited(_follow());
+                      }),
+                      currencyCode: currency,
+                    ),
                   if (!_checking && _remainingMinor == null && !_moneyOnly)
                     NoticeBanner(
                       text: t('history.refund_unchecked'),

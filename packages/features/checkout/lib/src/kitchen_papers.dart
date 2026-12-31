@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -269,17 +269,22 @@ class KitchenPapersHost extends ConsumerWidget {
             bottom: false,
             child: Padding(
               padding: const EdgeInsets.all(Space.sm),
-              child: Column(
-                spacing: Space.sm,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  NoticeBanner(
-                    text: first.words,
-                    icon: 'printer',
-                    trailing: phone ? null : answers,
-                  ),
-                  if (phone) ?answers,
-                ],
+              // Over the screens, so no Material is above it: without one its
+              // words are drawn underlined in yellow.
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  spacing: Space.sm,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    NoticeBanner(
+                      text: first.words,
+                      icon: 'printer',
+                      trailing: phone ? null : answers,
+                    ),
+                    if (phone) ?answers,
+                  ],
+                ),
               ),
             ),
           ),

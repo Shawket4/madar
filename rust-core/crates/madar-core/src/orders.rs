@@ -356,6 +356,12 @@ pub struct OrderRefundsView {
     pub refunded_cash_minor: i64,
     /// What may still be given back. Zero on a fully refunded sale.
     pub refundable_remaining_minor: i64,
+    /// What a voided sale still holds, its tip and delivery fee too: two tills
+    /// emptied it, each without hearing of the other. Goes back as one refund
+    /// of exactly this ([`MadarCore::refund_by`]). Zero on every other sale and
+    /// from a server that does not say.
+    #[serde(default)]
+    pub still_held_minor: i64,
     pub refunds: Vec<RefundView>,
 }
 
@@ -667,6 +673,7 @@ pub(crate) fn order_refunds_view(r: &models::OrderRefunds) -> OrderRefundsView {
         refunded_minor: r.refunded_amount,
         refunded_cash_minor: r.refunded_cash,
         refundable_remaining_minor: r.refundable_remaining,
+        still_held_minor: r.still_held.flatten().unwrap_or(0),
         refunds: r.refunds.iter().map(refund_view).collect(),
     }
 }
@@ -978,7 +985,7 @@ pub(crate) fn order_to_receipt_with(
             o.order_number as i64,
         ),
         order_ref: o.order_ref.clone().flatten().filter(|s| !s.is_empty()),
-        is_voided: o.status == "voided",
+        is_voided: reads_voided(&o.status, &o.all_voided_at),
         lines,
         payment_label: o.payment_method.clone(),
         subtotal_minor: o.subtotal,
@@ -1112,6 +1119,12 @@ pub fn till_stats(orders: &[OrderSummaryView]) -> TillStatsView {
     }
 }
 
+/// The server keeps `refunded` for the tills that know no more, and says apart
+/// that every item was voided: that reads Voided.
+fn reads_voided(status: &str, all_voided_at: &Option<Option<String>>) -> bool {
+    status == "voided" || all_voided_at.as_ref().is_some_and(Option::is_some)
+}
+
 /// Project a synced server order.
 pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
     OrderSummaryView {
@@ -1121,7 +1134,11 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
         tax_minor: o.tax_amount,
         total_minor: o.total_amount,
         payment_label: o.payment_method.clone(),
-        status: o.status.clone(),
+        status: if reads_voided(&o.status, &o.all_voided_at) {
+            "voided".into()
+        } else {
+            o.status.clone()
+        },
         created_at: o.created_at.rfc3339_own(),
         queued: false,
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
@@ -1202,6 +1219,27 @@ mod tests {
             order_ref: None,
             display_number: String::new(),
         }
+    }
+
+    /// The server keeps `refunded` for the tills that know no more, and says
+    /// apart that every item was voided: here it reads Voided, in the list of
+    /// every till's sales and on its receipt.
+    #[test]
+    fn a_sale_voided_item_by_item_reads_voided_as_the_server_lists_it() {
+        let at = Some(Some("2026-12-31T15:00:00Z".to_string()));
+        let mut o = models::Order {
+            status: "refunded".into(),
+            ..Default::default()
+        };
+        assert_eq!(from_server(&o).status, "refunded");
+        o.all_voided_at = at.clone();
+        assert_eq!(from_server(&o).status, "voided");
+
+        let mut full = order_full(vec![]);
+        full.status = "refunded".into();
+        assert!(!order_to_receipt(&full, "en").is_voided);
+        full.all_voided_at = at;
+        assert!(order_to_receipt(&full, "en").is_voided);
     }
 
     #[test]
@@ -1753,6 +1791,7 @@ mod tests {
             refunded_minor: 0,
             refunded_cash_minor: 0,
             refundable_remaining_minor: 0,
+            still_held_minor: 0,
             refunds: vec![],
         };
         let lines = refundable_lines(&o, &none, "en");
@@ -1809,6 +1848,7 @@ mod tests {
             refunded_minor: 0,
             refunded_cash_minor: 0,
             refundable_remaining_minor: 0,
+            still_held_minor: 0,
             refunds: vec![],
         };
         let shares = |set: &dyn Fn(&mut models::OrderFull)| {
@@ -1930,6 +1970,7 @@ mod tests {
                 refunded_minor: 0,
                 refunded_cash_minor: 0,
                 refundable_remaining_minor: 0,
+                still_held_minor: 0,
                 refunds: vec![],
             };
             (

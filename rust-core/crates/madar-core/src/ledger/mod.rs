@@ -68,7 +68,9 @@ pub(crate) fn b(v: &Value, k: &str) -> Option<bool> {
 pub(crate) fn key_of(ty: &str, v: &Value) -> Option<String> {
     let client = match ty {
         T_ORDER => s(v, "idempotency_key"),
-        T_CASH | T_REFUND | T_PAYOUT => s(v, "client_ref"),
+        T_CASH | T_REFUND => s(v, "client_ref"),
+        // A pay-out's parts, and what they are fixed with, may all carry the
+        // act as their `client_ref`: only its id is one row's own name.
         _ => None,
     };
     client.or_else(|| s(v, "id")).map(str::to_string)
@@ -312,6 +314,7 @@ pub(crate) fn resolve_key(
     };
     let client = match ty {
         T_ORDER => s(v, "idempotency_key"),
+        T_PAYOUT => None,
         _ => s(v, "client_ref"),
     }
     .map(str::to_string);

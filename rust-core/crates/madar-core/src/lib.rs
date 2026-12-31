@@ -1471,7 +1471,7 @@ impl MadarCore {
             return Ok(report);
         }
 
-        self.retry_newer_acts()?;
+        self.retry_newer_acts(false)?;
         // A bill whose sale is booked is not opened any more.
         self.drop_sold_bills()?;
 
@@ -12596,6 +12596,7 @@ impl MadarCore {
         // An explicit sync clears the offline (no-count) backoff so a backlog built
         // during an outage flushes NOW, not after the ~15s network-retry window.
         let _ = self.store.clear_network_backoff();
+        let _ = self.retry_newer_acts(true);
         self.wake_stream();
         let drained = self.drain_outbox().await;
         // Before the branch's first full snapshot the floor still comes from its
@@ -13673,6 +13674,9 @@ impl MadarCore {
         let queued_total: i64 = pending.iter().map(|r| r.amount_minor).sum();
         view.refunded_minor += queued_total;
         view.refundable_remaining_minor = (view.refundable_remaining_minor - queued_total).max(0);
+        if queued_total > 0 {
+            view.still_held_minor = 0;
+        }
         view.refunds.extend(pending);
         view
     }
@@ -13828,11 +13832,26 @@ impl MadarCore {
             field: "order_id".into(),
             detail: "a refund names a SYNCED sale; a queued one has no server id yet".into(),
         })?;
-        let back = if self.hub_on() {
+        // A sale emptied on several tills reads voided and can still hold money:
+        // its tip, say. That goes back whole, as the rest of the void. The
+        // shop's main device knows the sale as voided and is not asked.
+        let sale = match payment_id {
+            Some(_) => None,
+            None => self.list_order_refunds(order_id.clone()).await.ok(),
+        };
+        let rest = sale.filter(|s| s.still_held_minor > 0);
+        if rest.as_ref().is_some_and(|s| s.still_held_minor != amount_minor) {
+            return Err(self.refused("amount", "giveback.amount_changed"));
+        }
+        let back = if self.hub_on() && rest.is_none() {
             self.hub_payment_back(&self.sale_key(&order_id), payment_id.as_deref())?
         } else {
             None
         };
+        // A sheet left open while the sale was voided hands nothing out.
+        if rest.is_none() && back.is_none() && self.is_voided_here(&order_id)? {
+            return Err(self.hub_error("SALE_VOIDED", "hub.sale_voided", ""));
+        }
         let extra = back.as_ref().is_some_and(|b| b.extra);
         if extra && legs.len() > 1 {
             return Err(CoreError::Validation {
@@ -13841,7 +13860,11 @@ impl MadarCore {
             });
         }
         // Its items were never sold twice: only the money goes back.
-        let lines = if extra { Vec::new() } else { lines };
+        let lines = if extra || rest.is_some() {
+            Vec::new()
+        } else {
+            lines
+        };
         // A refund belongs to a drawer. Without an open shift there is nothing
         // to take the money out of, and the server refuses it — so refuse here
         // rather than queueing something that will dead-letter.
@@ -13870,7 +13893,7 @@ impl MadarCore {
             .unwrap_or(client_ref);
         // The very refund an earlier press asked the shop's main device for,
         // with no answer: the same one again, never a second.
-        let hub_key = if self.hub_on() {
+        let hub_key = if self.hub_on() && rest.is_none() {
             let mut of: Vec<String> = lines
                 .iter()
                 .filter(|l| l.qty > 0)
@@ -13975,7 +13998,7 @@ impl MadarCore {
         })?));
 
         let methods = ledger::views::payment_method_rows(&self.store);
-        let row = serde_json::json!({
+        let mut row = serde_json::json!({
             "id": client_ref.to_string(),
             "client_ref": client_ref.to_string(),
             "order_id": order_id,
@@ -13991,6 +14014,13 @@ impl MadarCore {
             "created_at": issued_at.rfc3339_own(),
             "lines": line_rows,
         });
+        if let Some(sale) = &rest {
+            // As the server books it: part of the void, the goods before the tip.
+            row["rest"] = true.into();
+            row["kind"] = "void".into();
+            row["act_id"] = client_ref.to_string().into();
+            row["tip_amount"] = (amount_minor - sale.refundable_remaining_minor).max(0).into();
+        }
         if legs.len() > 1 {
             let okey = self.sale_key(&order_id);
             return self
@@ -14069,16 +14099,20 @@ impl MadarCore {
         };
         let okey = self.sale_key(&order_id);
         let refund = client_ref.to_string();
-        let gate = self
-            .hub_ask_refund(
-                &hub_key,
-                &okey,
-                back.as_ref(),
-                (&refund, amount_minor),
-                &asked,
-                approval.as_ref(),
-            )
-            .await?;
+        let gate = match rest {
+            Some(_) => hub_ask::Gate::Go(None),
+            None => {
+                self.hub_ask_refund(
+                    &hub_key,
+                    &okey,
+                    back.as_ref(),
+                    (&refund, amount_minor),
+                    &asked,
+                    approval.as_ref(),
+                )
+                .await?
+            }
+        };
         let hub_ask::Gate::Go(going) = gate else {
             return Ok(());
         };

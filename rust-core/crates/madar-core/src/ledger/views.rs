@@ -659,8 +659,20 @@ pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<
         // A tip given back is not of the sale's total.
         let refunded: i64 = refunds.iter().map(|r| r.amount_minor - r.tip_minor).sum();
         let total = i(&v, "total_amount");
+        let status = shown_status(c, &v, [&server, &okey])?.to_string();
+        // Given back from here already, and the server has yet to say so.
+        let given: bool = c.query_row(
+            "SELECT EXISTS (SELECT 1 FROM ledger_refunds
+                             WHERE order_id IN (?1, ?2) AND json_extract(raw,'$.rest') IS 1)",
+            [&server, &okey],
+            |r| r.get(0),
+        )?;
+        let still_held_minor = match status == "voided" && !given {
+            true => i(&v, "still_held").max(0),
+            false => 0,
+        };
         Ok(Some(OrderRefundsView {
-            order_status: shown_status(c, &v, [&server, &okey])?.to_string(),
+            order_status: status,
             order_id: server,
             total_minor: total,
             refunded_minor: refunded,
@@ -670,6 +682,7 @@ pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<
                 .map(|r| r.amount_minor)
                 .sum(),
             refundable_remaining_minor: (total - refunded).max(0),
+            still_held_minor,
             refunds,
         }))
     })

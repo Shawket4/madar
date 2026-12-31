@@ -27559,8 +27559,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   OrderRefundsView dco_decode_order_refunds_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return OrderRefundsView(
       orderId: dco_decode_String(arr[0]),
       orderStatus: dco_decode_String(arr[1]),
@@ -27568,7 +27568,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       refundedMinor: dco_decode_i_64(arr[3]),
       refundedCashMinor: dco_decode_i_64(arr[4]),
       refundableRemainingMinor: dco_decode_i_64(arr[5]),
-      refunds: dco_decode_list_refund_view(arr[6]),
+      stillHeldMinor: dco_decode_i_64(arr[6]),
+      refunds: dco_decode_list_refund_view(arr[7]),
     );
   }
 
@@ -36064,6 +36065,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_refundedMinor = sse_decode_i_64(deserializer);
     var var_refundedCashMinor = sse_decode_i_64(deserializer);
     var var_refundableRemainingMinor = sse_decode_i_64(deserializer);
+    var var_stillHeldMinor = sse_decode_i_64(deserializer);
     var var_refunds = sse_decode_list_refund_view(deserializer);
     return OrderRefundsView(
       orderId: var_orderId,
@@ -36072,6 +36074,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       refundedMinor: var_refundedMinor,
       refundedCashMinor: var_refundedCashMinor,
       refundableRemainingMinor: var_refundableRemainingMinor,
+      stillHeldMinor: var_stillHeldMinor,
       refunds: var_refunds,
     );
   }
@@ -43827,6 +43830,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_64(self.refundedMinor, serializer);
     sse_encode_i_64(self.refundedCashMinor, serializer);
     sse_encode_i_64(self.refundableRemainingMinor, serializer);
+    sse_encode_i_64(self.stillHeldMinor, serializer);
     sse_encode_list_refund_view(self.refunds, serializer);
   }
 

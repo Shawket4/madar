@@ -59,6 +59,22 @@ pub(crate) enum Fill {
 /// How often one till may be filled in the background.
 pub(crate) const FILL_EVERY_MS: i64 = 30_000;
 const K_FILL_ASKED: &str = "ledger:fill_asked:";
+/// The one check of [`MadarCore::confirm_till_soon`], among the fills.
+const CONFIRMING: &str = "confirming";
+/// How long before each try of it.
+const CONFIRM_WAITS: [Duration; 4] = if cfg!(test) {
+    waits([0, 100, 200, 400])
+} else {
+    waits([0, 5_000, 15_000, 45_000])
+};
+const fn waits(ms: [u64; 4]) -> [Duration; 4] {
+    [
+        Duration::from_millis(ms[0]),
+        Duration::from_millis(ms[1]),
+        Duration::from_millis(ms[2]),
+        Duration::from_millis(ms[3]),
+    ]
+}
 
 impl MadarCore {
     pub(crate) fn online(&self) -> bool {
@@ -119,6 +135,56 @@ impl MadarCore {
             me.fill_till_within(&till_id, FILL_TIMEOUT).await;
             me.branch_fills.end_fill(&till_id);
         });
+    }
+
+    /// Someone is looking at a till that has nothing waiting, and the figures
+    /// are not confirmed: ask the server now, not at the next ten-minute check.
+    /// Never awaited: the caller shows what the rows add up to, and the change
+    /// it announces has the screen read again. One check at a time, a few
+    /// tries, then none until somebody looks again.
+    fn confirm_till_soon(&self, till_id: &str) {
+        if !self.can_confirm(till_id)
+            || self
+                .scheduler
+                .manual
+                .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        if !self.branch_fills.begin_fill(CONFIRMING) {
+            return;
+        }
+        let till_id = till_id.to_string();
+        handle.spawn(async move {
+            for wait in CONFIRM_WAITS {
+                tokio::time::sleep(wait).await;
+                if !me.can_confirm(&till_id) {
+                    break;
+                }
+                let _ = tokio::time::timeout(FETCH_TIMEOUT, me.parity_check_till(&till_id)).await;
+            }
+            me.branch_fills.end_fill(CONFIRMING);
+            if matches!(views::server_authority(&me.store, &till_id), Ok(Some(_))) {
+                me.store.emit_changes([changes::TILLS]);
+            }
+        });
+    }
+
+    /// Online, everything of the till sent and seen in the feed, and the
+    /// server's report of it neither here already nor kept from this person.
+    fn can_confirm(&self, till_id: &str) -> bool {
+        let newest = views::newest_seq(&self.store, till_id).unwrap_or(0);
+        self.online()
+            && !self.report_kept_from_me(till_id, newest)
+            && views::figures(&self.store, till_id)
+                .ok()
+                .flatten()
+                .is_some_and(|f| f.complete && f.unsynced == 0 && f.unconfirmed == 0)
+            && !matches!(views::server_authority(&self.store, till_id), Ok(Some(_)))
     }
 
     /// Did the server already keep this till's report from the signed-in
@@ -454,6 +520,7 @@ impl MadarCore {
                 detail: "no open till".into(),
             })?;
         self.fill_till_soon(&t.id);
+        self.confirm_till_soon(&t.id);
         let label = |m: &str| self.payment_method_label(m.to_string());
         let Some((expected, methods, confirmed)) =
             views::close_methods(&self.store, &t.id, &label)?
@@ -736,7 +803,10 @@ impl MadarCore {
             }
             // The rows' own figures. The server's report arrives only with a
             // fill (a till not held here) or the parity guard, never per read.
-            _ => local,
+            _ => {
+                self.confirm_till_soon(till_id);
+                local
+            }
         }
     }
 

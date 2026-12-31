@@ -673,7 +673,7 @@ impl MadarCore {
         i18n::tr(&self.current_locale(), key)
     }
 
-    fn refused(&self, field: &str, key: &str) -> CoreError {
+    pub(crate) fn refused(&self, field: &str, key: &str) -> CoreError {
         CoreError::Validation {
             field: field.into(),
             detail: self.words(key),
@@ -1241,11 +1241,12 @@ impl MadarCore {
     ) -> Result<(), CoreError> {
         let act = s(&row, "client_ref").unwrap_or("").to_string();
         let amount = i(&row, "amount");
+        let (rest, tip) = (row["rest"] == true, i(&row, "tip_amount"));
         request["legs"] = wire(legs);
         let mut base = row;
         let lines = base["lines"].take();
         if let Value::Object(m) = &mut base {
-            for k in ["id", "client_ref"] {
+            for k in ["id", "client_ref", "tip_amount"] {
                 m.remove(k);
             }
         }
@@ -1254,7 +1255,7 @@ impl MadarCore {
                 base,
                 act: &act,
                 legs,
-                tip: (0, ""),
+                tip: (tip, ""),
                 lines,
             },
             &self.cash_by(HashMap::new()),
@@ -1280,6 +1281,9 @@ impl MadarCore {
             (T_REFUND, act.clone()),
         )?;
         let asked = given_back(op, rows);
+        if rest {
+            return self.give_back(&asked, hub_ask::Gate::Go(None));
+        }
         let own = if back.is_none() && self.hub_on() {
             self.hub_payment_back(okey, None)?
         } else {
@@ -1410,12 +1414,13 @@ impl MadarCore {
     }
 
     /// Put the acts an older server refused back in the queue once in a while:
-    /// nobody has to know that the server was updated.
-    pub(crate) fn retry_newer_acts(&self) -> crate::error::CoreResult<()> {
+    /// nobody has to know that the server was updated. `now_too`: a person asked for
+    /// a sync, and they go with it.
+    pub(crate) fn retry_newer_acts(&self, now_too: bool) -> crate::error::CoreResult<()> {
         let now = self.pump.clock.now_ms();
         for (key, at) in self.store.kv_list_prefix(K_OLD_SERVER)? {
             let since = now - at.parse::<i64>().unwrap_or(0);
-            if (0..OLD_SERVER_MS).contains(&since) {
+            if !now_too && (0..OLD_SERVER_MS).contains(&since) {
                 continue;
             }
             self.store.kv_delete(&key)?;

@@ -329,6 +329,10 @@ class OrderRefundsView {
 
   /// What may still be given back. The server's arithmetic, not the till's.
   final PlatformInt64 refundableRemainingMinor;
+
+  /// What a voided sale still holds; it goes back as one refund of exactly
+  /// this. Zero on every other sale.
+  final PlatformInt64 stillHeldMinor;
   final List<RefundView> refunds;
 
   const OrderRefundsView({
@@ -338,6 +342,7 @@ class OrderRefundsView {
     required this.refundedMinor,
     required this.refundedCashMinor,
     required this.refundableRemainingMinor,
+    required this.stillHeldMinor,
     required this.refunds,
   });
 
@@ -349,6 +354,7 @@ class OrderRefundsView {
       refundedMinor.hashCode ^
       refundedCashMinor.hashCode ^
       refundableRemainingMinor.hashCode ^
+      stillHeldMinor.hashCode ^
       refunds.hashCode;
 
   @override
@@ -362,6 +368,7 @@ class OrderRefundsView {
           refundedMinor == other.refundedMinor &&
           refundedCashMinor == other.refundedCashMinor &&
           refundableRemainingMinor == other.refundableRemainingMinor &&
+          stillHeldMinor == other.stillHeldMinor &&
           refunds == other.refunds;
 }
 

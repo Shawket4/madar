@@ -2093,7 +2093,7 @@ fn en(key: &str) -> Option<&'static str> {
         "giveback.legs_sum" => "The amounts don't add up to what goes back.",
         "giveback.open_till_first" => "Open your till first: the money leaves your drawer.",
         "giveback.one_way_here" => "This second payment can only go back one way.",
-        "giveback.old_server" => "The server has to be updated before it can take this. It is safe on this device and will be sent by itself.",
+        "giveback.old_server" => "The server has to be updated before it can take this. It is safe on this device and will be sent by itself, or at once with Sync now.",
         "err.giveback_amount_changed" => "This sale changed on the server since, so the amount no longer fits. Open the sale and check what is left.",
         "err.void_line_gone" => "Some of these items were already voided or refunded.",
         "err.order_already_voided" => "This sale is already voided.",
@@ -2988,6 +2988,9 @@ fn en(key: &str) -> Option<&'static str> {
         "history.refund_reason_overcharged" => "Overcharged",
         "history.refund_reason_other" => "Something else",
         "history.void_cannot_voided" => "Already voided.",
+        "history.still_held" => "{amount} is still here.",
+        "history.give_rest" => "Give it back",
+        "history.give_rest_hint" => "Every item was voided, but this never went back to the guest: the tip, or the delivery fee.",
         "history.void_cannot_failed" => {
             "This sale never reached the server; there is nothing to void."
         }
@@ -5532,7 +5535,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "giveback.legs_sum" => "مجموع المبالغ مش مساوي للي هيرجع.",
         "giveback.open_till_first" => "افتح خزنتك الأول: الفلوس هتخرج من درجك.",
         "giveback.one_way_here" => "الدفعة التانية دي ترجع بطريقة دفع واحدة بس.",
-        "giveback.old_server" => "السيرفر لازم يتحدّث الأول عشان يستقبل دي. هي محفوظة على الجهاز وهتتبعت لوحدها.",
+        "giveback.old_server" => "السيرفر لازم يتحدّث الأول عشان يستقبل دي. هي محفوظة على الجهاز وهتتبعت لوحدها، أو على طول بزرار «مزامنة الآن».",
         "err.giveback_amount_changed" => "البيعة دي اتغيرت على السيرفر، فالمبلغ مبقاش مظبوط. افتح البيعة وشوف الباقي.",
         "err.void_line_gone" => "فيه أصناف من دي اتلغت أو رجعت فلوسها قبل كده.",
         "err.order_already_voided" => "البيعة دي ملغية قبل كده.",
@@ -6378,6 +6381,9 @@ fn ar(key: &str) -> Option<&'static str> {
         "history.refund_reason_overcharged" => "زيادة في الحساب",
         "history.refund_reason_other" => "سبب آخر",
         "history.void_cannot_voided" => "أُبطلت بالفعل.",
+        "history.still_held" => "لسه {amount} من البيعة دي هنا.",
+        "history.give_rest" => "رجّع الباقي",
+        "history.give_rest_hint" => "كل الأصناف اتلغت، بس المبلغ ده مرجعش للعميل: البقشيش أو رسوم التوصيل.",
         "history.void_cannot_failed" => "لم تصل عملية البيع هذه إلى السيرفر؛ لا شيء لإبطاله.",
         // kitchen board
         "kds.bump_all" => "إنهاء الكل",

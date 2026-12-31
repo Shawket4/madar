@@ -29493,6 +29493,7 @@ const _: fn() = || {
         let _: i64 = OrderRefundsView.refunded_minor;
         let _: i64 = OrderRefundsView.refunded_cash_minor;
         let _: i64 = OrderRefundsView.refundable_remaining_minor;
+        let _: i64 = OrderRefundsView.still_held_minor;
         let _: Vec<crate::api::orders::RefundView> = OrderRefundsView.refunds;
     }
     {
@@ -36697,6 +36698,7 @@ impl SseDecode for crate::api::orders::OrderRefundsView {
         let mut var_refundedMinor = <i64>::sse_decode(deserializer);
         let mut var_refundedCashMinor = <i64>::sse_decode(deserializer);
         let mut var_refundableRemainingMinor = <i64>::sse_decode(deserializer);
+        let mut var_stillHeldMinor = <i64>::sse_decode(deserializer);
         let mut var_refunds = <Vec<crate::api::orders::RefundView>>::sse_decode(deserializer);
         return crate::api::orders::OrderRefundsView {
             order_id: var_orderId,
@@ -36705,6 +36707,7 @@ impl SseDecode for crate::api::orders::OrderRefundsView {
             refunded_minor: var_refundedMinor,
             refunded_cash_minor: var_refundedCashMinor,
             refundable_remaining_minor: var_refundableRemainingMinor,
+            still_held_minor: var_stillHeldMinor,
             refunds: var_refunds,
         };
     }
@@ -45824,6 +45827,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::orders::OrderRefun
                 .refundable_remaining_minor
                 .into_into_dart()
                 .into_dart(),
+            self.0.still_held_minor.into_into_dart().into_dart(),
             self.0.refunds.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -53187,6 +53191,7 @@ impl SseEncode for crate::api::orders::OrderRefundsView {
         <i64>::sse_encode(self.refunded_minor, serializer);
         <i64>::sse_encode(self.refunded_cash_minor, serializer);
         <i64>::sse_encode(self.refundable_remaining_minor, serializer);
+        <i64>::sse_encode(self.still_held_minor, serializer);
         <Vec<crate::api::orders::RefundView>>::sse_encode(self.refunds, serializer);
     }
 }

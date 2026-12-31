@@ -91,6 +91,16 @@ async fn till(base: &str) -> (Arc<MadarCore>, String) {
     (core, till)
 }
 
+/// A shop with a third way of paying.
+fn with_wallet(core: &MadarCore) {
+    let key = crate::menu::K_PAYMENT_METHODS;
+    let mut all: Value = serde_json::from_str(&core.store.kv_get(key).unwrap().unwrap()).unwrap();
+    all.as_array_mut().unwrap().push(json!({
+        "id": "00000000-0000-0000-0000-0000000000e3", "name": "Wallet", "is_cash": false,
+        "is_active": true, "created_at": "2026-01-01T00:00:00Z" }));
+    core.store.kv_put(key, &all.to_string()).unwrap();
+}
+
 fn queued(core: &MadarCore, op: &str) -> Vec<Value> {
     core.store
         .pending()
@@ -591,6 +601,130 @@ async fn a_pay_out_with_no_cash_leaves_the_drawer_alone() {
     assert_eq!(core.list_cash_movements().await.unwrap().len(), 1);
 }
 
+/// The server's rows of a pay-out all carry the act as their `client_ref`: each
+/// way is still a row of its own, and the ones this till wrote are met by them,
+/// not listed and taken off a second time.
+#[tokio::test]
+async fn a_pay_out_by_several_ways_is_one_on_every_till_once_the_server_has_it() {
+    let cases = [true, false]
+        .into_iter()
+        .flat_map(|m| ["the act", "none", "its own"].map(|n| (m, n)));
+    for (mine, named) in cases {
+        let (core, till) = till("http://127.0.0.1:1").await;
+        with_wallet(&core);
+        let act = core.new_act();
+        if mine {
+            core.record_pay_out_by(
+                act.clone(),
+                vec![leg("Cash", 1_000), leg("Card", 2_000), leg("Wallet", 700)],
+                "milk".into(),
+                "expense".into(),
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+            core.store
+                .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked'", [])?))
+                .unwrap();
+        }
+        let at = madar_time::OffsetDateTime::now_utc().rfc3339();
+        let row = |method: Option<&str>, amount: i64| {
+            let name = match (method, named) {
+                (None, _) | (_, "none") => None,
+                (_, "the act") => Some(act.clone()),
+                _ => Some(uuid::Uuid::new_v4().to_string()),
+            };
+            json!({ "id": uuid::Uuid::new_v4(), "act_id": act, "client_ref": name, "method": method,
+                "till_id": till, "amount": -amount, "kind": "pay_out", "note": "milk",
+                "payout_type": "expense", "created_at": at })
+        };
+        page(&core, 9, "cash_movement", row(None, 1_000));
+        page(&core, 10, "method_payout", row(Some("Card"), 2_000));
+        page(&core, 11, "method_payout", row(Some("Wallet"), 700));
+
+        let r = core.till_report().await.unwrap();
+        assert_eq!(
+            r.expected_cash_minor, 49_000,
+            "mine: {mine}, named: {named}"
+        );
+        let mut other = r.payouts_other.clone();
+        other.sort_by_key(|l| l.amount_minor);
+        assert_eq!(
+            other,
+            vec![leg("Wallet", 700), leg("Card", 2_000)],
+            "mine: {mine}, named: {named}"
+        );
+        let m = core.list_cash_movements().await.unwrap();
+        assert_eq!(m.len(), 1, "mine: {mine}, named: {named}: {m:?}");
+        assert_eq!((m[0].amount_minor, m[0].legs.len()), (-3_700, 3));
+    }
+}
+
+/// A refund, a void of items and a void of the whole by three ways: the parts
+/// share no name but the act's, and the server's rows take the place of the
+/// till's own, in whatever order it lists the ways.
+#[tokio::test]
+async fn an_act_by_several_ways_is_counted_once_when_the_server_has_it() {
+    for (kind, first) in [("void", 0), ("void", 1), ("refund", 0), ("refund", 2)] {
+        let (core, till) = till("http://127.0.0.1:1").await;
+        with_wallet(&core);
+        paid(&core, &till, &[("Cash", 10_000)], 0);
+        let act = core.new_act();
+        let ways = vec![leg("Card", 1_500), leg("Wallet", 1_000), leg("Cash", 500)];
+        let done = if kind == "void" {
+            void(&core, &act, Some(vec![pick(LATTE, 1)]), ways.clone()).await
+        } else {
+            core.refund_by(
+                Some(act.clone()),
+                SALE.into(),
+                ways.clone(),
+                "customer".into(),
+                None,
+                vec![],
+                None,
+                None,
+            )
+            .await
+        };
+        done.unwrap();
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked'", [])?))
+            .unwrap();
+        let mut theirs = ways.clone();
+        theirs.rotate_left(first);
+        let at = madar_time::OffsetDateTime::now_utc().rfc3339();
+        for (n, l) in theirs.iter().enumerate() {
+            let row = json!({ "id": uuid::Uuid::new_v4(), "act_id": act,
+                "client_ref": (n == 0).then_some(&act), "order_id": SALE, "till_id": till,
+                "amount": l.amount_minor, "method": l.method, "is_cash": l.method == "Cash",
+                "kind": (kind == "void").then_some("void"), "issued_at": at, "lines": [] });
+            page(&core, 9 + n as i64, "refund", row);
+        }
+        let mut held: Vec<(String, i64)> = core
+            .store
+            .with_conn(|c| {
+                let mut q = c.prepare("SELECT method, amount FROM ledger_refunds")?;
+                let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            })
+            .unwrap();
+        held.sort();
+        let want = [("Card", 1_500), ("Cash", 500), ("Wallet", 1_000)];
+        assert_eq!(
+            held,
+            want.map(|(m, a)| (m.to_string(), a)),
+            "{kind} {first}"
+        );
+        let r = core.till_report().await.unwrap();
+        assert_eq!(
+            r.expected_cash_minor,
+            50_000 + 10_000 - 500,
+            "{kind} {first}"
+        );
+    }
+}
+
 // ── the server ──────────────────────────────────────────────────────────────
 
 /// Online, both ops the stub answers by `reply` (op, times seen).
@@ -708,6 +842,42 @@ async fn an_older_server_keeps_the_acts_waiting() {
     assert_eq!(voids.len(), 2);
     assert_eq!(voids[0]["request"]["id"], voids[1]["request"]["id"]);
     assert_eq!(core.sync_status().dead_outbox, 0);
+}
+
+/// Nobody waits half an hour for a drawer that reads wrong on the server: Sync
+/// now sends them at once. Pressed on a server not updated yet they are asked
+/// once a press, and wait again.
+#[tokio::test]
+async fn sync_now_sends_what_waited_for_a_newer_server() {
+    let updated = Arc::new(AtomicBool::new(false));
+    let new = updated.clone();
+    let (stub, core, _) = served(move |op, _| match op {
+        "void_lines" | "pay_out" | "refund_split" if !new.load(SeqCst) => StubResponse::text(
+            400,
+            &format!(r#"{{"error":"Bad request: Json deserialize error: unknown variant `{op}`, expected one of `open_till`, `create_order`"}}"#),
+        ),
+        _ => StubResponse::json(200, json!({ "id": uuid::Uuid::new_v4().to_string() })),
+    })
+    .await;
+    send(&core).await;
+    assert_eq!(core.sync_status().dead_outbox, 2);
+    core.sync_now().await.unwrap();
+    assert_eq!(of(&stub, "void_lines").len(), 2);
+    assert_eq!(core.sync_status().dead_outbox, 2, "still an older server");
+
+    updated.store(true, SeqCst);
+    let before = core.till_report().await.unwrap().voids_issued_minor;
+    core.sync_now().await.unwrap();
+    let s = core.sync_status();
+    assert_eq!((s.pending_outbox, s.dead_outbox), (0, 0));
+    for op in ["void_lines", "pay_out"] {
+        let sent = of(&stub, op);
+        assert_eq!(sent.len(), 3, "{op}");
+        assert_eq!(sent[0]["request"], sent[2]["request"], "{op}: the same act");
+    }
+    core.sync_now().await.unwrap();
+    assert_eq!(of(&stub, "void_lines").len(), 3, "and never again");
+    assert_eq!(core.till_report().await.unwrap().voids_issued_minor, before);
 }
 
 /// The answer is lost on its way back: the same act is asked again.
@@ -1510,4 +1680,183 @@ async fn a_copy_of_each_tills_void_is_kept() {
         crate::mirror_replay_op(&peer.store, &env.to_string());
     }
     assert_eq!(queued(&peer, "lan_mirror").len(), 2);
+}
+
+// ── what a voided sale still holds ──────────────────────────────────────────
+
+/// The sale as the server sends it when items voided on several tills emptied
+/// it: it reads Voided. `held`: what nobody gave back, on a server that says.
+fn emptied(core: &MadarCore, seq: i64, held: Option<i64>) {
+    let mut row = core
+        .store
+        .with_conn(|c| ledger::local::stored_raw(c, T_ORDER, SALE))
+        .unwrap()
+        .unwrap();
+    row["status"] = json!("refunded");
+    row["all_voided_at"] = json!("2026-12-01T09:00:00Z");
+    match held {
+        Some(held) => row["still_held"] = json!(held),
+        None => drop(row.as_object_mut().unwrap().remove("still_held")),
+    }
+    page(core, seq, "order", row);
+}
+
+async fn held(core: &MadarCore) -> i64 {
+    let r = core.list_order_refunds(SALE.into()).await.unwrap();
+    r.still_held_minor
+}
+
+async fn give_rest(
+    core: &MadarCore,
+    act: &str,
+    legs: Vec<MoneyLeg>,
+) -> Result<(), crate::error::CoreError> {
+    let why = "customer_request".to_string();
+    core.refund_by(
+        Some(act.into()),
+        SALE.into(),
+        legs,
+        why,
+        None,
+        Vec::new(),
+        None,
+        None,
+    )
+    .await
+}
+
+const GOODS_BACK: &str = "00000000-0000-0000-0000-00000000e001";
+
+/// The tip is still in the shop: it goes back as one refund of just that, by
+/// one way or by two, once, and then the sale holds nothing.
+#[tokio::test]
+async fn what_a_voided_sale_still_holds_goes_back_once() {
+    for legs in [
+        vec![leg("Cash", 500)],
+        vec![leg("Cash", 200), leg("Card", 300)],
+    ] {
+        let op = ["refund_order", "refund_split"][legs.len() - 1];
+        let cash = legs[0].amount_minor;
+        let (core, till) = sold_elsewhere().await;
+        elsewhere(&core, GOODS_BACK, "void", LATTE, 2, 10_000);
+        emptied(&core, 5, Some(500));
+        assert_eq!(held(&core).await, 500);
+
+        let act = core.new_act();
+        let less = give_rest(&core, &act, vec![leg("Cash", 400)]).await;
+        let words = crate::i18n::tr(&core.current_locale(), "giveback.amount_changed");
+        assert!(less.unwrap_err().to_string().contains(&words));
+        assert!(queued(&core, "refund_order").is_empty());
+
+        give_rest(&core, &act, legs.clone()).await.unwrap();
+        give_rest(&core, &act, legs.clone()).await.unwrap();
+        let sent = queued(&core, op);
+        assert_eq!(sent.len(), 1, "pressed twice, done once");
+        assert_eq!(sent[0]["request"]["amount"], 500);
+        assert_eq!(sent[0]["request"]["till_id"], json!(till));
+        assert!(sent[0]["request"]["lines"].is_null(), "money, no items");
+        let drawer = || async {
+            let r = core.till_report().await.unwrap();
+            r.expected_cash_minor
+        };
+        assert_eq!(drawer().await, 50_000 - cash);
+        assert_eq!(held(&core).await, 0, "gone at once");
+
+        // Another sheet, open since before: the money is not handed out again.
+        let again = give_rest(&core, &core.new_act(), legs.clone()).await;
+        let words = crate::i18n::tr(&core.current_locale(), "hub.sale_voided");
+        assert!(again.unwrap_err().to_string().contains(&words));
+        assert_eq!(queued(&core, op).len(), 1);
+        assert_eq!(drawer().await, 50_000 - cash);
+
+        // A page that left the server before it heard of this one.
+        emptied(&core, 6, Some(500));
+        assert_eq!(held(&core).await, 0);
+    }
+}
+
+/// The server books it as the rest of the void: one row of each way, the money
+/// off the drawer once, the sale still Voided.
+#[tokio::test]
+async fn the_rest_comes_back_as_part_of_the_void() {
+    let (core, till) = sold_elsewhere().await;
+    elsewhere(&core, GOODS_BACK, "void", LATTE, 2, 10_000);
+    emptied(&core, 5, Some(500));
+    let act = core.new_act();
+    give_rest(&core, &act, vec![leg("Cash", 500)])
+        .await
+        .unwrap();
+    core.store
+        .with_conn(|c| Ok(c.execute("DELETE FROM outbox WHERE op_type='refund_order'", [])?))
+        .unwrap();
+    let id = uuid::Uuid::new_v4();
+    page(
+        &core,
+        7,
+        "refund",
+        json!({ "id": id, "client_ref": act, "act_id": act, "order_id": SALE, "till_id": till,
+            "amount": 500, "tip_amount": 500, "method": "Cash", "is_cash": true, "kind": "void",
+            "issued_at": madar_time::OffsetDateTime::now_utc().rfc3339(), "lines": [] }),
+    );
+    emptied(&core, 8, None);
+    let r = core.list_order_refunds(SALE.into()).await.unwrap();
+    assert_eq!((r.still_held_minor, r.refunds.len()), (0, 2));
+    assert_eq!(r.order_status, "voided");
+    let report = core.till_report().await.unwrap();
+    assert_eq!(report.expected_cash_minor, 50_000 - 500);
+}
+
+/// A server that does not say what is held: nothing is offered, and a refund
+/// sheet left open over the void hands nothing out.
+#[tokio::test]
+async fn an_older_server_offers_no_rest() {
+    let (core, _) = sold_elsewhere().await;
+    elsewhere(&core, GOODS_BACK, "void", LATTE, 2, 10_000);
+    emptied(&core, 5, None);
+    assert_eq!(held(&core).await, 0);
+    let act = core.new_act();
+    give_rest(&core, &act, vec![leg("Cash", 500)])
+        .await
+        .unwrap_err();
+    assert!(queued(&core, "refund_order").is_empty());
+    // A figure on a sale that is not voided is no offer either.
+    let (core, _) = sold_elsewhere().await;
+    let mut row = core
+        .store
+        .with_conn(|c| ledger::local::stored_raw(c, T_ORDER, SALE))
+        .unwrap()
+        .unwrap();
+    row["still_held"] = json!(500);
+    page(&core, 5, "order", row);
+    assert_eq!(held(&core).await, 0);
+}
+
+/// The main device knows the sale as voided and would say no: it is not asked,
+/// and the refund goes to the server from this till's drawer.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_rest_goes_back_where_the_shop_has_a_main_device() {
+    use madar_hub::Act;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale, Act::Refund]).await;
+    let a = &shop[0];
+    void_whole(a, SALE).await;
+    crate::hub_run_tests::pass(&[&shop[0], &shop[1]], 2).await;
+    let b = &shop[1];
+    // Its copy of the other till's void has not reached the server: the figure
+    // is from before that void, and nothing is offered on it.
+    emptied(b, 9, Some(500));
+    assert_eq!(held(b).await, 0);
+    let sent = |c: &rusqlite::Connection| {
+        Ok(c.execute("DELETE FROM outbox WHERE op_type='lan_mirror'", [])?)
+    };
+    assert_eq!(b.store.with_conn(sent).unwrap(), 1, "the other till's void");
+    emptied(b, 10, Some(500));
+    assert_eq!(held(b).await, 500);
+    give_rest(b, &b.new_act(), vec![leg("Cash", 500)])
+        .await
+        .unwrap();
+    let sent = queued(b, "refund_order");
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].get("payment_id").is_none());
+    let open = crate::till::current(&b.store).unwrap().unwrap().id;
+    assert_eq!(sent[0]["request"]["till_id"], json!(open));
 }

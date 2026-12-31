@@ -28,6 +28,14 @@ pub struct OrderRefunds {
     pub refundable_remaining: i64,
     #[serde(rename = "refunds")]
     pub refunds: Vec<models::RefundFull>,
+    /// What a voided sale still holds, its tip and delivery fee included: a refund of exactly that, with no lines, gives it back. Sent only then. Additive.
+    #[serde(
+        rename = "still_held",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub still_held: Option<Option<i64>>,
     #[serde(rename = "total_amount")]
     pub total_amount: i64,
 }
@@ -51,6 +59,7 @@ impl OrderRefunds {
             order_status,
             refundable_remaining,
             refunds,
+            still_held: None,
             total_amount,
         }
     }

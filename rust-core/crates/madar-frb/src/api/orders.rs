@@ -48,6 +48,9 @@ pub struct _OrderRefundsView {
     pub refunded_cash_minor: i64,
     /// What may still be given back. The server's arithmetic, not the till's.
     pub refundable_remaining_minor: i64,
+    /// What a voided sale still holds; it goes back as one refund of exactly
+    /// this. Zero on every other sale.
+    pub still_held_minor: i64,
     pub refunds: Vec<RefundView>,
 }
 
