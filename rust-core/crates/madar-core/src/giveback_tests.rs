@@ -601,6 +601,107 @@ async fn a_pay_out_with_no_cash_leaves_the_drawer_alone() {
     assert_eq!(core.list_cash_movements().await.unwrap().len(), 1);
 }
 
+/// A shop keeps a second way that is cash, switched off, and it is first in the
+/// list. The cash of a pay-out by several ways is still called what the server
+/// calls it: by the other name, a fix of the pay-out is refused.
+#[tokio::test]
+async fn the_cash_of_a_pay_out_has_the_name_of_the_way_in_use() {
+    let method = |n: u8, name: &str, cash: bool, active: bool| {
+        json!({ "id": format!("00000000-0000-0000-0000-0000000000e{n}"), "name": name,
+            "is_cash": cash, "is_active": active, "created_at": "2026-01-01T00:00:00Z" })
+    };
+    let off = method(3, "courier_cash", true, false);
+    let on = method(3, "courier_cash", true, true);
+    let (cash, card) = (
+        method(1, "cash", true, true),
+        method(2, "card", false, true),
+    );
+    for all in [
+        json!([off, card, cash]),
+        json!([cash, off, card]),
+        json!([on, card, cash]),
+    ] {
+        let (core, _) = till("http://127.0.0.1:1").await;
+        let key = crate::menu::K_PAYMENT_METHODS;
+        core.store.kv_put(key, &all.to_string()).unwrap();
+        core.record_pay_out_by(
+            core.new_act(),
+            vec![leg("cash", 1_500), leg("card", 250)],
+            "milk".into(),
+            "expense".into(),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        let r = core.till_report().await.unwrap();
+        let mut ways: Vec<String> = r.cash_movements[0]
+            .legs
+            .iter()
+            .map(|l| l.method.clone())
+            .collect();
+        ways.sort();
+        assert_eq!(ways, ["card", "cash"]);
+    }
+}
+
+/// The sheets start with the first cash way they are given: it is the one the
+/// till calls its cash. One switched off is never offered instead, and the
+/// shop's cash is not offered twice when it was renamed.
+#[tokio::test]
+async fn the_ways_money_goes_back_by_start_with_the_shops_cash() {
+    let method = |n: u8, name: &str, active: bool, made: &str| {
+        json!({ "id": format!("00000000-0000-0000-0000-0000000000e{n}"), "name": name,
+            "is_cash": n != 2, "is_active": active, "created_at": format!("{made}T00:00:00Z") })
+    };
+    let card = method(2, "card", true, "2026-01-01");
+    let ways = |all: Value, used: &[&str]| {
+        let used: Vec<String> = used.iter().map(ToString::to_string).collect();
+        async move {
+            let (core, _) = till("http://127.0.0.1:1").await;
+            let key = crate::menu::K_PAYMENT_METHODS;
+            core.store.kv_put(key, &all.to_string()).unwrap();
+            let ways = core.money_ways(used).unwrap();
+            let cash: Vec<String> = ways
+                .into_iter()
+                .filter(|m| m.is_cash)
+                .map(|m| m.id)
+                .collect();
+            (cash, crate::giveback::cash_name(&core.store))
+        }
+    };
+    // Two in use: the older one first, as the server names it.
+    let both = json!([
+        method(3, "courier_cash", true, "2026-02-01"),
+        card,
+        method(1, "cash", true, "2026-01-01")
+    ]);
+    let (cash, name) = ways(both, &[]).await;
+    assert_eq!((cash[0].as_str(), cash.len()), ("cash", 2));
+    assert_eq!(name, "cash");
+    // Renamed, and a sale from before: neither the one that is off nor a copy.
+    let renamed = json!([
+        method(3, "courier_cash", false, "2026-01-01"),
+        card,
+        method(1, "drawer", true, "2026-01-01")
+    ]);
+    let (cash, name) = ways(renamed, &["cash"]).await;
+    assert_eq!(
+        (cash, name.as_str()),
+        (vec!["drawer".to_string()], "drawer")
+    );
+    // None in use: the shop still has a drawer.
+    let none = json!([
+        method(3, "courier_cash", false, "2026-01-01"),
+        card,
+        method(1, "cash", false, "2026-01-01")
+    ]);
+    let (cash, name) = ways(none, &["cash"]).await;
+    assert_eq!((cash, name.as_str()), (vec!["cash".to_string()], "cash"));
+    let (cash, name) = ways(json!([card]), &["cash"]).await;
+    assert_eq!((cash, name.as_str()), (vec!["cash".to_string()], "cash"));
+}
+
 /// The server's rows of a pay-out all carry the act as their `client_ref`: each
 /// way is still a row of its own, and the ones this till wrote are met by them,
 /// not listed and taken off a second time.

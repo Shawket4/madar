@@ -287,12 +287,22 @@ pub(crate) fn pay_out_rows(
     out
 }
 
-/// What the shop calls its cash.
+/// What the shop calls its cash, as the server does (MadarRust
+/// `tills::payouts::parts`): a way in use before one switched off, then the
+/// oldest. A fix that names one switched off is refused.
 pub(crate) fn cash_name(store: &Store) -> String {
-    ledger::views::payment_method_rows(store)
-        .into_iter()
-        .find(|m| m.is_cash)
-        .map_or_else(|| "cash".into(), |m| m.name)
+    let raw = store.kv_get(crate::menu::K_PAYMENT_METHODS).ok().flatten();
+    serde_json::from_str::<Vec<Value>>(&raw.unwrap_or_default())
+        .unwrap_or_default()
+        .iter()
+        .filter(|m| m["is_cash"] == true)
+        .min_by_key(|m| {
+            let word = |k: &str| s(m, k).unwrap_or("").to_string();
+            (m["is_active"] == false, word("created_at"), word("name"))
+        })
+        .and_then(|m| s(m, "name"))
+        .unwrap_or("cash")
+        .to_string()
 }
 
 /// A listed movement: all of it, its cash, and the ways it went when it was not
@@ -1433,13 +1443,15 @@ impl MadarCore {
     }
 
     /// The ways money can go back or out by, as the Charge sheet offers them and
-    /// in its order; `id` is the name the act carries. `used`: ways on the sale,
-    /// good though switched off since.
+    /// in its order, but the shop's own cash before any other that is cash; `id`
+    /// is the name the act carries. `used`: ways on the sale, good though switched
+    /// off since.
     pub fn money_ways(
         &self,
         used: Vec<String>,
     ) -> Result<Vec<crate::menu::PaymentMethodView>, CoreError> {
         let raw = crate::menu::cached_payment_methods(&self.store)?;
+        let cash = cash_name(&self.store);
         let mut out = self.list_payment_methods()?;
         for m in &mut out {
             if let Some(r) = raw.iter().find(|r| r.id.to_string() == m.id) {
@@ -1452,8 +1464,11 @@ impl MadarCore {
             }
             let known = raw.iter().find(|r| r.name == name);
             // Cash is always one of them, whatever this shop calls it.
-            let known = known.or_else(|| raw.iter().find(|r| name == "cash" && r.is_cash));
+            let known = known.or_else(|| raw.iter().find(|r| name == "cash" && r.name == cash));
             let name = known.map_or(name, |r| r.name.clone());
+            if out.iter().any(|m| m.id == name) {
+                continue;
+            }
             out.push(crate::menu::PaymentMethodView {
                 name: self.payment_method_label(name.clone()),
                 is_cash: known.map_or(name == "cash", |r| r.is_cash),
@@ -1461,6 +1476,12 @@ impl MadarCore {
                 color: known.map(|r| r.color.clone()).unwrap_or_default(),
                 id: name,
             });
+        }
+        // The sheets start with the first that is cash.
+        let first = out.iter().position(|m| m.is_cash);
+        let ours = out.iter().position(|m| m.is_cash && m.id == cash);
+        if let (Some(first), Some(ours)) = (first, ours) {
+            out.swap(first, ours);
         }
         Ok(out)
     }

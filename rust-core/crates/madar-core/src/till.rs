@@ -538,7 +538,8 @@ fn report_movements(report: &models::TillReportResponse) -> Vec<TillReportCashLi
     let cash = report
         .payment_summary
         .iter()
-        .find(|p| p.is_cash)
+        .filter(|p| p.is_cash)
+        .min_by_key(|p| !p.payment_method.eq_ignore_ascii_case("cash"))
         .map_or("cash", |p| &p.payment_method);
     let others = report.method_payouts.iter().flatten();
     let row = |act: Option<String>, kind: &str, at: &str, method: Option<&str>, amount: i64| {
