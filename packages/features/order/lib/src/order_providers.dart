@@ -74,6 +74,7 @@ class OrderState {
     this.menuItems = const [],
     this.isLoadingCatalog = true,
     this.isSyncingData = false,
+    this.menuError,
     this.drafts = const [],
     this.openTickets = const [],
     this.arrivals = const [],
@@ -134,6 +135,9 @@ class OrderState {
   final bool isLoadingCatalog;
   final bool isSyncingData;
 
+  /// Why the menu could not be fetched, until the next try or until it is here.
+  final UiText? menuError;
+
   // ── drafts + waiter tickets ──────────────────────────────────────────────
   final List<DraftView> drafts;
   final List<TicketView> openTickets;
@@ -188,6 +192,7 @@ class OrderState {
     List<MenuItemView>? menuItems,
     bool? isLoadingCatalog,
     bool? isSyncingData,
+    Object? menuError = _unset,
     List<DraftView>? drafts,
     List<TicketView>? openTickets,
     List<BookingView>? arrivals,
@@ -209,6 +214,9 @@ class OrderState {
     menuItems: menuItems ?? this.menuItems,
     isLoadingCatalog: isLoadingCatalog ?? this.isLoadingCatalog,
     isSyncingData: isSyncingData ?? this.isSyncingData,
+    menuError: identical(menuError, _unset)
+        ? this.menuError
+        : menuError as UiText?,
     drafts: drafts ?? this.drafts,
     openTickets: openTickets ?? this.openTickets,
     arrivals: arrivals ?? this.arrivals,
@@ -402,10 +410,15 @@ class OrderNotifier extends Notifier<OrderState> {
     if (state.menuItems.isNotEmpty || state.categories.isNotEmpty) return;
     if (_bridge.currentSession() == null) return;
     state = state.copyWith(isLoadingCatalog: true);
-    await _quiet(() async {
+    UiText? failed;
+    try {
       await _bridge.refreshCatalog();
-      return true;
-    });
+    } on MadarError catch (e) {
+      failed = UiText.error(e);
+    } on Object {
+      // Best-effort; the empty state offers another try.
+    }
+    if (failed != null) state = state.copyWith(menuError: failed);
     await loadCatalog();
   }
 
@@ -479,6 +492,7 @@ class OrderNotifier extends Notifier<OrderState> {
         combinedCategories: combined,
         categoryRow: row,
         menuItems: _synthCatalog > 1 ? _synthesize(menuItems) : menuItems,
+        menuError: menuItems.isEmpty ? state.menuError : null,
         isLoadingCatalog: false,
       );
     } on MadarError catch (e) {
@@ -491,7 +505,7 @@ class OrderNotifier extends Notifier<OrderState> {
   /// payment methods, discounts), then re-projects.
   Future<void> refreshServerData() async {
     if (state.isSyncingData) return;
-    state = state.copyWith(isSyncingData: true);
+    state = state.copyWith(isSyncingData: true, menuError: null);
     try {
       await _bridge.refreshCatalog();
       await loadCatalog();
@@ -509,11 +523,8 @@ class OrderNotifier extends Notifier<OrderState> {
       if (e is MadarError_Unauthenticated) {
         ref.read(reauthRequestProvider.notifier).request();
       } else {
-        showToast(
-          _bridge.humanMessage(e),
-          tone: ChipTone.danger,
-          icon: 'xmark.circle',
-        );
+        // Said where the button is, and it stays: a toast is gone in 2.6 s.
+        state = state.copyWith(menuError: UiText.error(e));
       }
     } finally {
       state = state.copyWith(isSyncingData: false);
