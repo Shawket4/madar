@@ -21885,6 +21885,40 @@ mod lifecycle_tests {
                 "till_id": till, "subject_id": null, "discarded_at": at } }),
                 ),
             ),
+            // By item, and by several ways (`giveback.rs`, whose own keys these
+            // are).
+            (
+                giveback::VOID_LINES,
+                json(serde_json::json!({ "order_id": u(11), "approval": null,
+                "request": { "id": u(52), "till_id": till, "reason": "wrong_order", "note": null,
+                    "voided_at": at, "tip_amount": 0, "whole": true,
+                    "legs": [{ "method": "Cash", "amount": 2500 }, { "method": "Card", "amount": 1000 }],
+                    "lines": [{ "order_item_id": u(53), "item_name": "Latte", "quantity": 1,
+                        "amount": 3500, "restock": true }] } })),
+            ),
+            (giveback::REFUND_SPLIT, {
+                let mut split = models::CreateRefundRequest::new(
+                    3500,
+                    "Cash".into(),
+                    uu(11),
+                    models::RefundReason::Goodwill,
+                );
+                split.client_ref = Some(Some(uu(54)));
+                split.till_id = Some(Some(uu(4)));
+                split.issued_at = when();
+                let mut request = serde_json::to_value(&split).unwrap();
+                request["legs"] = serde_json::json!([
+                    { "method": "Cash", "amount": 2500 }, { "method": "Card", "amount": 1000 }
+                ]);
+                json(serde_json::json!({ "request": request, "approval": null }))
+            }),
+            (
+                giveback::PAY_OUT,
+                json(serde_json::json!({ "till_id": till, "request": { "id": u(55),
+                    "legs": [{ "method": "Cash", "amount": 2500 }, { "method": "Card", "amount": 1000 }],
+                    "payout_type": "expense", "payout_item_id": null, "note": "ice",
+                    "created_at": at, "expense_advance_to": null } })),
+            ),
             // Only where the shop has a hub (`hub_force_close`, `hub_vouch`).
             (
                 hub_run::FORCE_CLOSE_OP,
@@ -22026,7 +22060,15 @@ mod lifecycle_tests {
         // with MADAR_WRITE_REPLAY_FIXTURE before the next madar-shared tag).
         // Empty since the sweep's regeneration (T9, 2026-12-12). Every other
         // difference fails.
-        const NOT_YET_SHARED: &[(&str, &str)] = &[];
+        // By item (2026-12-31): the fixture's three were written by hand.
+        const NOT_YET_SHARED: &[(&str, &str)] = &[
+            ("void_lines", "request.note"),
+            ("void_lines", "request.whole"),
+            ("refund_split", "request.till_id"),
+            ("refund_split", "request.issued_at"),
+            ("pay_out", "request.payout_item_id"),
+            ("pay_out", "request.expense_advance_to"),
+        ];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
         for (op, path) in NOT_YET_SHARED {
