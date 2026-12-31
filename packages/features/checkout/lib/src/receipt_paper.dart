@@ -392,6 +392,33 @@ class ReceiptPaper extends ConsumerWidget {
             ),
             _MoneyRow(left: tr('order.change'), right: _money(r.changeMinor)),
           ],
+          // Items voided after it was paid, as printed (render.rs).
+          if (r.voided case final v?) ...[
+            const _Rule(),
+            _Mono(
+              tr('history.voided_items'),
+              size: _rowSize,
+              weight: FontWeight.w700,
+            ),
+            for (final l in v.lines)
+              _MoneyRow(
+                left: '${l.qty}× ${l.name}',
+                right: '−${_money(l.amountMinor)}',
+              ),
+            if (v.tipMinor > 0)
+              _MoneyRow(left: tr('order.tip'), right: '−${_money(v.tipMinor)}'),
+            for (final w in v.ways)
+              _MoneyRow(
+                left: w.label,
+                right: _money(w.amountMinor),
+                faint: true,
+              ),
+            _MoneyRow(
+              left: tr('receipt.total_left'),
+              right: _money(v.totalLeftMinor),
+              bold: true,
+            ),
+          ],
           const _Rule(),
           Column(
             spacing: _paperGap,

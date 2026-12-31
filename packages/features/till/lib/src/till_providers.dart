@@ -14,7 +14,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
 import 'package:feature_checkout/feature_checkout.dart'
-    show hubCodeOf, openCashDrawer;
+    show MoneyWaysNotifier, hubCodeOf, moneyWaysProvider, openCashDrawer;
 import 'package:feature_till/src/figures_hidden.dart' show figuresHiddenKey;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1321,10 +1321,21 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       ..listen(
         tillConnectionProvider.select((c) => c.isOnline),
         (_, _) => unawaited(_reread()),
-      );
+      )
+      // How the pay-out is paid lives as long as its form.
+      ..listen(moneyWaysProvider(kPayOutWays), (_, _) {});
     unawaited(Future<void>.microtask(_reread));
+    // It opens on cash: a normal pay-out picks nothing.
+    unawaited(
+      Future<void>.microtask(() {
+        if (!_disposed) _paidBy.startWithCash(state.amountMinor);
+      }),
+    );
     return const CashMovementsState();
   }
+
+  MoneyWaysNotifier get _paidBy =>
+      ref.read(moneyWaysProvider(kPayOutWays).notifier);
 
   /// The person opened the list and the server has not been asked yet what
   /// they may fix on it.
@@ -1389,7 +1400,13 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   );
 
   /// The teller edited the amount.
-  void setAmount(int minor) => state = state.copyWith(amountMinor: minor);
+  void setAmount(int minor) {
+    state = state.copyWith(amountMinor: minor);
+    if (ref.read(moneyWaysProvider(kPayOutWays)).methods.isEmpty) {
+      return _paidBy.startWithCash(minor);
+    }
+    _paidBy.setAmount(minor);
+  }
 
   /// The teller edited the note.
   void setNote(String note) => state = state.copyWith(note: note);
@@ -1420,6 +1437,16 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   Future<bool> record() async {
     if (!state.canRecord) return false;
     final shell = ref.read(shellProvider.notifier);
+    final ways = ref.read(moneyWaysProvider(kPayOutWays));
+    final legs = ways.legs;
+    // The shop's ways cannot be read here: it is cash, as it always was.
+    final justCash = ways.methods.isEmpty;
+    if (state.asksPayoutType && legs == null && !justCash) return false;
+    // Only cash leaves the drawer: it opens for cash.
+    final opens =
+        !state.asksPayoutType ||
+        justCash ||
+        ways.methods.any((m) => m.isCash && legs!.any((l) => l.method == m.id));
     state = state.copyWith(busy: true, error: null);
     try {
       // A safe drop and a correction-of-a-pay-in both leave the drawer; the
@@ -1431,13 +1458,26 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
         _justPaidOut = true;
         // What it was for rides the queued pay-out (a label only), with the
         // expense-advance tag when there is one.
-        await _bridge.recordPayOut(
-          amountMinor: state.amountMinor,
-          note: state.note.trim(),
-          payoutType: payoutType,
-          item: state.payoutItem,
-          advanceTo: advanceTo,
-        );
+        if (justCash) {
+          await _bridge.recordPayOut(
+            amountMinor: state.amountMinor,
+            note: state.note.trim(),
+            payoutType: payoutType,
+            item: state.payoutItem,
+            advanceTo: advanceTo,
+          );
+        } else {
+          await _bridge.recordPayOutBy(
+            act: _paidBy.act(
+              '$payoutType|${state.payoutItem}|$advanceTo|${state.note}',
+            ),
+            legs: legs!,
+            note: state.note.trim(),
+            payoutType: payoutType,
+            item: state.payoutItem,
+            advanceTo: advanceTo,
+          );
+        }
       } else {
         // A pay-in, a safe drop, a correction: never asked what it was for.
         // (Every recordable pay-out takes the branch above: `canRecord`
@@ -1451,6 +1491,8 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       }
       await load();
       if (_disposed) return false;
+      // The next one starts from cash again, as an act of its own.
+      _paidBy.startWithCash(0);
       state = state.copyWith(
         busy: false,
         amountMinor: 0,
@@ -1464,7 +1506,9 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       shell.refresh();
       // The cash moved through the drawer (TILL-4): it opens, as it does for
       // a cash sale. Best-effort and in the background.
-      unawaited(openCashDrawer(_bridge, ref.read(printerServiceProvider)));
+      if (opens) {
+        unawaited(openCashDrawer(_bridge, ref.read(printerServiceProvider)));
+      }
       // The core's report already counts the movement (acked, or still
       // queued in the outbox) — tell every drawer surface to re-read it.
       ref.read(drawerTickProvider.notifier).bump();
@@ -1483,6 +1527,9 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     }
   }
 }
+
+/// The ways the pay-out form pays by (`moneyWaysProvider`).
+const String kPayOutWays = 'pay-out';
 
 /// Cash in/out surface state (auto-disposed with the screen).
 final NotifierProvider<CashMovementsNotifier, CashMovementsState>

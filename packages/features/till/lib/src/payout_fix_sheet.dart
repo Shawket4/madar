@@ -12,6 +12,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show MoneyGoesBack, moneyWaysProvider;
 import 'package:feature_till/src/cash_in_out_panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -199,6 +201,7 @@ class PayoutFixNotifier extends Notifier<PayoutFixState> {
     String? payoutType,
     (String?, String?)? item,
     String? note,
+    List<MoneyLeg>? legs,
   }) {
     final w = state.want;
     state = state.copyWith(
@@ -209,9 +212,13 @@ class PayoutFixNotifier extends Notifier<PayoutFixState> {
         payoutItemId: item == null ? w.payoutItemId : item.$1,
         payoutItemName: item == null ? w.payoutItemName : item.$2,
         note: note ?? w.note,
+        legs: legs ?? w.legs,
       ),
     );
   }
+
+  /// How it was paid; none is all cash.
+  void setLegs(List<MoneyLeg> legs) => _want(legs: legs);
 
   /// The cash that really left.
   void setAmount(int minor) => _want(amountMinor: minor);
@@ -326,6 +333,24 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
   );
   final TextEditingController _reason = TextEditingController();
 
+  String get _ways => 'pay-out:${widget.payout.movementId}';
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.payout.canFixAmount) return;
+    unawaited(
+      Future<void>.microtask(() {
+        if (!mounted) return;
+        final was = widget.payout.fields;
+        final ways = ref.read(moneyWaysProvider(_ways).notifier);
+        was.legs.isEmpty
+            ? ways.startWithCash(was.amountMinor)
+            : ways.start(was.legs);
+      }),
+    );
+  }
+
   @override
   void dispose() {
     _note.dispose();
@@ -356,9 +381,23 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
     );
     final fixing = payout.offer == 'ready';
     final cancelling = state.cancelling;
+    final ways = ref.watch(moneyWaysProvider(_ways));
+    ref
+      ..listen(
+        payoutFixProvider(payout).select((s) => s.want.amountMinor),
+        (_, minor) =>
+            ref.read(moneyWaysProvider(_ways).notifier).setAmount(minor),
+      )
+      ..listen(moneyWaysProvider(_ways), (_, now) {
+        final legs = now.legs;
+        // Opened, not changed: nothing to save yet.
+        if (legs == null || now.amountMinor <= 0) return;
+        notifier.setLegs(now.cashOnly ? const [] : legs);
+      });
     final ready = cancelling
         ? state.reason.trim().isNotEmpty
-        : bridge.payoutFixReady(seen: payout.fields, want: state.want);
+        : (!payout.canFixAmount || ways.methods.isEmpty || ways.legs != null) &&
+              bridge.payoutFixReady(seen: payout.fields, want: state.want);
 
     final form = <Widget>[
       if (cancelling)
@@ -392,6 +431,12 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
               style: MadarType.bodySm.copyWith(color: colors.textSecondary),
             ),
         ],
+        if (payout.canFixAmount && ways.methods.length > 1)
+          MoneyGoesBack(
+            sheet: _ways,
+            title: t('cash.paid_by'),
+            enabled: !state.busy,
+          ),
         if (payout.canFixLabels) ...[
           PayoutTypeChips(
             picked: state.want.payoutType,

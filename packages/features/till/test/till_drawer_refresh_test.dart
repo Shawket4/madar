@@ -10,6 +10,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
+import 'package:feature_checkout/feature_checkout.dart' show moneyWaysProvider;
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,7 +35,10 @@ class _CoreBridge implements MadarBridge {
   final List<CashMovementView> movements = [];
   final List<String> advances = [];
 
-  /// Every `recordPayOut` call: `type|item|advanceTo|amount`.
+  /// The ways of paying, and every pay-out by them.
+  final money = FakeMoneyBack();
+
+  /// Every pay-out: `type|item|advanceTo|amount`.
   final List<String> payOuts = [];
   int reportReads = 0;
 
@@ -42,7 +46,7 @@ class _CoreBridge implements MadarBridge {
   final List<String> payOutNotices = [];
 
   TillReportView _report() {
-    final net = movements.fold<int>(0, (a, m) => a + m.amountMinor);
+    final net = movements.fold<int>(0, (a, m) => a + m.cashMinor);
     return TillReportView(
       tellerName: 'Sara',
       openedAt: _till.openedAt,
@@ -78,14 +82,24 @@ class _CoreBridge implements MadarBridge {
       serviceChargeWaivedMinor: 0,
       totalServiceChargeMinor: 0,
       totalTaxMinor: 0,
+      voidsIssuedMinor: 0,
+      voidsIssuedCashMinor: 0,
+      voidsIssuedCount: 0,
+      payoutsOther: const [],
     );
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName;
+    if (name == #moneyWays ||
+        name == #newAct ||
+        name == #splitAutoFill ||
+        name == #splitRestHere) {
+      return money.answer(invocation);
+    }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
-    final name = invocation.memberName;
     // The core's drawer and Orders decisions (till_views), in miniature.
     if (name == #paymentMethodLabel) {
       final code = invocation.namedArguments[#code] as String;
@@ -191,31 +205,39 @@ class _CoreBridge implements MadarBridge {
         note: args[#note] as String,
         movedByName: 'Sara',
         createdAt: _till.openedAt,
+        cashMinor: args[#amountMinor] as int,
+        legs: const [],
       );
       movements.insert(0, m);
       return Future<CashMovementView>.value(m);
     }
-    if (name == #recordPayOut) {
+    if (name == #recordPayOutBy) {
+      money.answer(invocation);
+      final legs = args[#legs] as List<MoneyLeg>;
+      final all = legs.fold<int>(0, (sum, l) => sum + l.amountMinor);
+      final cash = legs
+          .where((l) => l.method == 'cash')
+          .fold<int>(0, (sum, l) => sum + l.amountMinor);
       // What it was for rides the pay-out; an advance tag too (AV-8).
       final advanceTo = args[#advanceTo] as String?;
-      payOuts.add(
-        '${args[#payoutType]}|${args[#item]}|$advanceTo|${args[#amountMinor]}',
-      );
+      payOuts.add('${args[#payoutType]}|${args[#item]}|$advanceTo|$all');
       if (advanceTo != null) {
-        advances.add('$advanceTo:${args[#amountMinor]}');
+        advances.add('$advanceTo:$all');
       }
       final m = CashMovementView(
         id: 'cm-${movements.length}',
         kind: 'pay_out',
-        amountMinor: -(args[#amountMinor] as int),
+        amountMinor: -all,
         note: args[#note] as String,
         movedByName: 'Sara',
         createdAt: _till.openedAt,
         payoutType: args[#payoutType] as String,
         payoutItemName: args[#item] == null ? null : 'Milk',
+        cashMinor: -cash,
+        legs: cash == all ? const [] : legs,
       );
       movements.insert(0, m);
-      return Future<CashMovementView>.value(m);
+      return Future<void>.value();
     }
     if (name == #recordExpenseAdvance) {
       advances.add('${args[#person]}:${args[#amountMinor]}');
@@ -226,6 +248,8 @@ class _CoreBridge implements MadarBridge {
         note: args[#note] as String,
         movedByName: 'Sara',
         createdAt: _till.openedAt,
+        cashMinor: -(args[#amountMinor] as int),
+        legs: const [],
       );
       movements.insert(0, m);
       return Future<CashMovementView>.value(m);
@@ -418,6 +442,43 @@ void main() {
     expect(container.read(cashMovementsProvider).canRecord, isTrue);
     expect(await cash.record(), isTrue);
     expect(bridge.payOuts, hasLength(1), reason: 'a pay-in is no pay-out');
+  });
+
+  // Any ways of paying: cash unless the person says otherwise, and only the
+  // cash of it leaves the drawer. The next one is cash again, and its own act.
+  test('a pay-out by two ways takes only its cash from the drawer', () async {
+    container
+      ..listen(tillProvider, (_, _) {})
+      ..listen(cashMovementsProvider, (_, _) {});
+    await _settle();
+    final ways = container.read(moneyWaysProvider(kPayOutWays).notifier);
+    final cash = container.read(cashMovementsProvider.notifier)
+      ..setAmount(5000)
+      ..setNote('milk')
+      ..setPayoutType('expense');
+    expect(container.read(moneyWaysProvider(kPayOutWays)).legs, const [
+      MoneyLeg(method: 'cash', amountMinor: 5000),
+    ]);
+    ways.toggleSplit();
+    expect(await cash.record(), isFalse, reason: 'no way has it yet');
+    ways.type('cash', 2000);
+    expect(await cash.record(), isTrue);
+    await _settle();
+    expect(bridge.money.payOuts.single[#legs], const [
+      MoneyLeg(method: 'cash', amountMinor: 2000),
+      MoneyLeg(method: 'card', amountMinor: 3000),
+    ]);
+    expect(
+      container.read(tillProvider).report?.expectedCashMinor,
+      _opening - 2000,
+    );
+    await record(isIn: false, minor: 700);
+    await record(isIn: false, minor: 700);
+    expect(bridge.money.payOuts, hasLength(3));
+    expect(bridge.money.payOuts.last[#legs], const [
+      MoneyLeg(method: 'cash', amountMinor: 700),
+    ]);
+    expect({for (final p in bridge.money.payOuts) p[#act]}, hasLength(3));
   });
 
   // Decision #10: a queued pay-out whose expense-advance tag the server

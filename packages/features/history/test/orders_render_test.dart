@@ -19,7 +19,8 @@ import 'dart:ui' as ui;
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show ReceiptPaper;
+import 'package:feature_checkout/feature_checkout.dart'
+    show MoneyGoesBack, ReceiptPaper, SplitAllocator;
 import 'package:feature_history/feature_history.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -415,11 +416,41 @@ class _FakeBridge implements MadarBridge {
   final List<String> plannedFor = [];
   final List<Map<Symbol, dynamic>> refundsAsked = [];
 
+  /// Sale 1042 as the core tells it: three lattes and a cake, paid in cash.
+  late final money = FakeMoneyBack(
+    arabic: arabic,
+    lines: const [
+      (
+        VoidableLineView(
+          orderItemId: 'li-latte',
+          name: 'Latte',
+          soldQty: 2,
+          leftQty: 2,
+        ),
+        6500,
+      ),
+      (
+        VoidableLineView(
+          orderItemId: 'li-cake',
+          name: 'Cake',
+          soldQty: 1,
+          leftQty: 1,
+        ),
+        11000,
+      ),
+    ],
+    totalMinor: 24000,
+    paid: const [MoneyLeg(method: 'cash', amountMinor: 24000)],
+  );
+
   /// Another till was allowed to void the sale and never said it did: what the
   /// person is asked, until they answered. And what was asked of the core.
   String? unconfirmed;
   late final bool voidAsked = unconfirmed != null;
   final List<String> voids = [];
+
+  /// Whole voids sent the way they always were.
+  final List<String> wholeVoids = [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -445,7 +476,7 @@ class _FakeBridge implements MadarBridge {
           return const ActDecisionView(outcome: 'allow', reason: '');
       }
     }
-    if (voidAsked && invocation.memberName == #decideOrderAct) {
+    if (invocation.memberName == #decideOrderAct) {
       return const ActDecisionView(outcome: 'allow', reason: '');
     }
     if (invocation.memberName == #hubVoidAnyway) {
@@ -454,6 +485,14 @@ class _FakeBridge implements MadarBridge {
       return null;
     }
     if (invocation.memberName == #voidOrderApproved) {
+      wholeVoids.add(invocation.namedArguments[#reason] as String);
+      return Future<void>.value();
+    }
+    if (invocation.memberName == #voidLines && !voidAsked) {
+      return money.answer(invocation);
+    }
+    if (invocation.memberName == #voidLines) {
+      money.answer(invocation);
       voids.add('void ${invocation.namedArguments[#reason]}');
       return unconfirmed == null
           ? Future<void>.value()
@@ -464,10 +503,11 @@ class _FakeBridge implements MadarBridge {
               ),
             );
     }
-    if (invocation.memberName == #refundOrderLinesApproved) {
+    if (invocation.memberName == #refundBy) {
       refundsAsked.add(invocation.namedArguments);
-      return Future<void>.value();
     }
+    final back = money.answer(invocation);
+    if (back != FakeMoneyBack.unasked) return back;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -534,6 +574,10 @@ class _FakeBridge implements MadarBridge {
             ?.code,
         crossesTill: false,
       );
+    }
+    if (name == #trCount) {
+      final a = invocation.namedArguments;
+      return coreWordCount(a[#key] as String, a[#n] as int, arabic: arabic);
     }
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
@@ -627,6 +671,8 @@ class _FakeBridge implements MadarBridge {
                     issuedByName: 'Sara',
                     lines: const [],
                     queued: false,
+                    kind: 'refund',
+                    tipMinor: 0,
                   ),
                 ],
         ),
@@ -849,6 +895,33 @@ Future<void> _open(WidgetTester tester, int number) async {
 /// Loads the design system's Plex faces so the boards render real type —
 /// without them the test binding's block font hides everything the picture
 /// is for. The family name carries the package prefix because the styles do.
+Future<void> _frames(WidgetTester t) async {
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 600));
+  await t.pump(const Duration(milliseconds: 600));
+}
+
+/// Every word on a button of the open sheet is there whole.
+void _uncut(WidgetTester t) {
+  final words = find.descendant(
+    of: find.descendant(
+      of: find.byType(MadarEnterKey),
+      matching: find.byType(MadarButton),
+    ),
+    matching: find.byType(RichText),
+  );
+  expect(words, findsWidgets);
+  for (final p in t.renderObjectList<RenderParagraph>(words)) {
+    final said = p.text.toPlainText();
+    expect(p.didExceedMaxLines, isFalse, reason: said);
+    expect(
+      p.size.width + 1,
+      greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity)),
+      reason: said,
+    );
+  }
+}
+
 Future<void> _loadFonts() async {
   const cuts = ['Regular', 'Medium', 'SemiBold', 'Bold'];
   for (final family in [MadarType.fontFamily, MadarType.monoFamily]) {
@@ -1127,25 +1200,22 @@ void main() {
     expect(find.text('Already refunded in full.'), findsWidgets);
   });
 
-  // TILL-5 / MONEY-6: a sale that has given money back is not voided here
-  // (the server refuses it, hours later, as a stuck row) — Void is shown
-  // disabled with the server's own sentence — while Refund stays for the rest.
-  testWidgets('a partly refunded sale offers Refund but not Void', (
-    tester,
-  ) async {
+  // What is still on a sale that gave some money back can be voided or
+  // refunded; the core says what is left.
+  testWidgets('a partly refunded sale offers Refund and Void', (tester) async {
     await _shoot(
       tester,
       screen: const OrderHistoryScreen(),
       bridge: _FakeBridge(),
       size: _ipad,
       theme: MadarTheme.light(),
-      name: 'ipad-refunded-part-no-void',
+      name: 'ipad-refunded-part',
       then: (t) => _open(t, 1042),
     );
     final voidButton = tester.widget<MadarButton>(
       find.widgetWithText(MadarButton, 'Void sale'),
     );
-    expect(voidButton.enabled, isFalse);
+    expect(voidButton.enabled, isTrue);
     final refund = tester.widget<MadarButton>(
       find.widgetWithText(MadarButton, 'Refund'),
     );
@@ -1185,6 +1255,72 @@ void main() {
     await tester.pump();
     expect(amount(), 19000, reason: 'nothing picked: what is left again');
   });
+
+  for (final arabic in [false, true]) {
+    for (final size in [_ipad, _phone]) {
+      final tag =
+          '${size == _ipad ? 'ipad' : 'phone'}'
+          '-${arabic ? 'ar' : 'en'}';
+      testWidgets('a refund goes back by two ways, $tag', (tester) async {
+        final bridge = _FakeBridge(refundLines: true, arabic: arabic);
+        String w(String key) => (arabic ? _ar : _en)[key]!;
+        final split = find.byType(SplitAllocator);
+        await _shoot(
+          tester,
+          screen: const OrderHistoryScreen(),
+          bridge: bridge,
+          size: size,
+          theme: MadarTheme.light(),
+          name: 'refund-two-ways-$tag',
+          then: (t) async {
+            await _open(t, 1042);
+            final refund = find.widgetWithText(
+              MadarButton,
+              w('history.refund_sale'),
+            );
+            await t.ensureVisible(refund);
+            await t.tap(refund);
+            await _frames(t);
+            final many = find.text(w('order.split_payment'));
+            await t.ensureVisible(many);
+            await t.tap(many);
+            await _frames(t);
+            t
+                .widget<MadarAmountField>(
+                  find
+                      .descendant(
+                        of: split,
+                        matching: find.byType(MadarAmountField),
+                      )
+                      .first,
+                )
+                .onAmountMinor!(4000);
+            await _frames(t);
+            await t.ensureVisible(split);
+            await _frames(t);
+          },
+        );
+        final reason = find.text(w('history.refund_reason_customer'));
+        await tester.ensureVisible(reason);
+        await tester.tap(reason);
+        await _frames(tester);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(MadarEnterKey),
+            matching: find.byWidgetPredicate(
+              (b) => b is MadarButton && b.glyph == MadarGlyph.receipt,
+            ),
+          ),
+        );
+        _uncut(tester);
+        await _frames(tester);
+        expect(bridge.refundsAsked.single[#legs], const [
+          MoneyLeg(method: 'cash', amountMinor: 4000),
+          MoneyLeg(method: 'card', amountMinor: 15000),
+        ]);
+      });
+    }
+  }
 
   group('a bill two tills were paid for', () {
     const own = HubPaymentView(
@@ -1286,7 +1422,9 @@ void main() {
       expect(find.byType(MadarStepper), findsNothing, reason: 'money only');
       await give(tester);
       expect(bridge.refundsAsked.single[#paymentId], 'p-2');
-      expect(bridge.refundsAsked.single[#amountMinor], 20000);
+      expect(bridge.refundsAsked.single[#legs], const [
+        MoneyLeg(method: 'card', amountMinor: 20000),
+      ]);
       expect(bridge.refundsAsked.single[#lines], isEmpty);
     });
 
@@ -1315,7 +1453,9 @@ void main() {
       expect(find.byType(MadarStepper), findsNothing);
       await give(tester);
       expect(bridge.refundsAsked.single[#paymentId], 'p-2');
-      expect(bridge.refundsAsked.single[#amountMinor], 20000);
+      expect(bridge.refundsAsked.single[#legs], const [
+        MoneyLeg(method: 'card', amountMinor: 20000),
+      ]);
     });
 
     testWidgets('a voided sale with nobody else paid has nothing to refund', (
@@ -1453,8 +1593,7 @@ void main() {
     tester,
   ) async {
     // Void always restores stock now (owner rule, stream 8): no restock
-    // toggle — the choice was removed, not defaulted. (On a sale with no
-    // refund: one that has given money back is not voided, TILL-5.)
+    // toggle — the choice was removed, not defaulted.
     await _shoot(
       tester,
       screen: const OrderHistoryScreen(),
@@ -1473,9 +1612,226 @@ void main() {
     expect(find.text('Quality issue'), findsOneWidget);
     expect(find.text('Restock ingredients'), findsNothing);
     final confirm = tester.widget<MadarButton>(
-      find.widgetWithText(MadarButton, 'Void order'),
+      find.byKey(const ValueKey('void.confirm')),
     );
     expect(confirm.variant, MadarButtonVariant.danger);
+  });
+
+  group('items of a paid sale are voided', () {
+    Future<_FakeBridge> open(
+      WidgetTester tester, {
+      bool arabic = false,
+      Size size = _ipad,
+      String name = 'void-lines',
+      void Function(_FakeBridge)? set,
+      Future<void> Function(WidgetTester)? then,
+    }) async {
+      final bridge = _FakeBridge(refunded: false, arabic: arabic);
+      set?.call(bridge);
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: bridge,
+        size: size,
+        theme: MadarTheme.light(),
+        name:
+            '$name-${size == _ipad ? 'ipad' : 'phone'}'
+            '-${arabic ? 'ar' : 'en'}',
+        then: (t) async {
+          await _open(t, 1042);
+          final press = find.widgetWithText(
+            MadarButton,
+            (arabic ? _ar : _en)['history.void_sale']!,
+          );
+          await t.ensureVisible(press);
+          await t.tap(press);
+          await _frames(t);
+          await then?.call(t);
+        },
+      );
+      return bridge;
+    }
+
+    MadarStepper stepper(WidgetTester t, String id) => t.widget(
+      find.descendant(
+        of: find.byKey(ValueKey('void.line.$id')),
+        matching: find.byType(MadarStepper),
+      ),
+    );
+    Finder confirm() => find.byKey(const ValueKey('void.confirm'));
+    Future<void> press(WidgetTester t, {bool arabic = false}) async {
+      final reason = find.text((arabic ? _ar : _en)['void.reason_mistake']!);
+      await t.ensureVisible(reason);
+      await t.tap(reason);
+      await _frames(t);
+      await t.tap(confirm());
+      await _frames(t);
+    }
+
+    testWidgets('a whole void is a reason and one press, as before', (
+      tester,
+    ) async {
+      final bridge = await open(tester);
+      expect(stepper(tester, 'li-latte').value, 2);
+      expect(tester.widget<MadarButton>(confirm()).label, 'Void sale');
+      expect(find.text(_en['void.all_picked']!), findsOneWidget);
+      await press(tester);
+      final v = bridge.money.voids.single;
+      expect(v[#lines], isNull, reason: 'everything');
+      expect(v[#legs], const [MoneyLeg(method: 'cash', amountMinor: 24000)]);
+    });
+
+    for (final arabic in [false, true]) {
+      for (final size in [_ipad, _phone]) {
+        testWidgets('one of two, the money by two ways '
+            '(${size.width}, arabic $arabic)', (tester) async {
+          final bridge = await open(
+            tester,
+            arabic: arabic,
+            size: size,
+            name: 'void-one',
+            then: (t) async {
+              stepper(t, 'li-latte').onChanged(1);
+              await _frames(t);
+              stepper(t, 'li-cake').onChanged(0);
+              await _frames(t);
+              final split = find.text(
+                (arabic ? _ar : _en)['order.split_payment']!,
+              );
+              await t.ensureVisible(split);
+              await t.tap(split);
+              await _frames(t);
+              final amounts = find.byType(MadarAmountField);
+              t.widget<MadarAmountField>(amounts.first).onAmountMinor!(2500);
+              await _frames(t);
+            },
+          );
+          expect(find.byType(SplitAllocator), findsOneWidget);
+          expect(
+            tester.widget<MadarButton>(confirm()).label,
+            arabic ? 'إبطال صنف واحد' : 'Void 1 item',
+          );
+          _uncut(tester);
+          await press(tester, arabic: arabic);
+          final v = bridge.money.voids.single;
+          expect(v[#lines], const [
+            RefundLinePick(orderItemId: 'li-latte', qty: 1),
+          ]);
+          expect(v[#legs], const [
+            MoneyLeg(method: 'cash', amountMinor: 2500),
+            MoneyLeg(method: 'card', amountMinor: 4000),
+          ]);
+        });
+      }
+    }
+
+    for (final arabic in [false, true]) {
+      for (final size in [_ipad, _phone]) {
+        testWidgets('it says that every item is picked '
+            '(${size.width}, arabic $arabic)', (tester) async {
+          await open(tester, arabic: arabic, size: size, name: 'void-all');
+          final w = arabic ? _ar : _en;
+          expect(find.text(w['void.all_picked']!), findsOneWidget);
+          _uncut(tester);
+        });
+      }
+    }
+
+    // At the largest text a till offers no word on a button is cut.
+    for (final arabic in [false, true]) {
+      testWidgets('large text cuts no button, arabic $arabic', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(
+          tester,
+          arabic: arabic,
+          size: _phone,
+          name: 'void-large-text',
+          then: (t) async {
+            stepper(t, 'li-latte').onChanged(1);
+            await _frames(t);
+          },
+        );
+        _uncut(tester);
+      });
+    }
+
+    testWidgets('nothing picked, or a split short of it, sends nothing', (
+      tester,
+    ) async {
+      final bridge = await open(tester);
+      await tester.tap(find.text('Pick none'));
+      await _frames(tester);
+      expect(find.text(_en['void.none_picked']!), findsOneWidget);
+      expect(tester.widget<MadarButton>(confirm()).label, 'Void items');
+      await press(tester);
+      expect(find.text('Pick the items first.'), findsOneWidget);
+      await tester.tap(find.text('Pick all'));
+      await _frames(tester);
+      final split = find.text(_en['order.split_payment']!);
+      await tester.ensureVisible(split);
+      await tester.tap(split);
+      await _frames(tester);
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(
+        find.text("The amounts don't add up to what goes back."),
+        findsOneWidget,
+      );
+      expect(bridge.money.voids, isEmpty);
+    });
+
+    // No answer: the same press again is the same act. Anything changed since
+    // is another.
+    testWidgets('pressed again after no answer it is the same act', (
+      tester,
+    ) async {
+      final bridge = await open(
+        tester,
+        set: (b) => b.money.refuse = const MadarError.offline(detail: 'x'),
+      );
+      await press(tester);
+      bridge.money.refuse = const MadarError.offline(detail: 'x');
+      await tester.tap(confirm());
+      await _frames(tester);
+      stepper(tester, 'li-latte').onChanged(1);
+      await _frames(tester);
+      await tester.tap(confirm());
+      await _frames(tester);
+      final acts = [for (final v in bridge.money.voids) v[#act]];
+      expect(acts, hasLength(3));
+      expect(acts[0], acts[1]);
+      expect(acts[2], isNot(acts[0]));
+    });
+
+    // Another till took units off it meanwhile: said, and read again.
+    testWidgets('a sale that changed is read again', (tester) async {
+      final bridge = await open(
+        tester,
+        set: (b) => b.money.refuse = const MadarError.validation(
+          field: 'amount',
+          detail: 'This sale changed.',
+        ),
+      );
+      bridge.money.lines = [bridge.money.lines.last];
+      await press(tester);
+      expect(find.textContaining('This sale changed.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('void.line.li-latte')), findsNothing);
+      expect(find.byKey(const ValueKey('void.line.li-cake')), findsOneWidget);
+    });
+
+    // Never opened here and no connection: the whole sale, as always.
+    testWidgets('a sale that cannot be read is voided whole', (tester) async {
+      final bridge = await open(
+        tester,
+        name: 'void-unread',
+        set: (b) => b.money.unread = true,
+      );
+      expect(find.byType(MoneyGoesBack), findsNothing);
+      await press(tester);
+      expect(bridge.money.voids, isEmpty);
+      expect(bridge.wholeVoids, ['mistake']);
+    });
   });
 
   // A till that died after its void was allowed: the guest is asked about, and
@@ -1511,7 +1867,7 @@ void main() {
           await frames();
           await t.tap(find.text(w('void.reason_mistake')));
           await frames();
-          await t.tap(find.widgetWithText(MadarButton, w('void.confirm')));
+          await t.tap(find.byKey(const ValueKey('void.confirm')));
           await frames();
           expect(find.text(words), findsOneWidget);
         },
@@ -1532,7 +1888,9 @@ void main() {
     });
   }
 
-  testWidgets('a queued sale says why Void does not apply', (tester) async {
+  testWidgets('a queued sale can be voided, and says why not refunded', (
+    tester,
+  ) async {
     await _shoot(
       tester,
       screen: const OrderHistoryScreen(),
@@ -1547,14 +1905,13 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
       },
     );
-    // A sale the server has never seen can be neither voided nor refunded:
-    // both buttons stand disabled and the reason is written under them.
-    expect(find.textContaining('cannot be voided'), findsOneWidget);
-    for (final label in ['Void sale', 'Refund']) {
+    // Its void waits behind it; a refund needs the server to have it.
+    expect(find.textContaining("can't be refunded"), findsOneWidget);
+    for (final (label, on) in [('Void sale', true), ('Refund', false)]) {
       final b = tester.widget<MadarButton>(
         find.widgetWithText(MadarButton, label),
       );
-      expect(b.enabled, isFalse, reason: label);
+      expect(b.enabled, on, reason: label);
     }
     expect(find.text('Reprint'), findsNothing);
     // ...but it CAN be previewed: the core kept the receipt this till printed

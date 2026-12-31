@@ -17,6 +17,8 @@ import 'dart:ui' as ui;
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show MoneyGoesBack, SplitAllocator;
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -233,6 +235,10 @@ TillReportView _report({
   serviceChargeWaivedMinor: 0,
   totalServiceChargeMinor: 0,
   totalTaxMinor: 0,
+  voidsIssuedMinor: 0,
+  voidsIssuedCashMinor: 0,
+  voidsIssuedCount: 0,
+  payoutsOther: const [],
 );
 
 const _movements = <CashMovementView>[
@@ -243,6 +249,8 @@ const _movements = <CashMovementView>[
     note: 'Float top-up',
     movedByName: 'Sara',
     createdAt: '2026-09-12T16:05:00Z',
+    cashMinor: 20000,
+    legs: [],
   ),
   // A pay-out that says what it was for (owner, 2026-12-12).
   CashMovementView(
@@ -254,6 +262,8 @@ const _movements = <CashMovementView>[
     createdAt: '2026-09-12T15:40:00Z',
     payoutType: 'stock_purchase',
     payoutItemName: 'Milk',
+    cashMinor: -9000,
+    legs: [],
   ),
 ];
 
@@ -358,6 +368,9 @@ class _FakeBridge implements MadarBridge {
   });
 
   /// The core refuses a till's report to this person.
+  /// The shop's ways of paying, and every pay-out by them.
+  late final money = FakeMoneyBack(arabic: arabic);
+
   final bool reportRefused;
 
   /// The branch's tills as the device lists them.
@@ -435,6 +448,8 @@ class _FakeBridge implements MadarBridge {
     if (invocation.memberName == #tillFiguresVisible) return figuresVisible;
     if (invocation.memberName == #tillDawamOn) return dawamOn;
     if (invocation.memberName == #tillCloseReport) return closeReport;
+    final back = money.answer(invocation);
+    if (back != FakeMoneyBack.unasked) return back;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -1617,6 +1632,51 @@ void main() {
       expect(find.text(w('cash.payout_item_none')), findsOneWidget);
       await _capture(tester, 'cash-payout-type-$label-picked');
     });
+  }
+
+  // The Charge sheet's tiles and split on a pay-out: cash is picked already,
+  // and what goes another way is shown on the ledger.
+  for (final (size, tag) in [(_ipad, 'ipad'), (_phone, 'phone')]) {
+    for (final arabic in [false, true]) {
+      final lang = arabic ? 'ar' : 'en';
+      testWidgets('a pay-out by two ways, $tag $lang', (tester) async {
+        String w(String key) => (arabic ? _ar[key] : _en[key])!;
+        final bridge = _FakeBridge(arabic: arabic);
+        Future<void> frames() async {
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 600));
+        }
+
+        await _shoot(
+          tester,
+          screen: const CashMovementsScreen(),
+          bridge: bridge,
+          size: size,
+          theme: MadarTheme.light(),
+          name: 'cash-payout-ways-$tag-$lang',
+        );
+        expect(find.text(w('cash.paid_by')), findsOneWidget);
+        await tester.enterText(find.byType(EditableText).first, '50');
+        await frames();
+        await tester.ensureVisible(find.text(w('order.split_payment')));
+        await tester.tap(find.text(w('order.split_payment')));
+        await frames();
+        final split = find.byType(SplitAllocator);
+        await tester.enterText(
+          find.descendant(of: split, matching: find.byType(EditableText)).first,
+          '20',
+        );
+        await frames();
+        await tester.ensureVisible(split);
+        await frames();
+        await _capture(tester, 'cash-payout-ways-$tag-$lang-split');
+        // Pay-in is as it was: nothing to pick.
+        await tester.ensureVisible(find.text(w('cash.pay_in')).first);
+        await tester.tap(find.text(w('cash.pay_in')).first);
+        await frames();
+        expect(find.byType(MoneyGoesBack), findsNothing);
+      });
+    }
   }
 
   // ── Tills rework flows ────────────────────────────────────────────────

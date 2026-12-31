@@ -4,6 +4,7 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_target.dart';
 import 'package:feature_checkout/src/kitchen_auto_print.dart';
+import 'package:feature_checkout/src/payment_ways.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:feature_checkout/src/tap_award.dart';
 import 'package:feature_checkout/src/who_serving_provider.dart';
@@ -593,8 +594,7 @@ class _Aside {
     required this.session,
     required this.state,
     required this.inFlight,
-    required this.typedLegs,
-    required this.restLeg,
+    required this.legs,
     required this.customerTouched,
     required this.serving,
   });
@@ -602,8 +602,7 @@ class _Aside {
   final int session;
   CheckoutState state;
   final Future<void>? inFlight;
-  final Set<String> typedLegs;
-  final String? restLeg;
+  final SplitLegs legs;
   final bool customerTouched;
   final WhoServingState serving;
 }
@@ -837,8 +836,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         session: _session,
         state: state,
         inFlight: _inFlight,
-        typedLegs: {..._typedLegs},
-        restLeg: _restLeg,
+        legs: _legs,
         customerTouched: _customerTouched,
         serving: ref.read(whoServingProvider),
       );
@@ -858,10 +856,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     final a = _aside.remove(_presented.last)!;
     _session = a.session;
     _inFlight = a.state.isPlacingOrder ? a.inFlight : null;
-    _typedLegs
-      ..clear()
-      ..addAll(a.typedLegs);
-    _restLeg = a.restLeg;
+    _legs = a.legs;
     _customerTouched = a.customerTouched;
     state = _priced(a.state.copyWith(tillId: ref.read(shellProvider).till?.id));
     ref.read(whoServingProvider.notifier).putBack(a.serving);
@@ -874,7 +869,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   Future<void> start(ChargeTarget target) {
     _session = ++_started;
     _inFlight = null;
-    _typedLegs.clear();
+    _legs = SplitLegs(() => _bridge);
     _customerTouched = false;
     if (_live) {
       state = _priced(
@@ -1326,8 +1321,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// Split on or off. Turning it OFF drops every leg: the amounts typed for a
   /// split must never ride along with the single payment that replaced it.
   void toggleSplit() {
-    _typedLegs.clear();
-    _restLeg = null;
+    _legs.clear();
     _update(
       (s) => s.copyWith(
         splitMode: !s.splitMode,
@@ -1337,64 +1331,33 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     );
   }
 
-  /// The legs a person has typed into; every other leg is the core's to
-  /// fill while it is the only one left open.
-  final Set<String> _typedLegs = {};
+  late SplitLegs _legs = SplitLegs(() => _bridge);
 
-  /// The leg that holds "the rest" — filled by the core, by auto-fill or
-  /// "Rest here". When the due moves (a discount, a reward, the service
-  /// charge) it is the one re-filled, so the legs keep adding up to what the
-  /// settle books.
-  String? _restLeg;
+  List<String> get _methodIds => [for (final m in state.paymentMethods) m.id];
 
-  List<CheckoutSplit> get _allLegs => [
-    for (final m in state.paymentMethods)
-      CheckoutSplit(
-        paymentMethodId: m.id,
-        amountMinor: state.splitAmounts[m.id] ?? 0,
-      ),
-  ];
-
-  /// A typed leg. The core names the one open leg (if any) that takes what
-  /// remains, so a two-way split is one amount typed instead of two.
-  void setSplitAmount(String id, int minor) {
-    _typedLegs.add(id);
-    // A person typed over the leg that held the rest: it is theirs now, and a
-    // later due change must not overwrite what they typed.
-    if (_restLeg == id) _restLeg = null;
-    _update(
-      (s) =>
-          s.copyWith(splitAmounts: {...s.splitAmounts, id: minor}, error: null),
-    );
-    final fill = _bridge.splitAutoFill(
-      dueMinor: state.dueMinor,
-      legs: _allLegs,
-      typed: _typedLegs.toList(),
-      typedId: id,
-    );
-    if (fill == null) return;
-    _restLeg = fill.paymentMethodId;
-    _setLeg(fill.paymentMethodId, fill.amountMinor);
-  }
+  /// A typed leg; the core fills the one still open.
+  void setSplitAmount(String id, int minor) => _setLegs(
+    _legs.typed(
+      id,
+      minor,
+      ids: _methodIds,
+      amounts: state.splitAmounts,
+      due: state.dueMinor,
+    ),
+  );
 
   /// "Rest here": the core's rest for [id]'s leg.
-  void fillSplitRest(String id) {
-    _typedLegs.add(id);
-    _restLeg = id;
-    _setLeg(
+  void fillSplitRest(String id) => _setLegs(
+    _legs.restHere(
       id,
-      _bridge.splitRestHere(
-        dueMinor: state.dueMinor,
-        legs: _allLegs,
-        target: id,
-      ),
-    );
-  }
-
-  void _setLeg(String id, int minor) => _update(
-    (st) =>
-        st.copyWith(splitAmounts: {...st.splitAmounts, id: minor}, error: null),
+      ids: _methodIds,
+      amounts: state.splitAmounts,
+      due: state.dueMinor,
+    ),
   );
+
+  void _setLegs(Map<String, int> amounts) =>
+      _update((s) => s.copyWith(splitAmounts: amounts, error: null));
 
   /// Surface (or clear) a failure inside the drawer.
   void setError(UiText? message) => _update((s) => s.copyWith(error: message));
@@ -1520,14 +1483,12 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// The due just moved: the leg the core fills from the rest follows it, so
   /// a split never stays on the old figure.
   void _refillSplit() {
-    final rest = _restLeg;
-    if (!state.splitMode || rest == null) return;
-    _setLeg(
-      rest,
-      _bridge.splitRestHere(
-        dueMinor: state.dueMinor,
-        legs: _allLegs,
-        target: rest,
+    if (!state.splitMode || !_legs.hasRest) return;
+    _setLegs(
+      _legs.refill(
+        ids: _methodIds,
+        amounts: state.splitAmounts,
+        due: state.dueMinor,
       ),
     );
   }

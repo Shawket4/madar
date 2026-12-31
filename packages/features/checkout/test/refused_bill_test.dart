@@ -344,10 +344,8 @@ void main() {
         for (final scene in ['asked', 'paid', 'in-charge', 'give-back']) {
           final tag = 'refused-$scene-$device-${arabic ? 'ar' : 'en'}';
           testWidgets(tag, (tester) async {
-            final bridge = _Server(
-              _bill(paid: scene == 'paid'),
-              arabic: arabic,
-            )..paid = scene == 'paid';
+            final bridge = _Server(_bill(paid: scene == 'paid'), arabic: arabic)
+              ..paid = scene == 'paid';
             await mountCharge(
               tester,
               bridge,

@@ -446,6 +446,10 @@ TillReportView _report({required bool fromServer}) => TillReportView(
   serviceChargeWaivedMinor: 0,
   totalServiceChargeMinor: 0,
   totalTaxMinor: 0,
+  voidsIssuedMinor: 0,
+  voidsIssuedCashMinor: 0,
+  voidsIssuedCount: 0,
+  payoutsOther: const [],
 );
 
 const _movements = <CashMovementView>[
@@ -456,6 +460,8 @@ const _movements = <CashMovementView>[
     note: 'Float top-up',
     movedByName: 'Sara',
     createdAt: '2026-09-12T16:05:00Z',
+    cashMinor: 20000,
+    legs: [],
   ),
   CashMovementView(
     id: 'cm-1',
@@ -464,6 +470,8 @@ const _movements = <CashMovementView>[
     note: 'Milk, Blue Door',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
+    cashMinor: -9000,
+    legs: [],
   ),
 ];
 

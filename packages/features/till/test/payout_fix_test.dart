@@ -38,6 +38,7 @@ const _taxi = PayoutFields(
   amountMinor: 5000,
   payoutType: 'expense',
   note: 'Taxi',
+  legs: [],
 );
 
 PayoutStateView _payout({
@@ -70,6 +71,8 @@ CashMovementView _row(PayoutStateView? payout) => CashMovementView(
   createdAt: '2026-12-23T10:00:00Z',
   payoutType: 'expense',
   payout: payout,
+  cashMinor: -5000,
+  legs: const [],
 );
 
 class _Bridge implements MadarBridge {
@@ -96,6 +99,8 @@ class _Bridge implements MadarBridge {
         : Future.error(next as MadarError);
   }
 
+  late final money = FakeMoneyBack(arabic: words['common.save'] != 'Save');
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final args = invocation.namedArguments;
@@ -117,8 +122,12 @@ class _Bridge implements MadarBridge {
         rows = next;
         answered = null;
         return Future.value(true);
-      case #recordPayOut:
-        return Future.value(_row(null));
+      case #recordPayOutBy ||
+          #moneyWays ||
+          #newAct ||
+          #splitAutoFill ||
+          #splitRestHere:
+        return money.answer(invocation);
       case #payoutFixReady:
         final (seen, want) = (args[#seen], args[#want]);
         return seen != want && (want as PayoutFields).amountMinor > 0;
@@ -196,6 +205,8 @@ class _Bridge implements MadarBridge {
           createdAt: r.createdAt,
           payoutType: r.payoutType,
           payout: r.payout,
+          cashMinor: r.amountMinor,
+          legs: const [],
         ),
     ],
     fromServer: true,
@@ -208,6 +219,10 @@ class _Bridge implements MadarBridge {
     serviceChargeWaivedMinor: 0,
     totalServiceChargeMinor: 0,
     totalTaxMinor: 0,
+    voidsIssuedMinor: 0,
+    voidsIssuedCashMinor: 0,
+    voidsIssuedCount: 0,
+    payoutsOther: const [],
   );
 }
 
@@ -352,6 +367,35 @@ void main() {
         expect(b.fixes.single.want.amountMinor, 1500);
         expect(b.fixes.single.want.note, 'Taxi');
         expect(sheet, findsNothing, reason: 'done: the sheet is gone');
+      });
+
+      testWidgets('it was paid by card, not cash', (tester) async {
+        final b = bridge([_payout()])..answers.add(saved);
+        await _pump(tester, b, size, locale);
+        await tester.ensureVisible(find.text(w('cash.fix.open')));
+        await tester.tap(find.text(w('cash.fix.open')));
+        await tester.pumpAndSettle();
+        final sheet = find.byType(PayoutFixSheet);
+        final save = find.widgetWithText(MadarButton, w('common.save'));
+        expect(
+          tester.widget<MadarButton>(save).enabled,
+          isFalse,
+          reason: 'opened, not changed',
+        );
+        final card = find.descendant(
+          of: sheet,
+          matching: find.text(b.money.methods.last.name),
+        );
+        await tester.ensureVisible(card);
+        await tester.tap(card);
+        await tester.pumpAndSettle();
+        await _shot(tester, '$tag-paid-by');
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(b.fixes.single.want.amountMinor, 5000);
+        expect(b.fixes.single.want.legs, const [
+          MoneyLeg(method: 'card', amountMinor: 5000),
+        ]);
       });
 
       testWidgets('cancelling asks why', (tester) async {

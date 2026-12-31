@@ -46,15 +46,15 @@ String _saleMeta(MadarBridge bridge, OrderSummaryView o) => [
   ?o.customerName,
 ].join(' · ');
 
-/// Why Void does not apply to [o], in words — or null when it does. The one
-/// refusal the till cannot see ahead (a closed till) comes back from the
-/// server and lands in the void sheet's banner.
-String? _voidBlocked(MadarBridge bridge, OrderSummaryView o) =>
+/// Why neither Void nor Refund applies to [o], in words — or null when they
+/// do. The one refusal the till cannot see ahead (a closed till) comes back
+/// from the server and lands in the sheet's banner.
+String? _blocked(MadarBridge bridge, OrderSummaryView o) =>
     switch (SaleState.of(o)) {
       SaleState.voided => historyTr(bridge, 'history.void_cannot_voided'),
-      SaleState.queued => historyTr(bridge, 'history.void_cannot_queued'),
       SaleState.failed => historyTr(bridge, 'history.void_cannot_failed'),
-      null => null,
+      // Waiting to be sent: its void waits behind it.
+      SaleState.queued || null => null,
     };
 
 /// The sale, as a body: fills whatever the host gives it. [onClose] draws a
@@ -214,7 +214,7 @@ class SalePanel extends ConsumerWidget {
                 // What has already gone back, before anything is offered
                 // about giving more back.
                 if (refunds != null && refunds.refundedMinor > 0)
-                  _Refunded(refunds: refunds, currency: currency),
+                  _Refunded(order: o, refunds: refunds, currency: currency),
               ],
             ),
           ),
@@ -416,8 +416,13 @@ class _Totals extends StatelessWidget {
 /// What has already gone back on this sale: one ledger row per refund, and
 /// what is LEFT — the server's arithmetic, not this screen's.
 class _Refunded extends ConsumerWidget {
-  const _Refunded({required this.refunds, required this.currency});
+  const _Refunded({
+    required this.order,
+    required this.refunds,
+    required this.currency,
+  });
 
+  final OrderSummaryView order;
   final OrderRefundsView refunds;
   final String currency;
 
@@ -436,13 +441,25 @@ class _Refunded extends ConsumerWidget {
             Space.card,
             Space.md,
           ),
-          child: MadarSectionHeader(text: t('history.refunded')),
+          child: MadarSectionHeader(
+            text: t(
+              refunds.refunds.isNotEmpty &&
+                      refunds.refunds.every((r) => r.kind == 'void')
+                  ? 'history.voided_items'
+                  : 'history.refunded',
+            ),
+          ),
         ),
         const MadarHairline.row(),
         for (final r in refunds.refunds) ...[
           MadarListRow.ledger(
-            title: bridge.paymentMethodLabel(code: r.method),
+            title: [
+              if (r.kind == 'void') t('history.voided_items'),
+              bridge.paymentMethodLabel(code: r.method),
+            ].join(' · '),
             meta: [
+              for (final l in r.lines)
+                '${ltrIsland('${l.qty}×')} ${l.itemName}',
               r.issuedByName,
               if (r.queued) t('history.refund_queued'),
             ].where((p) => p.isNotEmpty).join(' · '),
@@ -457,7 +474,11 @@ class _Refunded extends ConsumerWidget {
           ),
           child: remaining <= 0
               ? MadarSummaryLine(
-                  label: t('history.refund_all'),
+                  label: t(
+                    order.status == 'voided'
+                        ? 'history.voided'
+                        : 'history.refund_all',
+                  ),
                   minor: refunds.refundedMinor,
                   currency: currency,
                   muted: true,
@@ -549,18 +570,24 @@ class _Actions extends ConsumerWidget {
         !fullyRefunded &&
         bridge.loyaltyAwardWindowOpen(orderCreatedAt: o.createdAt);
     String t(String key) => historyTr(bridge, key);
-    // A sale that has given money back cannot be voided (TILL-5): the server
-    // refuses it, and the core refuses it here first. Said in the server's
-    // own words, on the button.
+    // What is still on a sale that gave some money back can be voided; with
+    // nothing left on it there is nothing to void. All its money back by voids
+    // alone is not that yet: a free item, and the tip, can still be on it.
+    final onlyVoids =
+        refunds != null &&
+        refunds.orderId == o.id &&
+        refunds.refunds.isNotEmpty &&
+        refunds.refunds.every((r) => r.kind == 'void');
     final voidBlocked =
-        _voidBlocked(bridge, o) ??
-        (refundedMinor > 0 || o.status == 'refunded'
-            ? bridge.tr(key: 'sync.err_order_refunded')
-            : null);
+        _blocked(bridge, o) ??
+        (fullyRefunded && !onlyVoids ? t('history.refund_all') : null);
     // Refund shares Void's three states, and adds one: a sale already given
     // back in full has nothing left to refund.
     final nothingLeft =
-        _voidBlocked(bridge, o) ??
+        _blocked(bridge, o) ??
+        (state == SaleState.queued
+            ? t('history.refund_cannot_queued')
+            : null) ??
         switch (refunds) {
           final r? when r.orderId == o.id && r.refundableRemainingMinor <= 0 =>
             t('history.refund_all'),
@@ -827,10 +854,19 @@ class SaleScreen extends ConsumerWidget {
 
 // ── The void sheet ──────────────────────────────────────────────────────────
 
-/// The void form's state (reason / busy / error). No restock choice: a void
-/// always puts the stock back (the core and the server both hold that rule).
+/// The void sheet: what is on the sale, what of it goes, and why. No restock
+/// choice: a void always puts the stock back (the core and the server both
+/// hold that rule).
 class _VoidFormState {
-  const _VoidFormState({this.reason, this.busy = false, this.error});
+  const _VoidFormState({
+    this.reason,
+    this.busy = false,
+    this.error,
+    this.sheet,
+    this.unread = false,
+    this.picked = const {},
+    this.due,
+  });
 
   /// Null until chosen — a void's reason is the teller's, never a default
   /// the report then attributes to them.
@@ -838,23 +874,72 @@ class _VoidFormState {
   final bool busy;
   final UiText? error;
 
+  /// The sale's lines and what is left of each; null while they load.
+  final VoidSheetView? sheet;
+
+  /// They cannot be read here (never opened on this till, and no connection):
+  /// the whole sale can still be voided, as always.
+  final bool unread;
+
+  /// Units by line id. Opens with everything still on the sale.
+  final Map<String, int> picked;
+
+  /// What [picked] gives back; null while it is worked out.
+  final VoidDueView? due;
+
+  /// Everything still on the sale is picked.
+  bool get all =>
+      sheet == null ||
+      sheet!.lines.every((l) => (picked[l.orderItemId] ?? 0) == l.leftQty);
+
+  /// The wire's lines: none names everything.
+  List<RefundLinePick>? get lines => all
+      ? null
+      : [
+          for (final l in sheet!.lines)
+            if ((picked[l.orderItemId] ?? 0) > 0)
+              RefundLinePick(
+                orderItemId: l.orderItemId,
+                qty: picked[l.orderItemId]!,
+              ),
+        ];
+
+  /// How many units are picked; null for all of the sale.
+  int? get units => all ? null : picked.values.fold<int>(0, (a, b) => a + b);
+
+  /// Nothing to press yet.
+  bool get loading => !unread && due == null && picked.isNotEmpty || _opening;
+
+  bool get _opening => sheet == null && !unread;
+
   static const Object _unset = Object();
 
   _VoidFormState copyWith({
     String? reason,
     bool? busy,
     Object? error = _unset,
+    VoidSheetView? sheet,
+    bool? unread,
+    Map<String, int>? picked,
+    VoidDueView? Function()? due,
   }) {
     return _VoidFormState(
       reason: reason ?? this.reason,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
+      sheet: sheet ?? this.sheet,
+      unread: unread ?? this.unread,
+      picked: picked ?? this.picked,
+      due: due == null ? this.due : due(),
     );
   }
 }
 
 class _VoidFormNotifier extends Notifier<_VoidFormState> {
   bool _alive = true;
+
+  /// Only the last pick's figure is taken.
+  int _asked = 0;
 
   @override
   _VoidFormState build() {
@@ -865,6 +950,73 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
 
   void selectReason(String reason) =>
       state = state.copyWith(reason: reason, error: null);
+
+  /// Reads the sale, with everything still on it picked. Read again when a
+  /// refusal says the sale changed: [error] stays on the sheet.
+  Future<void> open(String orderId, {UiText? error}) async {
+    try {
+      final sheet = await ref.read(bridgeProvider).voidSheet(orderId: orderId);
+      if (!_alive) return;
+      state = state.copyWith(
+        sheet: sheet,
+        error: error,
+        picked: {
+          for (final l in sheet.lines)
+            if (l.leftQty > 0) l.orderItemId: l.leftQty,
+        },
+        due: () => null,
+      );
+    } on MadarError {
+      if (_alive) state = state.copyWith(unread: true);
+      return;
+    }
+    await _work(orderId);
+  }
+
+  /// [qty] units of the line [id].
+  Future<void> pick(String orderId, String id, int qty) {
+    state = state.copyWith(
+      picked: {...state.picked, id: qty}..removeWhere((_, qty) => qty <= 0),
+      error: null,
+    );
+    return _work(orderId);
+  }
+
+  /// Everything still on the sale, or nothing.
+  Future<void> pickAll(String orderId, {required bool on}) {
+    state = state.copyWith(
+      picked: {
+        if (on)
+          for (final l in state.sheet?.lines ?? const <VoidableLineView>[])
+            if (l.leftQty > 0) l.orderItemId: l.leftQty,
+      },
+      error: null,
+    );
+    return _work(orderId);
+  }
+
+  Future<void> _work(String orderId) async {
+    final mine = ++_asked;
+    final sheet = state.sheet;
+    if (sheet == null) return;
+    final ways = ref.read(moneyWaysProvider(voidWays(orderId)).notifier);
+    if (state.picked.isEmpty && sheet.lines.isNotEmpty) {
+      state = state.copyWith(due: () => null);
+      ways.suggest(const []);
+      return;
+    }
+    try {
+      final due = await ref
+          .read(bridgeProvider)
+          .voidDue(orderId: orderId, lines: state.lines);
+      if (!_alive || mine != _asked) return;
+      ways.suggest(due.legs);
+      state = state.copyWith(due: () => due);
+    } on MadarError catch (e) {
+      if (!_alive || mine != _asked) return;
+      state = state.copyWith(error: UiText.error(e), due: () => null);
+    }
+  }
 
   /// Void the sale — true on success (the sheet pops). A void moves the
   /// till stats, so the shell refreshes here; a refusal (the till is
@@ -884,6 +1036,23 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       return false;
     }
     final bridge = ref.read(bridgeProvider);
+    final ways = ref.read(moneyWaysProvider(voidWays(orderId)));
+    final lines = state.lines;
+    final legs = ways.legs;
+    if (!state.unread) {
+      if (lines != null && lines.isEmpty) {
+        state = state.copyWith(error: const UiText.key('giveback.pick_items'));
+        return false;
+      }
+      if (state.due == null) return false;
+      if (legs == null) {
+        state = state.copyWith(error: const UiText.key('giveback.legs_sum'));
+        return false;
+      }
+    }
+    final act = ref
+        .read(moneyWaysProvider(voidWays(orderId)).notifier)
+        .act('${state.picked}');
     // Phase 5: the core decides (whose sale, how old, the person's limits).
     final decision = bridge.decideOrderAct(
       capKey: 'orders.void',
@@ -899,13 +1068,25 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       if (approval == null) return false;
     }
     state = state.copyWith(busy: true, error: null);
-    Future<void> send() => bridge.voidOrderApproved(
-      orderId: orderId,
-      reason: reason,
-      note: note.isEmpty ? null : note,
-      restoreInventory: true,
-      approval: approval,
-    );
+    final words = note.isEmpty ? null : note;
+    // Its lines are not known here: the whole sale, the way it always went.
+    Future<void> send() => state.unread
+        ? bridge.voidOrderApproved(
+            orderId: orderId,
+            reason: reason,
+            note: words,
+            restoreInventory: true,
+            approval: approval,
+          )
+        : bridge.voidLines(
+            act: act,
+            orderId: orderId,
+            lines: lines,
+            legs: legs ?? const [],
+            reason: reason,
+            note: words,
+            approval: approval,
+          );
     try {
       try {
         await send();
@@ -935,6 +1116,10 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       if (_alive) {
         state = state.copyWith(busy: false, error: UiText.error(e));
         ref.read(hubAskNowProvider.notifier).on(e);
+        // Another till may have taken units off it: what is left, now.
+        if (!state.unread && e is MadarError_Validation) {
+          unawaited(open(orderId, error: UiText.error(e)));
+        }
       }
       return false;
     }
@@ -945,6 +1130,62 @@ final NotifierProvider<_VoidFormNotifier, _VoidFormState> _voidFormProvider =
     NotifierProvider.autoDispose<_VoidFormNotifier, _VoidFormState>(
       _VoidFormNotifier.new,
     );
+
+/// Cancel beside [confirm] while both say their words whole, else under it: a
+/// label is never cut, at any text size.
+class _SheetButtons extends StatelessWidget {
+  const _SheetButtons({
+    required this.cancel,
+    required this.onCancel,
+    required this.confirm,
+  });
+
+  final String cancel;
+
+  /// Null while the sheet is busy.
+  final VoidCallback? onCancel;
+
+  final MadarButton confirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final back = MadarButton(
+      label: cancel,
+      variant: MadarButtonVariant.secondary,
+      enabled: onCancel != null,
+      onTap: onCancel ?? () {},
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final half = (box.maxWidth - Space.md) / 2;
+        final beside =
+            MadarButton.widthFor(context, cancel) <= half &&
+            MadarButton.widthFor(
+                  context,
+                  confirm.label,
+                  leading: confirm.glyph != null,
+                ) <=
+                half;
+        return beside
+            ? Row(
+                spacing: Space.md,
+                children: [
+                  Expanded(child: back),
+                  Expanded(child: confirm),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.sm,
+                children: [confirm, back],
+              );
+      },
+    );
+  }
+}
+
+/// The ways a void of [orderId] gives its money back by.
+String voidWays(String orderId) => 'void:$orderId';
 
 // ── The refund sheet ────────────────────────────────────────────────────────
 
@@ -1022,11 +1263,9 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
   /// Null until chosen: no silent "customer asked" on the books.
   String? _reason;
 
-  /// How the money may go back (the core's plan), and the chosen code. The
-  /// sale's own method is preselected only when the server accepts it — a
-  /// split or an aggregator sale must be chosen, never sent as `mixed`.
+  /// Whether the refund lands in a later till than the sale (the core's
+  /// plan), and the sale's own way while the full answer is on its way.
   RefundMethodPlan? _plan;
-  String? _method;
   bool _busy = false;
   UiText? _error;
 
@@ -1080,6 +1319,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
           );
     _planFor(payment);
     _error = null;
+    unawaited(_follow());
   });
 
   /// How the money can go back, by how it was paid: the sale's own method, or
@@ -1093,10 +1333,44 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
             orderPaymentMethod: paid.isEmpty ? widget.order.paymentLabel : paid,
             orderCreatedAt: widget.order.createdAt,
           );
-      _method = _plan?.defaultCode;
     } on MadarError catch (_) {
       _plan = null;
     }
+  }
+
+  String get _waysKey => 'refund:${widget.order.id}';
+  MoneyWaysNotifier get _ways => ref.read(moneyWaysProvider(_waysKey).notifier);
+
+  /// Only the last amount's ways are taken.
+  int _asked = 0;
+
+  /// The tiles follow the amount: the way the guest paid, unless the person
+  /// chose. What another till took goes back the one way it came.
+  Future<void> _follow() async {
+    final mine = ++_asked;
+    final minor = _amountMinor;
+    final own = _payment;
+    if (own != null && !own.isSale) {
+      _ways.suggest([
+        if (own.method.isNotEmpty)
+          MoneyLeg(method: own.method, amountMinor: minor),
+      ]);
+      if (own.method.isEmpty) _ways.setAmount(minor);
+      return;
+    }
+    _ways.setAmount(minor);
+    List<MoneyLeg> legs;
+    try {
+      legs = await ref
+          .read(bridgeProvider)
+          .refundWay(orderId: widget.order.id, amountMinor: minor);
+    } on MadarError {
+      // Offline and never opened: the sale's one way, or the person picks.
+      final way = _plan?.defaultCode;
+      if (way == null) return;
+      legs = [MoneyLeg(method: way, amountMinor: minor)];
+    }
+    if (mounted && mine == _asked && minor > 0) _ways.suggest(legs);
   }
 
   /// The sale's lines (null while loading or when they cannot be read — the
@@ -1140,6 +1414,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
         _amountMinor = _cap;
       }
     });
+    unawaited(_follow());
   }
 
   void _pick(RefundableLineView line, int qty) {
@@ -1157,6 +1432,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
       );
       _error = null;
     });
+    unawaited(_follow());
   }
 
   @override
@@ -1175,6 +1451,13 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
       unawaited(_loadRemaining());
     }
     unawaited(_loadLines());
+    unawaited(
+      Future<void>.microtask(() {
+        if (!mounted) return;
+        _ways.start(const []);
+        unawaited(_follow());
+      }),
+    );
   }
 
   @override
@@ -1196,9 +1479,14 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
       setState(() => _error = const UiText.key('history.reason_required'));
       return;
     }
-    final method = _method;
-    if (method == null) {
-      setState(() => _error = const UiText.key('history.refund_method_pick'));
+    final ways = ref.read(moneyWaysProvider(_waysKey));
+    final legs = ways.legs;
+    if (legs == null) {
+      setState(
+        () => _error = UiText.key(
+          ways.split ? 'giveback.legs_sum' : 'history.refund_method_pick',
+        ),
+      );
       return;
     }
     // Against what is LEFT, not against the sale: a second refund on a sale
@@ -1228,22 +1516,21 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
       );
       if (approval == null) return;
     }
+    final act = _ways.act('$_picked|${_payment?.paymentId}');
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await bridge.refundOrderLinesApproved(
+      await bridge.refundBy(
+        act: act,
         approval: approval,
         lines: [
           for (final e in _picked.entries)
             RefundLinePick(orderItemId: e.key, qty: e.value),
         ],
         orderId: widget.order.id,
-        amountMinor: minor,
-        // A method the server accepts: back the way it came when it can,
-        // otherwise the one the teller chose.
-        method: method,
+        legs: legs,
         reason: reason,
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
         paymentId: _payment?.paymentId,
@@ -1275,6 +1562,8 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     final currency = ref.watch(
       shellProvider.select((s) => s.session?.currencyCode ?? ''),
     );
+    // Held for the sheet's life, whatever is drawn of it.
+    ref.watch(moneyWaysProvider(_waysKey).select((_) => 0));
     final o = widget.order;
     String t(String key) => historyTr(bridge, key);
     String money(int minor) =>
@@ -1402,6 +1691,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                       _typed = true;
                       _amountMinor = v;
                       _error = null;
+                      unawaited(_follow());
                     }),
                     currencyCode: currency,
                   ),
@@ -1417,23 +1707,11 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                       text: t('history.refund_other_shift'),
                       icon: 'exclamationmark.triangle',
                     ),
-                  MadarSectionHeader(text: t('history.refund_method')),
-                  Wrap(
-                    spacing: Space.sm,
-                    runSpacing: Space.sm,
-                    children: [
-                      for (final option
-                          in _plan?.options ?? const <PaymentMethodChoice>[])
-                        MadarChip(
-                          label: option.label,
-                          selected: _method == option.code,
-                          enabled: !_busy,
-                          onTap: () => setState(() {
-                            _method = option.code;
-                            _error = null;
-                          }),
-                        ),
-                    ],
+                  MoneyGoesBack(
+                    sheet: _waysKey,
+                    title: t('history.refund_method'),
+                    enabled: !_busy,
+                    canSplit: !_moneyOnly,
                   ),
                   MadarSectionHeader(text: t('history.refund_reason')),
                   Wrap(
@@ -1465,28 +1743,27 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                       tone: ChipTone.danger,
                       icon: 'exclamationmark.triangle',
                     ),
-                  Row(
-                    spacing: Space.md,
-                    children: [
-                      Expanded(
-                        child: MadarButton(
-                          label: t('void.cancel'),
-                          variant: MadarButtonVariant.secondary,
-                          enabled: !_busy,
-                          onTap: () => Navigator.of(context).maybePop(false),
-                        ),
-                      ),
-                      Expanded(
-                        child: MadarButton(
-                          label: t('history.refund_confirm'),
-                          glyph: MadarGlyph.receipt,
-                          loading: _busy || _checking,
-                          onTap: () => unawaited(_confirm()),
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.xl,
+              Space.md,
+              Space.xl,
+              Space.xl,
+            ),
+            child: _SheetButtons(
+              cancel: t('void.cancel'),
+              onCancel: _busy
+                  ? null
+                  : () => Navigator.of(context).maybePop(false),
+              confirm: MadarButton(
+                label: t('history.refund_confirm'),
+                glyph: MadarGlyph.receipt,
+                loading: _busy || _checking,
+                onTap: () => unawaited(_confirm()),
               ),
             ),
           ),
@@ -1516,6 +1793,20 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
     ('quality', 'void.reason_quality'),
     ('other', 'void.reason_other'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      Future<void>.microtask(() async {
+        if (!mounted) return;
+        ref
+            .read(moneyWaysProvider(voidWays(widget.order.id)).notifier)
+            .start(const []);
+        await ref.read(_voidFormProvider.notifier).open(widget.order.id);
+      }),
+    );
+  }
 
   @override
   void dispose() {
@@ -1564,11 +1855,110 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
     );
   }
 
+  /// What goes: the items with how many of each, what that gives back, and the
+  /// ways it goes back by.
+  List<Widget> _what(_VoidFormState form, String currency) {
+    final colors = context.madarColors;
+    final bridge = ref.bridge;
+    String t(String key) => historyTr(bridge, key);
+    final id = widget.order.id;
+    final notifier = ref.read(_voidFormProvider.notifier);
+    final sheet = form.sheet;
+    final quiet = MadarType.bodySm.copyWith(color: colors.textSecondary);
+    if (form.unread) {
+      return [Text(t('void.items_unread'), style: quiet)];
+    }
+    if (sheet == null) {
+      return const [SkeletonScope(child: SkeletonList(count: 2))];
+    }
+    final due = form.due;
+    return [
+      MadarSectionHeader(
+        text: t('void.items'),
+        trailing: sheet.lines.length < 2
+            ? null
+            : MadarButton(
+                label: t(form.all ? 'void.pick_none' : 'void.pick_all'),
+                variant: MadarButtonVariant.ghost,
+                size: MadarButtonSize.compact,
+                enabled: !form.busy,
+                onTap: () => unawaited(notifier.pickAll(id, on: !form.all)),
+              ),
+      ),
+      if (sheet.wholeOnly case final why?)
+        Text(why, style: quiet)
+      else if (sheet.lines.isNotEmpty)
+        // It opens with every item picked, as a void always was: said, so
+        // that nobody voids the sale who meant one item.
+        Text(
+          key: const ValueKey('void.hint'),
+          t(switch (form.units) {
+            null => 'void.all_picked',
+            0 => 'void.none_picked',
+            _ => 'void.some_picked',
+          }),
+          style: quiet,
+        ),
+      for (final line in sheet.lines)
+        Row(
+          key: ValueKey('void.line.${line.orderItemId}'),
+          spacing: Space.sm,
+          children: [
+            Expanded(
+              child: Text(
+                [
+                  line.name,
+                  ?line.sizeLabel,
+                  MadarFormat.ltr('×${line.soldQty}'),
+                ].join(' · '),
+                style: MadarType.body.copyWith(
+                  color: line.leftQty > 0
+                      ? colors.textPrimary
+                      : colors.textMuted,
+                ),
+              ),
+            ),
+            MadarStepper(
+              value: form.picked[line.orderItemId] ?? 0,
+              max: line.leftQty,
+              onChanged: form.busy
+                  ? (_) {}
+                  : (v) => unawaited(notifier.pick(id, line.orderItemId, v)),
+            ),
+          ],
+        ),
+      if (due != null) ...[
+        MadarSummaryLine(
+          key: const ValueKey('void.due'),
+          label: t('void.goes_back'),
+          minor: due.handedMinor,
+          currency: currency,
+          emphasis: true,
+        ),
+        if (due.tipMinor > 0)
+          MadarSummaryLine(
+            label: t('void.tip_in_it'),
+            minor: due.tipMinor,
+            currency: currency,
+            muted: true,
+          ),
+        if (due.handedMinor > 0)
+          MoneyGoesBack(
+            sheet: voidWays(id),
+            title: t('history.refund_method'),
+            enabled: !form.busy,
+          ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     final form = ref.watch(_voidFormProvider);
+    // Held for the sheet's life, whatever is drawn of it.
+    ref.watch(moneyWaysProvider(voidWays(widget.order.id)).select((_) => 0));
     final currency = ref.watch(
       shellProvider.select((s) => s.session?.currencyCode ?? ''),
     );
@@ -1578,7 +1968,7 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
         bridge.formatMoney(minor: minor, currency: currency, signed: false);
     // On a computer Enter confirms the void (it still needs its reason).
     return MadarEnterKey(
-      onEnter: form.busy ? null : () => unawaited(_confirm()),
+      onEnter: form.busy || form.loading ? null : () => unawaited(_confirm()),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1607,6 +1997,7 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
                       color: colors.textSecondary,
                     ),
                   ),
+                  ..._what(form, currency),
                   MadarSectionHeader(text: t('void.reason')),
                   Wrap(
                     spacing: Space.sm,
@@ -1643,29 +2034,37 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
                       tone: ChipTone.danger,
                       icon: 'exclamationmark.triangle',
                     ),
-                  Row(
-                    spacing: Space.md,
-                    children: [
-                      Expanded(
-                        child: MadarButton(
-                          label: t('void.cancel'),
-                          variant: MadarButtonVariant.secondary,
-                          enabled: !form.busy,
-                          onTap: () => Navigator.of(context).maybePop(false),
-                        ),
-                      ),
-                      Expanded(
-                        child: MadarButton(
-                          label: t('void.confirm'),
-                          variant: MadarButtonVariant.danger,
-                          glyph: MadarGlyph.trash,
-                          loading: form.busy,
-                          onTap: () => unawaited(_confirm()),
-                        ),
-                      ),
-                    ],
-                  ),
                 ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.xl,
+              Space.md,
+              Space.xl,
+              Space.xl,
+            ),
+            child: _SheetButtons(
+              cancel: t('void.cancel'),
+              onCancel: form.busy
+                  ? null
+                  : () => Navigator.of(context).maybePop(false),
+              confirm: MadarButton(
+                key: const ValueKey('void.confirm'),
+                // What it does, in so many words: the sale, or how many items.
+                label: switch (form.units) {
+                  null => t('history.void_sale'),
+                  0 => t('void.confirm_items'),
+                  final n =>
+                    bridge
+                        .trCount(key: 'void.confirm_items', n: n)
+                        .replaceAll('{count}', '$n'),
+                },
+                variant: MadarButtonVariant.danger,
+                glyph: MadarGlyph.trash,
+                loading: form.busy || form.loading,
+                onTap: () => unawaited(_confirm()),
               ),
             ),
           ),

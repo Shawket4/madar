@@ -377,6 +377,14 @@ class _Expected extends ConsumerWidget {
               currency: currency,
             ),
           ],
+          if (r.voidsIssuedCashMinor > 0) ...[
+            const MadarHairline.row(),
+            MadarListRow.ledger(
+              title: t('till.voids_by_line'),
+              minor: -r.voidsIssuedCashMinor,
+              currency: currency,
+            ),
+          ],
           const MadarHairline.row(),
           Padding(
             padding: const EdgeInsetsDirectional.symmetric(

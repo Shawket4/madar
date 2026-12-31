@@ -366,6 +366,8 @@ class _StatCards extends ConsumerWidget {
           '${t('till.paid_out')} ${money(-report.cashOutMinor)}',
         if (report.refundsIssuedCashMinor > 0)
           '${t('till.refunds_cash')} ${money(-report.refundsIssuedCashMinor)}',
+        if (report.voidsIssuedCashMinor > 0)
+          '${t('till.voids_by_line')} ${money(-report.voidsIssuedCashMinor)}',
       ].map(_term).join(sep);
     }
     final phone = context.madarLayout.isPhone;

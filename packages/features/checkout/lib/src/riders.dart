@@ -11,9 +11,9 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/src/charge_sheet.dart' show paymentGlyph;
 import 'package:feature_checkout/src/delivery_printing.dart';
 import 'package:feature_checkout/src/order_flow.dart' show flowStripHeight;
+import 'package:feature_checkout/src/payment_ways.dart' show paymentGlyph;
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -53,6 +53,10 @@ TillReportView _report(int expected) => TillReportView(
   serviceChargeWaivedMinor: 0,
   totalServiceChargeMinor: 0,
   totalTaxMinor: 0,
+  voidsIssuedMinor: 0,
+  voidsIssuedCashMinor: 0,
+  voidsIssuedCount: 0,
+  payoutsOther: const [],
 );
 
 const _offline = MadarError.offline(detail: 'offline');
