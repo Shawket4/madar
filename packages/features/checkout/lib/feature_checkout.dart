@@ -120,6 +120,7 @@ export 'src/refused_bill.dart'
     show
         PickBillTable,
         RefusedBillNotice,
+        billWordKey,
         refusedBillKey,
         refusedBillWord,
         resendBeforeCharge;

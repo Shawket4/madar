@@ -786,6 +786,9 @@ pub(crate) fn bundle_person_name(store: &Store, user_id: &str) -> Option<String>
 pub(crate) const PIN_NOT_UNIQUE_OFFLINE: &str = "this PIN belongs to more than one person";
 /// The refusal of a PIN no one on the device's list holds.
 pub(crate) const PIN_NOT_RECOGNIZED: &str = "PIN not recognized.";
+/// An approver's PIN this till could not match on its own list while the server
+/// could not be asked: it may well be right, its owner never used this till.
+pub(crate) const PIN_NOT_ON_THIS_TILL: &str = "PIN not recognized on this till.";
 /// How the refusal of a name no one on the device's list has begins.
 pub(crate) const NO_SUCH_NAME: &str = "No active user named";
 

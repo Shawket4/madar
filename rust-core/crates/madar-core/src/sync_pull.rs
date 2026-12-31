@@ -1693,6 +1693,8 @@ impl MadarCore {
             self.reconcile_realtime();
             self.maybe_fill_diag_request();
             self.match_unanswered_bills(&out);
+            let _ = self.drop_sold_bills();
+            let _ = self.tell_of_double_sales();
         }
         if matches!(res, Ok(n) if n > 0) && self.release_waiting_bumps() {
             self.send_in_background(Vec::new());

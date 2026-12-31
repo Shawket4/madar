@@ -105,6 +105,7 @@ class CheckoutState {
     this.receipt,
     this.outcome,
     this.isPlacingOrder = false,
+    this.paidAlready = false,
     this.printState = PrintState.idle,
     this.error,
     this.selectedMethodId,
@@ -203,6 +204,9 @@ class CheckoutState {
 
   /// Set the moment money is taken. The sheet resolves with it.
   final ChargeOutcome? outcome;
+
+  /// The bill turned out to be paid when this payment was written: none was.
+  final bool paidAlready;
   final bool isPlacingOrder;
   final PrintState printState;
   final UiText? error;
@@ -483,6 +487,7 @@ class CheckoutState {
     TenderSummaryView? tender,
     Object? receipt = _unset,
     Object? outcome = _unset,
+    bool? paidAlready,
     bool? isPlacingOrder,
     PrintState? printState,
     Object? error = _unset,
@@ -541,6 +546,7 @@ class CheckoutState {
       tender: tender ?? this.tender,
       receipt: receipt == _unset ? this.receipt : receipt as ReceiptView?,
       outcome: outcome == _unset ? this.outcome : outcome as ChargeOutcome?,
+      paidAlready: paidAlready ?? this.paidAlready,
       isPlacingOrder: isPlacingOrder ?? this.isPlacingOrder,
       printState: printState ?? this.printState,
       error: error == _unset ? this.error : error as UiText?,
@@ -1700,6 +1706,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
           (e.field == 'bill_changed' || e.field == 'bill_refused') &&
           s.target is BillChargeTarget) {
         await _reopenBill(bridge, session, s.target! as BillChargeTarget, e);
+        return;
+      }
+      // A second payment that slipped past the question Charge opens with: the
+      // sheet goes, and whoever holds the money hears what to do with it.
+      if (e is MadarError_Validation &&
+          e.field == 'bill_paid' &&
+          s.target is BillChargeTarget) {
+        _updateFor(session, (st) => st.copyWith(paidAlready: true));
         return;
       }
       // A refused cart may cost something else now (a drink that stopped being

@@ -943,6 +943,51 @@ void main() {
     }
   }
 
+  // Paid and not recorded, or paid as a sale of its own: the row says so, and
+  // there is no Charge to tap, on the row or in the bill.
+  for (final (device, size) in [('phone', _phone), ('ipad', _ipad)]) {
+    testWidgets('no Charge on a paid bill ($device)', (tester) async {
+      final t = _tickets.first;
+      await _shoot(
+        tester,
+        size: size,
+        theme: MadarTheme.light(),
+        name: 'bills-already-paid-$device',
+        bridge: _FakeBridge(
+          tickets: [
+            TicketView(
+              id: t.id,
+              ticketRef: t.ticketRef,
+              tableId: t.tableId,
+              status: t.status,
+              ready: t.ready,
+              subtotalMinor: t.subtotalMinor,
+              openedAt: t.openedAt,
+              queuedOffline: false,
+              lines: t.lines,
+              alreadyPaid: true,
+            ),
+          ],
+        ),
+        segment: QueueSegment.bills,
+      );
+      expect(
+        find.textContaining(coreWord('bill.already_paid'), findRichText: true),
+        findsWidgets,
+      );
+      expect(find.widgetWithText(MadarButton, 'Charge'), findsNothing);
+      if (device == 'phone') {
+        await tester.tap(
+          find
+              .textContaining(coreWord('bill.already_paid'), findRichText: true)
+              .first,
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(MadarMoneyBar), findsNothing);
+    });
+  }
+
   // What stands in the way of charging a bill is read whole: on the row of a
   // tablet, on its own line on a phone.
   for (final (device, size) in [('phone', _phone), ('ipad', _ipad)]) {
@@ -972,6 +1017,7 @@ void main() {
                   queuedOffline: true,
                   lines: t.lines,
                   maybeThere: !paid,
+                  alreadyPaid: paid,
                   refused: paid
                       ? const RefusedBillView(
                           reason: 'No such table',

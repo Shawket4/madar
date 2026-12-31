@@ -125,7 +125,7 @@ pub struct NewOutboxOp {
 }
 
 /// A queued outbox row.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct OutboxItem {
     pub seq: i64,
     pub id: String,

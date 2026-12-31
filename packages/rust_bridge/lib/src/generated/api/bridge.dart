@@ -106,7 +106,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<ApprovalView> approveCashSpot({required String approverPin});
 
   /// A manager approves throwing away a refused money record with their PIN.
-  Future<ApprovalView> approveDiscard({required String approverPin});
+  Future<ApprovalView> approveDiscard({
+    required String id,
+    required String approverPin,
+  });
 
   /// A manager approves a discount on the cart with their PIN.
   Future<ApprovalView> approveDiscount({
@@ -1800,6 +1803,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? advanceTo,
   });
 
+  /// The guest has paid and the server refused the bill: record that payment
+  /// as a sale. Answers the order once the server has it.
+  Future<String?> recordRefusedPayment({required String ticketId});
+
   /// Put the drink on the branch's pool (queued; works offline).
   Future<StaffDrinkRecordedView> recordStaffDrink({
     required StaffDrinkInput input,
@@ -2426,6 +2433,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// expense-advance tag the server refused, the pay-out itself kept (D10).
   /// Each sentence in the till's language, said once. Local; no network.
   List<String> takePayOutNotices();
+
+  /// The guest pays though the server refused the bill, or a round of it: said
+  /// at this Charge, until [`Self::charge_over`].
+  void takeRefusedAnyway({required String ticketId});
 
   /// Why marks left their lines since the last ask, each already a sentence
   /// in the till's language. Re-checks the cart first. Local; no network.

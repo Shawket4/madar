@@ -601,9 +601,10 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         : RefusedBillNotice(
             ticket: ticket,
             pickTable: _otherTable(ticket),
+            canCharge: canCharge,
             onChanged: (_) => unawaited(_notifier.loadOpenTickets()),
           );
-    final charge = canCharge && !(ticket.refused?.paid ?? false)
+    final charge = canCharge && !ticket.alreadyPaid
         ? MadarMoneyBar(
             label: orderWord(bridge, 'sell.charge'),
             // What the drawer will actually take — the total, not the lines.

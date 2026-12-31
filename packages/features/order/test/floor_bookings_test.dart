@@ -10,6 +10,7 @@
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -565,4 +566,25 @@ void main() {
     await _tap(tester, 'seat.move_booking');
     await shot(tester, 'phone-ar-move-booking');
   });
+
+  // "Fl..." beside "New booking" and "Arrivals".
+  for (final arabic in [false, true]) {
+    testWidgets('the title is whole on a phone (${arabic ? 'ar' : 'en'})', (
+      tester,
+    ) async {
+      await mountFloor(
+        tester,
+        size: phoneSize,
+        fake: FloorFake(arabic: arabic),
+      );
+      final title = find.text(floorWord('floor.title', arabic: arabic));
+      final drawn = tester.renderObject<RenderParagraph>(
+        find.descendant(of: title.first, matching: find.byType(RichText)),
+      );
+      expect(drawn.didExceedMaxLines, isFalse);
+      expect(find.byKey(const ValueKey('floor.arrivals')), findsOneWidget);
+      expect(find.byKey(const ValueKey('floor.new_booking')), findsOneWidget);
+      await shot(tester, 'floor-phone-${arabic ? 'ar' : 'en'}');
+    });
+  }
 }

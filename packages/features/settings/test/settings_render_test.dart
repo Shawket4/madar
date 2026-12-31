@@ -1305,8 +1305,15 @@ void main() {
   }
 
   // Nobody types a PIN in vain: the sheet says whose it takes.
-  for (final lang in ['en', 'ar']) {
-    testWidgets('settling it asks for the right PIN, in $lang', (tester) async {
+  for (final (lang, device, size) in const [
+    ('en', 'phone', _phone),
+    ('ar', 'phone', _phone),
+    ('en', 'tablet', Size(1194, 834)),
+    ('ar', 'tablet', Size(1194, 834)),
+  ]) {
+    testWidgets('settling it asks for the right PIN, $lang $device', (
+      tester,
+    ) async {
       final words = lang == 'ar' ? _ar : _en;
       final said = words['bill.paid_twice']!
           .replaceAll('{amount}', 'EGP 171.00')
@@ -1334,11 +1341,12 @@ void main() {
             );
       await _shoot(
         tester,
-        size: _phone,
+        size: size,
+        rtl: lang == 'ar',
         theme: MadarTheme.light(),
         home: const SyncScreen(),
         bridge: bridge,
-        name: 'sync-paid-twice-pin-base-$lang',
+        name: 'sync-paid-twice-pin-base-$device-$lang',
       );
       await tester.tap(find.text(words['bill.money_returned']!));
       await tester.pump();
@@ -1350,7 +1358,7 @@ void main() {
         find.text(words['approval.title'] ?? 'Ask a manager'),
         findsNothing,
       );
-      await _save(tester, 'sync-paid-twice-pin-$lang');
+      await _save(tester, 'sync-paid-twice-pin-$device-$lang');
       expect(tester.takeException(), isNull);
     });
   }

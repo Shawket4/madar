@@ -497,7 +497,16 @@ impl MadarCore {
                     }
                     Err(e) => {
                         crate::session::offline_pin_failed(&self.store, &e);
-                        return Err(e);
+                        return Err(match e {
+                            CoreError::Unauthenticated { detail }
+                                if detail == crate::session::PIN_NOT_RECOGNIZED =>
+                            {
+                                CoreError::Unauthenticated {
+                                    detail: crate::session::PIN_NOT_ON_THIS_TILL.into(),
+                                }
+                            }
+                            e => e,
+                        });
                     }
                 }
             }
@@ -863,6 +872,10 @@ mod own_sale_tests {
 
     /// `who` is signed in, and may void only their own sales, within 10 minutes.
     fn sign_in(core: &MadarCore, who: &str) {
+        sign_in_with(core, who, &["orders.void"]);
+    }
+
+    fn sign_in_with(core: &MadarCore, who: &str, caps: &[&str]) {
         core.persist_and_set(SessionState {
             snapshot: SessionSnapshot {
                 user_id: who.into(),
@@ -886,7 +899,7 @@ mod own_sale_tests {
             }],
             token: None,
             authz: Some(AuthzGrants {
-                capabilities: vec!["orders.void".into()],
+                capabilities: caps.iter().map(|c| c.to_string()).collect(),
                 ask_manager: vec![],
                 limits: [(
                     "orders.void".to_string(),
@@ -934,6 +947,10 @@ mod own_sale_tests {
 
     /// A server that answers `POST /auth/approver` with `status` + `body`, and
     /// counts how often it was asked. Anything else gets a 404.
+    const WANTS_THE_ACT: u16 = 0;
+    /// The approver holds `approvals.review` and nothing else.
+    const REVIEWS_ONLY: u16 = 1;
+
     fn fake_server(
         status: u16,
         body: &'static str,
@@ -971,7 +988,19 @@ mod own_sale_tests {
                 let text = String::from_utf8_lossy(&got);
                 let (st, b) = if text.starts_with("POST /auth/approver") {
                     n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    (status, body)
+                    match status {
+                        // As the server does: an approval it signs names its act.
+                        WANTS_THE_ACT if !text.contains(r#""act":"discard:"#) => {
+                            (400, r#"{"error":"Bad request","code":"APPROVAL_ACT_REQUIRED"}"#)
+                        }
+                        WANTS_THE_ACT => (200, body),
+                        REVIEWS_ONLY if !text.contains("approvals.review") => (
+                            403,
+                            r#"{"error":"They may not approve this.","code":"APPROVER_CANNOT"}"#,
+                        ),
+                        REVIEWS_ONLY => (200, body),
+                        _ => (status, body),
+                    }
                 } else {
                     (404, "{}")
                 };
@@ -1161,22 +1190,68 @@ mod own_sale_tests {
         assert!(format!("{e:?}").contains("Try again in 15s"), "{e:?}");
     }
 
-    /// Offline nothing changes: the till's list is all there is, and nobody is called.
+    /// T8: throwing away a refused record is one act, and the server signs an
+    /// approval only for a named one. Unnamed it answered 400, the till went by
+    /// its own list, and an owner who never used this till was "not recognized".
+    #[test]
+    fn a_manager_new_to_this_till_lets_a_record_be_thrown_away() {
+        let (url, _) = fake_server(
+            WANTS_THE_ACT,
+            r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona",
+                "approval_id":"00000000-0000-0000-0000-0000000000d4","approval_token":"signed"}"#,
+        );
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let id = "00000000-0000-0000-0000-0000000000e5";
+        let seq = core
+            .store
+            .enqueue(&crate::store::NewOutboxOp {
+                id: id.into(),
+                op_type: "cash_movement".into(),
+                payload: r#"{"request":{"amount":5000}}"#.into(),
+                event_at: "2026-12-29T10:00:00Z".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        core.store.mark_dead(seq, "refused").unwrap();
+        let record = core.discard_act(id).unwrap().expect("names the record");
+        let given = core
+            .approve_discard(id.into(), "482913".into())
+            .expect("the server knows the manager");
+        assert_eq!(given.approver_id, MANAGER);
+        assert_eq!(given.token.as_deref(), Some("signed"));
+        assert!(core.discard_outbox_item(id.into(), Some(given)).unwrap());
+        // The owner's record is the one the approval was given for.
+        let rows = core.store.list_active().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].op_type, "record_discard");
+        assert!(rows[0].payload.contains(record.trim_start_matches("discard:")));
+    }
+
+    /// Offline nothing changes: the till's list is all there is, and nobody is
+    /// called. It says that, not that the PIN is wrong.
     #[test]
     fn offline_an_unknown_pin_is_refused_without_calling_anyone() {
         let (url, asked) = fake_server(200, MONA_SAYS);
         let core = core_at(url);
         a_manager_the_till_cannot_check(&core);
         sign_in(&core, TELLER);
-        assert!(core
+        let e = core
             .approve_act(
                 "482913".into(),
                 "orders.void".into(),
                 None,
                 None,
-                Some(false)
+                Some(false),
             )
-            .is_err());
+            .unwrap_err();
+        assert!(
+            matches!(&e, crate::error::CoreError::Unauthenticated { detail }
+                if detail == crate::session::PIN_NOT_ON_THIS_TILL),
+            "{e:?}"
+        );
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 

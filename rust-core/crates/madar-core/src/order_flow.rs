@@ -897,7 +897,7 @@ impl MadarCore {
         // The Orders list says what each order holds; the strip does not.
         let (bills, deliveries) = if include_recent {
             let bills = if units.iter().any(|u| u.kind == Kind::Round) {
-                self.overlay_bills(&self.bill_source()).unwrap_or_default()
+                self.bills_now().unwrap_or_default().1
             } else {
                 Vec::new()
             };

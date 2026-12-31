@@ -547,7 +547,9 @@ class FloorListView extends StatelessWidget {
     final model = r.model;
     final (FloorAction? act, String? label) = switch (r.urgency) {
       FloorUrgency.needsClearing => (FloorAction.cleared, words.cleared),
-      FloorUrgency.foodReady when canCharge && r.ticket != null => (
+      FloorUrgency.foodReady
+          when canCharge && r.ticket != null && !r.ticket!.alreadyPaid =>
+        (
         FloorAction.charge,
         words.charge,
       ),

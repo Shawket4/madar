@@ -29,8 +29,9 @@ const int _compactWaitingCap = 5;
 const int _skewBannerMinutes = 5;
 
 /// Localised label for an outbox op type. Every op the core enqueues has a
-/// key; a wire name the till has never heard of is shown humanised rather
-/// than raw, so the row still reads as words.
+/// key (`every_queued_op_has_words` in the core); a wire name the till has
+/// never heard of is shown humanised rather than raw, so the row still reads
+/// as words.
 String outboxOpLabel(MadarBridge bridge, String op) {
   final key = switch (op) {
     'open_till' || 'open_shift' => 'sync.op_open_till',
@@ -50,8 +51,11 @@ String outboxOpLabel(MadarBridge bridge, String op) {
     'record_discard' when !kEdition => 'sync.op_record_discard',
     _ => null,
   };
-  if (key == null) return op.replaceAll('_', ' ');
-  return bridge.tr(key: key);
+  if (key != null) return bridge.tr(key: key);
+  // Named as the op is. Unknown to the core, the key comes back as it went.
+  final named = 'sync.op_$op';
+  final words = bridge.tr(key: named);
+  return words == named ? op.replaceAll('_', ' ') : words;
 }
 
 /// The outbox ops a waiter's work produces — what "rounds waiting to send"
@@ -593,7 +597,8 @@ class _StuckItem extends ConsumerWidget {
       approval = await askManagerWith(
         context,
         reason: decision.reason,
-        approve: (pin) => bridge.approveDiscard(approverPin: pin),
+        approve: (pin) => 
+            bridge.approveDiscard(id: item.id, approverPin: pin),
       );
       if (approval == null) return;
     }
@@ -604,7 +609,9 @@ class _StuckItem extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
-    final second = item.opType == 'settle_open_ticket'
+    // A bill's payment, or the sale a refused bill became.
+    final second =
+        const {'settle_open_ticket', 'create_order'}.contains(item.opType)
         ? bridge.paidTwice().where((p) => p.id == item.id).firstOrNull
         : null;
     final sentence = second?.words ?? item.lastError?.trim() ?? '';

@@ -98,7 +98,10 @@ void _floorHoldHintsMain() {
           await tester.scrollUntilVisible(
             row,
             200,
-            scrollable: find.byType(Scrollable).first,
+            // The rows, not the strip of areas above them.
+            scrollable: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axis == Axis.vertical,
+            ).first,
           );
           expect(_hinted(row), isFalse, reason: 'it fits the list row');
           await tester.tap(

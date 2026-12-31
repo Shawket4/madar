@@ -7,7 +7,7 @@
 // acts its state allows, most likely first. The same widget in all three
 // places, so a teller who learns it once has learnt it everywhere.
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show refusedBillKey;
+import 'package:feature_checkout/feature_checkout.dart' show billWordKey;
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/table_glyph.dart';
 import 'package:feature_order/src/table_stay.dart';
@@ -140,7 +140,9 @@ class FloorWorklist extends StatelessWidget {
         FloorAction.cleared,
         word('floor.cleared'),
       ),
-      FloorUrgency.foodReady when canCharge && r.ticket != null => (
+      FloorUrgency.foodReady
+          when canCharge && r.ticket != null && !r.ticket!.alreadyPaid =>
+        (
         FloorAction.charge,
         word('sell.charge'),
       ),
@@ -342,10 +344,10 @@ class _FloorTableDetailState extends State<FloorTableDetail> {
                         glyph: MadarGlyph.receipt,
                       ),
                     ),
-                  if (w.ticket?.refused case final refused?)
+                  if (w.ticket case final t? when billWordKey(t) != null)
                     MadarStatusPill(
                       MadarStatus(
-                        w.word(refusedBillKey(refused)),
+                        w.word(billWordKey(t)!),
                         tone: MadarTone.danger,
                         glyph: MadarGlyph.alertCircle,
                       ),
@@ -496,7 +498,10 @@ extension on _FloorTableDetailState {
               ],
             ),
     );
-    final acts = model.actions(canCharge: w.canCharge);
+    // A guest who has paid is not charged again from here.
+    final acts = model.actions(
+      canCharge: w.canCharge && !(w.ticket?.alreadyPaid ?? false),
+    );
     final out = <Widget>[];
     // A booked party marked seated by mistake: it waits again.
     final notHereYet = [

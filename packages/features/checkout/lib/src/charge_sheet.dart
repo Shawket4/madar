@@ -54,6 +54,9 @@ const double _changeBesideMinWidth = 240;
 const double _chargeScrollsAsOneBelow = 320;
 const double _readoutScrollsBelow = 240;
 
+/// What a refused bill's word and its ways on add to that.
+const double _refusedNoteHeight = 360;
+
 /// Whether Charge lays out as two columns in a box [width] wide: how they
 /// pay on the start side, the figures and the one Charge on the end side.
 ///
@@ -127,19 +130,28 @@ Future<ChargeOutcome?> showCharge(
     :final ticket,
     :final tableLabel,
   ) when ticket.refused != null && !refusalRead) {
-    final now = await resendBeforeCharge(context, ticket, pickTable: pickTable);
-    if (now == null || !context.mounted) return null;
-    return await showCharge(
+    final core = ProviderScope.containerOf(
       context,
-      ChargeTarget.bill(
-        now,
-        tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
-      ),
-      presentDoneCard: presentDoneCard,
-      onPrinterSettings: onPrinterSettings,
-      onDone: onDone,
-      refusalRead: true,
-    );
+      listen: false,
+    ).read(bridgeProvider);
+    final now = await resendBeforeCharge(context, ticket, pickTable: pickTable);
+    try {
+      if (now == null || !context.mounted) return null;
+      return await showCharge(
+        context,
+        ChargeTarget.bill(
+          now,
+          tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
+        ),
+        presentDoneCard: presentDoneCard,
+        onPrinterSettings: onPrinterSettings,
+        onDone: onDone,
+        refusalRead: true,
+      );
+    } finally {
+      // "Take the payment anyway" was said of this Charge, not of the next.
+      core.chargeOver(ticketId: ticket.id);
+    }
   }
   // Sent and never answered: it may be on the list a second time, and paid.
   if (target case BillChargeTarget(
@@ -214,6 +226,7 @@ Future<ChargeOutcome?> showCharge(
 
   ChargeOutcome? outcome;
   var letGo = true;
+  var paidAlready = false;
   try {
     // A tablet's centred modal, unless the screen hosts its sheets in a
     // panel (the Sell screen's Fast mode): then Charge replaces the menu
@@ -235,10 +248,29 @@ Future<ChargeOutcome?> showCharge(
     if (outcome == null) {
       letGo = hubLetGoOf(bridge, target);
     }
+    // The screen may have gone with the app's own container.
+    if (context.mounted) {
+      final last = container.read(checkoutProvider);
+      paidAlready = outcome == null && last.paidAlready;
+      // Refused while this was up, and taken anyway on a person's word.
+      if (last.target case BillChargeTarget(
+        :final ticket,
+      ) when ticket.refused != null && !refusalRead) {
+        bridge.chargeOver(ticketId: ticket.id);
+      }
+    } else if (target case BillChargeTarget(
+      :final ticket,
+    ) when !refusalRead) {
+      bridge.chargeOver(ticketId: ticket.id);
+    }
     bill.close();
     session.putAway(presented);
     open._closed(target);
     hold.close();
+  }
+  if (paidAlready && context.mounted) {
+    await showPaidAlready(context);
+    return null;
   }
   // A card payment had started: what the machine did decides, and closing the
   // sheet does not.
@@ -593,7 +625,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     });
   }
 
-  void _resolve(ChargeOutcome outcome) {
+  void _resolve(ChargeOutcome? outcome) {
     if (_popped || !mounted) return;
     // A landed outcome still counts as "charging" (nothing else may close the
     // sheet), so the PopScope would refuse this close too. Mark it resolved,
@@ -616,6 +648,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       if (outcome != null && outcome.target.sameSale(widget.target)) {
         _resolve(outcome);
       }
+    });
+    // Somebody has the money of this bill already: nothing is left to charge.
+    ref.listen(checkoutProvider.select((s) => s.paidAlready), (_, paid) {
+      if (paid) _resolve(null);
     });
     // Anything that changes what is owed or handed over moves the figure
     // the teller reads next to the foot of the sheet; follow it there.
@@ -655,6 +691,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             billPaidWord(bridge, t.id) != null
                 ? Navigator.of(context).maybePop()
                 : notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
+          ),
+          onTake: (t) => unawaited(
+            notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
           ),
         ),
       _ => null,
@@ -860,7 +899,8 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
               ],
             )
           : null;
-      final error = s.error == null
+      // A refused bill's note says it already, with its ways on.
+      final error = s.error == null || refusedNote != null
           ? null
           : NoticeBanner(
               text: s.error!.of(bridge),
@@ -957,7 +997,11 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                             // keyboard up on a 768-tall screen): they scroll
                             // together. Nothing here holds the keyboard's
                             // focus, so the swap costs nothing.
-                            if (column.maxHeight < _readoutScrollsBelow) {
+                            if (column.maxHeight <
+                                _readoutScrollsBelow +
+                                    (refusedNote == null
+                                        ? 0
+                                        : _refusedNoteHeight)) {
                               return SingleChildScrollView(
                                 child: Column(
                                   crossAxisAlignment:

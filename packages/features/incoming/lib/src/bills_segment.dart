@@ -80,14 +80,16 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
       maxWidth: Responsive.listMaxWidth,
       builder: (sheetContext) => TicketDetailsSheet(
         ticket: ticket,
-        footer: MadarMoneyBar(
-          label: bridge.trOr(QueueKeys.chargeBill),
-          amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
-          currency: bridge.currentSession()?.currencyCode ?? '',
-          enabled: tillOpen,
-          reason: bridge.trOr(QueueKeys.needTill),
-          onTap: () => Navigator.of(sheetContext).maybePop(true),
-        ),
+        footer: ticket.alreadyPaid
+            ? null
+            : MadarMoneyBar(
+                label: bridge.trOr(QueueKeys.chargeBill),
+                amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
+                currency: bridge.currentSession()?.currencyCode ?? '',
+                enabled: tillOpen,
+                reason: bridge.trOr(QueueKeys.needTill),
+                onTap: () => Navigator.of(sheetContext).maybePop(true),
+              ),
       ),
     );
     if (!mounted || charge != true) return;
@@ -181,7 +183,10 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     }
 
     final chargeReady = tillOpen;
-    Widget chargeFor(TicketView b) => MadarButton(
+    // Its guest has paid: the row says so, and there is nothing to charge.
+    Widget? chargeFor(TicketView b) => b.alreadyPaid
+        ? null
+        : MadarButton(
       label: bridge.trOr(QueueKeys.chargeBill),
       size: MadarButtonSize.compact,
       // A bill opened offline is charged here as on its own screen: the
@@ -297,7 +302,7 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
         MadarColumn(
           id: 'charge',
           label: '',
-          cell: (context, b) => chargeFor(b),
+          cell: (context, b) => chargeFor(b) ?? const SizedBox.shrink(),
           width: 116,
           align: MadarColumnAlign.end,
           phone: MadarPhoneRole.hidden,
@@ -419,14 +424,15 @@ class _PaneFooter extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm,
       children: [
-        MadarMoneyBar(
-          label: bridge.trOr(QueueKeys.chargeBill),
-          amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
-          currency: currency,
-          enabled: chargeReady,
-          reason: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
-          onTap: onCharge,
-        ),
+        if (!ticket.alreadyPaid)
+          MadarMoneyBar(
+            label: bridge.trOr(QueueKeys.chargeBill),
+            amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
+            currency: currency,
+            enabled: chargeReady,
+            reason: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
+            onTap: onCharge,
+          ),
         if (onOpenBill != null)
           MadarButton(
             label: bridge.tr(key: 'queue.open_bill'),

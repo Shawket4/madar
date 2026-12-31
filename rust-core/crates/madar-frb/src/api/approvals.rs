@@ -261,9 +261,13 @@ impl MadarBridge {
     }
 
     /// A manager approves throwing away a refused money record with their PIN.
-    pub fn approve_discard(&self, approver_pin: String) -> Result<ApprovalView, MadarError> {
+    pub fn approve_discard(
+        &self,
+        id: String,
+        approver_pin: String,
+    ) -> Result<ApprovalView, MadarError> {
         self.inner
-            .approve_discard(approver_pin)
+            .approve_discard(id, approver_pin)
             .map_err(MadarError::from)
     }
 

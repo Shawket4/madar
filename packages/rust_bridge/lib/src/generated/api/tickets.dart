@@ -333,6 +333,9 @@ class TicketView {
   /// list a second time, as the server's copy.
   final bool maybeThere;
 
+  /// Its guest has paid: no money is taken for it.
+  final bool alreadyPaid;
+
   const TicketView({
     required this.id,
     this.ticketRef,
@@ -354,6 +357,7 @@ class TicketView {
     this.addedAfterVoid,
     this.refused,
     this.maybeThere = false,
+    this.alreadyPaid = false,
   });
 
   @override
@@ -377,7 +381,8 @@ class TicketView {
       addedAfterPayment.hashCode ^
       addedAfterVoid.hashCode ^
       refused.hashCode ^
-      maybeThere.hashCode;
+      maybeThere.hashCode ^
+      alreadyPaid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -403,5 +408,6 @@ class TicketView {
           addedAfterPayment == other.addedAfterPayment &&
           addedAfterVoid == other.addedAfterVoid &&
           refused == other.refused &&
-          maybeThere == other.maybeThere;
+          maybeThere == other.maybeThere &&
+          alreadyPaid == other.alreadyPaid;
 }

@@ -66,6 +66,9 @@ pub struct _TicketView {
     /// list a second time, as the server's copy.
     #[frb(default = false)]
     pub maybe_there: bool,
+    /// Its guest has paid: no money is taken for it.
+    #[frb(default = false)]
+    pub already_paid: bool,
 }
 
 /// A payment answered with a sale that is not its own, or may not be. It waits
@@ -363,6 +366,27 @@ impl MadarBridge {
     ) -> Result<bool, MadarError> {
         self.inner
             .close_second_payment(id, in_drawer, approval)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The guest pays though the server refused the bill, or a round of it: said
+    /// at this Charge, until [`Self::charge_over`].
+    #[frb(sync)]
+    pub fn take_refused_anyway(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner
+            .take_refused_anyway(ticket_id)
+            .map_err(MadarError::from)
+    }
+
+    /// The guest has paid and the server refused the bill: record that payment
+    /// as a sale. Answers the order once the server has it.
+    pub async fn record_refused_payment(
+        &self,
+        ticket_id: String,
+    ) -> Result<Option<String>, MadarError> {
+        self.inner
+            .record_refused_payment(ticket_id)
             .await
             .map_err(MadarError::from)
     }

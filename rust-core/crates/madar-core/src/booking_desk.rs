@@ -669,8 +669,7 @@ impl MadarCore {
     /// Is anything owed or half ordered at these tables: a bill, a parked
     /// order, a cart not sent.
     fn owed_at(&self, tables: &[String]) -> Result<bool, CoreError> {
-        let mut owed = self
-            .overlay_bills(&self.bill_source())?
+        let mut owed = self.bills_now()?.1
             .iter()
             .any(|b| b.table_id.as_ref().is_some_and(|t| tables.contains(t)));
         for t in tables {
@@ -728,8 +727,7 @@ impl MadarCore {
     /// read until the server has done the same), a parked order stays parked,
     /// and what was rung up and never sent is parked under the table's name.
     fn set_aside(&self, tables: &[String]) -> Result<Vec<String>, CoreError> {
-        let bills: Vec<String> = self
-            .overlay_bills(&self.bill_source())?
+        let bills: Vec<String> = self.bills_now()?.1
             .into_iter()
             .filter(|b| b.table_id.as_ref().is_some_and(|t| tables.contains(t)))
             .map(|b| b.id)
@@ -876,7 +874,7 @@ impl MadarCore {
             .map(|t| t.id)
             .collect();
         at.extend(
-            self.overlay_bills(&self.bill_source())?
+            self.bills_now()?.1
                 .into_iter()
                 .filter_map(|b| b.table_id),
         );

@@ -249,6 +249,7 @@ record_cash_movement
 record_cash_spot_print
 record_drawer_open
 record_pay_out
+record_refused_payment
 refresh_arrivals
 refresh_catalog
 refresh_connectivity
@@ -325,6 +326,7 @@ sync_on_till_open_status
 sync_status
 table_history
 take_pay_out_notices
+take_refused_anyway
 teller_pick
 tender_summary
 till_cash_sales_minor

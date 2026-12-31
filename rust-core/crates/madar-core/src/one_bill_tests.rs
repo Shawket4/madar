@@ -306,6 +306,7 @@ async fn a_bill_paid_twice_on_one_till_is_said() {
             let (world, _stub, core, till, mine, theirs) = unanswered(1_000).await;
             read(&core).await;
             core.charge_anyway(mine.clone()).unwrap();
+            core.charge_anyway(theirs.clone()).unwrap();
             let (one, two) = if own_first {
                 (&mine, &theirs)
             } else {
@@ -628,6 +629,22 @@ fn a_sale_worked_out_differently_is_still_its_payment() {
         json!({ "discount_amount": 1_000, "total_amount": 16_100 }),
         json!({ "payment_method": "Points", "total_amount": 0 }),
         json!({ "payment_legs": [{ "method": "Cash", "amount": 1 }, { "method": "Card", "amount": 2 }] }),
+        json!({ "created_at": null }),
+        json!({ "created_at": "2026-12-29T20:03:00.123456Z" }),
+    ] {
+        assert_eq!(
+            judge(&sent, &with(more.clone()), none.clone()),
+            Answer::Its,
+            "{more}"
+        );
+    }
+    // Another moment: a question, unless the moment says nothing, a till whose
+    // clock was minutes off or a payment an older version wrote.
+    let no_moment = Known {
+        no_moment: true,
+        ..Known::default()
+    };
+    for more in [
         json!({ "created_at": other_instant }),
         json!({ "created_at": other_instant, "total_amount": 18_240 }),
         json!({ "created_at": other_instant, "tip_amount": 0 }),
@@ -635,11 +652,9 @@ fn a_sale_worked_out_differently_is_still_its_payment() {
         json!({ "created_at": other_instant, "payment_method": "Mixed",
             "payment_legs": [{ "method": "Cash", "amount": 1 }, { "method": "Card", "amount": 2 }] }),
     ] {
-        assert_eq!(
-            judge(&sent, &with(more.clone()), none.clone()),
-            Answer::Its,
-            "{more}"
-        );
+        let sale = with(more.clone());
+        assert_eq!(judge(&sent, &sale, none.clone()), Answer::Differs, "{more}");
+        assert_eq!(judge(&sent, &sale, no_moment.clone()), Answer::Its, "{more}");
     }
     // Read differently, and nothing else is known: a question, no more.
     for more in [
@@ -771,4 +786,158 @@ async fn payments_from_an_older_version_go_as_before() {
     quiet(&core, "after the update").await;
     assert_eq!(sales(&world).len(), 2);
     assert_eq!(cash(&core).await, 17_100);
+}
+
+/// The silent case: the same till and equal cash, and this device knows of no
+/// other payment (its row is long gone, or another device took it on this
+/// till). The sale is of another moment, so somebody is asked.
+#[tokio::test]
+async fn equal_cash_on_the_same_till_is_a_question() {
+    let (world, stub, core, till) = shop().await;
+    let bill = bill_at_the_server(&core).await;
+    let other = another(&stub).await;
+    read(&other).await;
+    pay(&core, &bill, &till, CASH).await;
+    flush(&core).await;
+    // The other device has not read the payment.
+    pay(&other, &bill, &till, CASH).await;
+    flush(&other).await;
+    assert_eq!(sales(&world).len(), 1);
+    let open = other.paid_twice().unwrap();
+    assert_eq!(open.len(), 1, "taken twice in silence");
+    assert!(!open[0].certain);
+    assert_eq!(core.paid_twice().unwrap(), vec![]);
+}
+
+/// No false alarm: a till minutes ahead whose first answer was lost. The server
+/// put its own time on the sale; the till's clock is put right by then.
+#[tokio::test]
+async fn a_clock_minutes_off_is_no_second_payment() {
+    let (world, _stub, core, till) = shop().await;
+    let bill = bill_at_the_server(&core).await;
+    lose(&world, "settle_open_ticket", 1);
+    pay(&core, &bill, &till, CASH).await;
+    let order = uid(&format!("order-of-{}", world.server_bill(&bill)));
+    let mut sale = world.get("order", &order).unwrap();
+    sale["created_at"] = json!(now());
+    world.put("order", &order, sale);
+    core.clock_skew_secs.fetch_add(-600, SeqCst);
+    flush(&core).await;
+    read(&core).await;
+    quiet(&core, "a clock put right").await;
+}
+
+/// The till's own card and the server's are one bill the moment the answer is
+/// written, whenever the floor is read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_bill_never_blinks_off_the_floor() {
+    let (_world, _stub, core, _till) = shop().await;
+    for n in 0..12 {
+        order(&core, None).await;
+        round(&core, &board(&core).await[0].id).await;
+        let reader = core.clone();
+        let done = Arc::new(AtomicBool::new(false));
+        let stop = done.clone();
+        let reads = tokio::spawn(async move {
+            let mut seen = std::collections::BTreeSet::new();
+            while !stop.load(SeqCst) {
+                seen.insert(reader.list_open_tickets().await.unwrap().len());
+                tokio::task::yield_now().await;
+            }
+            seen
+        });
+        flush(&core).await;
+        done.store(true, SeqCst);
+        let seen: Vec<_> = reads.await.unwrap().into_iter().collect();
+        assert_eq!(seen, [n + 1], "bills on the floor while one lands");
+    }
+}
+
+/// "Charge anyway" on this till's own card: the server's copy of the bill, which
+/// nobody can tie to it yet, asks as well, and a word is given for each.
+#[tokio::test]
+async fn after_charge_anyway_the_other_card_asks_too() {
+    let (world, _stub, core, till, mine, theirs) = unanswered(1_000).await;
+    // Another party's bill at another table is not in doubt.
+    read(&core).await;
+    core.charge_anyway(mine.clone()).unwrap();
+    pay(&core, &mine, &till, CASH).await;
+    core.charge_over(mine);
+    let bills = board(&core).await;
+    assert_eq!(bills.len(), 1);
+    assert!(bills[0].maybe_there, "marked on the floor");
+    let key = core.before_charge_key(theirs.clone()).await.unwrap();
+    assert_eq!(key, "bill.unsure_paid");
+    let r = charge(&core, &theirs, &till, CASH, None, Some(17_100)).await;
+    assert_eq!(field(r), "bill_unsure_paid");
+    assert_eq!(cash(&core).await, 17_100, "no second payment in silence");
+    // No dead end: the word lets it through, and the answer tells them apart.
+    core.charge_anyway(theirs.clone()).unwrap();
+    pay(&core, &theirs, &till, CASH).await;
+    world.lose.lock().unwrap().clear();
+    flush(&core).await;
+    read(&core).await;
+    assert_eq!(core.paid_twice().unwrap().len(), 1);
+}
+
+/// Refused here, and another till's copy got in: the two are one card after the
+/// next read, with nobody pressing anything; by the bill's own key where the
+/// server says it, and by asking it once where it does not.
+#[tokio::test]
+async fn a_refused_bill_that_got_in_elsewhere_is_one_card() {
+    for keyed in [true, false] {
+        let (world, stub, core, till) = shop().await;
+        refuse(&world, "fire_open_ticket", 422);
+        let mine = order(&core, None).await;
+        let (other, _ear) = beside(&stub, &core).await;
+        accept(&world);
+        flush(&other).await;
+        let theirs = world.server_bill(&mine);
+        if keyed {
+            let mut bill = world.get("open_ticket", &theirs).unwrap();
+            bill["client_key"] = json!(mine);
+            world.put("open_ticket", &theirs, bill);
+        }
+        read(&core).await;
+        for _ in 0..40 {
+            if core.store.list_active().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let bills = board(&core).await;
+        assert_eq!(bills.len(), 1, "keyed {keyed}: {bills:?}");
+        assert_eq!(bills[0].id, theirs);
+        assert!(bills[0].refused.is_none());
+        pay(&core, &theirs, &till, CASH).await;
+        paid_once(&world, &core, 17_100).await;
+    }
+}
+
+/// Only a new bill that could be it has it sent again, and each only once.
+#[tokio::test]
+async fn a_refused_bill_is_not_sent_at_every_read() {
+    let (world, _stub, core, _till) = shop().await;
+    refuse(&world, "fire_open_ticket", 422);
+    order(&core, None).await;
+    let sent = || core.sends_attempted.load(SeqCst);
+    let before = sent();
+    for _ in 0..3 {
+        read(&core).await;
+    }
+    assert_eq!(sent(), before, "nothing new to ask about");
+    let id = uid("somebody's");
+    world.put(
+        "open_ticket",
+        &id,
+        json!({ "id": id, "branch_id": testkit::BRANCH, "status": "open", "ready": false, "ticket_ref": "T-9",
+            "opened_by": testkit::TELLER, "opened_at": now(), "items": [{ "id": uid("l"), "line": { "name": "Item", "qty": 1 },
+            "line_total": 1_000, "round_number": 1, "round_fired_at": now(), "voided": false }], "subtotal": 1_000 }),
+    );
+    for _ in 0..4 {
+        read(&core).await;
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+    assert_eq!(sent(), before + 1, "asked once");
+    assert_eq!(board(&core).await.len(), 2, "two bills, by their keys");
 }

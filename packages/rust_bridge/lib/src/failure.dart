@@ -121,6 +121,7 @@ const Map<String, String> coreDetailKeys = {
   'This PIN belongs to more than one person. Ask a manager for a new PIN.':
       'err.pin_not_unique',
   'PIN not recognized.': 'err.wrong_pin',
+  'PIN not recognized on this till.': 'err.pin_not_on_this_till',
   // `net::BLOCKED_UPSTREAM`: a 403 that did not come from the Madar server.
   'blocked before reaching the Madar server (403 without a Madar answer)':
       'err.blocked_upstream',

@@ -147,6 +147,9 @@ pub struct TicketView {
     pub added_after_void: Option<bool>,
     /// The server refused this bill, or a round of it (`refused_bill.rs`).
     pub refused: Option<crate::refused_bill::RefusedBillView>,
+    /// Its guest has paid here or as a sale of its own (`refused_sale.rs`): no
+    /// money is taken for it.
+    pub already_paid: bool,
     /// Sent, never answered, and the server was read since: the bill may be on
     /// the list a second time, as the server's copy (`one_bill.rs`).
     pub maybe_there: bool,
@@ -349,6 +352,7 @@ pub(crate) fn to_view_with(
         added_after_void: v.added_after_void.filter(|v| *v),
         refused: None,
         maybe_there: false,
+        already_paid: false,
     }
 }
 

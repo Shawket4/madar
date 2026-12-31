@@ -631,9 +631,17 @@ pub(crate) struct StreamHandle {
     /// realtime for the rest of the session and every later re-subscribe was a
     /// no-op.
     finished: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Ends the wait before the next connect.
+    wake: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl StreamHandle {
+    /// The server just answered something else: a stream waiting out its
+    /// backoff connects now. Nothing to a stream that is up.
+    pub(crate) fn wake(&self) {
+        self.wake.notify_waiters();
+    }
+
     pub(crate) fn stop(self) {
         self.abort.abort();
     }
@@ -679,8 +687,10 @@ pub(crate) fn spawn_supervisor(
         .fold(0i64, |a, b| a.wrapping_mul(31).wrapping_add(b as i64));
     let finished = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done = finished.clone();
+    let wake = std::sync::Arc::new(tokio::sync::Notify::new());
+    let woken = wake.clone();
     let handle = tokio::spawn(async move {
-        run_supervisor(client, branch_id, topics_csv, listener, relay, seed).await;
+        run_supervisor(client, branch_id, topics_csv, listener, relay, seed, woken).await;
         // Only a 401/403 gets here; an abort never runs this line. Marking it
         // lets a later sign-in (or restored access) start a fresh supervisor.
         done.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -688,6 +698,7 @@ pub(crate) fn spawn_supervisor(
     StreamHandle {
         abort: handle.abort_handle(),
         finished,
+        wake,
     }
 }
 
@@ -700,6 +711,7 @@ async fn run_supervisor(
     listener: std::sync::Arc<dyn EventListener>,
     relay: Option<std::sync::Arc<dyn CloudRelay>>,
     seed: i64,
+    wake: std::sync::Arc<tokio::sync::Notify>,
 ) {
     let mut attempt: i64 = 0;
     let mut last_event_id: Option<String> = None;
@@ -770,7 +782,7 @@ async fn run_supervisor(
         }
         attempt += 1;
         let backoff = compute_stream_backoff_ms(attempt, seed);
-        tokio::time::sleep(Duration::from_millis(backoff as u64)).await;
+        let _ = tokio::time::timeout(Duration::from_millis(backoff as u64), wake.notified()).await;
     }
 }
 
@@ -1400,6 +1412,41 @@ mod tests {
             "a re-subscribe after a 403 must actually open the stream again; \
              it was a no-op while the spent handle sat in the slot"
         );
+    }
+
+    /// T10: "Online · no live updates" after Sync. The stream sat out its wait
+    /// (up to 30 s a time) though the server had just answered the till.
+    #[tokio::test]
+    async fn the_stream_connects_as_soon_as_the_server_answers() {
+        use std::time::Duration;
+        let stub = crate::testkit::Stub::start(|req| {
+            req.path
+                .starts_with("/realtime/stream")
+                .then(|| crate::testkit::StubResponse::text(503, ""))
+        })
+        .await;
+        let core = crate::testkit::offline_core(&stub.base, "").await;
+        core.start_realtime(Box::new(Rec::default()), Box::new(Rec::default()))
+            .await
+            .unwrap();
+        let streams = || stub.requests("/realtime/stream").len();
+        // The third refusal: over four seconds to the next try.
+        for _ in 0..400 {
+            if streams() == 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(streams(), 3);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        core.set_online(true);
+        for _ in 0..50 {
+            if streams() > 3 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("online, and the stream still waits");
     }
 
     /// A till signed in longer than its token lives: the stream's reconnect is

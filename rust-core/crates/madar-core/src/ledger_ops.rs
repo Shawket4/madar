@@ -579,7 +579,10 @@ impl MadarCore {
         branch: &str,
     ) -> Option<till::OpenBillsNoticeView> {
         let bills: Vec<till::LocalBill> = self
-            .overlay_bills(&crate::feed_reads::open_ticket_rows(&self.store, branch))
+            .bills_waiting()
+            .and_then(|w| {
+                self.lay_over(w, &crate::feed_reads::open_ticket_rows(&self.store, branch))
+            })
             .unwrap_or_default()
             .into_iter()
             .map(|t| till::LocalBill {

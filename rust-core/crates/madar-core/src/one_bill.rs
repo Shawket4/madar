@@ -16,6 +16,8 @@ use rusqlite::params;
 use serde_json::{json, Value};
 
 use crate::error::{CoreError, CoreResult};
+use crate::refused_bill::sent_bill;
+use crate::refused_sale::FROM_BILL;
 use crate::store::OutboxItem;
 use crate::{changes, i18n, kds, ledger, sync_pull, till, MadarCore};
 
@@ -28,6 +30,8 @@ const K_SURE_WAIT: std::time::Duration = std::time::Duration::from_secs(6);
 /// kv, per bill sent without an answer: the server has been read since, so its
 /// copy may be on the list already.
 const K_MAYBE: &str = "bill_maybe_there:";
+/// kv, per refused bill: the server's bills it was sent again for.
+const K_ASKED: &str = "bill_asked_of:";
 /// kv, per payment (its outbox id): what its answer turned out to be.
 const K_TWICE: &str = "paid_twice:";
 /// kv, per payment: the server refused it once, so the guest may have paid
@@ -119,6 +123,22 @@ pub(crate) struct Known {
     pub(crate) beside: Option<Value>,
     /// The server refused this payment before.
     pub(crate) refused: bool,
+    /// The moment it was sent with cannot name it: an older version wrote none,
+    /// or the till's clock was minutes off, where the server puts its own time.
+    pub(crate) no_moment: bool,
+}
+
+/// From how far off a till's clock the server may put its own time in place of
+/// a payment's (`MadarRust::clock`, five minutes, and room for the sending).
+const K_CLOCK_OFF_SECS: i64 = 240;
+
+/// Can the server's sale be asked for the moment this payment was made at?
+/// `queued` is what the till wrote down, `sent` how it went out.
+fn has_no_moment(queued: &Value, sent: &Value) -> bool {
+    match (instant(queued), instant(sent)) {
+        (Some(q), Some(s)) => (q.unix_timestamp() - s.unix_timestamp()).abs() > K_CLOCK_OFF_SECS,
+        _ => true,
+    }
 }
 
 /// Is `sale` the one this payment made? `sent` is the request as it went out.
@@ -148,6 +168,11 @@ pub(crate) fn judge(sent: &Value, sale: &Value, known: Known) -> Answer {
         } else {
             Answer::Differs
         };
+    }
+    // Made at another moment: another payment, though the till and the money are
+    // the same. Nobody here knows of it, so it is a question and no more.
+    if !known.no_moment && instant(&sale["created_at"]).is_some() {
+        return Answer::Differs;
     }
     let one_method = sent["payment_splits"].as_array().is_none_or(Vec::is_empty)
         && sale["payment_legs"].as_array().is_none_or(|l| l.len() < 2);
@@ -192,20 +217,36 @@ impl MadarCore {
     /// read, through the pump and under the same key: the read got through, so
     /// the answer may too. Until then such a bill MAY be on the list twice, if it
     /// was `out` before the read was.
+    ///
+    /// The same for a bill the server refused HERE: another till keeps a copy of
+    /// it, and may have got it in since. Then this one is sent once more, to be
+    /// answered with that very bill, instead of standing beside it.
     pub(crate) fn match_unanswered_bills(&self, out: &[String]) {
-        let Ok(rows) = self.unanswered_bills() else {
+        let Ok(mut rows) = self.unanswered_bills() else {
             return;
         };
+        let refused = self.refused_rows().unwrap_or_default();
+        rows.extend(refused.into_iter().filter(|r| r.whole()).map(|r| r.row));
         if rows.is_empty() {
             return;
         }
+        let bills = self.bill_source();
         let kitchen = self
             .sync_branch()
             .map(|b| sync_pull::rows_of_type(&self.store, &b, "kitchen_ticket"))
             .unwrap_or_default();
         let mut again = false;
+        let mut refused_again = Vec::new();
         for r in rows {
+            let Some((bill, _)) = sent_bill(&r) else {
+                continue;
+            };
             let sent: Value = serde_json::from_str(&r.payload).unwrap_or_default();
+            // The server says the bill's own key where it is asked to.
+            let named = bills
+                .iter()
+                .find(|b| b.client_key.flatten().is_some_and(|k| k.to_string() == bill))
+                .map(|b| b.id.to_string());
             let round =
                 kds::derive_kitchen_ticket_id(text(&sent["request"], "round_idempotency_key"));
             let theirs = round.and_then(|id| {
@@ -214,10 +255,19 @@ impl MadarCore {
                     .find(|k| text(k, "id") == id && text(k, "source_type") == "open_ticket")
                     .map(|k| text(k, "source_id").to_string())
             });
-            match theirs.filter(|t| !t.is_empty()) {
+            let theirs = named.or(theirs.filter(|t| !t.is_empty()));
+            if r.status == "dead" {
+                if theirs.is_some() || self.may_be_in(&bill, &sent, &bills) {
+                    refused_again.push(r.id.clone());
+                }
+                if theirs.is_none() {
+                    continue;
+                }
+            }
+            match theirs {
                 Some(theirs) => {
-                    let _ = self.store.id_map_put("open_ticket", &r.id, &theirs);
-                    self.rekey_ticket_customer(&r.id, &theirs, None);
+                    let _ = self.store.id_map_put("open_ticket", &bill, &theirs);
+                    self.rekey_ticket_customer(&bill, &theirs, None);
                 }
                 None if out.contains(&r.id) => {
                     let _ = self.store.kv_put(&format!("{K_MAYBE}{}", r.id), "1");
@@ -228,12 +278,76 @@ impl MadarCore {
             // counted; one the server failed on keeps its own wait.
             again |= r.status == "pending" && r.attempts == 0;
         }
+        if !refused_again.is_empty() {
+            again |= self
+                .store
+                .requeue_dead_ids(&refused_again)
+                .is_ok_and(|n| n > 0);
+        }
         if again {
             let _ = self.store.clear_network_backoff();
             self.send_in_background(Vec::new());
         }
         self.store
             .emit_changes(changes::tables_for_op("open_ticket"));
+    }
+
+    /// Could this bill of the server's be the one this till sent? Never an
+    /// answer: only a reason to ask the server, or a person.
+    fn could_be(&self, sent: &Value, theirs: &madar_api::models::OpenTicketView) -> bool {
+        let table = theirs.table_id.flatten().map(|t| t.to_string());
+        let items = sent["request"]["items"].as_array().map_or(0, Vec::len);
+        // One whose own key is known is another bill, or tied already.
+        theirs.client_key.flatten().is_none()
+            && theirs.items.len() >= items
+            && table.unwrap_or_default() == text(&sent["request"], "table_id")
+            && !matches!(
+                self.store.id_map_client("open_ticket", &theirs.id.to_string()),
+                Ok(Some(_))
+            )
+    }
+
+    /// The bills of a read that may be one this till has the money of: charged
+    /// though the server had not answered for it, its copy asks as well.
+    pub(crate) fn may_be_paid(
+        &self,
+        server: &[madar_api::models::OpenTicketView],
+    ) -> CoreResult<Vec<String>> {
+        let mut paid = Vec::new();
+        for r in self.unanswered_bills()? {
+            if self.asked_since(&r.id) && self.is_paid(&r.id)? {
+                paid.push(serde_json::from_str::<Value>(&r.payload)?);
+            }
+        }
+        Ok(server
+            .iter()
+            .filter(|b| paid.iter().any(|sent| self.could_be(sent, b)))
+            .map(|b| b.id.to_string())
+            .collect())
+    }
+
+    /// Is there a bill of the server's nobody here knows that could be this
+    /// refused one? Only a reason to ask about it, once for each such bill: the
+    /// answer goes by the key, never by the looks.
+    fn may_be_in(
+        &self,
+        id: &str,
+        sent: &Value,
+        bills: &[madar_api::models::OpenTicketView],
+    ) -> bool {
+        let kv = format!("{K_ASKED}{id}");
+        let asked = self.store.kv_get(&kv).ok().flatten().unwrap_or_default();
+        let new: Vec<String> = bills
+            .iter()
+            .filter(|b| self.could_be(sent, b))
+            .map(|b| b.id.to_string())
+            .filter(|b| !asked.contains(b.as_str()))
+            .collect();
+        !new.is_empty()
+            && self
+                .store
+                .kv_put(&kv, &format!("{asked} {}", new.join(" ")))
+                .is_ok()
     }
 
     /// A bill sent without an answer while the server was read since: its copy
@@ -260,6 +374,21 @@ impl MadarCore {
             .unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A person's word that a refused bill is charged all the same: this Charge
+    /// only. Another word than the one of a bill nobody answered for.
+    pub(crate) fn refused_word(&self, bill: &str, said: bool) {
+        let word = format!("refused:{bill}");
+        if said {
+            self.anyway().insert(word);
+        } else {
+            self.anyway().remove(&word);
+        }
+    }
+
+    pub(crate) fn refused_word_given(&self, bill: &str) -> bool {
+        self.anyway().contains(&format!("refused:{bill}"))
+    }
+
     fn still_unsure(&self, bill: &str) -> CoreResult<bool> {
         Ok(self.asked_since(bill) && self.unanswered_bills()?.iter().any(|r| r.id == bill))
     }
@@ -269,7 +398,14 @@ impl MadarCore {
     async fn why_not_charge(&self, bill: &str) -> Result<Option<&'static str>, CoreError> {
         let asked = self.asked_since(bill);
         let anyway = self.anyway().contains(bill);
-        if self.still_unsure(bill)? {
+        // What is not known of it: whether it is on the list, or whether it is
+        // the one that was charged here.
+        let unsure = self.still_unsure(bill)?
+            || self
+                .may_be_paid(&self.bill_source())?
+                .iter()
+                .any(|b| b == bill);
+        if unsure {
             let _ = self.store.clear_network_backoff();
             // Whoever charges it anyway has waited once already.
             if !anyway {
@@ -287,6 +423,9 @@ impl MadarCore {
         if self.still_unsure(bill)? {
             return Ok((!anyway).then_some("bill.unsure"));
         }
+        if !anyway && self.may_be_paid(&self.bill_source())?.iter().any(|b| b == bill) {
+            return Ok(Some("bill.unsure_paid"));
+        }
         // It had to be asked, and the server's bill is not open any more:
         // somebody else took the money, or tore it up.
         let landed = self.server_ticket_id(bill);
@@ -300,7 +439,9 @@ impl MadarCore {
 
     /// The same, asked by the payment itself: no money is written before.
     pub(crate) async fn sure_before_charge(&self, bill: &str) -> Result<(), CoreError> {
-        if !self.asked_since(bill) {
+        if !self.asked_since(bill)
+            && (self.hub_on() || !self.may_be_paid(&self.bill_source())?.iter().any(|b| b == bill))
+        {
             return Ok(());
         }
         match self.why_not_charge(bill).await? {
@@ -385,21 +526,31 @@ impl MadarCore {
         sale: Option<&Value>,
     ) -> CoreResult<bool> {
         let Some(sale) = sale.filter(|s| {
-            item.op_type == "settle_open_ticket" && !self.hub_on() && s["id"].is_string()
+            matches!(&*item.op_type, "settle_open_ticket" | "create_order")
+                && !self.hub_on()
+                && s["id"].is_string()
         }) else {
             return Ok(false);
         };
         let queued: Value = serde_json::from_str(&item.payload)?;
+        // A counter sale has a key of its own; one made of a refused bill has
+        // the bill's, and another till may have sold the same bill.
+        let from_bill = queued.get(FROM_BILL).is_some();
+        if item.op_type == "create_order" && !from_bill {
+            return Ok(false);
+        }
         // A payment that went through a hub is told apart by its own id.
         if queued.get("payment_id").is_some() {
             return Ok(false);
         }
         let mut sent = queued["request"].clone();
+        let at = if from_bill { "created_at" } else { "settled_at" };
         // As it went out, the till's clock put right (`goes with the send`).
         if let Ok((env, _)) = self.replay_envelope(item) {
-            sent["settled_at"] = env["request"]["settled_at"].clone();
+            sent["settled_at"] = env["request"][at].clone();
         }
         let known = Known {
+            no_moment: has_no_moment(&queued["request"][at], &sent["settled_at"]),
             answered_another: self.answered_another(item, text(sale, "id"))?,
             beside: self.paid_beside(item)?,
             refused: self.refused_once(&item.id)?,
@@ -633,6 +784,7 @@ impl MadarCore {
     /// Charge was put away, paid or not: the next one asks again.
     pub fn charge_over(&self, ticket_id: String) {
         self.anyway().remove(&ticket_id);
+        self.refused_word(&ticket_id, false);
     }
 
     /// What to say of a second payment, and the same for the close of the till,
@@ -674,7 +826,9 @@ impl MadarCore {
     /// The payments that need a person: taken a second time, or booked by the
     /// server differently. Oldest first, and kept over a restart.
     pub fn paid_twice(&self) -> Result<Vec<PaidTwiceView>, CoreError> {
-        let rows = self.store.list_active_of_types(&["settle_open_ticket"])?;
+        let rows = self
+            .store
+            .list_active_of_types(&["settle_open_ticket", "create_order"])?;
         let mut open: Vec<PaidTwiceView> = rows
             .into_iter()
             .filter(|r| r.status == "dead")
@@ -704,17 +858,7 @@ impl MadarCore {
         id: String,
         approver_pin: String,
     ) -> Result<crate::approvals::ApprovalView, CoreError> {
-        let cap = Cap::from_key(SECOND_CAP).ok_or_else(|| CoreError::Validation {
-            field: "capability".into(),
-            detail: "unknown capability".into(),
-        })?;
-        let bill = self.server_ticket_id(id.strip_suffix(":settle").unwrap_or(&id));
-        self.approve_request_on(
-            approver_pin,
-            &crate::approvals::request(cap, None, None, None),
-            None,
-            Some(format!("ticket:{bill}")),
-        )
+        self.approve_discard(id, approver_pin)
     }
 
     /// A manager says what became of a second payment. Given back: it leaves

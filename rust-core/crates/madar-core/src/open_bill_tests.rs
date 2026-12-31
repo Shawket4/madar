@@ -21,6 +21,10 @@ mod refused;
 #[path = "one_bill_tests.rs"]
 mod one_bill;
 
+/// A refused bill whose guest pays.
+#[path = "refused_sale_tests.rs"]
+mod sold_apart;
+
 const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 

@@ -420,7 +420,7 @@ Future<List<String>> _charge(
 }
 
 /// [_bill], refused by the server, as the core lists it.
-TicketView _refused({bool paid = false}) => TicketView(
+TicketView _refused({bool paid = false, bool alreadyPaid = false}) => TicketView(
   id: _bill.id,
   ticketRef: _bill.ticketRef,
   tableId: _bill.tableId,
@@ -432,6 +432,7 @@ TicketView _refused({bool paid = false}) => TicketView(
   lines: _bill.lines,
   bill: _bill.bill,
   refused: RefusedBillView(reason: 'No such table', whole: true, paid: paid),
+  alreadyPaid: alreadyPaid,
 );
 
 void main() {
@@ -454,12 +455,44 @@ void main() {
 
   testWidgets('one its guest has paid is not charged again', (tester) async {
     final core = _Core()
-      ..open = [_refused(paid: true)]
+      ..open = [_refused(paid: true, alreadyPaid: true)]
       ..paid = true;
     await _open(tester, core);
     expect(find.text(coreWord('bill.paid_waiting')), findsOneWidget);
     expect(find.byType(MadarMoneyBar), findsNothing);
     expect(find.byKey(const ValueKey('refused.send')), findsOneWidget);
+  });
+
+  testWidgets('paid already: no Charge in the room or in the bill', (
+    tester,
+  ) async {
+    for (final way in ['floor', 'bill']) {
+      final core = _Core()
+        ..open = [_refused(paid: true, alreadyPaid: true)]
+        ..paid = true;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1194, 834);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(way),
+          overrides: [bridgeProvider.overrideWithValue(core)],
+          child: MaterialApp(
+            theme: MadarTheme.light(),
+            home: way == 'bill'
+                ? const BillScreen(ticketId: 'tk-1')
+                : const FloorScreen(),
+          ),
+        ),
+      );
+      await _wait(tester, 1500);
+      if (way == 'floor') {
+        await tester.tap(find.text('T5').first);
+        await _wait(tester, 800);
+      }
+      expect(find.byKey(const ValueKey('floor.action.charge')), findsNothing);
+      expect(find.byType(MadarMoneyBar), findsNothing);
+    }
   });
 
   // Every way from the room to its payment: the inspector beside the floor,
