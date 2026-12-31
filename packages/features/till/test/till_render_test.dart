@@ -149,6 +149,20 @@ const _syncDone = TillOpenSyncView(
   pendingOutbox: 0,
 );
 
+const _latte = MenuItemView(
+  kind: 'item',
+  id: 'latte',
+  name: 'Latte',
+  basePriceMinor: 9500,
+  isActive: true,
+  allowedAddonIds: [],
+  sizes: [],
+  addonSlots: [],
+  optionalFields: [],
+  recipes: [],
+  recipeSteps: [],
+);
+
 const _syncRunning = TillOpenSyncView(
   blocked: 0,
   blockedClose: false,
@@ -365,7 +379,11 @@ class _FakeBridge implements MadarBridge {
     this.people = const [],
     this.pastTills = _drawers,
     this.reportRefused = false,
+    this.menu,
   });
+
+  /// The menu on this device; null answers nothing.
+  List<MenuItemView>? menu;
 
   /// The core refuses a till's report to this person.
   /// The shop's ways of paying, and every pay-out by them.
@@ -447,6 +465,9 @@ class _FakeBridge implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #tillFiguresVisible) return figuresVisible;
     if (invocation.memberName == #tillDawamOn) return dawamOn;
+    if (invocation.memberName == #listMenuItems && menu != null) {
+      return Future<List<MenuItemView>>.value(menu);
+    }
     if (invocation.memberName == #tillCloseReport) return closeReport;
     final back = money.answer(invocation);
     if (back != FakeMoneyBack.unasked) return back;
@@ -2170,6 +2191,39 @@ void main() {
         name: 'flow-sync-${view.state}',
       );
       expect(find.text(_en[key]!), findsOneWidget);
+    });
+  }
+
+  for (final arabic in [false, true]) {
+    testWidgets('a till with no menu yet is not called up to date '
+        '(${arabic ? 'ar' : 'en'})', (tester) async {
+      final words = arabic ? _ar : _en;
+      final bridge = _FakeBridge(
+        till: null,
+        sync: _syncDone,
+        arabic: arabic,
+        menu: const [],
+      );
+      await _shoot(
+        tester,
+        screen: const TillScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'flow-sync-no-menu${arabic ? '-ar' : ''}',
+        then: (tester) async {
+          expect(find.text(words['sync.done']!), findsNothing);
+          expect(find.text(words['order.empty_desc']!), findsOneWidget);
+          bridge.menu = [_latte];
+          ProviderScope.containerOf(
+            tester.element(find.byType(TillScreen)),
+          ).read(catalogTickProvider.notifier).bump();
+          await tester.pump();
+          await tester.pump();
+          expect(find.text(words['sync.done']!), findsOneWidget);
+          expect(find.text(words['order.empty_desc']!), findsNothing);
+        },
+      );
     });
   }
 
