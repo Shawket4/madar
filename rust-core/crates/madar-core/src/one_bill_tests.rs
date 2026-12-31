@@ -535,7 +535,7 @@ async fn the_entry_says_who_can_clear_it() {
     flush(&core).await;
     let who = |core: &MadarCore| core.paid_twice().unwrap().remove(0).who;
     let says = |key: &str| crate::i18n::tr("en", key);
-    assert_eq!(who(&core), says("bill.owner_clears"), "by default");
+    assert_eq!(who(&core), says("bill.manager_clears"), "by default");
     let boss = |kind: &str, caps: Value| {
         let id = uid(kind);
         world.put(

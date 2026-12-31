@@ -21,9 +21,11 @@ use crate::refused_sale::FROM_BILL;
 use crate::store::OutboxItem;
 use crate::{changes, i18n, kds, ledger, sync_pull, till, MadarCore};
 
-/// Who may say what became of a second payment: today the right that throws a
-/// refused payment away. The one place to change it.
-pub(crate) const SECOND_CAP: &str = crate::DISCARD_CAP;
+/// Who may say what became of a second payment (owner, 2026-12-30: branch
+/// managers too): whoever may count the drawer. The one place to change it.
+pub(crate) const SECOND_CAP: &str = "till.cash_spot_check";
+/// The right it took before goes on working for whoever was given it.
+const SECOND_CAPS: [&str; 2] = [SECOND_CAP, crate::DISCARD_CAP];
 
 /// How long Charge waits for the server to say whether it has the bill.
 const K_SURE_WAIT: std::time::Duration = std::time::Duration::from_secs(6);
@@ -709,11 +711,11 @@ impl MadarCore {
         self.store.requeue_dead_ids(&ids)
     }
 
-    /// The right that throwing the dead row `id` away takes.
-    pub(crate) fn discard_cap(&self, id: &str) -> &'static str {
+    /// The rights that throwing the dead row `id` away takes: any one of them.
+    pub(crate) fn discard_caps(&self, id: &str) -> &'static [&'static str] {
         match self.store.kv_get(&format!("{K_TWICE}{id}")) {
-            Ok(Some(_)) => SECOND_CAP,
-            _ => crate::DISCARD_CAP,
+            Ok(Some(_)) => &SECOND_CAPS,
+            _ => &SECOND_CAPS[1..],
         }
     }
 
@@ -721,23 +723,27 @@ impl MadarCore {
     /// vain. By the rights this branch's people hold; by the right's own
     /// defaults while none of them is known.
     fn who_clears(&self) -> String {
-        let allowed = self.decide_act(SECOND_CAP.to_string(), None, None, None);
-        let Some(cap) = Cap::from_key(SECOND_CAP).filter(|_| allowed.outcome != "allow") else {
+        if self.holds_any(&SECOND_CAPS) {
             return String::new();
-        };
+        }
         let branch = self.sync_branch().unwrap_or_default();
-        let ask = crate::approvals::request(cap, None, None, None);
+        let caps = || SECOND_CAPS.iter().filter_map(|c| Cap::from_key(c));
+        let asks: Vec<_> = caps()
+            .map(|c| crate::approvals::request(c, None, None, None))
+            .collect();
         let holders: Vec<Kinds> = sync_pull::rows_of_type(&self.store, &branch, "teller")
             .iter()
             .filter_map(|p| {
                 let who = text(p, "id");
                 let grants = self.grants_at(&branch, who)?;
-                can_approve(&grants, who, "", &ask).ok()?;
+                asks.iter()
+                    .any(|ask| can_approve(&grants, who, "", ask).is_ok())
+                    .then_some(())?;
                 Some(grants.kinds)
             })
             .collect();
         let manager = if holders.is_empty() {
-            cap.meta().defaults.contains(RoleKind::BranchManager)
+            caps().any(|c| c.meta().defaults.contains(RoleKind::BranchManager))
         } else {
             holders.iter().any(|k| !k.contains(RoleKind::OrgAdmin))
         };

@@ -10036,10 +10036,12 @@ impl MadarCore {
         // the list would never empty (review round 1, N6). It is still a
         // manager's act.
         let is_notice = discard_op_of(&dead.op_type, &dead.payload) == "record_discard";
-        let cap = self.discard_cap(&dead.id);
+        let caps = self.discard_caps(&dead.id);
         let record = if money {
-            let held = self.decide_act(cap.to_string(), None, None, None).outcome == "allow";
-            let approved = approval.as_ref().filter(|a| a.capability == cap);
+            let held = self.holds_any(caps);
+            let approved = approval
+                .as_ref()
+                .filter(|a| caps.contains(&a.capability.as_str()));
             if !held && approved.is_none() {
                 // Coded, so the host shows these words, not "not allowed".
                 return Err(CoreError::Forbidden {
@@ -10211,15 +10213,21 @@ impl MadarCore {
         if !money {
             return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
         }
-        match self.decide_act(self.discard_cap(&id).to_string(), None, None, None) {
-            d if d.outcome == "allow" => d,
-            // Not askable in the spec, but a manager's PIN is exactly what
-            // this needs: the sheet asks for one either way.
-            _ => approvals::ActDecisionView {
-                outcome: "needs_approval".into(),
-                reason: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
-            },
+        if self.holds_any(self.discard_caps(&id)) {
+            return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
         }
+        // Not askable in the spec, but a manager's PIN is exactly what this
+        // needs: the sheet asks for one either way.
+        approvals::ActDecisionView {
+            outcome: "needs_approval".into(),
+            reason: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
+        }
+    }
+
+    /// Does whoever is signed in hold one of these rights?
+    pub(crate) fn holds_any(&self, caps: &[&str]) -> bool {
+        caps.iter()
+            .any(|c| self.decide_act(c.to_string(), None, None, None).outcome == "allow")
     }
 
     /// A manager approves throwing away the dead money op `id` with their PIN.
@@ -10228,17 +10236,21 @@ impl MadarCore {
         id: String,
         approver_pin: String,
     ) -> Result<approvals::ApprovalView, CoreError> {
-        let cap = self.discard_cap(&id);
-        let cap = madar_authz::Cap::from_key(cap).ok_or_else(|| CoreError::Validation {
+        let act = self.discard_act(&id)?;
+        let mut said = Err(CoreError::Validation {
             field: "capability".into(),
             detail: "unknown capability".into(),
-        })?;
-        self.approve_request_on(
-            approver_pin,
-            &approvals::request(cap, None, None, None),
-            None,
-            self.discard_act(&id)?,
-        )
+        });
+        let caps = self.discard_caps(&id).iter();
+        for cap in caps.filter_map(|c| madar_authz::Cap::from_key(c)) {
+            let ask = approvals::request(cap, None, None, None);
+            said = self.approve_request_on(approver_pin.clone(), &ask, None, act.clone());
+            // The right PIN of somebody without this right: the next one.
+            if !matches!(said, Err(CoreError::Forbidden { .. })) {
+                break;
+            }
+        }
+        said
     }
 
     /// Discard a single DEAD command (the teller gives up on it). Returns true

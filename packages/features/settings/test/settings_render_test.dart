@@ -1267,7 +1267,7 @@ void main() {
             eventAt: '2026-09-11T19:12:00Z',
           ),
         ],
-      )..twice = [_second(said, words['bill.owner_clears']!)];
+      )..twice = [_second(said, words['bill.manager_clears']!)];
       await _shoot(
         tester,
         size: _phone,
@@ -1277,7 +1277,7 @@ void main() {
         name: 'sync-paid-twice-$lang',
       );
       expect(find.text(said), findsOneWidget);
-      expect(find.text(words['bill.owner_clears']!), findsOneWidget);
+      expect(find.text(words['bill.manager_clears']!), findsOneWidget);
       expect(find.text(words['sync.discard']!), findsNothing);
       expect(
         find.text(words['sync.retry_all']!),
@@ -1318,7 +1318,7 @@ void main() {
       final said = words['bill.paid_twice']!
           .replaceAll('{amount}', 'EGP 171.00')
           .replaceAll('{method}', words['pay.cash'] ?? 'Cash');
-      final who = words['bill.owner_clears']!;
+      final who = words['bill.manager_clears']!;
       final bridge =
           _FakeBridge(
               lang: lang,
