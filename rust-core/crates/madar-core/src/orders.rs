@@ -19,6 +19,10 @@ pub(crate) struct VoidOrderCommand {
     /// Which void this is, where the branch has a hub ([`madar_hub::cloud::void_name`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub void_id: Option<String>,
+    /// What the guest is handed, without the tip (`request.amount` on the
+    /// wire). Absent on every older queued void: the server takes the sale's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<i64>,
     /// A manager's approval (phase 5); absent on every older queued void.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
@@ -97,6 +101,9 @@ pub(crate) struct RefundOrderCommand {
     /// A manager's approval (phase 5); absent on every older queued refund.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
+    /// The lines of a sale the server did not have yet, to know them again by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<Vec<crate::giveback::Named>>,
 }
 
 /// Refunds for one order still waiting in the outbox, newest last.
@@ -476,14 +483,54 @@ pub struct RefundLinePick {
 /// What was paid for the items themselves: the total less the delivery fee and
 /// the service charge (with the tax on it).
 fn paid_for_items(o: &models::OrderFull) -> i64 {
-    let total = o.total_amount - o.delivery_fee;
-    let service = o.service_charge_amount.unwrap_or(0).max(0);
-    let goods = o.subtotal - o.discount_amount;
+    paid_of(
+        o.total_amount - o.delivery_fee,
+        o.service_charge_amount.unwrap_or(0).max(0),
+        o.subtotal - o.discount_amount,
+        o.service_charge_taxable_applied.flatten(),
+    )
+}
+
+/// [`refundable_lines`] of a sale the server does not have yet: `row` as this
+/// device rang it, `sale` its lines by the ids the server will give them.
+pub(crate) fn refundable_unsent(
+    row: &serde_json::Value,
+    sale: Vec<(
+        madar_money::giveback::LineState,
+        crate::giveback::VoidableLineView,
+    )>,
+    refunds: &OrderRefundsView,
+) -> Vec<RefundableLineView> {
+    let n = |k: &str| row[k].as_i64().unwrap_or(0);
+    let paid = paid_of(
+        n("total_amount") - n("delivery_fee"),
+        n("service_charge_amount").max(0),
+        n("subtotal") - n("discount_amount"),
+        row["service_charge_taxable_applied"].as_bool(),
+    );
+    let priced: i64 = sale.iter().map(|(l, _)| l.weight.get()).sum();
+    let done = |id: &str| -> i32 {
+        let all = refunds.refunds.iter().flat_map(|r| r.lines.iter());
+        all.filter(|l| l.order_item_id == id).map(|l| l.qty).sum()
+    };
+    sale.into_iter()
+        .map(|(l, v)| RefundableLineView {
+            refundable_qty: (v.sold_qty - done(&l.id)).max(0),
+            unit_share_minor: l.weight.get() * paid / (priced.max(1) * l.quantity.max(1)),
+            order_item_id: l.id,
+            name: v.name,
+            size_label: v.size_label,
+            sold_qty: v.sold_qty,
+        })
+        .collect()
+}
+
+fn paid_of(total: i64, service: i64, goods: i64, taxable: Option<bool>) -> i64 {
     if service == 0 || goods <= 0 {
         return (total - service).max(0);
     }
     // Service untaxed: it stands in the total as it is.
-    if o.service_charge_taxable_applied.flatten() == Some(false) {
+    if taxable == Some(false) {
         return total - service;
     }
     total * goods / (goods + service)
@@ -1271,6 +1318,7 @@ mod tests {
         let cmd = RefundOrderCommand {
             request,
             approval: None,
+            named: None,
         };
         store
             .enqueue(&crate::store::NewOutboxOp {

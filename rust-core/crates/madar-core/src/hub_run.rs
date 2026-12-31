@@ -1651,10 +1651,7 @@ impl MadarCore {
             of: made.map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment)),
             // What is about to leave: another till may have voided an item of it
             // that nobody here heard of. Nothing of it went back that is known.
-            amount: self
-                .store
-                .with_conn(|c| ledger::local::stored_raw(c, ledger::T_ORDER, okey))?
-                .and_then(|r| r["total_amount"].as_i64()),
+            amount: self.whole_void_amount(okey)?,
             anyway,
         };
         let gate = self.hub_ask_first(&key, act, true, asked, approval).await;

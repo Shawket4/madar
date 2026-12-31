@@ -2404,6 +2404,9 @@ impl MadarCore {
                 }
                 rebase_dopt(&mut cmd.request.voided_at, delta);
                 let mut envelope = serde_json::json!({ "op": "void_order", "teller_id": teller_id, "order_id": cmd.order_id, "request": cmd.request });
+                if let Some(amount) = cmd.amount {
+                    envelope["request"]["amount"] = amount.into();
+                }
                 if let Some(id) = cmd.void_id {
                     envelope["void_id"] = id.into();
                     // The drawer the money was handed over from.
@@ -2584,17 +2587,20 @@ impl MadarCore {
                 // that was not, so a refund stamped under a stale skew landed
                 // at the wrong time or was refused as from the future.
                 rebase_dopt(&mut cmd.request.issued_at, delta);
-                // Sold through the shop's main device, and refunded here before
-                // this till's own pull brought it: named as the server knows it.
-                if self.hub_on() {
-                    let id = self.server_order_id(&cmd.request.order_id.to_string());
-                    if let Some(id) = id.and_then(|id| uuid::Uuid::parse_str(&id).ok()) {
-                        cmd.request.order_id = id;
-                    }
+                // Refunded here before the sale was sent, or before this till's
+                // own pull brought it: named as the server knows it.
+                let id = self.server_order_id(&cmd.request.order_id.to_string());
+                if let Some(id) = id.and_then(|id| uuid::Uuid::parse_str(&id).ok()) {
+                    cmd.request.order_id = id;
+                }
+                let mut request = serde_json::json!(cmd.request);
+                if let Some(named) = &cmd.named {
+                    let id = cmd.request.order_id.to_string();
+                    giveback::servers_lines(&self.store, &id, &mut request, named);
                 }
                 (
                     with_approval(
-                        serde_json::json!({ "op": "refund_order", "teller_id": teller_id, "request": cmd.request }),
+                        serde_json::json!({ "op": "refund_order", "teller_id": teller_id, "request": request }),
                         cmd.approval,
                     ),
                     Idem::Yes(&[]),
@@ -3040,10 +3046,11 @@ impl MadarCore {
                 )
             }
             "lan_mirror" => {
-                let envelope: serde_json::Value = match serde_json::from_str(&item.payload) {
+                let mut envelope: serde_json::Value = match serde_json::from_str(&item.payload) {
                     Ok(v) => v,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                giveback::servers_sale(&mut envelope, |id| self.server_order_id(id));
                 let idem = mirror_idem(&envelope);
                 (envelope, idem)
             }
@@ -3222,6 +3229,9 @@ impl MadarCore {
         let customer_edit = customer_sync::is_edit(&item.op_type, &item.payload);
         if customer_edit && !self.server_takes(customer_sync::EDIT_OP) {
             return SendOutcome::Held("waits for the server to take customer edits".into());
+        }
+        if !self.learn_servers_lines(&item.op_type, &item.payload).await {
+            return SendOutcome::Offline;
         }
         let (mut envelope, idem) = match self.replay_envelope(item) {
             Ok(e) => e,
@@ -13531,6 +13541,7 @@ impl MadarCore {
             order_id: order_id.clone(),
             request,
             void_id,
+            amount: self.whole_void_amount(&okey)?,
             approval: approval.as_ref().map(approvals::approval_wire),
         };
         let reason_word = cmd.request.reason.clone();
@@ -13841,6 +13852,13 @@ impl MadarCore {
         // sale holds and that still have units left; the server re-checks.
         let picks: Vec<orders::RefundLinePick> = lines.into_iter().filter(|l| l.qty > 0).collect();
         let mut line_rows: Vec<serde_json::Value> = Vec::new();
+        // Not sent yet: its lines are named as the server will name them, and it
+        // waits behind the sale.
+        let waiting = match picks.is_empty() {
+            true => None,
+            false => self.waiting_sale(&order_id)?,
+        };
+        let named = waiting.map(|(_, lines)| giveback::names_of(&lines));
         if !picks.is_empty() {
             let offered = self.refundable_lines(order_id.clone()).await?;
             let mut chosen: Vec<(&orders::RefundableLineView, i32)> = Vec::new();
@@ -13936,6 +13954,7 @@ impl MadarCore {
                     &hub_key,
                     back.as_ref(),
                     approval,
+                    named,
                 )
                 .await;
         }
@@ -13967,6 +13986,7 @@ impl MadarCore {
         let cmd = orders::RefundOrderCommand {
             request,
             approval: approval.as_ref().map(approvals::approval_wire),
+            named,
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op = store::NewOutboxOp {
@@ -13982,7 +14002,7 @@ impl MadarCore {
                 None => serde_json::to_string(&cmd)?,
             },
             event_at: issued_at.rfc3339_own(),
-            depends_on_seq: self.store.live_seq_of(&order_id)?,
+            depends_on_seq: self.sale_unsent(&self.sale_key(&order_id))?,
             user_id,
             clock_offset_ms,
             // Same reasoning as a void: the close must wait for it, or the
@@ -21642,6 +21662,7 @@ mod lifecycle_tests {
                     order_id: u(11),
                     request: void,
                     void_id: None,
+                    amount: Some(3500),
                     approval: None,
                 }),
             ),
@@ -21697,6 +21718,7 @@ mod lifecycle_tests {
                 ser(&orders::RefundOrderCommand {
                     request: refund,
                     approval: None,
+                    named: None,
                 }),
             ),
             (
@@ -22062,6 +22084,7 @@ mod lifecycle_tests {
         // difference fails.
         // By item (2026-12-31): the fixture's three were written by hand.
         const NOT_YET_SHARED: &[(&str, &str)] = &[
+            ("void_order", "request.amount"),
             ("void_lines", "request.note"),
             ("void_lines", "request.whole"),
             ("refund_split", "request.till_id"),
@@ -22353,6 +22376,7 @@ mod lifecycle_tests {
             payload: serde_json::to_string(&orders::RefundOrderCommand {
                 request,
                 approval: None,
+                named: None,
             })
             .unwrap(),
             event_at: "2026-09-13T18:00:00Z".into(),

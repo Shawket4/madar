@@ -264,6 +264,10 @@ MadarGlyph paymentGlyph(String icon) => switch (icon.toLowerCase()) {
 /// and "Rest here" on one line with room for a four-figure amount.
 const double kSplitRowOneLineMinWidth = 460;
 
+/// The narrowest amount field that shows a four-figure amount, at the usual
+/// text size.
+const double _kAmountMinWidth = 170;
+
 /// Per-method amount entry + a live remaining indicator (must reach 0).
 class SplitAllocator extends StatelessWidget {
   /// Creates the allocator.
@@ -339,13 +343,35 @@ class SplitAllocator extends StatelessWidget {
                   ],
                 );
               }
+              // On a phone set to large text the two do not fit either: the
+              // button goes beside the name, and the field has the line.
+              final beside =
+                  box.maxWidth -
+                      Space.md -
+                      MadarButton.widthFor(
+                        context,
+                        restLabel,
+                        size: MadarButtonSize.compact,
+                      ) >=
+                  MediaQuery.textScalerOf(context).scale(_kAmountMinWidth);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: Space.xs,
-                children: [
-                  name,
-                  Row(spacing: Space.md, children: [field, rest]),
-                ],
+                children: beside
+                    ? [
+                        name,
+                        Row(spacing: Space.md, children: [field, rest]),
+                      ]
+                    : [
+                        Row(
+                          spacing: Space.md,
+                          children: [
+                            Expanded(child: name),
+                            rest,
+                          ],
+                        ),
+                        Row(children: [field]),
+                      ],
               );
             },
           ),

@@ -582,12 +582,10 @@ class _Actions extends ConsumerWidget {
         _blocked(bridge, o) ??
         (fullyRefunded && !onlyVoids ? t('history.refund_all') : null);
     // Refund shares Void's three states, and adds one: a sale already given
-    // back in full has nothing left to refund.
+    // back in full has nothing left to refund. One still waiting to be sent is
+    // refunded like any other: the refund goes behind it.
     final nothingLeft =
         _blocked(bridge, o) ??
-        (state == SaleState.queued
-            ? t('history.refund_cannot_queued')
-            : null) ??
         switch (refunds) {
           final r? when r.orderId == o.id && r.refundableRemainingMinor <= 0 =>
             t('history.refund_all'),

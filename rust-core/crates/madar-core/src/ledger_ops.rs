@@ -560,6 +560,10 @@ impl MadarCore {
         &self,
         order_id: String,
     ) -> Result<Vec<orders::RefundableLineView>, CoreError> {
+        if let Some((row, lines)) = self.waiting_sale(&order_id)? {
+            let refunds = self.list_order_refunds(order_id).await?;
+            return Ok(orders::refundable_unsent(&row, lines, &refunds));
+        }
         let full = self.order_full_for(&order_id).await?;
         let refunds = self.list_order_refunds(order_id).await?;
         Ok(orders::refundable_lines(

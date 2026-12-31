@@ -495,7 +495,40 @@ pub(crate) fn held_by(act: &str, rows: &[(String, Value)]) -> Option<(String, St
 
 /// A line this device named before the server had the sale, as `(id, quantity,
 /// weight, name)`: enough to know it again.
-type Named = (String, i64, i64, String);
+pub(crate) type Named = (String, i64, i64, String);
+
+pub(crate) fn names_of(sale: &[(LineState, VoidableLineView)]) -> Vec<Named> {
+    sale.iter()
+        .map(|(l, v)| (l.id.clone(), l.quantity, l.weight.get(), v.name.clone()))
+        .collect()
+}
+
+/// The sale `id` of `request`, its lines `named` before the server had it, as
+/// the server knows them now.
+pub(crate) fn servers_lines(store: &Store, id: &str, request: &mut Value, named: &[Named]) {
+    if named.is_empty() {
+        return;
+    }
+    if let Ok(Some(full)) = ledger::views::order_full(store, id) {
+        let sale = crate::orders::giveback_lines(&full, "en");
+        by_servers_names(request, named, &sale);
+    }
+}
+
+/// Another till's void or refund, kept here for it: it names a sale that was
+/// not sent yet by its key, and the server knows it by its own id.
+pub(crate) fn servers_sale(env: &mut Value, order_id: impl Fn(&str) -> Option<String>) {
+    let at = match s(env, "op") {
+        Some("void_order" | VOID_LINES) => env.get_mut("order_id"),
+        Some("refund_order" | REFUND_SPLIT) => env["request"].get_mut("order_id"),
+        _ => None,
+    };
+    if let Some(named) = at {
+        if let Some(id) = named.as_str().and_then(order_id) {
+            *named = id.into();
+        }
+    }
+}
 
 /// The server's own ids in place of the ones derived here, where it booked the
 /// sale under others: a server that does not derive them, or an id taken.
@@ -551,6 +584,10 @@ pub(crate) fn envelope(
         }
     }
     let mut env = json!({ "op": op, "teller_id": teller_id });
+    let named_before: Vec<Named> = cmd
+        .get_mut("named")
+        .and_then(|n| serde_json::from_value(n.take()).ok())
+        .unwrap_or_default();
     match op {
         PAY_OUT => {
             env["till_id"] = cmd["till_id"].take();
@@ -559,14 +596,7 @@ pub(crate) fn envelope(
         VOID_LINES => {
             let named = s(&cmd, "order_id").unwrap_or("").to_string();
             let id = order_id(&named).unwrap_or(named);
-            let derived: Vec<Named> =
-                serde_json::from_value(cmd["named"].take()).unwrap_or_default();
-            if !derived.is_empty() {
-                if let Ok(Some(full)) = ledger::views::order_full(store, &id) {
-                    let sale = crate::orders::giveback_lines(&full, "en");
-                    by_servers_names(&mut request, &derived, &sale);
-                }
-            }
+            servers_lines(store, &id, &mut request, &named_before);
             env["order_id"] = id.into();
             env["device_id"] = device_id.into();
         }
@@ -574,6 +604,8 @@ pub(crate) fn envelope(
             if let Some(id) = s(&request, "order_id").and_then(&order_id) {
                 request["order_id"] = id.into();
             }
+            let id = s(&request, "order_id").unwrap_or("").to_string();
+            servers_lines(store, &id, &mut request, &named_before);
             if request["device_id"].is_null() {
                 request["device_id"] = device_id.into();
             }
@@ -660,6 +692,66 @@ impl MadarCore {
             },
             GivebackError::NothingLeft => self.refused("order_id", "giveback.nothing_left"),
         }
+    }
+
+    /// A sale the server does not have yet, as this device rang it: its row and
+    /// its lines, by the ids the server will give them. No lines where they are
+    /// not known (a table's bill, a reward on one).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn waiting_sale(
+        &self,
+        order_id: &str,
+    ) -> Result<Option<(Value, Vec<(LineState, VoidableLineView)>)>, CoreError> {
+        if ledger::views::order_full(&self.store, order_id)?.is_some() {
+            return Ok(None);
+        }
+        let okey = self.sale_key(order_id);
+        let (row, unsent) = self.store.with_conn(|c| {
+            let row = ledger::local::stored_raw(c, T_ORDER, &okey)?;
+            Ok((row, ledger::views::is_unsent(c, &okey)?))
+        })?;
+        let Some(row) = row.filter(|_| unsent) else {
+            return Ok(None);
+        };
+        let org = self.current_session().and_then(|x| x.org_id);
+        let lines = org.and_then(|org| queued_lines(&row, &org));
+        Ok(Some((row, lines.unwrap_or_default())))
+    }
+
+    /// The money a void of all of a sale hands back, without the tip. Nothing of
+    /// it went back that is known here.
+    pub(crate) fn whole_void_amount(&self, okey: &str) -> Result<Option<i64>, CoreError> {
+        let row = self
+            .store
+            .with_conn(|c| ledger::local::stored_raw(c, T_ORDER, okey))?;
+        if let Some(total) = row.and_then(|r| r["total_amount"].as_i64()) {
+            return Ok(Some(total));
+        }
+        Ok(ledger::views::order_full(&self.store, okey)?.map(|o| o.total_amount))
+    }
+
+    /// A void or a refund that names a sale's lines as this device derived them
+    /// goes out once the server's own are known here: a server that does not
+    /// derive them (v1.54.0) calls them otherwise. The link failing is told, for
+    /// the act to wait; anything else leaves it to the server to say.
+    pub(crate) async fn learn_servers_lines(&self, op_type: &str, payload: &str) -> bool {
+        if !matches!(op_type, VOID_LINES | REFUND_SPLIT | "refund_order") {
+            return true;
+        }
+        let Ok(cmd) = serde_json::from_str::<Value>(payload) else {
+            return true;
+        };
+        if cmd["named"].as_array().is_none_or(Vec::is_empty) {
+            return true;
+        }
+        let of = s(&cmd, "order_id").or_else(|| s(&cmd["request"], "order_id"));
+        let Some(id) = of.and_then(|okey| self.server_order_id(okey)) else {
+            return true;
+        };
+        !matches!(
+            self.order_full_for(&id).await,
+            Err(CoreError::Offline { .. } | CoreError::Transient { .. })
+        )
     }
 
     /// Everything the rule needs of a sale: its record, and what went back.
@@ -999,11 +1091,7 @@ impl MadarCore {
             "approval": approval.as_ref().map(approval_wire),
         });
         if sale.queued {
-            payload["named"] = sale
-                .lines
-                .iter()
-                .map(|(l, v)| json!([l.id, l.quantity, l.weight.get(), v.name]))
-                .collect();
+            payload["named"] = json!(names_of(&sale.lines));
         }
         let mut op = self.act_op(
             VOID_LINES,
@@ -1082,7 +1170,7 @@ impl MadarCore {
 
     /// The queued send of a sale that has not landed yet, a counter sale's or a
     /// settled bill's.
-    fn sale_unsent(&self, okey: &str) -> Result<Option<i64>, CoreError> {
+    pub(crate) fn sale_unsent(&self, okey: &str) -> Result<Option<i64>, CoreError> {
         Ok(match self.store.live_seq_of(okey)? {
             Some(seq) => Some(seq),
             None => self.store.live_seq_of(&format!("{okey}:settle"))?,
@@ -1104,6 +1192,7 @@ impl MadarCore {
         hub_key: &str,
         back: Option<&crate::hub_run::PaymentBack>,
         approval: Option<ApprovalView>,
+        named: Option<Vec<Named>>,
     ) -> Result<(), CoreError> {
         let act = s(&row, "client_ref").unwrap_or("").to_string();
         let amount = i(&row, "amount");
@@ -1130,6 +1219,9 @@ impl MadarCore {
             "request": request,
             "approval": approval.as_ref().map(approval_wire),
         });
+        if let Some(named) = named {
+            payload["named"] = json!(named);
+        }
         if let Some(b) = back {
             payload["payment_id"] = b.payment.as_str().into();
         }

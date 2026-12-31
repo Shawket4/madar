@@ -922,6 +922,18 @@ void _uncut(WidgetTester t) {
   }
 }
 
+/// The words inside [within] that do not show whole.
+List<String> _cutIn(WidgetTester t, Finder within) => [
+  for (final p in t.renderObjectList<RenderParagraph>(
+    find.descendant(of: within, matching: find.byType(RichText)),
+  ))
+    if (p.didExceedMaxLines ||
+        p.size.height + 1 < p.getMinIntrinsicHeight(p.size.width) ||
+        (p.maxLines == 1 &&
+            p.size.width + 1 < p.getMaxIntrinsicWidth(double.infinity)))
+      p.text.toPlainText(),
+];
+
 Future<void> _loadFonts() async {
   const cuts = ['Regular', 'Medium', 'SemiBold', 'Bold'];
   for (final family in [MadarType.fontFamily, MadarType.monoFamily]) {
@@ -1320,6 +1332,43 @@ void main() {
         ]);
       });
     }
+  }
+
+  // At the largest text a till offers no word on a button is cut.
+  for (final arabic in [false, true]) {
+    final tag = arabic ? 'ar' : 'en';
+    testWidgets('large text cuts no button of a refund, $tag', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      String w(String key) => (arabic ? _ar : _en)[key]!;
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: _FakeBridge(refundLines: true, arabic: arabic),
+        size: _phone,
+        theme: MadarTheme.light(),
+        name: 'refund-large-text-$tag',
+        then: (t) async {
+          await _open(t, 1042);
+          final refund = find.widgetWithText(
+            MadarButton,
+            w('history.refund_sale'),
+          );
+          await t.ensureVisible(refund);
+          await t.tap(refund);
+          await _frames(t);
+          final many = find.text(w('order.split_payment'));
+          await t.ensureVisible(many);
+          await t.tap(many);
+          await _frames(t);
+          final split = find.byType(SplitAllocator);
+          await t.ensureVisible(split);
+          await _frames(t);
+          _uncut(t);
+          expect(_cutIn(t, find.byType(MoneyGoesBack)), isEmpty);
+        },
+      );
+    });
   }
 
   group('a bill two tills were paid for', () {
@@ -1820,6 +1869,24 @@ void main() {
       expect(find.byKey(const ValueKey('void.line.li-cake')), findsOneWidget);
     });
 
+    // What is left is the main device's figure: this till has not heard of
+    // what went back on another.
+    testWidgets('what is left is said as the main device said it', (
+      tester,
+    ) async {
+      const words =
+          'Part of this sale already went back. What is left is EGP 60.00.';
+      await open(
+        tester,
+        set: (b) => b.money.refuse = const MadarError.forbidden(
+          resource: 'HUB_REFUND_TOO_BIG',
+          action: words,
+        ),
+      );
+      await press(tester);
+      expect(find.text(words), findsOneWidget);
+    });
+
     // Never opened here and no connection: the whole sale, as always.
     testWidgets('a sale that cannot be read is voided whole', (tester) async {
       final bridge = await open(
@@ -1888,9 +1955,7 @@ void main() {
     });
   }
 
-  testWidgets('a queued sale can be voided, and says why not refunded', (
-    tester,
-  ) async {
+  testWidgets('a queued sale can be voided and refunded', (tester) async {
     await _shoot(
       tester,
       screen: const OrderHistoryScreen(),
@@ -1905,13 +1970,12 @@ void main() {
         await t.pump(const Duration(milliseconds: 400));
       },
     );
-    // Its void waits behind it; a refund needs the server to have it.
-    expect(find.textContaining("can't be refunded"), findsOneWidget);
-    for (final (label, on) in [('Void sale', true), ('Refund', false)]) {
+    // Either one waits behind it.
+    for (final label in ['Void sale', 'Refund']) {
       final b = tester.widget<MadarButton>(
         find.widgetWithText(MadarButton, label),
       );
-      expect(b.enabled, on, reason: label);
+      expect(b.enabled, isTrue, reason: label);
     }
     expect(find.text('Reprint'), findsNothing);
     // ...but it CAN be previewed: the core kept the receipt this till printed

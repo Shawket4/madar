@@ -452,16 +452,28 @@ class _AdvanceToPicker extends ConsumerWidget {
       cashMovementsProvider.select((s) => s.advanceToName),
     );
     return LayoutBuilder(
-      builder: (context, box) => MadarRow(
-        title: bridge.tr(key: 'cash.expense_advance'),
-        subtitle: bridge.tr(key: 'cash.expense_advance_hint'),
-        glyph: MadarGlyph.user,
-        value: _PickedName(
-          name ?? bridge.tr(key: 'cash.expense_advance_none'),
-          rowWidth: box.maxWidth,
-        ),
-        onTap: () => unawaited(_pick(context, ref)),
-      ),
+      builder: (context, box) {
+        final picked = name ?? bridge.tr(key: 'cash.expense_advance_none');
+        // On a phone set to large text the two do not fit side by side.
+        final beside =
+            box.maxWidth >= MediaQuery.textScalerOf(context).scale(300);
+        return MadarRow(
+          title: bridge.tr(key: 'cash.expense_advance'),
+          subtitle: bridge.tr(key: 'cash.expense_advance_hint'),
+          subtitleLines: beside ? 1 : 6,
+          glyph: beside ? MadarGlyph.user : null,
+          value: beside ? _PickedName(picked, rowWidth: box.maxWidth) : null,
+          below: beside
+              ? null
+              : Text(
+                  picked,
+                  style: MadarType.title.copyWith(
+                    color: context.madarColors.textPrimary,
+                  ),
+                ),
+          onTap: () => unawaited(_pick(context, ref)),
+        );
+      },
     );
   }
 }

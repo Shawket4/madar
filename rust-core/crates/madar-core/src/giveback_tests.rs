@@ -930,3 +930,246 @@ async fn a_free_item_goes_where_the_shop_has_a_main_device() {
     .unwrap();
     assert_eq!(queued(&shop[0], "void_lines").len(), 1);
 }
+
+// ── what a whole void says it hands back ────────────────────────────────────
+
+/// Everything of the sale the server has, voided as a till always did.
+async fn void_whole(core: &MadarCore, id: &str) {
+    core.void_order_approved(id.into(), "mistake".into(), None, true, None)
+        .await
+        .unwrap();
+}
+
+/// The one queued send of `op`, as it goes on the wire.
+fn on_the_wire(core: &MadarCore, op: &str) -> (crate::store::OutboxItem, Value) {
+    let item = core
+        .store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.op_type == op)
+        .unwrap();
+    let env = core.replay_envelope(&item).ok().unwrap().0;
+    (item, env)
+}
+
+/// The money about to leave, without the tip, of a sale the server has and of
+/// one still waiting here.
+#[tokio::test]
+async fn a_whole_void_says_what_it_hands_back() {
+    let (core, till) = till("http://127.0.0.1:1").await;
+    paid(&core, &till, &[("Cash", 10_000)], 500);
+    void_whole(&core, SALE).await;
+    let (_, env) = on_the_wire(&core, "void_order");
+    assert_eq!(env["request"]["amount"], 10_000);
+
+    let (core, _) = self::till("http://127.0.0.1:1").await;
+    let sale = ring(&core, 5_000, CASH, 10_000).await;
+    void_whole(&core, &sale.local_order_id).await;
+    let (_, env) = on_the_wire(&core, "void_order");
+    assert_eq!(env["request"]["amount"], sale.total_minor);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_whole_void_says_it_where_the_shop_has_a_main_device() {
+    use madar_hub::Act;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
+    void_whole(&shop[0], SALE).await;
+    let (_, env) = on_the_wire(&shop[0], "void_order");
+    assert_eq!(env["request"]["amount"], 10_000);
+}
+
+/// One queued by the version before says no amount: it goes as it always did.
+/// And another till that keeps a copy sends the amount the first one said.
+#[tokio::test]
+async fn a_void_queued_before_the_update_goes_as_it_was() {
+    let (core, till) = till("http://127.0.0.1:1").await;
+    paid(&core, &till, &[("Cash", 10_000)], 0);
+    void_whole(&core, SALE).await;
+    let (mut item, now) = on_the_wire(&core, "void_order");
+    let mut old: Value = serde_json::from_str(&item.payload).unwrap();
+    old.as_object_mut().unwrap().remove("amount");
+    item.payload = old.to_string();
+    let env = core.replay_envelope(&item).ok().unwrap().0;
+    let mut same = now.clone();
+    same["request"].as_object_mut().unwrap().remove("amount");
+    assert_eq!(env, same);
+
+    let (peer, _) = self::till("http://127.0.0.1:1").await;
+    crate::mirror_replay_op(&peer.store, &now.to_string());
+    let (_, sent) = on_the_wire(&peer, "lan_mirror");
+    assert_eq!(sent["request"]["amount"], 10_000);
+}
+
+// ── a refund on a sale not sent yet ─────────────────────────────────────────
+
+async fn refund(
+    core: &MadarCore,
+    id: &str,
+    legs: Vec<MoneyLeg>,
+    lines: Vec<RefundLinePick>,
+) -> Result<(), crate::error::CoreError> {
+    let why = "customer_request".to_string();
+    core.refund_by(
+        Some(core.new_act()),
+        id.into(),
+        legs,
+        why,
+        None,
+        lines,
+        None,
+        None,
+    )
+    .await
+}
+
+/// An item of it goes back by one way or by two, behind the sale, and is not
+/// offered twice.
+#[tokio::test]
+async fn an_item_of_a_sale_not_sent_yet_is_refunded_behind_it() {
+    for (op, ways) in [("refund_order", 1), ("refund_split", 2)] {
+        let (core, _) = till("http://127.0.0.1:1").await;
+        let sale = ring(&core, 5_000, CASH, 10_000).await;
+        let (id, total) = (sale.local_order_id.clone(), sale.total_minor);
+        let line = core.refundable_lines(id.clone()).await.unwrap().remove(0);
+        assert_eq!((line.refundable_qty, line.unit_share_minor), (1, total));
+        let legs = match ways {
+            1 => vec![leg("Card", total)],
+            _ => vec![leg("Card", total - 1_000), leg("Cash", 1_000)],
+        };
+        refund(&core, &id, legs, vec![pick(&line.order_item_id, 1)])
+            .await
+            .unwrap();
+        let items = core.store.pending().unwrap();
+        let sale_op = items.iter().find(|i| i.op_type == "create_order").unwrap();
+        let act = items.iter().find(|i| i.op_type == op).unwrap();
+        assert_eq!(act.depends_on_seq, Some(sale_op.seq), "{op}");
+        assert!(core.store.must_wait(act).unwrap());
+        let left = core.refundable_lines(id.clone()).await.unwrap();
+        assert_eq!(left[0].refundable_qty, 0);
+        let due = core.list_order_refunds(id.clone()).await.unwrap();
+        assert_eq!(due.refundable_remaining_minor, 0);
+        let r = core.till_report().await.unwrap();
+        let cash = if ways == 2 { 1_000 } else { 0 };
+        assert_eq!(r.expected_cash_minor, 50_000 + total - cash);
+        // What the sheet keeps the amount within, and the item itself.
+        let again = vec![pick(&line.order_item_id, 1)];
+        assert!(refund(&core, &id, vec![leg("Card", 1)], again)
+            .await
+            .is_err());
+    }
+}
+
+/// Part of the money, no item said.
+#[tokio::test]
+async fn an_amount_of_a_sale_not_sent_yet_is_refunded_behind_it() {
+    let (core, _) = till("http://127.0.0.1:1").await;
+    let sale = ring(&core, 5_000, CASH, 10_000).await;
+    let id = sale.local_order_id;
+    refund(&core, &id, vec![leg("Cash", 1_000)], vec![])
+        .await
+        .unwrap();
+    let due = core.list_order_refunds(id).await.unwrap();
+    assert_eq!(due.refundable_remaining_minor, sale.total_minor - 1_000);
+}
+
+/// The server had the sale and calls its line by an id of its own: the refund
+/// names the sale and the line as the server does.
+#[tokio::test]
+async fn a_refund_names_the_line_as_the_server_does() {
+    const ITS_SALE: &str = "00000000-0000-0000-0000-00000000d0aa";
+    const ITS_LINE: &str = "00000000-0000-0000-0000-00000000f0aa";
+    for (op, ways) in [("refund_order", 1), ("refund_split", 2)] {
+        let stub = Stub::start(|r| {
+            if r.path.starts_with(&format!("/orders/{ITS_SALE}")) {
+                return Some(StubResponse::json(
+                    200,
+                    json!({ "id": ITS_SALE, "branch_id": testkit::BRANCH, "till_id": SALE, "shift_id": SALE,
+                        "teller_id": testkit::TELLER, "teller_name": "Sara", "order_number": 7,
+                        "status": "completed", "order_type": "takeaway", "payment_method": "Cash",
+                        "payment_legs": [], "subtotal": 5_000, "tax_amount": 0, "total_amount": 5_000,
+                        "discount_amount": 0, "discount_value": 0, "delivery_fee": 0, "service_charge_amount": 0,
+                        "created_at": madar_time::OffsetDateTime::now_utc().rfc3339(),
+                        "timezone": "Africa/Cairo", "price_flagged": false,
+                        "items": [line(ITS_LINE, "Latte", 1, 5_000)] }),
+                ));
+            }
+            r.path.starts_with("/sync/replay").then(|| {
+                let id = match r.json()["op"].as_str() {
+                    Some("create_order") => ITS_SALE.to_string(),
+                    _ => uuid::Uuid::new_v4().to_string(),
+                };
+                StubResponse::json(200, json!({ "id": id }))
+            })
+        })
+        .await;
+        let (core, _) = till(&stub.base).await;
+        let sale = ring(&core, 5_000, CASH, 10_000).await;
+        let (id, total) = (sale.local_order_id, sale.total_minor);
+        let line = core.refundable_lines(id.clone()).await.unwrap().remove(0);
+        assert_ne!(line.order_item_id, ITS_LINE);
+        let legs = match ways {
+            1 => vec![leg("Card", total)],
+            _ => vec![leg("Card", total - 1_000), leg("Cash", 1_000)],
+        };
+        refund(&core, &id, legs, vec![pick(&line.order_item_id, 1)])
+            .await
+            .unwrap();
+        core.api.set_bearer(Some("test-token".into()));
+        core.set_online(true);
+        send(&core).await;
+        let sent = of(&stub, op);
+        assert_eq!(sent.len(), 1, "{op}");
+        assert_eq!(sent[0]["request"]["order_id"], ITS_SALE);
+        assert_eq!(sent[0]["request"]["lines"][0]["order_item_id"], ITS_LINE);
+        assert!(sent[0].get("named").is_none());
+    }
+}
+
+/// The server refused the sale: its refund does not go out alone.
+#[tokio::test]
+async fn a_refund_stays_with_a_sale_the_server_refused() {
+    let stub = Stub::start(|r| {
+        r.path
+            .starts_with("/sync/replay")
+            .then(|| match r.json()["op"].as_str().unwrap_or("") {
+                "create_order" => StubResponse::json(422, json!({ "error": "no such item" })),
+                _ => StubResponse::json(200, json!({ "id": uuid::Uuid::new_v4().to_string() })),
+            })
+    })
+    .await;
+    let (core, _) = till(&stub.base).await;
+    let sale = ring(&core, 5_000, CASH, 10_000).await;
+    let id = sale.local_order_id;
+    let line = core.refundable_lines(id.clone()).await.unwrap().remove(0);
+    let picked = vec![pick(&line.order_item_id, 1)];
+    refund(&core, &id, vec![leg("Card", sale.total_minor)], picked)
+        .await
+        .unwrap();
+    core.api.set_bearer(Some("test-token".into()));
+    core.set_online(true);
+    send(&core).await;
+    assert_eq!(of(&stub, "create_order").len(), 1);
+    assert!(
+        of(&stub, "refund_order").is_empty(),
+        "it stays with its sale"
+    );
+    let kept = core.store.list_active().unwrap();
+    assert!(kept.iter().any(|i| i.op_type == "refund_order"), "{kept:?}");
+}
+
+/// The same with a main device: it is asked, and the item goes back once.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_not_sent_yet_is_refunded_where_the_shop_has_a_main_device() {
+    use madar_hub::Act;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::Charge, Act::Refund]).await;
+    let core = &shop[0];
+    let sale = ring(core, 5_000, CASH, 10_000).await;
+    let id = sale.local_order_id;
+    let line = core.refundable_lines(id.clone()).await.unwrap().remove(0);
+    let picked = || vec![pick(&line.order_item_id, 1)];
+    let all = || vec![leg("Cash", sale.total_minor)];
+    refund(core, &id, all(), picked()).await.unwrap();
+    assert!(refund(core, &id, all(), picked()).await.is_err());
+    assert_eq!(queued(core, "refund_order").len(), 1);
+}

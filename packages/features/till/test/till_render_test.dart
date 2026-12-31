@@ -805,6 +805,18 @@ Future<void> _shoot(
   });
 }
 
+/// The words inside [within] that do not show whole.
+List<String> _cutIn(WidgetTester t, Finder within) => [
+  for (final p in t.renderObjectList<RenderParagraph>(
+    find.descendant(of: within, matching: find.byType(RichText)),
+  ))
+    if (p.didExceedMaxLines ||
+        p.size.height + 1 < p.getMinIntrinsicHeight(p.size.width) ||
+        (p.maxLines == 1 &&
+            p.size.width + 1 < p.getMaxIntrinsicWidth(double.infinity)))
+      p.text.toPlainText(),
+];
+
 /// Loads the design system's Plex faces so the boards render real type —
 /// without them the test binding's block font hides everything the picture
 /// is for. The family name carries the package prefix because the styles do.
@@ -1677,6 +1689,49 @@ void main() {
         expect(find.byType(MoneyGoesBack), findsNothing);
       });
     }
+  }
+
+  // At the largest text a till offers no word of a pay-out is cut.
+  for (final arabic in [false, true]) {
+    final lang = arabic ? 'ar' : 'en';
+    testWidgets('large text cuts no button of a pay-out, $lang', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      String w(String key) => (arabic ? _ar[key] : _en[key])!;
+      Future<void> frames() async {
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+
+      await _shoot(
+        tester,
+        screen: const CashMovementsScreen(),
+        bridge: _FakeBridge(arabic: arabic),
+        size: _phone,
+        theme: MadarTheme.light(),
+        name: 'cash-payout-large-text-$lang',
+      );
+      await tester.enterText(find.byType(EditableText).first, '50');
+      await frames();
+      await tester.ensureVisible(find.text(w('order.split_payment')));
+      await tester.tap(find.text(w('order.split_payment')));
+      await frames();
+      await tester.ensureVisible(find.byType(SplitAllocator));
+      await frames();
+      await _capture(tester, 'cash-payout-large-text-$lang-split');
+      final record = find.widgetWithText(MadarButton, w('cash.record_pay_out'));
+      expect(record, findsOneWidget);
+      expect(_cutIn(tester, record), isEmpty);
+      expect(_cutIn(tester, find.byType(MoneyGoesBack)), isEmpty);
+      expect(_cutIn(tester, find.byType(PayoutTypeChips)), isEmpty);
+      await tester.ensureVisible(record);
+      await frames();
+      await _capture(tester, 'cash-payout-large-text-$lang-end');
+      final advance = find.widgetWithText(MadarRow, w('cash.expense_advance'));
+      expect(_cutIn(tester, advance), isEmpty);
+    });
   }
 
   // ── Tills rework flows ────────────────────────────────────────────────
