@@ -416,7 +416,12 @@ fn every_core_detail_the_app_translates_is_still_raised() {
     let failure = std::fs::read_to_string(root.join("packages/rust_bridge/lib/src/failure.dart"))
         .expect("failure.dart");
     let start = failure.find("coreDetailKeys = {").expect("the detail map");
-    let body = &failure[start..failure[start..].find("};").map(|e| start + e).unwrap()];
+    let mut body =
+        failure[start..failure[start..].find("};").map(|e| start + e).unwrap()].to_string();
+    for list in ["coreInnerDetails = {", "coreDetailPatterns = {"] {
+        let start = failure.find(list).expect("the other details");
+        body.push_str(&failure[start..][..failure[start..].find("};").unwrap()]);
+    }
     let mut core_src = String::new();
     let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for e in std::fs::read_dir(&src_dir).unwrap().flatten() {
@@ -424,6 +429,8 @@ fn every_core_detail_the_app_translates_is_still_raised() {
             core_src.push_str(&std::fs::read_to_string(e.path()).unwrap_or_default());
         }
     }
+    // `{v}` here is `{amount}` there; only a hole inside a text is emptied.
+    let core_src: String = core_src.lines().map(|l| holes(l) + "\n").collect();
     let mut stale = Vec::new();
     let mut n = 0;
     for line in body.lines() {
@@ -431,10 +438,12 @@ fn every_core_detail_the_app_translates_is_still_raised() {
         let Some(rest) = t.strip_prefix('\'') else {
             continue;
         };
-        let Some(end) = rest.find("':") else { continue };
+        let Some(end) = rest.find("':").or_else(|| rest.find("',")) else {
+            continue;
+        };
         let detail = rest[..end].replace("\\'", "'");
         n += 1;
-        if !core_src.contains(&format!("\"{detail}\"")) {
+        if !core_src.contains(&format!("\"{}\"", holes(&detail))) {
             stale.push(detail);
         }
     }
@@ -442,6 +451,132 @@ fn every_core_detail_the_app_translates_is_still_raised() {
     assert!(
         stale.is_empty(),
         "details no longer raised by the core: {stale:?}"
+    );
+}
+
+/// `{v}`, `{}`, `{amount}`: the same hole in the same sentence.
+fn holes(s: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in s.replace("\\'", "'").replace("\\\"", "\"").chars() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                out.push_str("{}");
+            }
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The first text of each `CoreError::<kind> { … detail: "…" … }` in `src`.
+fn raised(src: &str, kinds: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    for kind in kinds {
+        for (at, open) in src.match_indices(&format!("CoreError::{kind} {{")) {
+            let body = &src[at + open.len()..];
+            let (mut depth, mut end) = (1, 0);
+            for (i, c) in body.char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => depth -= 1,
+                    _ => {}
+                }
+                if depth == 0 {
+                    end = i;
+                    break;
+                }
+            }
+            let body = &body[..end];
+            let Some(detail) = body.find("detail").map(|d| &body[d..]) else {
+                continue;
+            };
+            let Some(from) = detail.find('"').map(|q| q + 1) else {
+                continue;
+            };
+            let text = &detail[from..];
+            let mut end = 0;
+            while !text[end..].starts_with('"') {
+                end += if text[end..].starts_with('\\') { 2 } else { 1 };
+                while !text.is_char_boundary(end) {
+                    end += 1;
+                }
+            }
+            out.push(text[..end].to_string());
+        }
+    }
+    out
+}
+
+/// A refusal the till writes itself is raised in English, so a log reads it;
+/// `failure.dart` says it in the app's language. One it does not know reaches
+/// a cashier as it is written here, piastres and all.
+#[test]
+fn every_refusal_the_core_writes_has_words_for_a_cashier() {
+    let root = dart_root();
+    let failure = std::fs::read_to_string(root.join("packages/rust_bridge/lib/src/failure.dart"))
+        .expect("failure.dart");
+    // Each entry of its maps stands on a line of its own.
+    let known: BTreeSet<String> = failure
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let quote = l.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
+            let rest = &l[1..];
+            let end = rest
+                .match_indices(quote)
+                .find(|(i, _)| !rest[..*i].ends_with('\\'))?
+                .0;
+            Some(holes(&rest[..end]))
+        })
+        .collect();
+    let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let (mut n, mut raw) = (0, BTreeSet::new());
+    for e in std::fs::read_dir(&src_dir).unwrap().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        // Tests; and what no till screen shows: the staff and riders' apps,
+        // and the dashboard's own calls.
+        if !name.ends_with(".rs")
+            || name.ends_with("_tests.rs")
+            || ["dawam", "tayar", "i18n", "api_raw"]
+                .iter()
+                .any(|p| name.starts_with(p))
+        {
+            continue;
+        }
+        let src = std::fs::read_to_string(e.path()).unwrap_or_default();
+        // Up to the file's own tests; `mod x_tests;` only names another file.
+        let end = src
+            .match_indices("#[cfg(test)]\nmod ")
+            .find(|(i, m)| {
+                src[i + m.len()..]
+                    .lines()
+                    .next()
+                    .is_some_and(|l| l.ends_with('{'))
+            })
+            .map_or(src.len(), |(i, _)| i);
+        let src = &src[..end];
+        for text in raised(src, &["Validation", "Unauthenticated", "Server"]) {
+            n += 1;
+            // Worded already: a key of this crate's, or only a value.
+            let is_key = madar_core::i18n::tr("en", &text) != text;
+            if is_key || !text.contains(' ') {
+                continue;
+            }
+            if !known.contains(&holes(&text)) {
+                raw.insert(format!("{name}: {text}"));
+            }
+        }
+    }
+    assert!(n > 100, "found only {n} refusals: the scanner is broken");
+    assert!(
+        raw.is_empty(),
+        "{} refusal(s) reach a cashier in raw English:\n  {}",
+        raw.len(),
+        raw.into_iter().collect::<Vec<_>>().join("\n  ")
     );
 }
 
