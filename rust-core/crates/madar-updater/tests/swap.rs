@@ -25,11 +25,25 @@ fn temp(name: &str) -> PathBuf {
     d
 }
 
+/// A copy of an exe that can be started at once. On Unix a program of its own
+/// writes it: the tests run side by side, and a process another one starts
+/// while this one holds the file open for writing would hold it too, for a
+/// moment in which Linux refuses to start it ("Text file busy"). The helper
+/// itself writes no exe, so a real swap has no such moment.
+fn copy_exe(from: &str, to: &Path) {
+    if cfg!(unix) {
+        let copied = Command::new("cp").arg(from).arg(to).status().unwrap();
+        assert!(copied.success());
+    } else {
+        fs::copy(from, to).unwrap();
+    }
+}
+
 /// A build folder like CI's zip: the exe, the Rust core DLL, the Flutter DLL
 /// and `data/`, each naming its version so a test can tell builds apart.
 fn build(dir: &Path, version: &str, behavior: &str, root: &Path) {
     fs::create_dir_all(dir.join("data").join("flutter_assets")).unwrap();
-    fs::copy(FAKE, dir.join("madar.exe")).unwrap();
+    copy_exe(FAKE, &dir.join("madar.exe"));
     fs::write(dir.join("madar_frb.dll"), format!("core {version}")).unwrap();
     fs::write(
         dir.join("flutter_windows.dll"),
