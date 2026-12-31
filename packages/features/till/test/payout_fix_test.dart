@@ -10,6 +10,8 @@ import 'dart:ui' as ui;
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show PaymentWays, moneyWaysProvider;
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -79,7 +81,7 @@ class _Bridge implements MadarBridge {
   _Bridge(this.words, List<PayoutStateView?> payouts)
     : rows = payouts.map(_row).toList();
 
-  final Map<String, String> words;
+  Map<String, String> words;
   List<CashMovementView> rows;
 
   /// What the next listing says after the server was asked.
@@ -99,7 +101,9 @@ class _Bridge implements MadarBridge {
         : Future.error(next as MadarError);
   }
 
-  late final money = FakeMoneyBack(arabic: words['common.save'] != 'Save');
+  late FakeMoneyBack money = FakeMoneyBack(
+    arabic: words['common.save'] != 'Save',
+  );
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -654,6 +658,81 @@ void main() {
         _saidInView(t, 'refused again');
       });
     }
+  }
+
+  testWidgets('the ways of a pay-out follow the language at once, and the pick '
+      'stays', (t) async {
+    final b = _Bridge(_words('en'), [_payout()]);
+    await _pump(t, b, const Size(1194, 834), 'en');
+    await t.enterText(find.byType(EditableText).first, '15');
+    await t.pumpAndSettle();
+    await t.tap(find.text('Card'));
+    await t.pumpAndSettle();
+    b
+      ..words = _words('ar')
+      ..money = FakeMoneyBack(arabic: true);
+    ProviderScope.containerOf(
+      t.element(find.byType(CashInOutPanel)),
+    ).read(localeGenerationProvider.notifier).bump();
+    await t.pump();
+    await t.pump();
+    expect(find.text('Card'), findsNothing);
+    expect(find.text('فيزا'), findsOneWidget);
+    expect(find.text('كاش'), findsOneWidget);
+    expect(
+      t.widget<PaymentWays>(find.byType(PaymentWays)).selected,
+      'card',
+      reason: 'what was picked is still picked',
+    );
+  });
+
+  for (final locale in ['en', 'ar']) {
+    testWidgets('only the cash part of a pay-out is asked from the drawer, '
+        '$locale', (t) async {
+      final words = _words(locale);
+      final b = _Bridge(words, [_payout()]);
+      await _pump(t, b, const Size(1194, 1400), locale);
+      await t.enterText(find.byType(EditableText).first, '90');
+      await t.pumpAndSettle();
+      await t.tap(find.byType(MadarChip).first);
+      await t.enterText(find.byType(EditableText).last, 'Taxi');
+      await t.pumpAndSettle();
+      Future<List<String>> asked() async {
+        final button = find.widgetWithText(
+          MadarButton,
+          words['cash.record_pay_out']!,
+        );
+        await t.ensureVisible(button.first);
+        await t.tap(button.first);
+        await t.pumpAndSettle();
+        final said = [
+          for (final w in t.widgetList<Text>(find.byType(Text)))
+            if ((w.data ?? '').contains('EGP')) w.data!,
+        ];
+        await t.tap(find.text(words['common.cancel']!));
+        await t.pumpAndSettle();
+        return said;
+      }
+
+      final drawer = locale == 'en' ? 'from the drawer' : 'من الخزنة';
+      expect((await asked()).join(), contains(drawer), reason: 'all cash');
+
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(CashInOutPanel)),
+      );
+      final ways = container.read(moneyWaysProvider('pay-out').notifier)
+        ..pick('card');
+      await t.pumpAndSettle();
+      expect((await asked()).join(), isNot(contains(drawer)), reason: 'card');
+
+      ways
+        ..toggleSplit()
+        ..type('card', 3000);
+      await t.pumpAndSettle();
+      final said = (await asked()).join(' | ');
+      expect(drawer.allMatches(said), hasLength(1), reason: said);
+      expect(said, matches('cash [^|·]*60[^|·]*$drawer'), reason: said);
+    });
   }
 
   testWidgets('a small till with the keyboard up: Save is a scroll away', (

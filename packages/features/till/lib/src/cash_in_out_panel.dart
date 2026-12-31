@@ -69,10 +69,21 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
     if (!state.isIn) {
       final bridge = ref.read(bridgeProvider);
       final currency = bridge.currentSession()?.currencyCode ?? '';
+      // Only cash is in the drawer: a card's part is named as a card's.
+      final byWays =
+          state.asksPayoutType && ways.methods.isNotEmpty && !ways.cashOnly;
+      final cash = {
+        for (final m in ways.methods)
+          if (m.isCash) m.id,
+      };
       final ok = await showMadarConfirm(
         context,
         title: bridge
-            .tr(key: 'cash.confirm_pay_out')
+            .tr(
+              key: byWays
+                  ? 'cash.confirm_pay_out_ways'
+                  : 'cash.confirm_pay_out',
+            )
             .replaceAll(
               '{amount}',
               bridge.formatMoney(
@@ -82,8 +93,14 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
               ),
             ),
         body: [
-          if (state.asksPayoutType && ways.methods.isNotEmpty && !ways.cashOnly)
-            moneyLegsText(bridge, ways.legs ?? const [], currency),
+          if (byWays)
+            for (final leg in ways.legs ?? const <MoneyLeg>[])
+              if (cash.contains(leg.method))
+                bridge
+                    .tr(key: 'cash.from_drawer')
+                    .replaceAll('{way}', moneyLegsText(bridge, [leg], currency))
+              else
+                moneyLegsText(bridge, [leg], currency),
           state.note.trim(),
         ].join('\n'),
         confirmLabel: bridge.tr(key: 'cash.record_pay_out'),

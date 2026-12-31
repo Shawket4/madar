@@ -114,7 +114,19 @@ class MoneyWaysNotifier extends Notifier<MoneyWays> {
   bool _chosen = false;
 
   @override
-  MoneyWays build() => const MoneyWays();
+  MoneyWays build() {
+    // The language changed: the same ways, by their names in it. What was
+    // picked and typed stays.
+    ref.listen(localeGenerationProvider, (_, _) {
+      if (state.methods.isEmpty) return;
+      state = state._with(
+        methods: _ways([
+          for (final m in state.methods) MoneyLeg(method: m.id, amountMinor: 0),
+        ]),
+      );
+    });
+    return const MoneyWays();
+  }
 
   List<String> get _ids => [for (final m in state.methods) m.id];
 
