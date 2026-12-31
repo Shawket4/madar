@@ -450,7 +450,9 @@ impl MadarCore {
         hub.with(|r| {
             let state = r.node().state();
             let total = |i: &Intent| match &i.act {
-                AskAct::Refund { amount, .. } | AskAct::RefundSale { amount, .. } => *amount,
+                AskAct::Refund { amount, .. }
+                | AskAct::RefundSale { amount, .. }
+                | AskAct::VoidLines { amount, .. } => *amount,
                 AskAct::VoidSale { sale, .. } => {
                     state.kitchen.sales.get(sale).map_or(0, |s| s.total)
                 }
@@ -531,9 +533,9 @@ impl MadarCore {
         let bill = self.hub_bill_of_sale(okey);
         let waits = all.iter().any(|i| match &i.act {
             AskAct::Refund { bill: of, .. } => *of == bill,
-            AskAct::RefundSale { sale: of, .. } | AskAct::VoidSale { sale: of, .. } => {
-                of.as_str() == sale
-            }
+            AskAct::RefundSale { sale: of, .. }
+            | AskAct::VoidSale { sale: of, .. }
+            | AskAct::VoidLines { sale: of, .. } => of.as_str() == sale,
             _ => false,
         });
         if waits {

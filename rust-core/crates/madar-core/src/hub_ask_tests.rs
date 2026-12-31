@@ -573,7 +573,10 @@ async fn a_counter_sale_voided_in_both_halves_says_so() {
         let hub = core.hub_running().unwrap();
         for name in &names {
             let act = madar_hub::OpId::new(format!("note:act:{}", name.as_str().unwrap()));
-            assert!(hub.with(|r| r.node().ledger().get(&act).is_some()), "{act:?}");
+            assert!(
+                hub.with(|r| r.node().ledger().get(&act).is_some()),
+                "{act:?}"
+            );
         }
         // Named in capitals or not, as a screen has it.
         assert!(core.hub_sale_warning(sale.to_uppercase()).is_some());
@@ -1247,6 +1250,7 @@ async fn a_void_names_the_payment_it_gives_back() {
         payment: paid,
         bill: BillId::new(&*two),
         amount: 1_000,
+        units: Vec::new(),
     };
     a.hub_asked(elsewhere, None).await.unwrap();
     let no = void(&two).await.unwrap_err();

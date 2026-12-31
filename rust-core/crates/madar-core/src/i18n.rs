@@ -2825,7 +2825,10 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.given_back_twice" => {
             "More money was given back on this sale than was paid: two devices did it while they were cut off from each other. Tell a manager."
         }
-        "hub.refund_too_big" => "That is more than what is left to refund.",
+        "hub.item_gone_by" => "{device} already voided this item.",
+        "hub.item_gone" => "This item's money already went back.",
+        "hub.too_old" => "The shop's main device has an older Madar that can't void items one by one. Update it, or void the whole sale.",
+        "hub.refund_too_big" => "Part of this sale already went back. What is left is {amount}.",
         "hub.refused" => "The shop's main device did not allow it. Refresh, then try again.",
         "hub.starting" => "Ready to charge in {seconds} s",
         "hub.free_it" => "Make the bill free again",
@@ -6212,7 +6215,10 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.given_back_twice" => {
             "رجعت فلوس أكتر من اللي اتدفع في البيعة دي: جهازين رجّعوها وهما مش شايفين بعض. بلّغ المدير."
         }
-        "hub.refund_too_big" => "المبلغ أكبر من اللي باقي للاسترجاع.",
+        "hub.item_gone_by" => "{device} لغى الصنف ده خلاص.",
+        "hub.item_gone" => "فلوس الصنف ده رجعت خلاص.",
+        "hub.too_old" => "الجهاز الرئيسي للفرع عليه نسخة مدار قديمة مابتعرفش تلغي صنف لوحده. حدّثه، أو الغي البيعة كلها.",
+        "hub.refund_too_big" => "جزء من البيعة دي رجع خلاص. الباقي {amount}.",
         "hub.refused" => "الجهاز الرئيسي للفرع ماسمحش بالعملية. حدّث الشاشة وجرّب تاني.",
         "hub.starting" => "جاهز للقبض بعد {seconds} ث",
         "hub.free_it" => "رجّع الفاتورة متاحة",

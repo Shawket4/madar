@@ -25,8 +25,8 @@ use serde_json::{json, Value};
 
 use crate::approvals::{approval_wire, ApprovalView};
 use crate::ledger::{self, i, s, T_CASH, T_ORDER, T_PAYOUT, T_REFUND};
-use crate::store::Store;
 use crate::orders::RefundLinePick;
+use crate::store::Store;
 use crate::time_compat::OwnOffset;
 use crate::{hub_ask, i18n, store, till, CoreError, MadarCore};
 
@@ -331,7 +331,11 @@ pub(crate) fn together<M: Movement>(rows: Vec<(Value, M)>, cash: &str) -> Vec<M>
             out.push(line);
             continue;
         };
-        let of = [act, s(&row, "kind").unwrap_or(""), s(&row, "created_at").unwrap_or("")];
+        let of = [
+            act,
+            s(&row, "kind").unwrap_or(""),
+            s(&row, "created_at").unwrap_or(""),
+        ];
         let of = of.map(str::to_string);
         let Some(first) = at.get(&of).and_then(|n| out.get_mut(*n)) else {
             at.insert(of, out.len());
@@ -478,7 +482,9 @@ pub(crate) fn heard(
 
 /// A void's or a refund's rows, as they are written.
 pub(crate) fn of_sale(rows: Vec<Value>) -> Vec<(String, Value)> {
-    rows.into_iter().map(|r| (T_REFUND.to_string(), r)).collect()
+    rows.into_iter()
+        .map(|r| (T_REFUND.to_string(), r))
+        .collect()
 }
 
 /// What `(type, key)` the queued act holds.
@@ -620,6 +626,16 @@ fn queued_lines(row: &Value, org: &str) -> Option<Vec<(LineState, VoidableLineVi
     Some(out)
 }
 
+fn given_back(op: store::NewOutboxOp, rows: Vec<Value>) -> hub_ask::Asked {
+    hub_ask::Asked {
+        op,
+        facts: None,
+        what: hub_ask::What::GiveBack {
+            rows: of_sale(rows),
+        },
+    }
+}
+
 impl MadarCore {
     fn words(&self, key: &str) -> String {
         i18n::tr(&self.current_locale(), key)
@@ -678,9 +694,7 @@ impl MadarCore {
         };
 
         let method = s(&of, "payment_method").unwrap_or("").to_string();
-        let tip_method = s(&of, "tip_payment_method")
-            .unwrap_or(&method)
-            .to_string();
+        let tip_method = s(&of, "tip_payment_method").unwrap_or(&method).to_string();
         let methods = ledger::views::payment_method_rows(&self.store);
         let mut was_cash = HashMap::new();
         let mut paid = Vec::new();
@@ -721,9 +735,7 @@ impl MadarCore {
         let mut lines = match (&full, &row) {
             (Some(f), _) => crate::orders::giveback_lines(f, &self.current_locale()),
             (None, Some(r)) => {
-                let org = self
-                    .current_session()
-                    .and_then(|x| x.org_id);
+                let org = self.current_session().and_then(|x| x.org_id);
                 org.and_then(|org| queued_lines(r, &org))
                     .unwrap_or_default()
             }
@@ -877,13 +889,7 @@ impl MadarCore {
         let own_drawer = open
             .as_ref()
             .is_none_or(|t| t.id.eq_ignore_ascii_case(&sale.till_id));
-        if giveback::is_plain_void(
-            &due,
-            sale.rows == 0,
-            &sale.paid,
-            &shared(&legs),
-            own_drawer,
-        ) {
+        if giveback::is_plain_void(&due, sale.rows == 0, &sale.paid, &shared(&legs), own_drawer) {
             return self
                 .void_order_approved(order_id, reason, note, true, approval)
                 .await;
@@ -914,7 +920,12 @@ impl MadarCore {
             .iter()
             .map(|l| format!("{}={}", l.method, l.amount_minor))
             .collect();
-        let hub_key = format!("void-lines:{}:{}:{}", sale.okey, of.join(","), ways.join(","));
+        let hub_key = format!(
+            "void-lines:{}:{}:{}",
+            sale.okey,
+            of.join(","),
+            ways.join(",")
+        );
         let act = if self.hub_on() {
             match self.hub_refund_id(&hub_key) {
                 Ok(earlier) => earlier.map_or(act, |id| id.to_string()),
@@ -943,7 +954,7 @@ impl MadarCore {
             .iter()
             .map(|(l, v)| (l.id.as_str(), v.name.as_str()))
             .collect();
-        let gone: Value = due
+        let gone: Vec<Value> = due
             .lines
             .iter()
             .map(|l| {
@@ -956,7 +967,7 @@ impl MadarCore {
         // Named one by one, so that another till that hears of it knows what is
         // gone; what each is worth and is called is for that till only.
         if !sale.whole_only {
-            request["lines"] = gone.clone();
+            request["lines"] = gone.clone().into();
         }
         let base = json!({
             "kind": "void",
@@ -977,7 +988,7 @@ impl MadarCore {
                 act: &act,
                 legs: &legs,
                 tip: (due.tip.get(), &sale.tip_method),
-                lines: gone,
+                lines: gone.clone().into(),
             },
             &self.cash_by(sale.was_cash.clone()),
             &sale.method,
@@ -994,7 +1005,7 @@ impl MadarCore {
                 .map(|(l, v)| json!([l.id, l.quantity, l.weight.get(), v.name]))
                 .collect();
         }
-        let op = self.act_op(
+        let mut op = self.act_op(
             VOID_LINES,
             &act,
             payload,
@@ -1003,17 +1014,27 @@ impl MadarCore {
             self.sale_unsent(&sale.okey)?,
             (T_REFUND, act.clone()),
         )?;
-        let of_the_sale = due.amount.get();
+        // Beside a void another till was allowed and never confirmed: the owner
+        // hears what the guest said.
+        op.payload =
+            crate::hub_run::with_past_hub(op.payload, self.hub_lines_overruled(&sale.okey));
+        let units = crate::hub_run::sale_units(&gone, |id| {
+            let mut all = sale.lines.iter();
+            all.find(|(l, _)| l.id == id).map(|(l, _)| l.quantity)
+        });
+        let asked = given_back(op, rows);
+        let gate = self
+            .hub_ask_void_lines(
+                &hub_key,
+                &sale.okey,
+                (&act, &open.id, due.amount.get()),
+                units,
+                &asked,
+                approval.as_ref(),
+            )
+            .await?;
+        self.give_back(&asked, gate)?;
         let gone_whole = due.whole;
-        self.give_back(
-            op,
-            rows,
-            &sale.okey,
-            (&hub_key, &act, of_the_sale),
-            None,
-            approval.as_ref(),
-        )
-        .await?;
         if gone_whole {
             self.sale_voided_here(&order_id, &sale.okey);
         }
@@ -1048,49 +1069,14 @@ impl MadarCore {
         })
     }
 
-    /// Ask the shop's main device where there is one, then queue the act and
-    /// its rows in one write, and send.
-    async fn give_back(
-        &self,
-        op: store::NewOutboxOp,
-        rows: Vec<Value>,
-        okey: &str,
-        (hub_key, act, amount): (&str, &str, i64),
-        back: Option<&crate::hub_run::PaymentBack>,
-        approval: Option<&ApprovalView>,
-    ) -> Result<(), CoreError> {
-        let id = op.id.clone();
-        let asked = hub_ask::Asked {
-            op,
-            facts: None,
-            what: hub_ask::What::GiveBack {
-                rows: of_sale(rows),
-            },
-        };
-        let own = if back.is_none() && self.hub_on() {
-            self.hub_payment_back(okey, None)?
-        } else {
-            None
-        };
-        // A free item moves no money: there is nothing to ask the main device.
-        let gate = if amount <= 0 {
-            hub_ask::Gate::Go(None)
-        } else {
-            self.hub_ask_refund(
-                hub_key,
-                okey,
-                back.or(own.as_ref()),
-                (act, amount),
-                &asked,
-                approval,
-            )
-            .await?
-        };
+    /// Queue the act and its rows in one write, as the shop's main device
+    /// allowed it where there is one, and send.
+    fn give_back(&self, asked: &hub_ask::Asked, gate: hub_ask::Gate) -> Result<(), CoreError> {
         let hub_ask::Gate::Go(going) = gate else {
             return Ok(());
         };
-        self.hub_commit(&asked, going)?;
-        self.send_in_background(vec![id]);
+        self.hub_commit(asked, going)?;
+        self.send_in_background(vec![asked.op.id.clone()]);
         Ok(())
     }
 
@@ -1156,8 +1142,23 @@ impl MadarCore {
             self.sale_unsent(okey)?,
             (T_REFUND, act.clone()),
         )?;
-        self.give_back(op, rows, okey, (hub_key, &act, amount), back, approval.as_ref())
-            .await
+        let asked = given_back(op, rows);
+        let own = if back.is_none() && self.hub_on() {
+            self.hub_payment_back(okey, None)?
+        } else {
+            None
+        };
+        let gate = self
+            .hub_ask_refund(
+                hub_key,
+                okey,
+                back.or(own.as_ref()),
+                (&act, amount),
+                &asked,
+                approval.as_ref(),
+            )
+            .await?;
+        self.give_back(&asked, gate)
     }
 
     /// A pay-out by any ways of paying. Only the cash of it leaves the drawer.

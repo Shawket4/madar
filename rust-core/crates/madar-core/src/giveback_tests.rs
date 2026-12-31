@@ -141,20 +141,18 @@ async fn one_item_of_a_paid_sale_is_voided() {
     assert_eq!((due.handed_minor, due.whole), (3_000, false));
     assert_eq!(due.legs, vec![leg("Cash", 3_000)]);
 
-    void(
-        &core,
-        &core.new_act(),
-        Some(vec![pick(LATTE, 1)]),
-        due.legs,
-    )
-    .await
-    .unwrap();
+    void(&core, &core.new_act(), Some(vec![pick(LATTE, 1)]), due.legs)
+        .await
+        .unwrap();
 
     let sent = queued(&core, "void_lines");
     assert_eq!(sent.len(), 1);
     let request = &sent[0]["request"];
     assert_eq!(request["till_id"], json!(till));
-    assert_eq!(request["legs"], json!([{ "method": "Cash", "amount": 3_000 }]));
+    assert_eq!(
+        request["legs"],
+        json!([{ "method": "Cash", "amount": 3_000 }])
+    );
     assert_eq!(request["lines"][0]["order_item_id"], json!(LATTE));
     assert_eq!(request["lines"][0]["quantity"], json!(1));
 
@@ -173,7 +171,10 @@ async fn one_item_of_a_paid_sale_is_voided() {
     assert!(!paper.is_voided);
     let voided = paper.voided.expect("the paper says what was voided");
     assert_eq!(voided.total_left_minor, 7_000);
-    assert_eq!((voided.lines[0].name.as_str(), voided.lines[0].qty), ("Latte", 1));
+    assert_eq!(
+        (voided.lines[0].name.as_str(), voided.lines[0].qty),
+        ("Latte", 1)
+    );
     assert_eq!(voided.ways[0].amount_minor, 3_000);
 }
 
@@ -190,7 +191,10 @@ async fn everything_the_way_it_was_paid_is_todays_void() {
     assert!(queued(&core, "void_lines").is_empty());
     let r = core.till_report().await.unwrap();
     assert_eq!(r.expected_cash_minor, 50_000);
-    assert_eq!(r.voids_issued_count, 0, "the sale is off, nothing was handed out");
+    assert_eq!(
+        r.voids_issued_count, 0,
+        "the sale is off, nothing was handed out"
+    );
 }
 
 /// All of it, half by another way: the sale reads voided, and only the cash of
@@ -212,13 +216,22 @@ async fn everything_by_two_ways_leaves_only_its_cash() {
     let r = core.till_report().await.unwrap();
     assert_eq!(r.expected_cash_minor, 50_000 + 10_000 + 500 - 4_500);
     assert_eq!(
-        (r.voids_issued_minor, r.voids_issued_cash_minor, r.voids_issued_count),
+        (
+            r.voids_issued_minor,
+            r.voids_issued_cash_minor,
+            r.voids_issued_count
+        ),
         (10_500, 4_500, 1),
         "one act, whatever ways it went"
     );
     let o = core.list_till_orders().await.unwrap().remove(0);
     assert_eq!(o.status, "voided");
-    assert!(core.order_receipt_view(SALE.into()).await.unwrap().is_voided);
+    assert!(
+        core.order_receipt_view(SALE.into())
+            .await
+            .unwrap()
+            .is_voided
+    );
     assert!(core.void_sheet(SALE.into()).await.unwrap().nothing_left);
 }
 
@@ -229,16 +242,25 @@ async fn a_press_again_and_a_late_press_move_no_money() {
     let (core, till) = till("http://127.0.0.1:1").await;
     paid(&core, &till, &[("Cash", 10_000)], 0);
     let latte = || Some(vec![pick(LATTE, 1)]);
-    assert!(void(&core, &core.new_act(), latte(), vec![leg("Cash", 2_999)])
-        .await
-        .is_err());
+    assert!(
+        void(&core, &core.new_act(), latte(), vec![leg("Cash", 2_999)])
+            .await
+            .is_err()
+    );
     let twice = vec![leg("Cash", 1_000), leg("Cash", 2_000)];
     assert!(void(&core, &core.new_act(), latte(), twice).await.is_err());
     assert!(
-        void(&core, &core.new_act(), Some(vec![]), vec![]).await.is_err(),
+        void(&core, &core.new_act(), Some(vec![]), vec![])
+            .await
+            .is_err(),
         "nothing picked"
     );
-    assert!(core.store.pending().unwrap().iter().all(|i| i.op_type == "open_till"));
+    assert!(core
+        .store
+        .pending()
+        .unwrap()
+        .iter()
+        .all(|i| i.op_type == "open_till"));
 
     let act = core.new_act();
     for _ in 0..2 {
@@ -300,7 +322,13 @@ async fn the_free_item_goes_last_and_the_tip_with_it() {
     .unwrap();
     assert_ne!(status().await, "voided", "an item is left on it");
     assert!(!core.void_sheet(SALE.into()).await.unwrap().nothing_left);
-    assert!(!core.order_receipt_view(SALE.into()).await.unwrap().is_voided);
+    assert!(
+        !core
+            .order_receipt_view(SALE.into())
+            .await
+            .unwrap()
+            .is_voided
+    );
     let due = core.void_due(SALE.into(), None).await.unwrap();
     assert_eq!((due.amount_minor, due.tip_minor), (0, 500));
     void(&core, &core.new_act(), None, vec![leg("Cash", 500)])
@@ -334,8 +362,10 @@ async fn a_combo_is_voided_whole_and_reads_as_one() {
             let mut meal = line(MEAL, "Meal", 1, 0);
             meal["line_kind"] = "combo".into();
             row["items"] = json!([
-                line(CAKE, "Cake", 1, 4_000), meal,
-                part(BURGER, "Burger", 4_500), part(FRIES, "Fries", 1_500)
+                line(CAKE, "Cake", 1, 4_000),
+                meal,
+                part(BURGER, "Burger", 4_500),
+                part(FRIES, "Fries", 1_500)
             ]);
             ledger::write_row(tx, T_ORDER, SALE, &row, Origin::Feed(3), None)?;
             Ok(())
@@ -345,7 +375,10 @@ async fn a_combo_is_voided_whole_and_reads_as_one() {
     let names: Vec<&str> = sheet.lines.iter().map(|l| l.name.as_str()).collect();
     assert_eq!(names, ["Cake", "Meal"]);
     let one = Some(vec![pick(BURGER, 1)]);
-    assert!(core.void_due(SALE.into(), one).await.is_err(), "a part alone");
+    assert!(
+        core.void_due(SALE.into(), one).await.is_err(),
+        "a part alone"
+    );
     let due = core
         .void_due(SALE.into(), Some(vec![pick(MEAL, 1)]))
         .await
@@ -384,7 +417,12 @@ async fn a_combo_is_voided_whole_and_reads_as_one() {
 async fn items_are_voided_out_of_an_open_till() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed_methods(&core);
-    paid(&core, "00000000-0000-0000-0000-0000000000e9", &[("Cash", 10_000)], 0);
+    paid(
+        &core,
+        "00000000-0000-0000-0000-0000000000e9",
+        &[("Cash", 10_000)],
+        0,
+    );
     let e = void(
         &core,
         &core.new_act(),
@@ -405,11 +443,8 @@ async fn an_item_of_a_sale_not_sent_yet_is_voided_behind_it() {
     let id = sale.local_order_id.clone();
     let sheet = core.void_sheet(id.clone()).await.unwrap();
     assert!(sheet.whole_only.is_none(), "{sheet:?}");
-    let line = madar_sync::sale_lines::sale_line_id(
-        testkit::ORG.parse().unwrap(),
-        id.parse().unwrap(),
-        0,
-    );
+    let line =
+        madar_sync::sale_lines::sale_line_id(testkit::ORG.parse().unwrap(), id.parse().unwrap(), 0);
     assert_eq!(sheet.lines[0].order_item_id, line.to_string());
     let due = core
         .void_due(id.clone(), Some(vec![pick(&line.to_string(), 1)]))
@@ -472,14 +507,20 @@ async fn a_refund_by_two_ways_is_one_refund() {
     assert_eq!(sent[0]["request"]["legs"].as_array().unwrap().len(), 2);
     let r = core.till_report().await.unwrap();
     assert_eq!(
-        (r.refunds_issued_minor, r.refunds_issued_cash_minor, r.refunds_issued_count),
+        (
+            r.refunds_issued_minor,
+            r.refunds_issued_cash_minor,
+            r.refunds_issued_count
+        ),
         (2_500, 1_000, 1)
     );
     assert_eq!(r.voids_issued_count, 0);
     let back = core.list_order_refunds(SALE.into()).await.unwrap();
     assert_eq!(back.refundable_remaining_minor, 7_500);
 
-    refund(core.new_act(), vec![leg("Card", 500)]).await.unwrap();
+    refund(core.new_act(), vec![leg("Card", 500)])
+        .await
+        .unwrap();
     assert_eq!(queued(&core, "refund_order").len(), 1);
 }
 
@@ -525,7 +566,10 @@ async fn a_pay_out_by_two_ways_takes_only_its_cash() {
     .await
     .unwrap();
     assert_eq!(queued(&core, "cash_movement").len(), 1);
-    assert_eq!(core.till_report().await.unwrap().expected_cash_minor, 47_000);
+    assert_eq!(
+        core.till_report().await.unwrap().expected_cash_minor,
+        47_000
+    );
 }
 
 /// None of it cash: the drawer does not move at all.
@@ -631,8 +675,16 @@ async fn an_older_server_keeps_the_acts_waiting() {
     send(&core).await;
     let s = core.sync_status();
     assert_eq!((s.pending_outbox, s.dead_outbox), (0, 2));
-    assert_eq!(of(&stub, "create_order").len(), 1, "the sale behind them went");
-    assert_eq!(of(&stub, "void_lines").len(), 1, "asked once, not over and over");
+    assert_eq!(
+        of(&stub, "create_order").len(),
+        1,
+        "the sale behind them went"
+    );
+    assert_eq!(
+        of(&stub, "void_lines").len(),
+        1,
+        "asked once, not over and over"
+    );
     let words = crate::i18n::tr("en", "giveback.old_server");
     let list = core.list_outbox().unwrap();
     assert_eq!(
@@ -679,12 +731,12 @@ async fn a_lost_answer_is_asked_again_as_the_same_act() {
 #[tokio::test]
 async fn a_void_stays_with_a_sale_the_server_refused() {
     let stub = Stub::start(|r| {
-        r.path.starts_with("/sync/replay").then(|| {
-            match r.json()["op"].as_str().unwrap_or("") {
+        r.path
+            .starts_with("/sync/replay")
+            .then(|| match r.json()["op"].as_str().unwrap_or("") {
                 "create_order" => StubResponse::json(422, json!({ "error": "no such item" })),
                 _ => StubResponse::json(200, json!({ "id": uuid::Uuid::new_v4().to_string() })),
-            }
-        })
+            })
     })
     .await;
     let (core, _) = till(&stub.base).await;
@@ -777,13 +829,12 @@ async fn two(may: &[madar_hub::Act]) -> (crate::testkit::Stub, Vec<Arc<MadarCore
 #[tokio::test(flavor = "multi_thread")]
 async fn two_tills_of_a_shop_do_not_both_give_a_sale_back() {
     use madar_hub::Act;
-    let (_stub, shop) = two(&[Act::OpenTill, Act::Refund, Act::VoidSale]).await;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
     let all = |core: Arc<MadarCore>| async move {
         let ways = vec![leg("Cash", 4_500), leg("Card", 6_000)];
         void(&core, &core.new_act(), None, ways).await
     };
-    let both: [Result<_, _>; 2] =
-        tokio::join!(all(shop[0].clone()), all(shop[1].clone())).into();
+    let both: [Result<_, _>; 2] = tokio::join!(all(shop[0].clone()), all(shop[1].clone())).into();
     assert_eq!(both.iter().filter(|r| r.is_ok()).count(), 1, "{both:?}");
     let sent = |c: &MadarCore| queued(c, "void_lines").len();
     assert_eq!(sent(&shop[0]) + sent(&shop[1]), 1);
@@ -793,7 +844,7 @@ async fn two_tills_of_a_shop_do_not_both_give_a_sale_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn one_item_each_on_two_tills_is_two_voids() {
     use madar_hub::Act;
-    let (_stub, shop) = two(&[Act::OpenTill, Act::Refund, Act::VoidSale]).await;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
     for core in &shop {
         void(
             core,
@@ -808,14 +859,74 @@ async fn one_item_each_on_two_tills_is_two_voids() {
     }
 }
 
-/// A free item gives no money back: the main device has nothing to say to it,
-/// and an amount of nothing is what it refuses.
+/// The same item on two tills that did not hear each other: the second is told
+/// how many are left, and nothing of it is queued.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_item_is_not_voided_on_two_tills() {
+    use madar_hub::Act;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
+    let cake = |core: Arc<MadarCore>| async move {
+        let ways = vec![leg("Cash", 4_000)];
+        void(&core, &core.new_act(), Some(vec![pick(CAKE, 1)]), ways).await
+    };
+    let both: [Result<_, _>; 2] = tokio::join!(cake(shop[0].clone()), cake(shop[1].clone())).into();
+    assert_eq!(both.iter().filter(|r| r.is_ok()).count(), 1, "{both:?}");
+    let no = both.into_iter().find_map(Result::err).unwrap();
+    assert!(format!("{no:?}").contains("HUB_ITEM_GONE"), "{no:?}");
+    let sent = |c: &MadarCore| queued(c, "void_lines").len();
+    assert_eq!(sent(&shop[0]) + sent(&shop[1]), 1);
+}
+
+/// One item on one till while the other voids the whole sale, neither having
+/// heard: one of them is told, and the guest is not paid for the item twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_and_the_whole_sale_are_not_both_given_back() {
+    use madar_hub::Act;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
+    let (a, b) = (shop[0].clone(), shop[1].clone());
+    let (item, whole) = tokio::join!(
+        async {
+            let ways = vec![leg("Cash", 4_000)];
+            void(&a, &a.new_act(), Some(vec![pick(CAKE, 1)]), ways).await
+        },
+        b.void_order_approved(SALE.into(), "mistake".into(), None, true, None),
+    );
+    let no = match (item, whole) {
+        (Ok(()), Err(e)) => (e, "HUB_REFUND_TOO_BIG", "60.00"),
+        (Err(e), Ok(())) => (e, "HUB_SALE_VOIDED", ""),
+        both => panic!("{both:?}"),
+    };
+    let said = format!("{:?}", no.0);
+    assert!(said.contains(no.1) && said.contains(no.2), "{said}");
+    let sent = queued(&a, "void_lines").len() + queued(&b, "void_order").len();
+    assert_eq!(sent, 1);
+}
+
+/// Voiding an item is a void: the right to refund does not give it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_is_voided_by_who_may_void_the_sale() {
+    use madar_hub::Act;
+    let (_stub, shop) = two(&[Act::OpenTill, Act::Refund]).await;
+    let core = &shop[0];
+    let ways = vec![leg("Cash", 4_000)];
+    let e = void(core, &core.new_act(), Some(vec![pick(CAKE, 1)]), ways).await;
+    assert!(e.is_err());
+    assert!(queued(core, "void_lines").is_empty());
+}
+
+/// A free item gives no money back, and is asked for like any other: a void of
+/// nothing is not a refund of nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_free_item_goes_where_the_shop_has_a_main_device() {
     use madar_hub::Act;
-    let (_stub, shop) = two(&[Act::OpenTill, Act::Refund, Act::VoidSale]).await;
-    void(&shop[0], &shop[0].new_act(), Some(vec![pick(WATER, 1)]), vec![])
-        .await
-        .unwrap();
+    let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
+    void(
+        &shop[0],
+        &shop[0].new_act(),
+        Some(vec![pick(WATER, 1)]),
+        vec![],
+    )
+    .await
+    .unwrap();
     assert_eq!(queued(&shop[0], "void_lines").len(), 1);
 }

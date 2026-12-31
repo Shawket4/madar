@@ -1649,6 +1649,12 @@ impl MadarCore {
             sale: SaleId::new(okey.to_lowercase()),
             reason: reason.to_string(),
             of: made.map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment)),
+            // What is about to leave: another till may have voided an item of it
+            // that nobody here heard of. Nothing of it went back that is known.
+            amount: self
+                .store
+                .with_conn(|c| ledger::local::stored_raw(c, ledger::T_ORDER, okey))?
+                .and_then(|r| r["total_amount"].as_i64()),
             anyway,
         };
         let gate = self.hub_ask_first(&key, act, true, asked, approval).await;
@@ -1666,15 +1672,76 @@ impl MadarCore {
         gate
     }
 
+    /// Before units of a sale are voided: the right to void it, as for all of
+    /// it. `units` is empty where its lines are not known here: all that is left.
+    pub(crate) async fn hub_ask_void_lines(
+        &self,
+        key: &str,
+        okey: &str,
+        (void, till, amount): (&str, &str, i64),
+        mut units: Vec<madar_hub::SaleUnits>,
+        asked: &Asked,
+        approval: Option<&ApprovalView>,
+    ) -> Result<Gate, CoreError> {
+        self.hub_question_first(okey)?;
+        if self.hub_or_wait()?.is_none() {
+            return Ok(Gate::Go(None));
+        }
+        self.hub_follow();
+        let back = self.hub_payment_back(okey, None)?;
+        if units.is_empty() {
+            units.push(madar_hub::SaleUnits {
+                line: madar_hub::SaleLineId::new("all"),
+                quantity: 1,
+                of: 1,
+            });
+        }
+        let held_as = void_lines_of(okey);
+        let anyway = lock(&self.hub.running.unconfirmed)
+            .get(&held_as)
+            .is_some_and(|(_, over)| over.is_some());
+        let void = EventId::new(void.to_lowercase());
+        let act = AskAct::VoidLines {
+            void: void.clone(),
+            sale: SaleId::new(okey.to_lowercase()),
+            units,
+            amount,
+            till: Some(till_key(till)),
+            of: back.map(|b| (self.hub_bill_of_sale(okey), b.payment)),
+            anyway,
+        };
+        let gate = self.hub_ask_first(key, act, true, asked, approval).await;
+        let mut held = lock(&self.hub.running.unconfirmed);
+        match &gate {
+            Err(CoreError::Forbidden { resource, .. }) if resource == VOID_UNCONFIRMED => {
+                held.insert(held_as, (void, None));
+            }
+            // Not asked yet, or not heard: what the person said stands.
+            Err(_) => {}
+            Ok(_) => {
+                held.remove(&held_as);
+            }
+        }
+        gate
+    }
+
     /// The person asked the guest about a void another device was allowed and
     /// never confirmed: what the envelope of the void made here says of it, for
     /// the owner.
     pub(crate) fn hub_overruled(&self, okey: &str) -> Option<Value> {
+        self.hub_overruled_as(&format!("void-sale:{okey}"))
+    }
+
+    /// The same of a void of some of its items.
+    pub(crate) fn hub_lines_overruled(&self, okey: &str) -> Option<Value> {
+        self.hub_overruled_as(&void_lines_of(okey))
+    }
+
+    fn hub_overruled_as(&self, key: &str) -> Option<Value> {
         if !self.hub_on() {
             return None;
         }
-        let key = format!("void-sale:{okey}");
-        let over = lock(&self.hub.running.unconfirmed).get(&key)?.1.clone()?;
+        let over = lock(&self.hub.running.unconfirmed).get(key)?.1.clone()?;
         let words = if over.money_back {
             "hub.void_had_money"
         } else {
@@ -1692,15 +1759,31 @@ impl MadarCore {
         let by = self.hub_running().and_then(|hub| {
             let now = self.corrected_now_ms();
             let sale = SaleId::new(okey.to_lowercase());
-            hub.with(|r| madar_hub::asks::unconfirmed(r.node().ledger(), &sale, now))
+            let of = self
+                .hub_payments_of(okey)
+                .into_iter()
+                .find(|(_, sale)| *sale)
+                .map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment));
+            hub.with(|r| {
+                let log = r.node().ledger();
+                madar_hub::asks::unconfirmed(log, &sale, now).or_else(|| {
+                    let lost = madar_hub::parts::lost(log, &sale, of.as_ref(), now);
+                    lost.into_values().next()
+                })
+            })
         });
         let by = match by {
             Some(by) => self.hub_device_name(&by),
             None => self.hub_words("hub.another_device", ""),
         };
         let mut held = lock(&self.hub.running.unconfirmed);
-        if let Some((_, over)) = held.get_mut(&format!("void-sale:{okey}")) {
-            *over = Some(Overruled { money_back, by });
+        for key in [format!("void-sale:{okey}"), void_lines_of(okey)] {
+            if let Some((_, over)) = held.get_mut(&key) {
+                *over = Some(Overruled {
+                    money_back,
+                    by: by.clone(),
+                });
+            }
         }
     }
 
@@ -1713,6 +1796,9 @@ impl MadarCore {
             Before::Nothing => Ok(None),
             Before::Asked(AskAct::Refund { refund, .. } | AskAct::RefundSale { refund, .. }) => {
                 Ok(uuid::Uuid::parse_str(refund.as_str()).ok())
+            }
+            Before::Asked(AskAct::VoidLines { void, .. }) => {
+                Ok(uuid::Uuid::parse_str(void.as_str()).ok())
             }
             Before::Asked(_) => Ok(None),
         }
@@ -1880,17 +1966,38 @@ impl MadarCore {
         self.hub_follow();
         let refund = RefundId::new(refund.to_lowercase());
         let bill = self.hub_bill_of_sale(okey);
+        // By line: which items, so that another till cannot give them back too.
+        let picked = match &asked.what {
+            crate::hub_ask::What::Refund { row } => row.get("lines"),
+            crate::hub_ask::What::GiveBack { rows } => {
+                rows.first().and_then(|(_, r)| r.get("lines"))
+            }
+            _ => None,
+        };
+        let units = match picked.and_then(Value::as_array) {
+            Some(lines) if !lines.is_empty() => {
+                let sale = ledger::views::order_full(&self.store, okey)?;
+                let items = sale.map(|o| o.items).unwrap_or_default();
+                sale_units(lines, |id| {
+                    let sold = items.iter().find(|it| it.id.to_string() == id)?;
+                    Some(i64::from(sold.quantity))
+                })
+            }
+            _ => Vec::new(),
+        };
         let act = match back.map(|b| b.payment.clone()) {
             Some(payment) => AskAct::Refund {
                 refund,
                 bill,
                 payment,
                 amount,
+                units: units.clone(),
             },
             None => AskAct::RefundSale {
                 refund,
                 sale: SaleId::new(okey.to_lowercase()),
                 amount,
+                units,
             },
         };
         self.hub_ask_first(key, act, true, asked, approval).await
@@ -2597,9 +2704,24 @@ impl MadarCore {
             Refusal::BillPaid | Refusal::VoidBelowPaid => {
                 self.hub_error("PAID", "hub.refund_first", "")
             }
-            Refusal::RefundTooBig { .. } => {
-                self.hub_error("REFUND_TOO_BIG", "hub.refund_too_big", "")
+            Refusal::RefundTooBig { left } => {
+                let currency = self
+                    .current_session()
+                    .map(|s| s.currency_code)
+                    .unwrap_or_default();
+                let left = crate::receipt::money(*left, &currency);
+                CoreError::Forbidden {
+                    resource: format!("{HUB_REFUSED}REFUND_TOO_BIG"),
+                    action: self
+                        .hub_words("hub.refund_too_big", "")
+                        .replace("{amount}", &left),
+                }
             }
+            Refusal::UnitsGone { by: Some(by), .. } => {
+                self.hub_error("ITEM_GONE", "hub.item_gone_by", &self.hub_device_name(by))
+            }
+            Refusal::UnitsGone { by: None, .. } => self.hub_error("ITEM_GONE", "hub.item_gone", ""),
+            Refusal::HubTooOld => self.hub_error("TOO_OLD", "hub.too_old", ""),
             Refusal::SaleRefunded => CoreError::Validation {
                 field: "order_id".into(),
                 detail: self.hub_words("sync.err_order_refunded", ""),
@@ -3332,6 +3454,30 @@ fn made_ms(row: &OutboxItem) -> i64 {
 
 fn request_id() -> RequestId {
     RequestId::new(uuid::Uuid::new_v4().to_string())
+}
+
+/// The lines of a refund's or a void's row as the main device counts them;
+/// `sold`: how many the sale has of one. One that is not known is not said.
+pub(crate) fn sale_units(
+    lines: &[Value],
+    sold: impl Fn(&str) -> Option<i64>,
+) -> Vec<madar_hub::SaleUnits> {
+    lines
+        .iter()
+        .filter_map(|l| {
+            let id = l["order_item_id"].as_str()?;
+            Some(madar_hub::SaleUnits {
+                line: madar_hub::SaleLineId::new(id.to_lowercase()),
+                quantity: u32::try_from(l["quantity"].as_i64()?).ok()?,
+                of: u32::try_from(sold(id)?).ok()?,
+            })
+        })
+        .collect()
+}
+
+/// Where a void of some items waits for the person's word about another one.
+fn void_lines_of(okey: &str) -> String {
+    format!("void-items:{okey}")
 }
 
 pub(crate) fn till_key(till_id: &str) -> TillId {
