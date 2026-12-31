@@ -541,6 +541,7 @@ class OpenTillState {
 /// screen-local copy or polling.
 class OpenTillNotifier extends Notifier<OpenTillState> {
   bool _disposed = false;
+  Future<void>? _learning;
   late MadarBridge _bridge;
 
   @override
@@ -552,7 +553,9 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
       // offline→online edge (the connection state counts every one).
       ..listen(tillConnectionProvider.select((c) => c.reconnects), (_, _) {
         unawaited(_onReconnect());
-      });
+      })
+      // A new till is on this form before the branch's tills have landed.
+      ..listen(syncTickProvider, (_, _) => unawaited(_learnLastClose()));
     // Prime the prefill on entry (reconcile FIRST — it adopts an already-open
     // till so a teller who lands here never opens a SECOND till on top of a
     // live one), plus one forced reachability check (the old code pinged on
@@ -677,6 +680,21 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     }
   }
 
+  /// The last close was not known when the form came up: read it again. Known
+  /// once, it is left alone.
+  Future<void> _learnLastClose() async {
+    if (!state.carryoverUnknown) return;
+    await (_learning ??= _readLastClose().whenComplete(() => _learning = null));
+  }
+
+  Future<void> _readLastClose() async {
+    await _reconcileTill();
+    if (_disposed) return;
+    final suggested = await _readSuggested();
+    final carryover = await _readCarryover();
+    if (!_disposed) _applySuggested(suggested, carryover);
+  }
+
   Future<int> _readSuggested() async {
     try {
       return await _bridge.suggestedOpeningCashMinor();
@@ -710,6 +728,13 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
   /// deviates from the carry-over). A successful open moves `app_route()` —
   /// the shell hand-off happens here.
   Future<void> submit({required String reason}) async {
+    if (state.carryoverUnknown) {
+      if (state.busy) return;
+      state = state.copyWith(busy: true);
+      await _learnLastClose();
+      if (_disposed) return;
+      state = state.copyWith(busy: false);
+    }
     if (state.needsReason && reason.trim().isEmpty) {
       // Guidance next to the action that triggers it — the natives' flagError.
       state = state.copyWith(
