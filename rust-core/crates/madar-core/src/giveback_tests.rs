@@ -241,13 +241,19 @@ async fn a_refused_row_says_its_money_its_sale_and_its_note() {
         assert_eq!(bare(void), format!("#7 · Latte · {cash} · wrong cup"));
         assert_eq!(void.last_error.as_deref(), Some(said(l).as_str()));
         let out = row("cash_movement");
-        assert_eq!((out.amount_minor, bare(out).as_str()), (Some(-5_000), "milk"));
+        assert_eq!(
+            (out.amount_minor, bare(out).as_str()),
+            (Some(-5_000), "milk")
+        );
         // By two ways: cash out all the same, and each way with its money.
         let out = row("pay_out");
         let comma = if l == "ar" { "،" } else { "," };
         let card = core.payment_method_label("Card".into());
         assert_eq!(out.amount_minor, Some(-5_000));
-        assert_eq!(bare(out), format!("{cash} 20.00{comma} {card} 30.00 · rent"));
+        assert_eq!(
+            bare(out),
+            format!("{cash} 20.00{comma} {card} 30.00 · rent")
+        );
     }
 }
 
@@ -1203,7 +1209,11 @@ async fn the_ways_stand_where_charge_has_them() {
             "is_cash": name == "Cash", "is_active": true, "color": color })
     };
     for color in ["red", "blue"] {
-        let all = json!([way(1, "Wallet", color), way(2, "Cash", ""), way(3, "Card", "")]);
+        let all = json!([
+            way(1, "Wallet", color),
+            way(2, "Cash", ""),
+            way(3, "Card", "")
+        ]);
         let key = crate::menu::K_PAYMENT_METHODS;
         core.store.kv_put(key, &all.to_string()).unwrap();
         let charge = core.list_payment_methods().unwrap();
@@ -1388,6 +1398,10 @@ async fn an_item_and_the_whole_sale_are_not_both_given_back() {
         b.void_order_approved(SALE.into(), "mistake".into(), None, true, None),
     );
     let no = match (item, whole) {
+        // The first till's void can be here before this one asks: see the next test.
+        (Ok(()), Err(e @ crate::error::CoreError::Validation { .. })) => {
+            (e, "already refunded", "")
+        }
         (Ok(()), Err(e)) => (e, "HUB_REFUND_TOO_BIG", "60.00"),
         (Err(e), Ok(())) => (e, "HUB_SALE_VOIDED", ""),
         both => panic!("{both:?}"),
@@ -1395,7 +1409,108 @@ async fn an_item_and_the_whole_sale_are_not_both_given_back() {
     let said = format!("{:?}", no.0);
     assert!(said.contains(no.1) && said.contains(no.2), "{said}");
     let sent = queued(&a, "void_lines").len() + queued(&b, "void_order").len();
-    assert_eq!(sent, 1);
+    assert_eq!(sent, 1, "{said}");
+    crate::hub_run_tests::pass(&[&a, &b], 2).await;
+    let (acts, log) = given(&shop);
+    println!("raced: {said}; {acts:?}; {log:?}");
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    for (by_item, whole) in log {
+        assert_eq!(
+            (by_item, whole),
+            if acts[0].0 == "void_lines" {
+                (4_000, false)
+            } else {
+                (0, true)
+            }
+        );
+    }
+}
+
+/// An act in a queue, and its money.
+type Queued = (String, i64);
+/// What went back by item, and whether the whole sale did.
+type Back = (i64, bool);
+
+/// What the two tills queued of their own, `(act, money)` (the other's act is
+/// kept under another name), and what the shop's log has on each: the money that
+/// went back by item, and whether the whole sale did.
+fn given(shop: &[Arc<MadarCore>]) -> (Vec<Queued>, Vec<Back>) {
+    let mut acts = Vec::new();
+    let mut log = Vec::new();
+    for core in shop {
+        for act in queued(core, "void_lines") {
+            let legs = act["request"]["legs"].as_array().unwrap().clone();
+            let sum = legs.iter().filter_map(|l| l["amount"].as_i64()).sum();
+            acts.push(("void_lines".to_string(), sum));
+        }
+        for act in queued(core, "void_order") {
+            acts.push(("void_order".to_string(), act["amount"].as_i64().unwrap()));
+        }
+        log.push(core.hub_running().unwrap().with(|r| {
+            let s = &r.node().state().kitchen.sales[&madar_hub::SaleId::new(SALE)];
+            (s.refunded(), s.voided_at.is_some())
+        }));
+    }
+    (acts, log)
+}
+
+/// The same, one after the other: the second till has heard of the first one's
+/// act before it asks. It says so by itself, and hands nothing over.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_item_and_the_whole_sale_one_after_the_other_give_back_once() {
+    use madar_hub::Act;
+    for item_first in [true, false] {
+        let (_stub, shop) = two(&[Act::OpenTill, Act::VoidSale]).await;
+        let (a, b) = (shop[0].clone(), shop[1].clone());
+        let item = |core: Arc<MadarCore>| async move {
+            let ways = vec![leg("Cash", 4_000)];
+            void(&core, &core.new_act(), Some(vec![pick(CAKE, 1)]), ways).await
+        };
+        let whole = |core: Arc<MadarCore>| async move {
+            core.void_order_approved(SALE.into(), "mistake".into(), None, true, None)
+                .await
+        };
+        if item_first {
+            item(a).await.unwrap();
+        } else {
+            whole(a).await.unwrap();
+        }
+        let heard = || {
+            b.store.with_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT (SELECT count(*) FROM ledger_refunds)
+                          + (SELECT count(*) FROM ledger_orders WHERE status = 'voided')",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            })
+        };
+        for _ in 0..50 {
+            if heard().unwrap() > 0 {
+                break;
+            }
+            crate::hub_run_tests::pass(&[&shop[0], &shop[1]], 1).await;
+        }
+        assert_eq!(heard().unwrap(), 1, "{item_first}");
+        let no = if item_first {
+            whole(b.clone()).await
+        } else {
+            item(b.clone()).await
+        };
+        let no = format!("{:?}", no.unwrap_err());
+        crate::hub_run_tests::pass(&[&shop[0], &shop[1]], 2).await;
+        let (acts, log) = given(&shop);
+        println!("{item_first}: {no}; {acts:?}; {log:?}");
+        assert_eq!(acts.len(), 1, "one act: {acts:?}");
+        if item_first {
+            assert!(no.contains("already refunded"), "{no}");
+            assert_eq!(acts[0], ("void_lines".into(), 4_000));
+            assert_eq!(log, [(4_000, false); 2]);
+        } else {
+            assert_eq!(acts[0], ("void_order".into(), 10_000));
+            assert!(log.iter().all(|(_, voided)| *voided), "{log:?}");
+        }
+    }
 }
 
 /// Voiding an item is a void: the right to refund does not give it.
@@ -2164,11 +2279,9 @@ async fn the_rest_given_back_on_two_tills_leaves_each_drawer_once() {
                     })
                     .unwrap();
             };
-            let twice = uuid::Uuid::new_v5(
-                &uuid::Uuid::parse_str(&act).unwrap(),
-                b"given back twice",
-            )
-            .to_string();
+            let twice =
+                uuid::Uuid::new_v5(&uuid::Uuid::parse_str(&act).unwrap(), b"given back twice")
+                    .to_string();
             let feed = |seq: i64| {
                 let at = madar_time::OffsetDateTime::now_utc().rfc3339();
                 for (n, l) in legs.iter().enumerate() {
@@ -2261,10 +2374,8 @@ async fn a_rest_that_is_part_refund_part_pay_out_is_counted_once() {
                 }
                 row
             };
-            let twice = uuid::Uuid::new_v5(
-                &uuid::Uuid::parse_str(&act).unwrap(),
-                b"given back twice",
-            );
+            let twice =
+                uuid::Uuid::new_v5(&uuid::Uuid::parse_str(&act).unwrap(), b"given back twice");
             let mut out = json!({ "id": uuid::Uuid::from_u128(9), "act_id": twice, "till_id": till,
                 "amount": -200, "kind": "pay_out", "note": "x", "created_at": at });
             // 3.00 of the 5.00 was left.
@@ -2352,10 +2463,8 @@ async fn a_second_refund_the_sale_has_no_room_for_is_counted_once() {
         let drawer = || async { core.till_report().await.unwrap().expected_cash_minor };
         assert_eq!(drawer().await, 50_000 - cash, "{ways:?}, answered");
         if cash > 0 {
-            let twice = uuid::Uuid::new_v5(
-                &uuid::Uuid::parse_str(&act).unwrap(),
-                b"given back twice",
-            );
+            let twice =
+                uuid::Uuid::new_v5(&uuid::Uuid::parse_str(&act).unwrap(), b"given back twice");
             let mut row = json!({ "id": uuid::Uuid::new_v4(), "till_id": till, "amount": -cash,
                 "kind": "pay_out", "note": "x",
                 "created_at": madar_time::OffsetDateTime::now_utc().rfc3339() });
@@ -2414,10 +2523,8 @@ async fn a_refund_booked_by_its_other_name_is_counted_once() {
                     .unwrap();
             };
             let feed = || {
-                let twice = uuid::Uuid::new_v5(
-                    &uuid::Uuid::parse_str(&act).unwrap(),
-                    b"given back twice",
-                );
+                let twice =
+                    uuid::Uuid::new_v5(&uuid::Uuid::parse_str(&act).unwrap(), b"given back twice");
                 for (n, l) in legs.iter().enumerate() {
                     let mut row = json!({ "id": uuid::Uuid::from_u128(0xf00 + n as u128),
                         "till_id": till, "amount": -l.amount_minor, "kind": "pay_out", "note": "x",
