@@ -100,11 +100,13 @@ extension MadarErrorMessage on MadarBridge {
     return null;
   }
 
-  /// Nothing words it: as written, but an Arabic till never reads English
-  /// (the core's own rule for a queued refusal, `outbox_words.rs`).
+  /// Nothing words it: as written. An Arabic till reads an Arabic line first
+  /// and the English under it, left to right ([saidUnder]): "something went
+  /// wrong" alone told a cashier neither why nor what to read out to whoever
+  /// helps them (the core's own rule for a queued refusal, `outbox_words.rs`).
   String _raw(String detail) =>
       locale().startsWith('ar') && !_arabic.hasMatch(detail)
-      ? tr(key: 'err.generic')
+      ? '${tr(key: 'err.generic')}$saidUnder${_kindless(detail)}\u2069'
       : detail;
 
   /// The core writes money in its detail as minor units.
@@ -137,11 +139,18 @@ extension MadarErrorMessage on MadarBridge {
   /// The key for a server sentence in [coreCodeSentences], whatever kind
   /// prefix (`Conflict: `…) the server put in front of it.
   static String? _sentenceKey(String text) =>
-      coreCodeSentences[text.trim().replaceFirst(
-        RegExp('^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
-        '',
-      )];
+      coreCodeSentences[_kindless(text)];
+
+  static String _kindless(String text) => text.trim().replaceFirst(
+    RegExp('^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
+    '',
+  );
 }
+
+/// What stands between a refusal in the till's language and the server's own
+/// English under it: a line of its own that starts a left-to-right isolate.
+/// The screens show what follows it as secondary (`MadarSaid`).
+const String saidUnder = '\n\u2066';
 
 /// The edition has none of the staff app's words.
 const String _needsConnection = kEdition

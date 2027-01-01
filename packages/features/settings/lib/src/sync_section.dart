@@ -656,7 +656,7 @@ class _StuckItem extends ConsumerWidget {
             Space.card,
             Space.lg,
           ),
-          child: Text(
+          child: MadarSaid(
             sentence.isEmpty ? bridge.tr(key: 'sync.refused') : sentence,
             style: MadarType.body.copyWith(color: colors.textPrimary),
           ),

@@ -60,13 +60,27 @@ void main() {
     expect(_refused(ar, field: 'order_id', arabic: true), ar);
   });
 
-  test('English the app has no words for never reaches an Arabic till', () {
-    for (final e in const [
-      MadarError.validation(field: 'x', detail: 'brand new refusal'),
-      MadarError.server(status: 409, code: 'NEW', detail: 'Conflict: new'),
-      MadarError.unauthenticated(detail: 'brand new refusal'),
+  // This said the English never reaches an Arabic till. That left "something
+  // went wrong" and no reason at all, which is a dead end for the cashier and
+  // for whoever they call: the Arabic comes first, the English under it.
+  test('English the app has no words for is under the Arabic line', () {
+    for (final (e, said) in const [
+      (
+        MadarError.validation(field: 'x', detail: 'brand new refusal'),
+        'x brand new refusal',
+      ),
+      (
+        MadarError.server(status: 409, code: 'NEW', detail: 'Conflict: new'),
+        'new',
+      ),
+      (
+        MadarError.unauthenticated(detail: 'brand new refusal'),
+        'brand new refusal',
+      ),
     ]) {
       expect(_said(e, arabic: true), startsWith('err.generic'));
+      expect(_said(e, arabic: true), endsWith('\n\u2066$said\u2069'));
+      expect(_said(e, arabic: false), isNot(contains('err.generic')));
     }
   });
 

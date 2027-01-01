@@ -1,5 +1,6 @@
 import 'package:design_system/src/clipped_text.dart';
 import 'package:design_system/src/icons.dart';
+import 'package:design_system/src/said.dart';
 import 'package:design_system/src/toast.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
@@ -95,7 +96,7 @@ class NoticeBanner extends StatelessWidget {
     final colors = context.madarColors;
     final fg = tone.resolve(colors);
 
-    Widget message = Text(
+    Widget message = MadarSaid(
       text,
       style: MadarType.bodySm.copyWith(fontWeight: FontWeight.w600, color: fg),
     );

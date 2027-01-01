@@ -918,7 +918,19 @@ impl MadarCore {
                     _ if matches!(e, CoreError::Offline { .. }) => Err(CoreError::Transient {
                         detail: "no answer to the fix".into(),
                     }),
-                    _ => Err(e),
+                    // Any other refusal says why in the till's language, as the
+                    // Sync list words it.
+                    _ => match refusal {
+                        Some((status @ (400 | 403 | 404 | 409 | 422), body)) => {
+                            let locale = self.current_locale();
+                            let op = "cash_movement";
+                            Err(CoreError::Validation {
+                                field: String::new(),
+                                detail: crate::outbox_words::refusal(&locale, op, status, &body),
+                            })
+                        }
+                        _ => Err(e),
+                    },
                 };
             }
         };
