@@ -193,6 +193,8 @@ void registerPayoutsMocks(MockServer server, MockDb db) {
           'teller_id': p.tellerId,
           'teller_name': p.tellerName,
           'amount': p.amount,
+          'method': p.method,
+          'is_cash': p.method == 'cash',
           'payout_type': p.type,
           'payout_item_id': p.itemId,
           'payout_item_name': p.itemName,
@@ -228,6 +230,7 @@ class _Payout {
     required this.tellerName,
     required this.amount,
     required this.net,
+    required this.method,
     required this.type,
     required this.itemId,
     required this.itemName,
@@ -251,6 +254,9 @@ class _Payout {
 
   /// Positive, net of its corrections (0 once fully reversed).
   final int net;
+
+  /// The way it was paid.
+  final String method;
   final String? type;
   final String? itemId;
   final String? itemName;
@@ -315,6 +321,7 @@ int _int(Object? v) => v is num ? v.toInt() : 0;
           tellerName: '${m['moved_by_name'] ?? t['teller_name'] ?? ''}',
           amount: amount,
           net: amount - (fix ?? 0),
+          method: '${m['method'] ?? 'cash'}',
           type: m['payout_type'] as String?,
           itemId: itemId,
           itemName: itemId == null

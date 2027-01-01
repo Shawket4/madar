@@ -16,6 +16,7 @@ library;
 import 'package:dashboard_api/dashboard_api.dart'
     show
         CashMovementSummaryRow,
+        MethodPayoutRow,
         PayOutActFix,
         PayoutFixRequest,
         PayoutType,
@@ -61,6 +62,41 @@ PayoutToFix payoutOf(CashMovementSummaryRow m, TillReportResponse report) {
     canFixAmount: m.canFixAmount ?? false,
     canFixLabels: m.canFixLabels ?? false,
     edited: m.edited ?? false,
+    tillOpen: till.closedAt == null,
+  );
+}
+
+/// The same for a part that was not cash: the pay-out it is of, whole.
+PayoutToFix payoutOfPart(MethodPayoutRow p, TillReportResponse report) {
+  final till = report.till;
+  final parts = <PayoutPart>[
+    for (final m in report.cashMovements)
+      if (m.actId == p.actId &&
+          m.kind == 'pay_out' &&
+          m.replaced != true &&
+          m.cancelled != true)
+        (method: 'cash', amount: m.amount.abs()),
+    for (final o in report.methodPayouts ?? const <MethodPayoutRow>[])
+      if (o.actId == p.actId &&
+          o.kind == 'pay_out' &&
+          o.replaced != true &&
+          o.cancelled != true)
+        (method: o.method, amount: o.amount.abs()),
+  ];
+  return PayoutToFix(
+    id: p.id,
+    tillId: till.id,
+    branchId: till.branchId,
+    amount: payoutWhole(parts),
+    actId: p.actId,
+    parts: parts,
+    note: p.note,
+    type: p.payoutType,
+    itemId: p.payoutItemId,
+    itemName: p.payoutItemName,
+    canFixAmount: p.canFixAmount ?? false,
+    canFixLabels: p.canFixLabels ?? false,
+    edited: p.edited ?? false,
     tillOpen: till.closedAt == null,
   );
 }

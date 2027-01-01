@@ -392,6 +392,49 @@ void main() {
     });
   }
 
+  for (final ar in [false, true]) {
+    testWidgets('a pay-out no drawer paid is in the report, apart from the '
+        'cash (${ar ? 'Arabic' : 'English'})', (tester) async {
+      final s = tillsServer();
+      final milk = _milk(s.db);
+      final cash = milk['amount']! as int;
+      milk.addAll({
+        'act_id': 'act-1',
+        'amount': 0,
+        'parts': [
+          {'method': 'card', 'amount': cash},
+        ],
+      });
+      final h = await _report(tester, s: s, arabic: ar);
+      final id = milk['id']! as String;
+      expect(find.byKey(ValueKey('till-movement:$id')), findsNothing);
+      final apart = textsOf(
+        tester,
+        find.byKey(const ValueKey('till-payouts-not-cash')),
+      ).toString();
+      expect(apart, contains(h.t('tills.payoutsNotCash')));
+      expect(apart, contains(milk['note']! as String));
+      expect(apart, contains(h.t('payments.card')));
+      final ways = textsOf(
+        tester,
+        find.byKey(const ValueKey('payouts-by-method')),
+      ).toString();
+      expect(ways, contains(h.t('payments.cash')));
+      expect(ways, contains(h.t('payments.card')));
+      // Its Fix is on its own row, and takes the whole of it.
+      final row = '$id-0';
+      await tester.ensureVisible(find.byKey(ValueKey('till-payout:$row')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await h.shot('tills/payout-not-cash');
+      await _open(h, row);
+      final amount = tester.widget<DashMoneyField>(
+        find.byKey(const ValueKey('payout-fix-amount')),
+      );
+      expect(amount.value, -cash);
+      await h.flushTimers();
+    });
+  }
+
   test('an older server says nothing about fixing: nothing is offered', () {
     const p = PayoutToFix(
       id: 'm',

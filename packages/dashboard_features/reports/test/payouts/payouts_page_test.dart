@@ -13,6 +13,8 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashSidebar, PrefetchOnIntent;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_reports/src/mock/tills_report_mock.dart'
+    show tillMovementsTable;
 import 'package:dashboard_reports/src/payouts/payouts_lib.dart';
 import 'package:dashboard_reports/src/frame/columns.dart';
 import 'package:dashboard_reports/src/payouts/payouts_list.dart';
@@ -451,6 +453,44 @@ void main() {
       );
       await h.shot('list');
     });
+
+    for (final lang in ['en', 'ar']) {
+      testWidgets('how each was paid, once one was not cash ($lang)', (
+        tester,
+      ) async {
+        final s = payoutsServer();
+        seedPayouts(s.db);
+        for (final m in s.db[tillMovementsTable].rows) {
+          if (m['id'] == 'po-milk') m['method'] = 'card';
+        }
+        final h = await pumpPayouts(
+          tester,
+          server: s.server,
+          db: s.db,
+          locale: lang,
+        );
+        for (final (id, way) in [('po-milk', 'card'), ('po-clean', 'cash')]) {
+          expect(
+            find.descendant(
+              of: find.byKey(reportCellKey(id, 'method')),
+              matching: find.text(h.t('payments.$way')),
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.ensureVisible(
+          find.byKey(reportCellKey('po-milk', 'method')),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        await h.shot('list-paid-by');
+        if (lang == 'en') {
+          await h.exportVia('Excel', exportButton);
+          final list = h.exports.built.single.sheets.last;
+          expect([for (final c in list.columns) c.header], contains('Paid by'));
+        }
+        await h.flushTimers();
+      });
+    }
 
     testWidgets('filter by type, teller, item and the note; Clear all', (
       tester,
