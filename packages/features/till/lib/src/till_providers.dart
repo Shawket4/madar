@@ -1393,10 +1393,11 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     if (!ref.read(tillConnectionProvider).isOnline) return;
     final opened = _justOpened;
     _justOpened = false;
-    final unsent = state.movements.any((m) => m.payout?.offer == 'unsent');
+    // Unsent, or sent and its id not known here yet.
+    final waits = state.movements.any((m) => m.payout?.movementId == '');
     final again = await askPayoutFixes(_bridge, null, opened: opened);
     if (!again || _disposed) return;
-    if (!opened && !unsent) _justPaidOut = false;
+    if (!opened && !waits) _justPaidOut = false;
     await load();
   }
 

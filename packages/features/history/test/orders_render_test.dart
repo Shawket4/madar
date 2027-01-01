@@ -1016,6 +1016,14 @@ Future<void> _loadFonts() async {
   }
 }
 
+/// The note field of a void or a refund: optional, until "Other" is picked.
+void _noteSays(Map<String, String> w, {required bool optional}) {
+  final plain = w == _ar ? 'ملاحظة' : 'Note';
+  final said = w == _ar ? 'ملاحظة (اختياري)' : 'Note (optional)';
+  expect(find.text(said), optional ? findsOneWidget : findsNothing);
+  expect(find.text(plain), optional ? findsNothing : findsOneWidget);
+}
+
 void main() {
   setUpAll(() async {
     _loadWords();
@@ -2190,7 +2198,9 @@ void main() {
             stepper(tester).onChanged(1);
             await _frames(tester);
           }
+          _noteSays(w, optional: true);
           await choose(tester, w['history.refund_reason_other']!);
+          _noteSays(w, optional: false);
           await tapSend(tester);
           expect(bridge.refundsAsked, isEmpty);
           expect(find.text(w['err.note_for_other']!), findsOneWidget);
@@ -2579,7 +2589,9 @@ void main() {
       testWidgets('"Other" asks for its note before anything is sent, and the '
           'one item picked stays the one item, arabic $arabic', (tester) async {
         final bridge = await open(tester, arabic: arabic, then: keepOne);
+        _noteSays(arabic ? _ar : _en, optional: true);
         await choose(tester, 'void.reason_other', arabic: arabic);
+        _noteSays(arabic ? _ar : _en, optional: false);
         await tester.tap(confirm());
         await _frames(tester);
         expect(bridge.money.voids, isEmpty);
