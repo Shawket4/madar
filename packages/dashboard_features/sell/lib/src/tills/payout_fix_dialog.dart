@@ -187,7 +187,8 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
           amount: out.movement.amount.abs(),
           note: out.movement.note,
           type: out.movement.payoutType,
-          cancelled: out.edit.action == 'cancel',
+          cancelled:
+              out.edit.action == 'cancel' || (out.movement.cancelled ?? false),
         );
       }
       _keys.settle(act);
@@ -207,7 +208,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
         DashToast.error(
           context,
           now.cancelled
-              ? t('tills.fix.cancelled')
+              ? t('tills.cancelledMeanwhile')
               : t(
                   'tills.answerOther',
                   args: {

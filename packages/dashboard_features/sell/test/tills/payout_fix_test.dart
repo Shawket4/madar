@@ -219,6 +219,25 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('cancelled by a colleague meanwhile: said, and not as if this '
+      'press had done it', (tester) async {
+    final s = tillsServer();
+    final milk = _milk(s.db);
+    s.server.on(
+      'POST',
+      _fixRoute,
+      (req) =>
+          MockResponse.ok(_fixed({...milk, 'note': 'New', 'cancelled': true})),
+    );
+    final h = await _report(tester, s: s);
+    await _open(h, milk['id']! as String);
+    await h.enterText(find.byKey(const ValueKey('payout-fix-note')), 'New');
+    await h.tap(_in(find.text(h.t('common.save'))));
+    expect(find.text('Pay-out fixed'), findsNothing);
+    expect(find.text(h.t('tills.cancelledMeanwhile')), findsOneWidget);
+    await h.flushTimers();
+  });
+
   testWidgets(
     'a cancel whose answer is lost says so and sends the same again',
     (tester) async {
