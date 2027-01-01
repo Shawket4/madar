@@ -32,6 +32,9 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// The void and refund sheets' width cap.
 const double _sheetMaxWidth = 520;
 
+/// "Other" says nothing by itself.
+const UiText _noteForOther = UiText.key('err.note_for_other');
+
 /// "19:31 · Dine-in · Sara · Cash" — the facts under a sale's title. A sale
 /// whose server was picked at checkout names them ("Served by Mona"), as its
 /// receipt does, in place of whoever was signed in.
@@ -1191,7 +1194,7 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
       return false;
     }
     if (reason == 'other' && note.isEmpty) {
-      state = state.copyWith(error: const UiText.key('err.note_for_other'));
+      state = state.copyWith(error: _noteForOther);
       return false;
     }
     // Still there when the sheet is gone before the answer.
@@ -1748,7 +1751,7 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     }
     final note = _note.text.trim();
     if (reason == 'other' && note.isEmpty) {
-      setState(() => _error = const UiText.key('err.note_for_other'));
+      setState(() => _error = _noteForOther);
       return;
     }
     final ways = ref.read(moneyWaysProvider(_waysKey));
@@ -2008,13 +2011,16 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                   ),
               ],
             ),
-            MadarField(
-              controller: _note,
-              placeholder: t(_reason == 'other' ? 'cash.note' : 'void.note'),
-              kind: MadarFieldKind.note,
-              glyph: MadarGlyph.note,
-              enabled: !_busy,
-              onChanged: (_) => _changed(),
+            MadarAskedFor(
+              when: _error == _noteForOther,
+              child: MadarField(
+                controller: _note,
+                placeholder: t(_reason == 'other' ? 'cash.note' : 'void.note'),
+                kind: MadarFieldKind.note,
+                glyph: MadarGlyph.note,
+                enabled: !_busy,
+                onChanged: (_) => _changed(),
+              ),
             ),
           ],
         ),
@@ -2304,15 +2310,19 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
                   ),
               ],
             ),
-            MadarField(
-              controller: _note,
-              placeholder: t(
-                form.reason == 'other' ? 'cash.note' : 'void.note',
+            MadarAskedFor(
+              when: form.error == _noteForOther,
+              child: MadarField(
+                controller: _note,
+                placeholder: t(
+                  form.reason == 'other' ? 'cash.note' : 'void.note',
+                ),
+                kind: MadarFieldKind.note,
+                glyph: MadarGlyph.note,
+                enabled: !form.busy,
+                onChanged: (_) =>
+                    ref.read(_voidFormProvider.notifier).changed(),
               ),
-              kind: MadarFieldKind.note,
-              glyph: MadarGlyph.note,
-              enabled: !form.busy,
-              onChanged: (_) => ref.read(_voidFormProvider.notifier).changed(),
             ),
             if (!kEdition)
               Text(

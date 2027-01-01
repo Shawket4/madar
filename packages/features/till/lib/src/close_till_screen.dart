@@ -519,14 +519,21 @@ class _Count extends ConsumerWidget {
                         color: verdict.tone.color(colors),
                       ),
                     const Spacer(),
+                    // Gone once the reason is typed.
                     if (needsReason)
                       Flexible(
                         flex: 4,
-                        child: Text(
-                          t('till.reason_required'),
-                          textAlign: TextAlign.end,
-                          style: MadarType.bodySm.copyWith(
-                            color: verdict.tone.color(colors),
+                        child: ValueListenableBuilder(
+                          valueListenable: note,
+                          builder: (context, typed, _) => Visibility(
+                            visible: typed.text.trim().isEmpty,
+                            child: Text(
+                              t('till.reason_required'),
+                              textAlign: TextAlign.end,
+                              style: MadarType.bodySm.copyWith(
+                                color: verdict.tone.color(colors),
+                              ),
+                            ),
                           ),
                         ),
                       ),

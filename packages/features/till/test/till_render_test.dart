@@ -1608,6 +1608,34 @@ void main() {
     expect(find.text('reason required'), findsNothing);
   });
 
+  for (final (label, arabic) in [('en', false), ('ar', true)]) {
+    testWidgets('"reason required" goes as the reason is typed, $label', (
+      tester,
+    ) async {
+      await _shoot(
+        tester,
+        screen: const CloseTillScreen(),
+        bridge: _FakeBridge(arabic: arabic),
+        size: const Size(1280, 720),
+        theme: MadarTheme.light(),
+        name: 'close-reason-$label-before',
+        then: (tester) async {
+          await tester.enterText(find.byType(TextField).first, '2300');
+          await tester.pump(const Duration(milliseconds: 300));
+        },
+      );
+      final asks = find.text((arabic ? _ar : _en)['till.reason_required']!);
+      expect(asks, findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(1), 'broken note');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asks, findsNothing);
+      await _capture(tester, 'close-reason-$label-after');
+      await tester.enterText(find.byType(TextField).at(1), ' ');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asks, findsOneWidget);
+    });
+  }
+
   testWidgets('cash in / out on a phone, in Arabic', (tester) async {
     await _shoot(
       tester,

@@ -188,3 +188,34 @@ class _MadarSheetFormState extends State<MadarSheetForm> {
     );
   }
 }
+
+/// What a refusal asks for ([when]), a note's field, brought into view as it
+/// is asked: the word takes room at the foot, and the field under it slides
+/// out of a small window.
+class MadarAskedFor extends StatefulWidget {
+  /// Creates the frame over [child].
+  const MadarAskedFor({required this.when, required this.child, super.key});
+
+  /// Whether it is being asked for.
+  final bool when;
+
+  /// The field.
+  final Widget child;
+
+  @override
+  State<MadarAskedFor> createState() => _MadarAskedForState();
+}
+
+class _MadarAskedForState extends State<MadarAskedFor> {
+  @override
+  void didUpdateWidget(MadarAskedFor old) {
+    super.didUpdateWidget(old);
+    if (!widget.when || old.when) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.findRenderObject()!.showOnScreen();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

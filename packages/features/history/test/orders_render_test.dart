@@ -1020,6 +1020,18 @@ Future<void> _loadFonts() async {
 void _noteSays(Map<String, String> w, {required bool optional}) {
   final plain = w == _ar ? 'ملاحظة' : 'Note';
   final said = w == _ar ? 'ملاحظة (اختياري)' : 'Note (optional)';
+/// The whole note field stands over what the sheet says and its buttons.
+void _noteInView(WidgetTester t) {
+  final field = find.byWidgetPredicate(
+    (w) => w is MadarField && w.kind == MadarFieldKind.note,
+  );
+  expect(
+    t.getBottomLeft(field).dy,
+    lessThanOrEqualTo(t.getTopLeft(find.byType(MadarRefusal)).dy),
+  );
+  expect(t.getTopLeft(field).dy, greaterThan(0));
+}
+
   expect(find.text(said), optional ? findsOneWidget : findsNothing);
   expect(find.text(plain), optional ? findsNothing : findsOneWidget);
 }
@@ -2246,12 +2258,15 @@ void main() {
 
     testWidgets('its items went back elsewhere: nothing is picked, no amount '
         'stands in for them, and it is said', (tester) async {
+          tester.view.physicalSize = const Size(1280, 720);
+          await _frames(tester);
       final bridge = await open(tester);
       stepper(tester).onChanged(1);
       await _frames(tester);
       await choose(tester, 'Customer asked');
       bridge
         ..money.refuse = changed
+          _noteInView(tester);
         ..refundedNow = 18000
         ..refundable = const [
           RefundableLineView(
@@ -2681,6 +2696,8 @@ void main() {
       final bridge = await open(
         tester,
         then: keepOne,
+        tester.view.physicalSize = const Size(1280, 720);
+        await _frames(tester);
         set: (b) => b.money.refuse = changed,
       );
       bridge.money.unread = true;
@@ -2691,6 +2708,7 @@ void main() {
       await _frames(tester);
       expect(bridge.wholeVoids, isEmpty);
       expect(bridge.money.voids, hasLength(2));
+        _noteInView(tester);
       expect(bridge.money.voids.last[#lines], oneLatte);
     });
 
