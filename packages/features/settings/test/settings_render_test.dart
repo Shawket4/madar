@@ -345,8 +345,8 @@ class _FakeBridge implements MadarBridge {
   /// The core refuses the discard with this (N1), when set.
   MadarError? discardError;
 
-  /// What the core asks before a row is thrown away.
-  String discardWords = 'It will never reach the server.';
+  /// The core's words for what becomes of a row thrown away.
+  String discardKey = 'sync.discard_body';
 
   /// Money taken for a bill that was paid already, and what was said of it.
   List<PaidTwiceView> twice = const [];
@@ -526,7 +526,9 @@ class _FakeBridge implements MadarBridge {
       return Future<bool>.value(!gone);
     }
     if (name == #decideDiscard) return discardDecision;
-    if (name == #discardQuestion) return discardWords;
+    if (name == #discardQuestion) {
+      return (lang == 'ar' ? _ar : _en)[discardKey];
+    }
     if (name == #discardOutboxItem && discardError != null) {
       return Future<bool>.error(discardError!);
     }
@@ -1331,6 +1333,105 @@ void main() {
         }
         await _save(tester, 'sync-about-ask-${size.width.round()}-$arabic');
       });
+    }
+  }
+
+  // One question for every kind of row: what goes, then what becomes of it,
+  // with both answers on the screen, a long note included.
+  for (final (kind, op, key) in [
+    ('ordinary', 'open_ticket', 'sync.discard_body'),
+    ('money', 'refund_order', 'sync.discard_kept_body'),
+    ('vouched', 'settle_open_ticket', 'sync.discard_word_body'),
+  ]) {
+    for (final lang in ['en', 'ar']) {
+      for (final size in [_phone, const Size(1280, 720)]) {
+        for (final long in [false, true]) {
+          final shot = 'sync-ask-$kind-${size.width.round()}-$lang';
+          testWidgets('$shot, long note $long', (tester) async {
+            final ar = lang == 'ar';
+            final words = ar ? _ar : _en;
+            String typed(String s) => ar ? '\u2068$s\u2069' : s;
+            final note = long
+                ? 'table by the door ' * 200
+                : 'table by the door';
+            final way = typed(ar ? 'بطاقة' : 'Card');
+            final about = switch (kind) {
+              'ordinary' => null,
+              'money' =>
+                '\u2066#36B-12\u2069 · ${typed('Latte')} · $way · ${typed(note)}',
+              _ =>
+                '\u2066T-BR-260625-0001\u2069 · $way${long ? ' · $note' : ''}',
+            };
+            final only = words['sync.word_only_here']!;
+            final why = kind == 'ordinary'
+                ? words['sync.err_bill_not_open']!
+                : words['sync.err_kept_money']!;
+            await _shoot(
+              tester,
+              size: size,
+              theme: MadarTheme.light(),
+              home: const SyncScreen(),
+              bridge: _FakeBridge(
+                lang: lang,
+                outbox: [
+                  OutboxItemView(
+                    id: 'refused',
+                    opType: op,
+                    status: 'dead',
+                    blocked: false,
+                    attempts: 1,
+                    lastError: kind == 'vouched' ? '$why $only' : why,
+                    eventAt: '2026-09-11T19:12:00Z',
+                    amountMinor: kind == 'ordinary' ? null : 18500,
+                    about: about,
+                  ),
+                ],
+              )..discardKey = key,
+              rtl: ar,
+              name: '$shot-row',
+            );
+            expect(
+              find.textContaining(only),
+              kind == 'vouched' ? findsOneWidget : findsNothing,
+            );
+            await tester.tap(find.text(words['sync.discard']!));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            expect(tester.takeException(), isNull);
+            final body = find.descendant(
+              of: find.byType(MadarModalBody),
+              matching: find.textContaining(words[key]!),
+            );
+            expect(body, findsOneWidget);
+            final said = tester.widget<Text>(body).data!;
+            final what = said.split('\n').first;
+            expect(what, contains(words['sync.op_$op']));
+            expect(said, endsWith('\n${words[key]}'));
+            if (about != null) {
+              expect(what, allOf(contains('185'), contains(about)));
+            }
+            for (final answer in ['common.cancel', 'sync.discard']) {
+              final button = find.descendant(
+                of: find.byType(MadarModalBody),
+                matching: find.text(words[answer]!),
+              );
+              final at = tester.getRect(button);
+              expect((Offset.zero & size).contains(at.topLeft), isTrue);
+              expect((Offset.zero & size).contains(at.bottomRight), isTrue);
+              expect(button.hitTestable(), findsOneWidget);
+            }
+            // With a note of a usual length nothing is out of sight.
+            final scroll = tester.state<ScrollableState>(
+              find.descendant(
+                of: find.byType(MadarModalBody),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            expect(scroll.position.maxScrollExtent > 0, long && about != null);
+            if (!long) await _save(tester, shot);
+          });
+        }
+      }
     }
   }
 

@@ -1058,6 +1058,21 @@ async fn a_managers_word_is_taken_back_and_the_bill_charged_again() {
             words.contains("Only this till can take that back"),
             "{words}"
         );
+        // The Sync list names the money and how it was paid, in the till's
+        // language now.
+        for l in ["ar", "en"] {
+            b.set_locale(l.into());
+            let shown = b.list_outbox().unwrap();
+            let shown = shown.into_iter().find(|r| r.id == row.id).unwrap();
+            let way = b.payment_method_label("card".into());
+            assert_eq!(shown.amount_minor, Some(5_000));
+            let about = shown.about.expect("what it was for");
+            assert!(about.contains(&way), "{about}");
+            let said = ["sync.err_kept_money", "sync.word_only_here"].map(|k| crate::i18n::tr(l, k));
+            assert_eq!(shown.last_error, Some(said.join(" ")));
+            let asks = crate::i18n::tr(l, "sync.discard_word_body");
+            assert_eq!(b.discard_question(row.id.clone()), asks);
+        }
         let alone = b.discard_asked(row.id.clone(), None).await;
         assert_eq!(refusal(alone.map(|_| ())).0, "DISCARD_NEEDS_MANAGER");
         let only_records = Some(approval("approvals.review"));

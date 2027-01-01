@@ -10207,6 +10207,11 @@ impl MadarCore {
                 .or_else(|| ledger::s(&payload["request"], "order_id")),
         };
         let number = sale.and_then(|id| ledger::views::number_of(&self.store, id).ok().flatten());
+        // A payment that made no sale here is of a bill.
+        let number = number.map(|n| format!("#{n}")).or_else(|| {
+            let bill = self.hub_ticket_row(ledger::s(&payload, "ticket_id")?)?;
+            ledger::s(&bill, "ticket_ref").map(str::to_string)
+        });
         let catalog = self.catalog().ok();
         let name_of = |id: &str| {
             let items = &catalog.as_ref()?.items;

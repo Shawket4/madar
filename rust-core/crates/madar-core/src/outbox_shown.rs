@@ -12,7 +12,7 @@ use crate::{
 /// Items named on a row before the rest are left out.
 const NAMED: usize = 3;
 
-/// What `payload` was about: its sale's number, its items, how it was paid, its
+/// What `payload` was about: its sale's number (or its bill's, unpaid yet), its items, how it was paid, its
 /// note.
 pub(crate) fn about(
     locale: &str,
@@ -25,7 +25,7 @@ pub(crate) fn about(
     let rtl = is_arabic(locale);
     let mut said: Vec<String> = Vec::new();
     if let Some(n) = number.filter(|n| !n.is_empty()) {
-        said.push(ltr_isolate(&format!("#{n}")));
+        said.push(ltr_isolate(n));
     }
     let lines = ["items", "lines"]
         .iter()
@@ -87,7 +87,25 @@ pub(crate) fn about(
 /// `said` as this till reads now: it was worded when the server refused it, in
 /// the language of that moment. What none of the core's words made is the
 /// server's English, which an Arabic till shows under its own plain line.
+///
+/// On a payment a manager said was taken ([`crate::hub_kept`]) a second sentence
+/// follows, worded again by itself and kept in the line the person reads.
 pub(crate) fn refusal_now(locale: &str, said: &str) -> String {
+    const ONLY_HERE: &str = "sync.word_only_here";
+    for written in ["en", "ar"] {
+        let Some(why) = said.strip_suffix(tr(written, ONLY_HERE).as_str()) else {
+            continue;
+        };
+        let (why, only) = (reworded(locale, why.trim_end()), tr(locale, ONLY_HERE));
+        return match why.split_once('\n') {
+            Some((line, below)) => format!("{line} {only}\n{below}"),
+            None => format!("{why} {only}"),
+        };
+    }
+    reworded(locale, said)
+}
+
+fn reworded(locale: &str, said: &str) -> String {
     let (line, below) = match said.split_once('\n') {
         Some((line, below)) => (line, Some(below)),
         None => (said, None),
@@ -315,6 +333,7 @@ const WORDS: &[&str] = &[
     "sync.err_hub_not_as_listed",
     "sync.err_hub_push_too_large",
     "sync.err_kept_for_review",
+    "sync.err_kept_money",
     "sync.err_line_bill_settled",
     "sync.err_loyalty_card_not_member",
     "sync.err_loyalty_gift_line",
@@ -347,6 +366,7 @@ const WORDS: &[&str] = &[
     "sync.err_table_occupied",
     "sync.err_ticket_not_live",
     "sync.err_ticket_settled",
+    "sync.err_thrown_away",
     "sync.err_till_not_open",
     "sync.err_too_late_to_restore",
     "sync.err_transfer_cancelled",
@@ -373,6 +393,29 @@ mod tests {
             assert_eq!(refusal_now("en", &ar), en);
             assert_eq!(refusal_now("en", &en), en);
             assert_eq!(refusal_now("ar", &ar), ar);
+        }
+    }
+
+    /// A manager's word refused: both sentences, whoever worded the first.
+    #[test]
+    fn a_managers_word_refused_follows_the_till_too() {
+        let kept = r#"{"error":"x","code":"KEPT_FOR_REVIEW"}"#;
+        let only = |l: &str| tr(l, "sync.word_only_here");
+        let row = |l: &str, body: &str| {
+            format!("{} {}", refusal(l, "settle_open_ticket", 409, body), only(l))
+        };
+        for (at, now) in [("en", "ar"), ("ar", "en"), ("en", "en"), ("ar", "ar")] {
+            assert_eq!(refusal_now(now, &row(at, kept)), row(now, kept), "{at} {now}");
+        }
+        // The server's own English stays below, on its own line.
+        let odd = r#"{"error":"Conflict: no such machine"}"#;
+        for at in ["en", "ar"] {
+            let ar = refusal_now("ar", &row(at, odd));
+            let (line, below) = ar.split_once('\n').unwrap();
+            assert_eq!(line, format!("{} {}", tr("ar", "sync.refused"), only("ar")));
+            assert_eq!(below, ltr_isolate("no such machine"));
+            let en = refusal_now("en", &row(at, odd));
+            assert_eq!(en, format!("no such machine {}", only("en")));
         }
     }
 
@@ -420,7 +463,7 @@ mod tests {
         let way = |m: &str| if m == "cash" { "Cash" } else { "Card" }.to_string();
         let sale = json!({ "request": { "items": [
             { "menu_item_id": "m1", "quantity": 2 }, { "menu_item_id": "gone", "quantity": 1 } ] } });
-        let said = about("en", &sale, Some("36B-12"), latte, way).unwrap();
+        let said = about("en", &sale, Some("#36B-12"), latte, way).unwrap();
         assert_eq!(said.replace([LRI, PDI], ""), "#36B-12 · 2× Latte");
         // How it was paid: the name, or each part with its money.
         let one = json!({ "request": { "method": "cash" } });

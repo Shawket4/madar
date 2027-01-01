@@ -214,10 +214,15 @@ class MadarModalBody extends StatelessWidget {
       spacing: Space.lg,
       children: [
         Text(title, style: MadarType.h2.copyWith(color: colors.textPrimary)),
+        // However long the text is, the answers stay on the screen.
         if (body != null)
-          Text(
-            body!,
-            style: MadarType.body.copyWith(color: colors.textSecondary),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Text(
+                body!,
+                style: MadarType.body.copyWith(color: colors.textSecondary),
+              ),
+            ),
           ),
         ?content,
         Row(
