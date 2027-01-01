@@ -1463,7 +1463,12 @@ async fn one_item_is_not_voided_on_two_tills() {
     let both: [Result<_, _>; 2] = tokio::join!(cake(shop[0].clone()), cake(shop[1].clone())).into();
     assert_eq!(both.iter().filter(|r| r.is_ok()).count(), 1, "{both:?}");
     let no = both.into_iter().find_map(Result::err).unwrap();
-    assert!(format!("{no:?}").contains("HUB_ITEM_GONE"), "{no:?}");
+    // The first till's void can be here before this one asks.
+    let said = format!("{no:?}");
+    assert!(
+        said.contains("HUB_ITEM_GONE") || said.contains("already voided or refunded: 0 left"),
+        "{said}"
+    );
     let sent = |c: &MadarCore| queued(c, "void_lines").len();
     assert_eq!(sent(&shop[0]) + sent(&shop[1]), 1);
 }

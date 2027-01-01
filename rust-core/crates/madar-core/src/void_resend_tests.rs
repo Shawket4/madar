@@ -88,9 +88,15 @@ async fn a_void_queued_before_an_update_goes_out_as_it_was() {
             false => drop(words.remove("amount")),
         }
         let sql = "UPDATE outbox SET payload=?1 WHERE seq=?2";
-        old.store
-            .with_conn(|c| Ok(c.execute(sql, rusqlite::params![wrote.to_string(), row.seq])?))
-            .unwrap();
+        {
+            // The void sent itself as it was made: that one is not that app's.
+            let _pass = old.drain_lock.lock().await;
+            old.store
+                .with_conn(|c| Ok(c.execute(sql, rusqlite::params![wrote.to_string(), row.seq])?))
+                .unwrap();
+            stub.seen.lock().unwrap().clear();
+        }
+        old.store.clear_network_backoff().unwrap();
         let _ = old.drain_outbox().await;
         let first = sent_voids(&stub);
         assert!(!first.is_empty(), "sent, and no answer");

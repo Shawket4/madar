@@ -587,7 +587,7 @@ async fn other_money_for_a_bill_paid_here_is_never_dropped() {
 /// nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_hub_other_money_for_a_paid_bill_is_said() {
-    let stub = server(Arc::default()).await;
+    let stub = busy_server().await;
     let a = crate::branch_hub_tests::till(&stub).await;
     a.set_manual_scheduling(true);
     crate::offline_b_tests::seed_methods(&a);
