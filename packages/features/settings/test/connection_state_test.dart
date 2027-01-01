@@ -161,6 +161,12 @@ void main() {
     _move(c, kOnlineConnection.copyWith(pending: 3, reconnects: 1));
     await tester.pump();
     expect(bridge.listOutboxCalls, mid);
+
+    // The core words the rows as it reads them out: in another language they
+    // are read again.
+    c.read(localeGenerationProvider.notifier).bump();
+    await tester.pump();
+    expect(bridge.listOutboxCalls, greaterThan(mid));
   });
 
   testWidgets('the Device sheet LAN rows follow the state, with no timer', (

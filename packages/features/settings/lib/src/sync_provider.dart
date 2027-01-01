@@ -112,6 +112,8 @@ class SyncNotifier extends Notifier<SyncState> {
         unawaited(load());
       },
     );
+    // The core words a row, and why it was refused, as it reads it out.
+    ref.listen(localeGenerationProvider, (_, _) => unawaited(load()));
     return SyncState(
       connectionBlocked: ref.read(tillConnectionProvider).blocked,
     );
