@@ -402,7 +402,11 @@ class _PayoutFixSheetState extends ConsumerState<PayoutFixSheet> {
     final ready = cancelling
         ? state.reason.trim().isNotEmpty
         : (!payout.canFixAmount || ways.methods.isEmpty || ways.legs != null) &&
-              bridge.payoutFixReady(seen: payout.fields, want: state.want);
+              bridge.payoutFixReady(
+                movementId: payout.movementId,
+                seen: payout.fields,
+                want: state.want,
+              );
 
     final form = <Widget>[
       if (cancelling)

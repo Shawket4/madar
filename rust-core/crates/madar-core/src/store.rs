@@ -250,6 +250,12 @@ impl Store {
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;
+        // Nothing here is worth not opening for.
+        if let Ok(tx) = conn.transaction() {
+            if crate::ledger::fold::settle_told(&tx).is_ok() {
+                let _ = tx.commit();
+            }
+        }
         // After the migrations: only the outbox writes of a running till wake
         // the pump, never the ones a schema upgrade makes.
         let outbox_wake = install_outbox_hooks(&mut conn)?;

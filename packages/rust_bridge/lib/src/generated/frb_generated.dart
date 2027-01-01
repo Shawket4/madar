@@ -1783,6 +1783,7 @@ abstract class RustBridgeApi extends BaseApi {
 
   bool crateApiBridgeMadarBridgePayoutFixReady({
     required MadarBridge that,
+    required String movementId,
     required PayoutFields seen,
     required PayoutFields want,
   });
@@ -15055,6 +15056,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   @override
   bool crateApiBridgeMadarBridgePayoutFixReady({
     required MadarBridge that,
+    required String movementId,
     required PayoutFields seen,
     required PayoutFields want,
   }) {
@@ -15066,6 +15068,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
             that,
             serializer,
           );
+          sse_encode_String(movementId, serializer);
           sse_encode_box_autoadd_payout_fields(seen, serializer);
           sse_encode_box_autoadd_payout_fields(want, serializer);
           return pdeCallFfi(
@@ -15079,7 +15082,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           decodeErrorData: null,
         ),
         constMeta: kCrateApiBridgeMadarBridgePayoutFixReadyConstMeta,
-        argValues: [that, seen, want],
+        argValues: [that, movementId, seen, want],
         apiImpl: this,
       ),
     );
@@ -15088,7 +15091,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TaskConstMeta get kCrateApiBridgeMadarBridgePayoutFixReadyConstMeta =>
       const TaskConstMeta(
         debugName: "MadarBridge_payout_fix_ready",
-        argNames: ["that", "seen", "want"],
+        argNames: ["that", "movementId", "seen", "want"],
       );
 
   @override
@@ -48219,12 +48222,15 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   String paymentMethodLabel({required String code}) => RustBridge.instance.api
       .crateApiBridgeMadarBridgePaymentMethodLabel(that: this, code: code);
 
-  /// Whether Save has something to send.
+  /// Whether Save has something to send. After a Save with no answer that is
+  /// so for what the sheet opened with too.
   bool payoutFixReady({
+    required String movementId,
     required PayoutFields seen,
     required PayoutFields want,
   }) => RustBridge.instance.api.crateApiBridgeMadarBridgePayoutFixReady(
     that: this,
+    movementId: movementId,
     seen: seen,
     want: want,
   );

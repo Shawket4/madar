@@ -16844,6 +16844,7 @@ fn wire__crate__api__bridge__MadarBridge_payout_fix_ready_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
             >>::sse_decode(&mut deserializer);
+            let api_movement_id = <String>::sse_decode(&mut deserializer);
             let api_seen = <crate::api::till::PayoutFields>::sse_decode(&mut deserializer);
             let api_want = <crate::api::till::PayoutFields>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -16864,6 +16865,7 @@ fn wire__crate__api__bridge__MadarBridge_payout_fix_ready_impl(
                 let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::payout_fix_ready(
                     &*api_that_guard,
+                    api_movement_id,
                     api_seen,
                     api_want,
                 ))?;

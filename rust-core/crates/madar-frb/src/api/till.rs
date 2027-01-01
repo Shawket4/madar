@@ -523,10 +523,16 @@ impl MadarBridge {
         self.inner.refresh_payout_fixes(till_id, opened).await
     }
 
-    /// Whether Save has something to send.
+    /// Whether Save has something to send. After a Save with no answer that is
+    /// so for what the sheet opened with too.
     #[frb(sync)]
-    pub fn payout_fix_ready(&self, seen: PayoutFields, want: PayoutFields) -> bool {
-        self.inner.payout_fix_ready(seen, want)
+    pub fn payout_fix_ready(
+        &self,
+        movement_id: String,
+        seen: PayoutFields,
+        want: PayoutFields,
+    ) -> bool {
+        self.inner.payout_fix_ready(movement_id, seen, want)
     }
 
     /// Fix a pay-out: what changed between what the person `seen` and `want`.

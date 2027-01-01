@@ -12,6 +12,7 @@ use crate::testkit::{self, SeenRequest, Stub, StubResponse, TELLER};
 const PAID: &str = "00000000-0000-4000-8000-0000000000a1";
 const UNDO: &str = "00000000-0000-4000-8000-0000000000a2";
 const RIGHT: &str = "00000000-0000-4000-8000-0000000000a3";
+const ACT: &str = "00000000-0000-4000-8000-0000000000a4";
 const MILK: &str = "00000000-0000-4000-8000-00000000f001";
 
 /// How the stub behaves; a test changes it as it goes.
@@ -166,6 +167,31 @@ impl Till {
         self.core
             .fix_payout(self.till.clone(), PAID.into(), seen.clone(), want)
             .await
+    }
+
+    /// Every fix sent, by either road.
+    fn every_fix(&self) -> Vec<Value> {
+        let all = self.stub.requests("/tills/");
+        let fixes = all.iter().filter(|r| r.path.ends_with("/fix"));
+        fixes.map(SeenRequest::json).collect()
+    }
+
+    /// The pay-out's row as the feed brings it, by several ways.
+    fn by_ways(&self, cash: i64, card: i64) {
+        let store = &self.core.store;
+        store
+            .with_tx(|tx| {
+                tx.execute("DELETE FROM ledger_cash", [])?;
+                let mut row = movement(PAID, &self.till, -cash, "pay_out", "taxi");
+                row["act_id"] = json!(ACT);
+                ledger::write_row(tx, T_CASH, PAID, &row, Origin::Feed(8), None)?;
+                row["id"] = json!(RIGHT);
+                row["amount"] = json!(-card);
+                row["method"] = json!("Card");
+                ledger::write_row(tx, ledger::T_PAYOUT, RIGHT, &row, Origin::Feed(9), None)?;
+                Ok(())
+            })
+            .unwrap();
     }
 
     fn sent_fixes(&self) -> Vec<Value> {
@@ -428,6 +454,116 @@ async fn a_retry_is_the_same_act() {
     assert_eq!(refs[0], refs[1], "the retry");
     assert_ne!(refs[1], refs[2]);
     assert_ne!(refs[1], refs[3], "the same change later is a new act");
+}
+
+fn split(cash: i64, card: i64, note: &str) -> PayoutFields {
+    let leg = |method: &str, amount_minor| MoneyLeg {
+        method: method.into(),
+        amount_minor,
+    };
+    PayoutFields {
+        legs: vec![leg("cash", cash), leg("Card", card)],
+        ..fields(cash + card, note)
+    }
+}
+
+/// The server's answer about a pay-out by several ways, as it stands.
+fn act_now(cash: i64, card: i64, note: &str) -> Option<(u16, Value)> {
+    Some((
+        200,
+        json!({
+            "id": ACT, "amount": cash + card, "payout_type": "expense", "note": note,
+            "legs": [
+                { "method": "cash", "is_cash": true, "amount": cash },
+                { "method": "Card", "is_cash": false, "amount": card },
+            ],
+        }),
+    ))
+}
+
+/// No answer came, so what the books say is not known: everything on the sheet
+/// is sent from then on, though it is what the sheet opened with. A person who
+/// put the old amount back and only changed the note was told it was fixed,
+/// while the other amount stood in the books (walk, 1 Jan 2027).
+#[tokio::test]
+async fn after_no_answer_the_whole_pay_out_is_sent() {
+    let t = till_with_a_pay_out("en").await;
+    t.by_ways(1_000, 5_000);
+    let seen = split(1_000, 5_000, "taxi");
+    let ready = |want: &PayoutFields| {
+        t.core
+            .payout_fix_ready(PAID.into(), seen.clone(), want.clone())
+    };
+    assert!(!ready(&seen), "nothing changed yet");
+    t.server.lock().unwrap().fixes = vec![None, None, act_now(1_000, 5_000, "van")];
+    assert!(t.fix(&seen, split(1_000, 6_000, "taxi")).await.is_err());
+    assert!(ready(&seen), "putting it back is something to send");
+    assert!(!ready(&split(1_000, 5_000, " ")), "a note is still needed");
+    let want = split(1_000, 5_000, "van");
+    assert!(t.fix(&seen, want.clone()).await.is_err());
+    assert!(t.fix(&seen, want).await.unwrap().done);
+    let sent = t.every_fix();
+    let whole = json!([
+        { "method": "Card", "amount": 5_000 }, { "method": "cash", "amount": 1_000 },
+    ]);
+    assert_eq!(sent[1]["legs"], whole, "{sent:?}");
+    assert_eq!(sent[1]["payout_type"], "expense");
+    assert_eq!(sent[1]["note"], "van");
+    assert_ne!(sent[0]["client_ref"], sent[1]["client_ref"]);
+    assert_eq!(sent[1], sent[2], "and pressing again is the same act");
+    assert!(!ready(&seen), "answered: what is shown is known again");
+}
+
+/// Two amounts went unanswered, then the first again: the last one sent stands
+/// in the books, so the first is asked anew and not taken for a retry.
+#[tokio::test]
+async fn going_back_to_an_earlier_try_is_a_new_act() {
+    let t = till_with_a_pay_out("en").await;
+    t.by_ways(1_000, 5_000);
+    let seen = split(1_000, 5_000, "taxi");
+    t.server.lock().unwrap().fixes = vec![None, None, act_now(1_000, 6_000, "taxi")];
+    for card in [6_000, 7_000] {
+        assert!(t.fix(&seen, split(1_000, card, "taxi")).await.is_err());
+    }
+    assert!(t.fix(&seen, split(1_000, 6_000, "taxi")).await.unwrap().done);
+    let sent = t.every_fix();
+    assert_ne!(sent[0]["client_ref"], sent[2]["client_ref"]);
+}
+
+/// The books already say what is on the screen: that is what was asked.
+#[tokio::test]
+async fn after_no_answer_nothing_to_change_is_saved() {
+    let t = till_with_a_pay_out("en").await;
+    t.by_ways(1_000, 5_000);
+    let seen = split(1_000, 5_000, "taxi");
+    let no = |code: Value| Some((400, json!({ "error": "Bad request: Nothing", "code": code })));
+    t.server.lock().unwrap().fixes = vec![None, no("PAYOUT_NOTHING_TO_CHANGE".into())];
+    assert!(t.fix(&seen, split(1_000, 6_000, "taxi")).await.is_err());
+    let out = t.fix(&seen, seen.clone()).await.unwrap();
+    assert!(out.done, "{out:?}");
+    // A server without the code: the rows here say the same.
+    t.server.lock().unwrap().fixes = vec![None, no(Value::Null), None, no(Value::Null)];
+    assert!(t.fix(&seen, split(1_000, 6_000, "taxi")).await.is_err());
+    assert!(t.fix(&seen, seen.clone()).await.unwrap().done);
+    // They say something else: it is a refusal.
+    assert!(t.fix(&seen, split(1_000, 6_000, "taxi")).await.is_err());
+    assert!(t.fix(&seen, split(1_000, 7_000, "taxi")).await.is_err());
+}
+
+/// "Pay-out fixed" is for a pay-out that stands as it is on the screen. What
+/// someone else made of it meanwhile is said, in the till's language.
+#[tokio::test]
+async fn what_stands_is_said_when_it_is_not_what_was_asked() {
+    for (locale, words) in [("en", "now stands at"), ("ar", "مسجّل الآن")] {
+        let t = till_with_a_pay_out(locale).await;
+        t.by_ways(1_000, 5_000);
+        let seen = split(1_000, 5_000, "taxi");
+        t.server.lock().unwrap().fixes = vec![act_now(1_000, 6_000, "van")];
+        let out = t.fix(&seen, split(1_000, 5_000, "van")).await.unwrap();
+        assert!(!out.done, "{out:?}");
+        assert!(out.message.contains(words), "{out:?}");
+        assert!(out.message.contains("70.00") && out.message.contains("60.00"), "{out:?}");
+    }
 }
 
 #[tokio::test]

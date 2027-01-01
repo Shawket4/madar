@@ -134,7 +134,10 @@ class _Bridge implements MadarBridge {
         return money.answer(invocation);
       case #payoutFixReady:
         final (seen, want) = (args[#seen], args[#want]);
-        return seen != want && (want as PayoutFields).amountMinor > 0;
+        // The core: after a Save with no answer, what the sheet opened with is
+        // something to send too.
+        return (seen != want || fixes.isNotEmpty) &&
+            (want as PayoutFields).amountMinor > 0;
       case #fixPayout:
         fixes.add((
           seen: args[#seen] as PayoutFields,
@@ -811,6 +814,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Network problem, please try again.'), findsOneWidget);
     expect(find.text('Bus'), findsOneWidget);
+    Future<void> note(String words) async {
+      await tester.enterText(
+        find
+            .descendant(
+              of: find.byType(PayoutFixSheet),
+              matching: find.byType(EditableText),
+            )
+            .last,
+        words,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await note('Taxi');
+    expect(
+      tester.widget<MadarButton>(save).enabled,
+      isTrue,
+      reason: 'put back after no answer: Save stays on',
+    );
+    await note('Bus');
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(b.fixes, hasLength(2));

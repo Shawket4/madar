@@ -43,6 +43,27 @@ pub(crate) fn act_ref(
     Ok((new, false))
 }
 
+/// The acts of `subject` sent and not yet answered, as they were sent.
+pub(crate) fn unanswered(store: &Store, kv: &str, subject: &str) -> Vec<String> {
+    let of = held(store, kv).remove(subject).unwrap_or_default();
+    of.into_keys().collect()
+}
+
+/// [`act_ref`] of an act that says the whole of what should stand, so it takes
+/// the place of whatever was sent before it. Only the last one is asked again
+/// under its own reference: an earlier one sent again after it is news.
+pub(crate) fn last_ref(store: &Store, kv: &str, subject: &str, act: &str) -> CoreResult<String> {
+    let mut all = held(store, kv);
+    let of = all.entry(subject.to_string()).or_default();
+    if let (Some(r), 1) = (of.get(act), of.len()) {
+        return Ok(r.clone());
+    }
+    let new = uuid::Uuid::new_v4().to_string();
+    *of = HashMap::from([(act.to_string(), new.clone())]);
+    store.kv_put(kv, &serde_json::to_string(&all)?)?;
+    Ok(new)
+}
+
 /// It was answered: whatever is asked of this subject next is a new act.
 pub(crate) fn settle(store: &Store, kv: &str, subject: &str) {
     let mut all = held(store, kv);

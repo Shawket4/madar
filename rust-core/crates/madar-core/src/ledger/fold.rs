@@ -15,7 +15,7 @@ use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 
 use super::report::Method;
-use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
+use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_PAYOUT, T_REFUND, T_TILL};
 use crate::error::CoreResult;
 use crate::store::OutboxItem;
 
@@ -26,14 +26,72 @@ fn mark_acked(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> {
         &format!("UPDATE {table} SET acked=1, local_updated_at=?1 WHERE {kcol}=?2 AND srv_seq=0"),
         params![super::now_ms(), key],
     )?;
-    for (ty, key) in super::siblings(conn, ty, key)? {
+    let parts = super::siblings(conn, ty, key)?;
+    for (ty, key) in &parts {
         let (table, kcol) = super::table_of(ty).unwrap();
         conn.execute(
             &format!("UPDATE {table} SET acked=1, local_updated_at=?1 WHERE {kcol}=?2 AND srv_seq=0"),
             params![super::now_ms(), key],
         )?;
     }
+    told_first(conn, ty, key)?;
+    for (ty, key) in &parts {
+        told_first(conn, ty, key)?;
+    }
     Ok(())
+}
+
+/// The feed brought this row before the op that made it was answered (the first
+/// answer was lost): the server's version was kept aside while the op was live
+/// ([`super::shadow`]), and nothing brings it again. It is the row from now on;
+/// left aside, the row had no id of the server's and said "waiting to be sent"
+/// for good. Only a row the server has not named before, so what was kept aside
+/// is never older than the act; a sale that stands otherwise here (voided
+/// since) waits for the feed, which has that still to say.
+fn told_first(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> {
+    let (table, kcol) = super::table_of(ty).unwrap();
+    if ty == T_TILL || super::is_protected(conn, ty, key)? {
+        return Ok(());
+    }
+    let unnamed = format!(
+        "SELECT 1 FROM {table} WHERE {kcol}=?1 AND origin='local' AND srv_seq>0 AND server_id IS NULL"
+    );
+    if !conn.prepare_cached(&unnamed)?.exists([key])? {
+        return Ok(());
+    }
+    let Some((server, p)) = stored(conn, ty, key)?.and_then(|p| Some((p.srv_raw.clone()?, p))) else {
+        return Ok(());
+    };
+    if ty != T_ORDER || s(&server, "status") == s(&p.raw, "status") {
+        write_row(conn, ty, key, &server, Origin::Feed(p.srv_seq), None)?;
+    }
+    Ok(())
+}
+
+/// By `server_id`, which every table has an index of: the sales the server has
+/// named, all but today's, are not read.
+pub(crate) fn told_first_rows(ty: &str) -> String {
+    let (table, kcol) = super::table_of(ty).unwrap();
+    format!(
+        "SELECT {kcol} FROM {table} WHERE server_id IS NULL AND origin='local' AND srv_seq>0 AND srv_raw IS NOT NULL"
+    )
+}
+
+/// [`told_first`] for every row, when the app starts: an older till settled the
+/// queue row and left the server's version aside. Returns how many there were.
+pub(crate) fn settle_told(conn: &Connection) -> CoreResult<usize> {
+    let mut n = 0;
+    for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
+        let keys = conn
+            .prepare(&told_first_rows(ty))?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for key in &keys {
+            told_first(conn, ty, key)?;
+        }
+        n += keys.len();
+    }
+    Ok(n)
 }
 
 /// The sale `order_id` as the server says it stands now, unless an act on it
@@ -71,7 +129,7 @@ fn fold_void_lines(
     let head = stored(conn, T_REFUND, act)?;
     // Told by the feed already.
     if head.as_ref().is_some_and(|h| h.srv_seq > 0) {
-        return Ok(());
+        return mark_acked(conn, T_REFUND, act);
     }
     for (ty, key) in super::siblings(conn, T_REFUND, act)? {
         super::delete_row(conn, ty, &key)?;

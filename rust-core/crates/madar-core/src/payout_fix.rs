@@ -181,7 +181,7 @@ impl Kept {
 /// did, or when what they typed can't be sent (no amount, an emptied note).
 fn changes(seen: &PayoutFields, want: &PayoutFields, cash: &str) -> Option<Value> {
     let (was, note) = (seen.note.trim(), want.note.trim());
-    if want.amount_minor <= 0 || (note.is_empty() && !was.is_empty()) {
+    if !can_be_sent(seen, want, cash) {
         return None;
     }
     let mut out = serde_json::Map::new();
@@ -191,17 +191,8 @@ fn changes(seen: &PayoutFields, want: &PayoutFields, cash: &str) -> Option<Value
         }
     } else {
         // The amount and the ways it went are changed together.
-        let legs = ways(want, cash);
-        if legs.iter().any(|l| l.1 <= 0)
-            || legs.iter().map(|l| l.1).sum::<i64>() != want.amount_minor
-        {
-            return None;
-        }
-        if legs != ways(seen, cash) {
-            let legs = legs
-                .iter()
-                .map(|(m, a)| json!({ "method": m, "amount": a }));
-            out.insert("legs".into(), legs.collect());
+        if ways(want, cash) != ways(seen, cash) {
+            out.insert("legs".into(), legs_json(want, cash));
         }
     }
     if want.payout_type != seen.payout_type {
@@ -217,6 +208,76 @@ fn changes(seen: &PayoutFields, want: &PayoutFields, cash: &str) -> Option<Value
         out.insert("note".into(), json!(note));
     }
     (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// An amount, ways that add up to it, and a note that was not emptied.
+fn can_be_sent(seen: &PayoutFields, want: &PayoutFields, cash: &str) -> bool {
+    let legs = ways(want, cash);
+    want.amount_minor > 0
+        && !(want.note.trim().is_empty() && !seen.note.trim().is_empty())
+        && legs.iter().all(|l| l.1 > 0)
+        && legs.iter().map(|l| l.1).sum::<i64>() == want.amount_minor
+}
+
+fn legs_json(f: &PayoutFields, cash: &str) -> Value {
+    let legs = ways(f, cash);
+    legs.iter()
+        .map(|(m, a)| json!({ "method": m, "amount": a }))
+        .collect()
+}
+
+/// All of it as it is on the screen, for when what the books say is not known:
+/// an earlier Save may have been booked and its answer lost, so what the sheet
+/// opened with is no longer what there is to change. `by_ways`: a fix that said
+/// the ways may be among those.
+fn whole(seen: &PayoutFields, want: &PayoutFields, cash: &str, by_ways: bool) -> Option<Value> {
+    if !can_be_sent(seen, want, cash) {
+        return None;
+    }
+    let mut out = json!({ "payout_type": want.payout_type });
+    if by_ways || !seen.legs.is_empty() || !want.legs.is_empty() {
+        out["legs"] = legs_json(want, cash);
+    } else {
+        out["amount"] = json!(want.amount_minor);
+    }
+    if want.payout_type.as_deref() == Some("stock_purchase") {
+        out["payout_item_id"] = json!(want.payout_item_id);
+    }
+    if !want.note.trim().is_empty() {
+        out["note"] = json!(want.note.trim());
+    }
+    Some(out)
+}
+
+/// What a Save asked for, to hold the answer against.
+struct Asked {
+    want: PayoutFields,
+    /// Everything on the screen was sent ([`whole`]).
+    whole: bool,
+}
+
+/// The pay-out an answer says stands now; `None` when it does not say.
+fn stands(answer: &Value, cash: &str) -> Option<PayoutFields> {
+    let now = answer.get("movement").unwrap_or(answer);
+    let amount_minor = now.get("amount")?.as_i64()?.abs();
+    let legs = now.get("legs").and_then(Value::as_array);
+    let legs: Vec<MoneyLeg> = legs
+        .into_iter()
+        .flatten()
+        .map(|l| MoneyLeg {
+            // The drawer is one, whatever its name.
+            method: if l["is_cash"] == true { cash } else { s(l, "method").unwrap_or("") }.into(),
+            amount_minor: i(l, "amount"),
+        })
+        .collect();
+    Some(PayoutFields {
+        amount_minor,
+        payout_type: s(now, "payout_type").map(str::to_string),
+        payout_item_id: s(now, "payout_item_id").map(str::to_string),
+        payout_item_name: None,
+        note: s(now, "note").unwrap_or("").to_string(),
+        legs,
+    })
 }
 
 /// The ways a pay-out went, in one order.
@@ -249,6 +310,9 @@ struct Rows {
     /// `(key, server id, raw)`
     rows: Vec<(String, Option<String>, Value)>,
     corrected: std::collections::HashSet<String>,
+    /// Sent and taken by the server, whose own row is not here yet: nothing
+    /// "waits to be sent" of these.
+    taken: std::collections::HashSet<String>,
     open: bool,
 }
 
@@ -258,20 +322,27 @@ impl Rows {
             // Its cash first, then what went by other ways.
             let rows = c
                 .prepare(
-                    "SELECT ckey, server_id, raw FROM ledger_cash WHERE till_id=?1
+                    "SELECT ckey, server_id, raw, acked FROM ledger_cash WHERE till_id=?1
                      UNION ALL
-                     SELECT pkey, server_id, raw FROM ledger_method_payouts WHERE till_id=?1",
+                     SELECT pkey, server_id, raw, acked FROM ledger_method_payouts WHERE till_id=?1",
                 )?
                 .query_map([till_id], |r| {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, Option<String>>(1)?,
                         r.get::<_, String>(2)?,
+                        r.get::<_, i64>(3)? != 0,
                     ))
                 })?
-                .collect::<Result<Vec<_>, _>>()?
+                .collect::<Result<Vec<_>, _>>()?;
+            let taken = rows
+                .iter()
+                .filter(|(_, sid, _, acked)| *acked && sid.is_none())
+                .map(|(k, ..)| k.clone())
+                .collect();
+            let rows = rows
                 .into_iter()
-                .map(|(k, sid, raw)| (k, sid, serde_json::from_str(&raw).unwrap_or(Value::Null)))
+                .map(|(k, sid, raw, _)| (k, sid, serde_json::from_str(&raw).unwrap_or(Value::Null)))
                 .collect::<Vec<_>>();
             let corrected = rows
                 .iter()
@@ -283,6 +354,7 @@ impl Rows {
             Ok(Rows {
                 rows,
                 corrected,
+                taken,
                 open,
             })
         })
@@ -403,7 +475,12 @@ impl Lens {
         let offer = if struck || !(self.supported || by_rule.is_some()) {
             "none"
         } else if server_id.is_none() {
-            "unsent"
+            let taken = held.is_some_and(|(k, ..)| self.rows.taken.contains(k));
+            if taken {
+                "none"
+            } else {
+                "unsent"
+            }
         } else if may_labels || may_amount {
             if self.reachable {
                 "ready"
@@ -617,11 +694,79 @@ impl MadarCore {
     }
 
     /// Whether Save has something to send.
-    pub fn payout_fix_ready(&self, seen: PayoutFields, want: PayoutFields) -> bool {
-        changes(&seen, &want, &crate::giveback::cash_name(&self.store)).is_some()
+    /// What the sheet opened with is something to send too, once an earlier
+    /// Save went unanswered.
+    pub fn payout_fix_ready(
+        &self,
+        movement_id: String,
+        seen: PayoutFields,
+        want: PayoutFields,
+    ) -> bool {
+        self.payout_fix_body(&movement_id, &seen, &want).is_some()
     }
 
-    /// Fix a pay-out: only what changed from what the person `seen` is sent.
+    /// What Save sends, and whether it is everything on the screen.
+    fn payout_fix_body(
+        &self,
+        movement_id: &str,
+        seen: &PayoutFields,
+        want: &PayoutFields,
+    ) -> Option<(Value, bool)> {
+        let cash = crate::giveback::cash_name(&self.store);
+        let diff = changes(seen, want, &cash);
+        let sent = attempts::unanswered(&self.store, K_ATTEMPTS, movement_id);
+        // Nothing open, or the very same Save again.
+        let again = |d: &Value| sent.is_empty() || sent == [d.to_string()];
+        if sent.is_empty() || diff.as_ref().is_some_and(again) {
+            return diff.map(|d| (d, false));
+        }
+        let by_ways = sent.iter().any(|a| {
+            serde_json::from_str::<Value>(a).is_ok_and(|a| a.get("legs").is_some())
+        });
+        whole(seen, want, &cash, by_ways).map(|b| (b, true))
+    }
+
+    /// Whether the books hold what is on the screen, by an answer's own words.
+    fn as_asked(&self, want: &PayoutFields, now: &PayoutFields) -> bool {
+        let cash = crate::giveback::cash_name(&self.store);
+        let methods = ledger::views::payment_method_rows(&self.store);
+        // The drawer is one, whatever its name.
+        let by_way = |f: &PayoutFields| {
+            let mut sums = std::collections::BTreeMap::<String, i64>::new();
+            for (m, a) in ways(f, &cash) {
+                let drawer = m == cash || ledger::local::is_cash_of(&methods, &m);
+                *sums.entry(if drawer { String::new() } else { m }).or_default() += a;
+            }
+            sums
+        };
+        by_way(want) == by_way(now)
+            && want.payout_type == now.payout_type
+            && (want.payout_type.as_deref() != Some("stock_purchase")
+                || want.payout_item_id == now.payout_item_id)
+            && want.note.trim() == now.note.trim()
+    }
+
+    /// The pay-out in words: its amount, the ways it went, its note.
+    fn payout_words(&self, f: &PayoutFields) -> String {
+        let currency = self.current_session().map(|x| x.currency_code);
+        let currency = currency.unwrap_or_default();
+        let money = |m: i64| self.format_money(m, currency.clone(), false);
+        let mut out = money(f.amount_minor);
+        if !f.legs.is_empty() {
+            let legs = f.legs.iter().map(|l| {
+                let name = self.payment_method_label(l.method.clone());
+                format!("{name} {}", money(l.amount_minor))
+            });
+            out = format!("{out} ({})", legs.collect::<Vec<_>>().join(" · "));
+        }
+        if !f.note.trim().is_empty() {
+            out = format!("{out} · {}", f.note.trim());
+        }
+        out
+    }
+
+    /// Fix a pay-out: only what changed from what the person `seen` is sent,
+    /// or all of it while an earlier Save went unanswered.
     pub async fn fix_payout(
         &self,
         till_id: String,
@@ -629,8 +774,7 @@ impl MadarCore {
         seen: PayoutFields,
         want: PayoutFields,
     ) -> Result<PayoutFixOutcome, CoreError> {
-        let cash = crate::giveback::cash_name(&self.store);
-        let Some(body) = changes(&seen, &want, &cash) else {
+        let Some((body, whole)) = self.payout_fix_body(&movement_id, &seen, &want) else {
             return Err(CoreError::Validation {
                 field: String::new(),
                 detail: i18n::tr(&self.current_locale(), "cash.fix.nothing"),
@@ -642,7 +786,8 @@ impl MadarCore {
         if body.get("legs").is_some() {
             crate::cash_i32(want.amount_minor, "amount")?;
         }
-        self.send_payout_act(&till_id, &movement_id, body, "cash.fix.saved")
+        let asked = Asked { want, whole };
+        self.send_payout_act(&till_id, &movement_id, body, Some(asked))
             .await
     }
 
@@ -661,7 +806,7 @@ impl MadarCore {
             });
         }
         let body = json!({ "cancel_reason": reason });
-        self.send_payout_act(&till_id, &movement_id, body, "cash.fix.cancelled")
+        self.send_payout_act(&till_id, &movement_id, body, None)
             .await
     }
 
@@ -675,20 +820,50 @@ impl MadarCore {
             .then(|| crate::giveback::act_of_row(&row, movement_id).to_string()))
     }
 
+    /// The pay-out of `movement_id` as the rows here have it standing.
+    fn standing_here(&self, till_id: &str, movement_id: &str) -> Option<PayoutFields> {
+        let lens = self.payout_lens(till_id).ok()?;
+        let act = |id: &str| {
+            let parts = lens.parts(id);
+            Some(crate::giveback::act_of_row(parts.first()?, id).to_string())
+        };
+        let of = act(movement_id)?;
+        let ids = lens.rows.rows.iter().map(|(k, sid, _)| sid.as_ref().unwrap_or(k));
+        let of_it = ids.filter(|id| act(id.as_str()).as_ref() == Some(&of));
+        let now = of_it.filter_map(|id| lens.state(&self.store, id));
+        now.filter(|p| !p.struck).map(|p| p.fields).next()
+    }
+
+    /// Cancels it, or fixes it as `asked`.
     async fn send_payout_act(
         &self,
         till_id: &str,
         movement_id: &str,
         mut body: Value,
-        done_key: &str,
+        asked: Option<Asked>,
     ) -> Result<PayoutFixOutcome, CoreError> {
         if !self.fixes_reachable() {
             return Err(CoreError::Offline {
                 detail: NEEDS_CONNECTION.into(),
             });
         }
-        let (cref, _) = attempts::act_ref(&self.store, K_ATTEMPTS, movement_id, &body.to_string())?;
+        let act = body.to_string();
+        let open = !attempts::unanswered(&self.store, K_ATTEMPTS, movement_id).is_empty();
+        let cref = if asked.is_some() {
+            attempts::last_ref(&self.store, K_ATTEMPTS, movement_id, &act)?
+        } else {
+            attempts::act_ref(&self.store, K_ATTEMPTS, movement_id, &act)?.0
+        };
         body["client_ref"] = json!(cref);
+        let done_key = if asked.is_some() {
+            "cash.fix.saved"
+        } else {
+            "cash.fix.cancelled"
+        };
+        let done = || PayoutFixOutcome {
+            done: true,
+            message: i18n::tr(&self.current_locale(), done_key),
+        };
         let act = self.act_of(till_id, movement_id, body.get("legs").is_some())?;
         let path = match &act {
             Some(act) => format!("/tills/{till_id}/pay-outs/{act}/fix"),
@@ -704,6 +879,28 @@ impl MadarCore {
                 let code = refusal
                     .as_ref()
                     .and_then(|(_, b)| crate::net::extract_error_code(b));
+                let status = refusal.as_ref().map(|(st, _)| *st);
+                // All of it was sent and nothing of it is news: an earlier try
+                // was booked, or never was, and the books say what the screen
+                // does. An older server has no code for it; the rows say it.
+                if let (Some(a), Some(400)) = (asked.as_ref().filter(|a| a.whole), status) {
+                    let mut same = code.as_deref() == Some("PAYOUT_NOTHING_TO_CHANGE");
+                    if same || code.is_none() {
+                        self.pull_soon().await;
+                    }
+                    if code.is_none() {
+                        let now = self.standing_here(till_id, movement_id);
+                        same = now.is_some_and(|now| self.as_asked(&a.want, &now));
+                    }
+                    if same {
+                        attempts::settle(&self.store, K_ATTEMPTS, movement_id);
+                        return Ok(done());
+                    }
+                }
+                // Refused, and nothing before it is open: nothing was booked.
+                if !open && matches!(status, Some(400 | 403 | 404 | 409 | 422)) {
+                    attempts::settle(&self.store, K_ATTEMPTS, movement_id);
+                }
                 let words = code
                     .as_deref()
                     .and_then(|c| crate::api_raw::core_code_words(&self.current_locale(), c));
@@ -726,6 +923,7 @@ impl MadarCore {
             }
         };
         attempts::settle(&self.store, K_ATTEMPTS, movement_id);
+        let answer: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         if act.is_some() {
             // Its rows are the server's to write: read them now.
             self.pull_soon().await;
@@ -734,16 +932,36 @@ impl MadarCore {
         }
         // It is done on the server whatever happens here: a device that can't
         // fold the answer reads it from the feed.
-        else if let Ok(answer) = serde_json::from_str::<Value>(&text) {
+        else if !answer.is_null() {
             let _ = self.fold_payout_fix(till_id, movement_id, &answer);
         }
         if !crate::ledger::views::till_complete(&self.store, till_id) {
             self.refresh_payout_fixes(till_id.to_string(), true).await;
         }
-        Ok(PayoutFixOutcome {
-            done: true,
-            message: i18n::tr(&self.current_locale(), done_key),
-        })
+        // "Fixed" is for a pay-out that stands as it is on the screen: the
+        // answer to an act asked again says how it stands now, whoever has
+        // worked on it since.
+        if let Some(now) = asked.as_ref().and_then(|_| {
+            stands(&answer, &crate::giveback::cash_name(&self.store))
+        }) {
+            let locale = self.current_locale();
+            let other = if answer["cancelled"] == true {
+                let reason = s(&answer, "cancel_reason").unwrap_or("");
+                Some(cancelled_words(&locale, reason))
+            } else if asked.is_some_and(|a| !self.as_asked(&a.want, &now)) {
+                let words = self.payout_words(&now);
+                Some(i18n::tr(&locale, "cash.fix.stands").replace("{pay_out}", &words))
+            } else {
+                None
+            };
+            if let Some(message) = other {
+                return Ok(PayoutFixOutcome {
+                    done: false,
+                    message,
+                });
+            }
+        }
+        Ok(done())
     }
 
     /// The server's answer as ledger rows, so the list and the drawer's

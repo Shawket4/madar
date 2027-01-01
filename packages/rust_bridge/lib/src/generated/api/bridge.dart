@@ -1661,8 +1661,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A payment method code in the till's language — never a raw code.
   String paymentMethodLabel({required String code});
 
-  /// Whether Save has something to send.
-  bool payoutFixReady({required PayoutFields seen, required PayoutFields want});
+  /// Whether Save has something to send. After a Save with no answer that is
+  /// so for what the sheet opened with too.
+  bool payoutFixReady({
+    required String movementId,
+    required PayoutFields seen,
+    required PayoutFields want,
+  });
 
   /// Every fix and cancel of a pay-out, oldest first (the server's).
   Future<List<PayoutEditView>> payoutHistory({

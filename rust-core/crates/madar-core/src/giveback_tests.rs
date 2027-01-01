@@ -998,6 +998,96 @@ async fn a_lost_answer_is_asked_again_as_the_same_act() {
     assert_eq!(core.till_report().await.unwrap().voids_issued_minor, 3_000);
 }
 
+/// A pay-out by two ways was booked and its answer lost; the feed brought its
+/// rows before the till asked again. The queue row settles, and so do the rows
+/// of the list: it was "still waiting to be sent" for good, with no Fix.
+#[test]
+fn a_settled_act_settles_its_rows_though_the_feed_came_first() {
+    use crate::ledger::{self, apply, fold};
+    let dir = std::env::temp_dir().join(format!("madar-settled-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("till.db");
+    let open = || crate::store::Store::open(path.to_str().unwrap()).unwrap();
+    const ACT: &str = "00000000-0000-4000-8000-0000000000c1";
+    let row = |method: Option<&str>, amount: i64, id: Option<&str>| {
+        let mut v = json!({
+            "act_id": ACT, "till_id": "t1", "amount": amount, "kind": "pay_out", "note": "tape",
+            "created_at": "2027-01-01T01:36:52Z",
+        });
+        if let Some(m) = method {
+            v["method"] = json!(m);
+        }
+        if let Some(id) = id {
+            v["id"] = json!(id);
+            v["moved_by"] = json!("u1");
+        }
+        v
+    };
+    let parts = [
+        (ledger::T_CASH, None, -800, "drawer", "sid-cash"),
+        (ledger::T_PAYOUT, Some("card"), -1_200, "card", "sid-card"),
+    ];
+    let store = open();
+    store
+        .with_tx(|tx| {
+            for (ty, method, amount, name, _) in parts {
+                let key = format!("{ACT}:{name}");
+                let v = row(method, amount, None);
+                ledger::write_row(tx, ty, &key, &v, ledger::Origin::Local, None)?;
+            }
+            tx.execute(
+                "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at, status, entity_type, entity_id)
+                 VALUES(?1, 'pay_out', ?1, '{}', '', '', 'inflight', ?2, ?3)",
+                rusqlite::params![ACT, ledger::T_CASH, format!("{ACT}:drawer")],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let item = store.list_active().unwrap().remove(0);
+    store
+        .with_tx(|tx| {
+            let ctx = apply::PageCtx {
+                full: false,
+                window_from: None,
+                stream_window_from: None,
+                now_ms: 0,
+                horizon: Some(9),
+            };
+            for (n, (ty, method, amount, _, sid)) in parts.into_iter().enumerate() {
+                apply::upsert(tx, ty, &row(method, amount, Some(sid)), 5 + n as i64, &ctx)?;
+            }
+            tx.execute("UPDATE outbox SET status='acked'", [])?;
+            fold::fold(tx, &item, Some(&json!({ "id": ACT })), &[])?;
+            Ok(())
+        })
+        .unwrap();
+    drop(store);
+    // At once, and after the app was closed.
+    let store = open();
+    for (ty, _, amount, name, sid) in parts {
+        let held = store
+            .with_conn(|c| ledger::stored(c, ty, &format!("{ACT}:{name}")))
+            .unwrap()
+            .expect(name);
+        assert_eq!(held.raw["id"], sid, "{name}: it is the server's now");
+        assert_eq!(held.raw["moved_by"], "u1");
+        assert_eq!(held.raw["amount"], amount);
+        assert_eq!(held.origin, "server");
+        let (table, _) = ledger::table_of(ty).unwrap();
+        let named: i64 = store
+            .with_conn(|c| {
+                Ok(c.query_row(
+                    &format!("SELECT COUNT(*) FROM {table} WHERE server_id=?1"),
+                    [sid],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(named, 1, "{name}: once, by the server's id");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The sale itself is refused: its void does not go out alone.
 #[tokio::test]
 async fn a_void_stays_with_a_sale_the_server_refused() {
