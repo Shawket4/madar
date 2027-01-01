@@ -1333,7 +1333,8 @@ pub(crate) fn apply_page_with(
         if touched.contains(&crate::changes::OPEN_TICKETS) {
             crate::customers::feed_settles_ticket_customers(tx, branch)?;
         }
-        let apart = crate::ledger::local::refunds_apart_settled(tx)?;
+        let acts = crate::ledger::local::acts_after_page(tx, resp.has_more, move_cursor)?;
+        let apart = crate::ledger::local::refunds_apart_settled(tx)? || acts;
         if apart {
             touched.extend([crate::changes::REFUNDS, crate::changes::ORDERS]);
         }

@@ -58,6 +58,9 @@ pub(crate) fn upsert(
     };
     // The row it IS, under whatever key it was first stored (§7).
     let key = super::resolve_key(conn, ty, v, &key)?;
+    if ty == T_REFUND {
+        super::local::head_moved(conn, &key, v)?;
+    }
     let prev = stored_meta(conn, ty, &key)?;
     if let Some(p) = &prev {
         if seq < p.srv_seq {
@@ -89,14 +92,6 @@ pub(crate) fn upsert(
             // The op's row was not on this device (a void of a sale this device
             // never held): put the teller's intent back over the server row.
             super::local::reapply_pending(conn, ty, &key)?;
-        }
-    }
-    // The server books an act by several ways in one go, and may book less of
-    // it than this device did (the units were gone already): what it did not
-    // name goes, what it did follows this row.
-    if ty == T_REFUND && super::s(v, "act_id").is_some_and(|a| a == key) {
-        for (ty, k) in super::siblings(conn, ty, &key)? {
-            super::delete_row(conn, ty, &k)?;
         }
     }
     if ty == T_TILL {

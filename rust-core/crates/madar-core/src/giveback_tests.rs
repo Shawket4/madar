@@ -15,6 +15,9 @@ use crate::orders::RefundLinePick;
 use crate::testkit::{self, Stub, StubResponse};
 use crate::MadarCore;
 
+#[path = "roads_tests.rs"]
+mod roads;
+
 pub(crate) const SALE: &str = "00000000-0000-0000-0000-00000000d001";
 pub(crate) const LATTE: &str = "00000000-0000-0000-0000-00000000f001";
 pub(crate) const CAKE: &str = "00000000-0000-0000-0000-00000000f002";

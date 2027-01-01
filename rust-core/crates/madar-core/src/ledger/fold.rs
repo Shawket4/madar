@@ -88,6 +88,12 @@ pub(crate) fn settle_told(conn: &Connection) -> CoreResult<(usize, usize)> {
         conn.execute_batch("ROLLBACK TO bills")?;
     }
     conn.execute_batch("RELEASE bills")?;
+    // A part of an act by several ways that an older till counted twice.
+    conn.execute_batch("SAVEPOINT acts")?;
+    if super::local::acts_settled(conn, false).is_err() {
+        conn.execute_batch("ROLLBACK TO acts")?;
+    }
+    conn.execute_batch("RELEASE acts")?;
     for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
         let keys = conn
             .prepare(&told_first_rows(ty))?
@@ -171,6 +177,11 @@ fn fold_void_lines(
         return mark_acked(conn, T_REFUND, act);
     }
     for (ty, key) in super::siblings(conn, T_REFUND, act)? {
+        // One the feed has named already stays: nothing brings it again.
+        if super::stored_meta(conn, ty, &key)?.is_some_and(|m| m.srv_seq > 0) {
+            told_first(conn, ty, &key)?;
+            continue;
+        }
         super::delete_row(conn, ty, &key)?;
     }
     let order_id = s(b, "order_id").unwrap_or("");
@@ -227,7 +238,9 @@ fn fold_void_lines(
             if let Value::Object(m) = &mut row {
                 m.remove("id");
             }
-            write_row(conn, T_REFUND, &key, &row, Origin::Ack, None)?;
+            if !super::local::told_way(conn, T_REFUND, act, s(&row, "method").unwrap_or(""))? {
+                write_row(conn, T_REFUND, &key, &row, Origin::Ack, None)?;
+            }
         }
     }
     let request: Value = serde_json::from_str::<Value>(payload)

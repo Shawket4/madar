@@ -12,7 +12,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
 use super::report::Method;
-use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
+use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_PAYOUT, T_REFUND, T_TILL};
 use crate::checkout::CheckoutCommand;
 use crate::error::{CoreError, CoreResult};
 use crate::store::{enqueue_on, NewOutboxOp};
@@ -765,17 +765,135 @@ fn act_of(op: &NewOutboxOp) -> &str {
 
 fn write_act(tx: &Connection, act: &str, rows: &[(String, Value)]) -> CoreResult<()> {
     let apart = booked_apart(tx, act)?;
+    // Heard of after the feed had it: all the server booked of it is here.
+    let told = told_act(tx, act)? && !pull_is_half(tx)?;
     for (ty, row) in rows {
-        if apart && ty == T_REFUND {
+        let way = s(row, "method").unwrap_or("");
+        if ((apart || told) && ty == T_REFUND) || told_way(tx, ty, act, way)? {
             continue;
         }
         let key = crate::giveback::row_key(ty, act, row);
-        // Heard of late: the server's own row is here.
-        if stored(tx, ty, &key)?.is_none() {
-            write_row(tx, ty, &key, row, Origin::Local, None)?;
+        match stored(tx, ty, &key)? {
+            None => {
+                write_row(tx, ty, &key, row, Origin::Local, None)?;
+            }
+            Some(held) => own_way(tx, ty, act, &held.raw, row)?,
         }
     }
     Ok(())
+}
+
+/// Another way has the act's own name on this device (`held`): `row` is kept
+/// under the act and its way.
+fn own_way(tx: &Connection, ty: &str, act: &str, held: &Value, row: &Value) -> CoreResult<()> {
+    let way = s(row, "method").unwrap_or("");
+    if ty != T_REFUND || s(held, "method") == Some(way) {
+        return Ok(());
+    }
+    let key = super::act_key(ty, act, way);
+    if stored(tx, ty, &key)?.is_none() {
+        let mut row = row.clone();
+        if let Value::Object(m) = &mut row {
+            m.remove("id");
+            m.remove("client_ref");
+            m.insert("lines".into(), json!([]));
+        }
+        write_row(tx, ty, &key, &row, Origin::Local, None)?;
+    }
+    Ok(())
+}
+
+/// Has the server's row of this way of the act reached this device, by the feed
+/// or from another till? A pay-out's cash is one row, whatever it is called.
+pub(super) fn told_way(conn: &Connection, ty: &str, act: &str, way: &str) -> CoreResult<bool> {
+    let (table, _) = super::table_of(ty).expect("ledger type");
+    let same = if ty == T_CASH {
+        "?2 IS NOT NULL AND kind<>'correction'"
+    } else if ty == T_REFUND {
+        "method=?2"
+    } else {
+        "method=?2 AND kind<>'correction'"
+    };
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT 1 FROM {table} WHERE (srv_seq>0 OR server_id IS NOT NULL)
+                AND json_extract(raw,'$.act_id')=?1 AND {same} LIMIT 1"
+        ))?
+        .exists(params![act, way])?)
+}
+
+/// Has the feed brought any way of a void or a refund?
+fn told_act(conn: &Connection, act: &str) -> CoreResult<bool> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT 1 FROM ledger_refunds WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?1 LIMIT 1",
+        )?
+        .exists([act])?)
+}
+
+/// kv: the last page applied was not the last there was.
+const K_HALF: &str = "sync:half";
+
+fn pull_is_half(conn: &Connection) -> CoreResult<bool> {
+    Ok(conn
+        .prepare_cached("SELECT 1 FROM kv WHERE k=?1 AND v='1'")?
+        .exists([K_HALF])?)
+}
+
+/// The server names another way first than this device did: the one that had the
+/// act's own name here goes by the act and its way, until the feed brings it.
+pub(crate) fn head_moved(conn: &Connection, act: &str, v: &Value) -> CoreResult<()> {
+    let Some(p) = stored(conn, T_REFUND, act)? else {
+        return Ok(());
+    };
+    let named = s(&p.raw, "act_id") == Some(act) && s(v, "act_id") == Some(act);
+    if !named || p.srv_seq > 0 || s(&p.raw, "method") == s(v, "method") {
+        return Ok(());
+    }
+    super::delete_row(conn, T_REFUND, act)?;
+    let way = s(&p.raw, "method").unwrap_or("");
+    if !told_way(conn, T_REFUND, act, way)? {
+        own_way(conn, T_REFUND, act, v, &p.raw)?;
+        conn.execute(
+            "UPDATE ledger_refunds SET acked=?1 WHERE rkey=?2",
+            params![p.acked as i64, super::act_key(T_REFUND, act, way)],
+        )?;
+    }
+    Ok(())
+}
+
+/// The rows this device wrote of an act by several ways give way to the
+/// server's, way by way. What the server did not book of it goes too, once
+/// nothing more is on its way (`all`): it books an act in one go, and may book
+/// less of a void than was done here (the units were gone already).
+pub(crate) fn acts_settled(conn: &Connection, all: bool) -> CoreResult<bool> {
+    let mut any = false;
+    for ty in [T_REFUND, T_CASH, T_PAYOUT] {
+        let (table, kcol) = super::table_of(ty).expect("ledger type");
+        let rows = conn
+            .prepare_cached(&format!(
+                "SELECT {kcol}, json_extract(raw,'$.act_id'), COALESCE(json_extract(raw,'$.method'),'') FROM {table}
+                  WHERE server_id IS NULL AND srv_seq=0 AND json_extract(raw,'$.act_id') IS NOT NULL"
+            ))?
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for (key, act, way) in rows {
+            if told_way(conn, ty, &act, &way)? || (all && ty == T_REFUND && told_act(conn, &act)?) {
+                any |= super::delete_row(conn, ty, &key)? > 0;
+            }
+        }
+    }
+    Ok(any)
+}
+
+/// [`acts_settled`] after a page of the feed; `more` of it is still to come.
+pub(crate) fn acts_after_page(conn: &Connection, more: bool, cursor: bool) -> CoreResult<bool> {
+    if cursor {
+        crate::sync_pull::put_kv(conn, K_HALF, if more { "1" } else { "0" })?;
+    }
+    acts_settled(conn, !more && !pull_is_half(conn)?)
 }
 
 /// Queue a till open and the till's row.
