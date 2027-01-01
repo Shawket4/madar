@@ -1381,6 +1381,7 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   bool _justOpened = true;
 
   /// The person recorded a pay-out here: asked about once, when it is sent.
+  /// An answer from before it was sent knows nothing of it and is not that one.
   bool _justPaidOut = false;
 
   /// The list from this device, then what the person signed in may fix on it.
@@ -1392,9 +1393,10 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     if (!ref.read(tillConnectionProvider).isOnline) return;
     final opened = _justOpened;
     _justOpened = false;
+    final unsent = state.movements.any((m) => m.payout?.offer == 'unsent');
     final again = await askPayoutFixes(_bridge, null, opened: opened);
     if (!again || _disposed) return;
-    if (!opened) _justPaidOut = false;
+    if (!opened && !unsent) _justPaidOut = false;
     await load();
   }
 
@@ -1528,6 +1530,8 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
             advanceTo: advanceTo,
           );
         }
+        // An answer that came while it was being recorded is not about it.
+        _justPaidOut = true;
       } else {
         // A pay-in, a safe drop, a correction: never asked what it was for.
         // (Every recordable pay-out takes the branch above: `canRecord`

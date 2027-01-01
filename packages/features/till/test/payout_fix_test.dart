@@ -879,4 +879,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(b.asked, hasLength(asked), reason: 'answered: not asked again');
   });
+
+  // A colleague's change had no answer yet, so the list was asked for while the
+  // pay-out just made here still waited: that answer knows nothing of it, and it
+  // stood without its Fix for as long as the page was open.
+  testWidgets('a pay-out that was still unsent when the server answered gets '
+      'its Fix once it is sent', (tester) async {
+    final b = _Bridge(_words('en'), [_payout()]);
+    await _pump(tester, b, const Size(1194, 834), 'en');
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CashInOutPanel)),
+    );
+    b
+      ..rows = [_row(_payout()), _row(_payout(offer: 'unsent'))]
+      ..answered = [_row(_payout()), _row(_payout(offer: 'unsent'))];
+    final cash = container.read(cashMovementsProvider.notifier)
+      ..setAmount(700)
+      ..setNote('Ice')
+      ..setPayoutType('expense');
+    await cash.record();
+    container.read(drawerTickProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    expect(b.answered, isNull, reason: 'it was asked too early');
+    expect(find.byType(PayoutFixButton), findsOneWidget);
+
+    b
+      ..rows = [_row(_payout()), _row(_payout(offer: 'none'))]
+      ..answered = [_row(_payout()), _row(_payout())];
+    container.read(drawerTickProvider.notifier).bump();
+    await tester.pumpAndSettle();
+    expect(find.byType(PayoutFixButton), findsNWidgets(2));
+  });
 }
