@@ -168,6 +168,7 @@ class _Fake implements MadarBridge {
     final name = invocation.memberName;
     final a = invocation.namedArguments;
     if (name == #tr) return coreWord(a[#key] as String);
+    if (name == #locale) return 'en';
     if (name == #humanMessage) return 'refused';
     if (name == #currentSession) return waiter ? _waiterSession : _session;
     if (name == #refreshTill) {

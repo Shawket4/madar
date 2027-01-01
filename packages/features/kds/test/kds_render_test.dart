@@ -264,6 +264,7 @@ class _FakeBridge implements MadarBridge {
     }
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
+    if (name == #locale) return 'en';
     if (name == #formatTime) return '2:05 PM';
     if (name == #tr) {
       final key = invocation.namedArguments[#key] as String? ?? '';
