@@ -524,6 +524,16 @@ impl Lens {
     }
 }
 
+/// Someone else cancelled it while it was being fixed here.
+fn cancelled_meanwhile(locale: &str, reason: &str) -> String {
+    let reason = reason.trim();
+    if reason.is_empty() {
+        i18n::tr(locale, "cash.fix.cancelled_meanwhile")
+    } else {
+        i18n::tr(locale, "cash.fix.cancelled_meanwhile_why").replace("{reason}", reason)
+    }
+}
+
 fn cancelled_words(locale: &str, reason: &str) -> String {
     let reason = reason.trim();
     if reason.is_empty() {
@@ -934,9 +944,24 @@ impl MadarCore {
                 };
             }
         };
-        attempts::settle(&self.store, K_ATTEMPTS, movement_id);
         let answer: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-        if act.is_some() {
+        // Not the server's answer (a page of the network's, a body cut short):
+        // whether it was booked is not known, as with no answer at all.
+        if !answer["movement"].is_object() && !answer["id"].is_string() {
+            return Err(CoreError::Transient {
+                detail: "the answer to the fix could not be read".into(),
+            });
+        }
+        attempts::settle(&self.store, K_ATTEMPTS, movement_id);
+        // Asked about its cash, and part or all of it has gone another way
+        // since: the answer cannot show the whole.
+        let (now, edit) = (&answer["movement"], &answer["edit"]);
+        let cancelled = answer["cancelled"] == true || edit["action"] == "cancel";
+        let moved = act.is_none()
+            && asked.is_some()
+            && !cancelled
+            && (s(now, "act_id").is_some() || now["cancelled"] == true);
+        if act.is_some() || moved {
             // Its rows are the server's to write: read them now.
             self.pull_soon().await;
             self.store
@@ -944,11 +969,17 @@ impl MadarCore {
         }
         // It is done on the server whatever happens here: a device that can't
         // fold the answer reads it from the feed.
-        else if !answer.is_null() {
+        else {
             let _ = self.fold_payout_fix(till_id, movement_id, &answer);
         }
-        if !crate::ledger::views::till_complete(&self.store, till_id) {
+        if moved || !crate::ledger::views::till_complete(&self.store, till_id) {
             self.refresh_payout_fixes(till_id.to_string(), true).await;
+        }
+        if moved {
+            return Ok(PayoutFixOutcome {
+                done: false,
+                message: i18n::tr(&self.current_locale(), "cash.fix.changed_meanwhile"),
+            });
         }
         // "Fixed" is for a pay-out that stands as it is on the screen: the
         // answer to an act asked again says how it stands now, whoever has
@@ -957,9 +988,9 @@ impl MadarCore {
             stands(&answer, &crate::giveback::cash_name(&self.store))
         }) {
             let locale = self.current_locale();
-            let other = if answer["cancelled"] == true {
-                let reason = s(&answer, "cancel_reason").unwrap_or("");
-                Some(cancelled_words(&locale, reason))
+            let other = if cancelled {
+                let reason = s(&answer, "cancel_reason").or(s(edit, "reason"));
+                Some(cancelled_meanwhile(&locale, reason.unwrap_or("")))
             } else if asked.is_some_and(|a| !self.as_asked(&a.want, &now)) {
                 let words = self.payout_words(&now);
                 Some(i18n::tr(&locale, "cash.fix.stands").replace("{pay_out}", &words))

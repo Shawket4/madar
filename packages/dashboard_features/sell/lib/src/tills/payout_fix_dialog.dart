@@ -150,7 +150,17 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
     };
     setState(() => _busy = true);
     try {
-      final ({int amount, String note, String? type, bool cancelled}) now;
+      final ({
+        int amount,
+        String note,
+        String? type,
+        String? item,
+        bool cancelled,
+      })
+      now;
+      // Part of it, or all of it, went another way since: this answer is only
+      // about its cash.
+      var moved = false;
       if (_p.actId case final whole?) {
         final out = await tills.fixPayOutAct(
           tillId: _p.tillId,
@@ -167,6 +177,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
           amount: out.amount,
           note: out.note,
           type: out.payoutType,
+          item: out.payoutItemId,
           cancelled: out.cancelled,
         );
       } else {
@@ -187,19 +198,31 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
           amount: out.movement.amount.abs(),
           note: out.movement.note,
           type: out.movement.payoutType,
-          cancelled:
-              out.edit.action == 'cancel' || (out.movement.cancelled ?? false),
+          item: out.movement.payoutItemId,
+          cancelled: out.edit.action == 'cancel',
         );
+        moved =
+            !now.cancelled &&
+            (out.movement.actId != null || (out.movement.cancelled ?? false));
       }
       _keys.settle(act);
       refresh();
       if (!mounted) return;
       final cancels = changes.containsKey('cancel_reason');
+      final typeAsked = changes.containsKey('payout_type') ? type : _p.type;
+      // Another type than a stock purchase clears the item by itself.
+      final itemAsked = typeAsked != payoutStockPurchase
+          ? null
+          : changes.containsKey('payout_item_id')
+          ? changes['payout_item_id']
+          : _p.itemId;
       final asAsked = cancels
           ? now.cancelled
-          : !now.cancelled &&
+          : !moved &&
+                !now.cancelled &&
                 now.amount == (changes['amount'] ?? _p.amount) &&
                 now.note.trim() == '${changes['note'] ?? _p.note}'.trim() &&
+                now.item == itemAsked &&
                 now.type ==
                     (changes.containsKey('payout_type') ? type : _p.type);
       if (asAsked) {
@@ -207,7 +230,9 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
       } else {
         DashToast.error(
           context,
-          now.cancelled
+          moved
+              ? t('tills.changedMeanwhile')
+              : now.cancelled
               ? t('tills.cancelledMeanwhile')
               : t(
                   'tills.answerOther',

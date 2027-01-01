@@ -809,8 +809,8 @@ class FakeMoneyBack {
   List<(VoidableLineView, int)> lines;
 
   /// The sale's total and tip, and how they were paid.
-  final int totalMinor;
-  final int tipMinor;
+  int totalMinor;
+  int tipMinor;
   final List<MoneyLeg> paid;
 
   /// Why only the whole sale can be voided, or null.

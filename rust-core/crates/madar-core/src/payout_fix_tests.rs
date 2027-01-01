@@ -194,6 +194,13 @@ impl Till {
             .unwrap();
     }
 
+    /// How often the server was asked which pay-outs can be fixed.
+    fn lists(&self) -> usize {
+        let all = self.stub.requests("/tills/");
+        let asks = |p: &str| p.ends_with("/cash-movements") || p.ends_with("/report");
+        all.iter().filter(|r| asks(&r.path)).count()
+    }
+
     fn sent_fixes(&self) -> Vec<Value> {
         self.stub
             .requests(&format!("/tills/{}/cash-movements/{PAID}/fix", self.till))
@@ -563,6 +570,87 @@ async fn what_stands_is_said_when_it_is_not_what_was_asked() {
         assert!(!out.done, "{out:?}");
         assert!(out.message.contains(words), "{out:?}");
         assert!(out.message.contains("70.00") && out.message.contains("60.00"), "{out:?}");
+    }
+}
+
+/// A 200 that is not the server's answer (a proxy's page, a body cut short)
+/// says nothing of the books: never "fixed", and Save again is the same act.
+#[tokio::test]
+async fn an_answer_that_cannot_be_read_is_no_answer() {
+    let t = till_with_a_pay_out("en").await;
+    t.by_ways(1_000, 5_000);
+    let seen = split(1_000, 5_000, "taxi");
+    let want = split(1_000, 6_000, "taxi");
+    t.server.lock().unwrap().fixes = vec![
+        Some((200, json!("a page of the network's"))),
+        act_now(1_000, 6_000, "taxi"),
+    ];
+    assert!(t.fix(&seen, want.clone()).await.is_err());
+    assert!(t.fix(&seen, want).await.unwrap().done);
+    let sent = t.every_fix();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["client_ref"], sent[1]["client_ref"]);
+}
+
+/// A cash pay-out fixed to 100 with the answer lost, and worked on by someone
+/// else before Save is pressed again: the server's answers, case by case, as its
+/// own test has them (`a_fix_sent_again_says_what_stands_now`).
+#[tokio::test]
+async fn a_cash_fix_sent_again_says_what_a_colleague_made_of_it() {
+    // The movement that stands: (amount, cancelled, act), the edit's action, and
+    // what is said; `None`: fixed.
+    let gone = ("in the meantime: Never bought", "في هذه الأثناء: Never bought");
+    let other = ("was changed in the meantime", "تم تغيير هذا السحب");
+    let cases = [
+        ("nobody else", -10_000, false, None, "fix", None),
+        ("fixed", -15_000, false, None, "fix", Some(("now stands at", "مسجّل الآن"))),
+        ("cancelled", -10_000, true, None, "cancel", Some(gone)),
+        ("half by card", -7_000, false, Some(ACT), "fix", Some(other)),
+        ("as much in cash, more by card", -10_000, false, Some(ACT), "fix", Some(other)),
+        ("all by card", -5_000, true, None, "fix", Some(other)),
+    ];
+    for (case, amount, cancelled, by_act, action, said) in cases {
+        for ar in [false, true] {
+            let t = till_with_a_pay_out(if ar { "ar" } else { "en" }).await;
+            t.ask(vec![t.new_line(true, true)]).await;
+            let seen = t.only().await.fields;
+            let want = PayoutFields {
+                amount_minor: 10_000,
+                ..seen.clone()
+            };
+            let id = if case == "all by card" { PAID } else { RIGHT };
+            let mut now = movement(id, &t.till, amount, "pay_out", "taxi");
+            if cancelled {
+                now["cancelled"] = json!(true);
+            }
+            if let Some(act) = by_act {
+                now["act_id"] = json!(act);
+            }
+            let mut undo = movement(UNDO, &t.till, 5_000, "correction", "taxi");
+            undo["corrects_id"] = json!(PAID);
+            let mut edit = json!({ "action": action });
+            if action == "cancel" {
+                edit["reason"] = json!("Never bought");
+            }
+            t.server.lock().unwrap().fixes = vec![
+                None,
+                Some((200, json!({ "movement": now, "reversal": undo, "edit": edit }))),
+            ];
+            assert!(t.fix(&seen, want.clone()).await.is_err(), "{case}");
+            let reads = t.lists();
+            let out = t.fix(&seen, want).await.unwrap();
+            let sent = t.every_fix();
+            assert_eq!(sent[0]["client_ref"], sent[1]["client_ref"], "{case}");
+            assert_eq!(out.done, said.is_none(), "{case}: {out:?}");
+            if let Some((en, in_ar)) = said {
+                let words = if ar { in_ar } else { en };
+                assert!(out.message.contains(words), "{case}: {out:?}");
+            }
+            if said == Some(other) {
+                assert!(!out.message.contains(".00"), "{case}: no amount, {out:?}");
+                assert!(t.lists() > reads, "{case}: the list is read again");
+            }
+        }
     }
 }
 

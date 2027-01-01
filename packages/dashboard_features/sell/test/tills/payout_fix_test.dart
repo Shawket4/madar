@@ -219,6 +219,62 @@ void main() {
     await h.flushTimers();
   });
 
+  // A colleague gave part of it, or all of it, another way: this answer does
+  // not show the whole.
+  for (final arabic in [false, true]) {
+    for (final (what, now) in [
+      ('half by card', {'amount': -7000, 'act_id': 'act-9'}),
+      ('as much in cash, more by card', {'act_id': 'act-9'}),
+      ('all by card', {'cancelled': true}),
+    ]) {
+      testWidgets('$what since: changed in the meantime, arabic $arabic', (
+        tester,
+      ) async {
+        final s = tillsServer();
+        final milk = _milk(s.db);
+        s.server.on(
+          'POST',
+          _fixRoute,
+          (req) => MockResponse.ok(_fixed({...milk, 'note': 'New', ...now})),
+        );
+        final h = await _report(tester, s: s, arabic: arabic);
+        await _open(h, milk['id']! as String);
+        await h.enterText(find.byKey(const ValueKey('payout-fix-note')), 'New');
+        final reads = h.server.callsTo(tillReport).length;
+        await h.tap(_in(find.text(h.t('common.save'))));
+        expect(find.text(h.t('tills.changedMeanwhile')), findsOneWidget);
+        expect(find.text(h.t('tills.fix.saved')), findsNothing);
+        expect(find.byType(PayoutFixDialog), findsNothing);
+        expect(h.server.callsTo(tillReport).length, greaterThan(reads));
+        await h.flushTimers();
+      });
+    }
+  }
+
+  for (final (what, now) in [
+    ('type', {'payout_type': 'expense'}),
+    ('item', {'payout_item_id': 'another', 'payout_item_name': 'Ice'}),
+  ]) {
+    testWidgets('"fixed" is not said when the $what came back another', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      final milk = _milk(s.db);
+      s.server.on(
+        'POST',
+        _fixRoute,
+        (req) => MockResponse.ok(_fixed({...milk, 'note': 'New', ...now})),
+      );
+      final h = await _report(tester, s: s);
+      await _open(h, milk['id']! as String);
+      await h.enterText(find.byKey(const ValueKey('payout-fix-note')), 'New');
+      await h.tap(_in(find.text(h.t('common.save'))));
+      expect(find.text('Pay-out fixed'), findsNothing);
+      expect(find.textContaining("isn't what you entered"), findsOneWidget);
+      await h.flushTimers();
+    });
+  }
+
   testWidgets('cancelled by a colleague meanwhile: said, and not as if this '
       'press had done it', (tester) async {
     final s = tillsServer();
@@ -226,8 +282,9 @@ void main() {
     s.server.on(
       'POST',
       _fixRoute,
-      (req) =>
-          MockResponse.ok(_fixed({...milk, 'note': 'New', 'cancelled': true})),
+      (req) => MockResponse.ok(
+        _fixed({...milk, 'note': 'New', 'cancelled': true}, action: 'cancel'),
+      ),
     );
     final h = await _report(tester, s: s);
     await _open(h, milk['id']! as String);

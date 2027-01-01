@@ -3689,6 +3689,7 @@
  "tills.answerLostCancel": "No answer came, so this may already be cancelled. Press the button again: that's safe. Or close this and check the list.",
  "tills.answerOther": "What is saved isn't what you entered here. It now stands at {{amount}}. Check the list.",
  "tills.cancelledMeanwhile": "This pay-out was cancelled in the meantime. Check the list.",
+ "tills.changedMeanwhile": "This pay-out was changed in the meantime. Check the list.",
  "insights.pickOrg": "Select an organization to see menu profitability",
  "insights.repricing.error": "Couldn't load repricing suggestions",
  "insights.repricing.coverage": "Target {{target}} · {{costed}} of {{total}} priced items have full cost",

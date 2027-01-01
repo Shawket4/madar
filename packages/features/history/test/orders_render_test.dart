@@ -2298,6 +2298,7 @@ void main() {
         matching: find.byType(MadarHeaderAction),
       );
       await tester.ensureVisible(x);
+      expect(tester.widget<MadarHeaderAction>(x).enabled, isFalse);
       await tester.tap(x);
       await _frames(tester);
       expect(send, findsOneWidget);
@@ -2729,6 +2730,61 @@ void main() {
       });
     }
 
+    // The one way a button that named items comes to name the sale: said, and
+    // only a press on the new words sends it.
+    for (final arabic in [false, true]) {
+      testWidgets('the rest went elsewhere: what was picked is now the whole '
+          'sale, arabic $arabic', (tester) async {
+        final w = arabic ? _ar : _en;
+        final bridge = await open(
+          tester,
+          arabic: arabic,
+          then: keepOne,
+          set: (b) => b.money
+            ..tipMinor = 500
+            ..refuse = changed,
+        );
+        final (latte, share) = bridge.money.lines.first;
+        final (cake, cakeShare) = bridge.money.lines.last;
+        VoidableLineView left(VoidableLineView l, int qty) => VoidableLineView(
+          orderItemId: l.orderItemId,
+          name: l.name,
+          soldQty: l.soldQty,
+          leftQty: qty,
+        );
+        bridge.money
+          ..lines = [(left(latte, 1), share), (left(cake, 0), cakeShare)]
+          ..totalMinor = 6500;
+        final slow = bridge.money.dueAnswer = Completer<void>();
+        await press(tester, arabic: arabic);
+        expect(bridge.money.voids.single[#lines], oneLatte);
+        expect(label(tester), w['history.void_sale']);
+        expect(find.text(w['giveback.now_whole']!), findsOneWidget);
+        // Not before its amount is known, and not by the press before.
+        await tester.tap(confirm());
+        await _frames(tester);
+        slow.complete();
+        await _frames(tester);
+        expect(bridge.money.voids, hasLength(1));
+        expect(
+          tester
+              .widget<MadarSummaryLine>(find.byKey(const ValueKey('void.due')))
+              .minor,
+          7000,
+        );
+        // A note written meanwhile does not take the reason away.
+        await note(tester);
+        expect(find.text(w['giveback.now_whole']!), findsOneWidget);
+        _uncut(tester);
+        await tester.tap(confirm());
+        await _frames(tester);
+        expect(bridge.money.voids, hasLength(2));
+        final v = bridge.money.voids.last;
+        expect(v[#lines], isNull);
+        expect(v[#legs], const [MoneyLeg(method: 'cash', amountMinor: 7000)]);
+      });
+    }
+
     testWidgets('all of it is gone: said, and nothing more goes out', (
       tester,
     ) async {
@@ -2789,6 +2845,7 @@ void main() {
           matching: find.byType(MadarHeaderAction),
         );
         await tester.ensureVisible(x);
+        expect(tester.widget<MadarHeaderAction>(x).enabled, isFalse);
         await tester.tap(x);
         await _frames(tester);
         expect(confirm(), findsOneWidget);

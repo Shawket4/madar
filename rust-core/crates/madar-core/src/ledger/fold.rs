@@ -78,20 +78,36 @@ pub(crate) fn told_first_rows(ty: &str) -> String {
 }
 
 /// [`told_first`] for every row, when the app starts: an older till settled the
-/// queue row and left the server's version aside. Returns how many there were.
-pub(crate) fn settle_told(conn: &Connection) -> CoreResult<usize> {
-    let mut n = 0;
+/// queue row and left the server's version aside. Each row by itself: one that
+/// fails stays as it was and the others go on. Returns how many were put in
+/// place and how many were left.
+pub(crate) fn settle_told(conn: &Connection) -> CoreResult<(usize, usize)> {
+    let (mut done, mut left) = (0, 0);
     for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
         let keys = conn
             .prepare(&told_first_rows(ty))?
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
         for key in &keys {
-            told_first(conn, ty, key)?;
+            conn.execute_batch("SAVEPOINT told")?;
+            let named = told_first(conn, ty, key).and_then(|()| {
+                let (table, kcol) = super::table_of(ty).unwrap();
+                Ok(conn.query_row(
+                    &format!("SELECT server_id IS NOT NULL FROM {table} WHERE {kcol}=?1"),
+                    [key],
+                    |r| r.get::<_, bool>(0),
+                )?)
+            });
+            if matches!(named, Ok(true)) {
+                done += 1;
+            } else {
+                left += 1;
+                conn.execute_batch("ROLLBACK TO told")?;
+            }
+            conn.execute_batch("RELEASE told")?;
         }
-        n += keys.len();
     }
-    Ok(n)
+    Ok((done, left))
 }
 
 /// The sale `order_id` as the server says it stands now, unless an act on it

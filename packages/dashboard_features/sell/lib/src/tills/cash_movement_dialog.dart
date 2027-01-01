@@ -131,7 +131,10 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
       _keys.settle(act);
       refresh();
       if (!mounted) return;
-      if (saved.amount == body.amount && saved.note.trim() == body.note) {
+      if (saved.amount == body.amount &&
+          saved.note.trim() == body.note &&
+          saved.payoutType == body.payoutType?.value &&
+          saved.payoutItemId == body.payoutItemId) {
         DashToast.success(context, t('tills.cashRecorded'));
       } else {
         DashToast.error(

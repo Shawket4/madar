@@ -578,6 +578,33 @@ void main() {
       },
     );
 
+    testWidgets('recorded is not said when the type came back another', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      const road = '/tills/{tillId}/cash-movements';
+      s.server.on('POST', road, (req) {
+        final movement = {
+          ...s.db[TillTables.movements].rows.first,
+          ...req.body! as Map<String, Object?>,
+          'payout_type': 'owner_withdrawal',
+        };
+        return MockResponse.created(movement);
+      });
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '100');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Ice');
+      await h.tap(inSurface(find.text('Expense')));
+      await h.tap(inSurface(find.text('Save')));
+      expect(find.text('Cash movement recorded'), findsNothing);
+      expect(find.textContaining("isn't what you entered"), findsOneWidget);
+      await h.flushTimers();
+    });
+
     testWidgets('a lost answer says what to do; a refusal lets the form be '
         'changed again', (tester) async {
       final s = tillsServer();

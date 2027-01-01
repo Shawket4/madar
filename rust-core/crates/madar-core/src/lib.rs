@@ -821,6 +821,14 @@ impl MadarCore {
         // whose cart is gone (see `heal_queue`). Local, idempotent, and before
         // anything reads the strip or a close preflight.
         core.heal_queue();
+        match core.store.told_at_start() {
+            Some((0, 0)) => {}
+            Some((done, left)) => core.push_diag(
+                if left == 0 { "info" } else { "warn" },
+                format!("acts the server already had: {done} put in place, {left} left"),
+            ),
+            None => core.push_diag("warn", "acts the server already had: not checked"),
+        }
         Ok(core)
     }
 

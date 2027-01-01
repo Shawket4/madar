@@ -102233,6 +102233,14 @@
           "created_at"
         ],
         "properties": {
+          "act_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The cash part of a pay-out by several ways (`…/pay-outs`), which this\nis the act of. Sent only then."
+          },
           "amount": {
             "type": "integer",
             "format": "int64"

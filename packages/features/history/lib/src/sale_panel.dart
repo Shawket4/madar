@@ -939,6 +939,7 @@ class _VoidFormState {
     this.unread = false,
     this.picked = const {},
     this.lost = false,
+    this.nowWhole = false,
     this.due,
     this.shown,
     this.stuck = false,
@@ -964,6 +965,10 @@ class _VoidFormState {
   /// Nothing the person picked is left on the sale: that is no item, never all
   /// that is left of it.
   final bool lost;
+
+  /// The items the person left on the sale are gone from it: the ones they
+  /// picked have become the whole sale.
+  final bool nowWhole;
 
   /// What [picked] gives back; null while it is worked out.
   final VoidDueView? due;
@@ -1012,6 +1017,7 @@ class _VoidFormState {
     bool? unread,
     Map<String, int>? picked,
     bool? lost,
+    bool? nowWhole,
     VoidDueView? Function()? due,
     bool? stuck,
   }) {
@@ -1024,6 +1030,7 @@ class _VoidFormState {
       unread: unread ?? this.unread,
       picked: picked ?? this.picked,
       lost: lost ?? this.lost,
+      nowWhole: nowWhole ?? this.nowWhole,
       due: next,
       shown: next ?? shown,
       stuck: stuck ?? this.stuck,
@@ -1080,14 +1087,16 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
           l.orderItemId: qty,
     };
     final lost = !whole && picked.isEmpty;
-    state = state.copyWith(
-      sheet: sheet,
-      picked: picked,
-      lost: lost,
+    final next = state.copyWith(sheet: sheet, picked: picked, lost: lost);
+    final nowWhole = !whole && next.all;
+    state = next.copyWith(
+      nowWhole: nowWhole || next.nowWhole && next.all,
       error: sheet.nothingLeft
           ? const UiText.key('giveback.nothing_left')
           : lost && had.isNotEmpty
           ? const UiText.key('giveback.picks_gone')
+          : nowWhole
+          ? const UiText.key('giveback.now_whole')
           : error,
       due: () => null,
       stuck: false,
@@ -1113,6 +1122,7 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
     state = state.copyWith(
       picked: picked,
       lost: false,
+      nowWhole: false,
       error: null,
       due: () => null,
       stuck: false,
@@ -1852,9 +1862,8 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
                 MadarHeaderAction(
                   glyph: MadarGlyph.close,
                   tooltip: t('common.close'),
-                  onTap: _busy
-                      ? () {}
-                      : () => Navigator.of(context).maybePop(false),
+                  enabled: !_busy,
+                  onTap: () => Navigator.of(context).maybePop(false),
                 ),
               ],
             ),
@@ -2130,6 +2139,9 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
         Text(
           key: const ValueKey('void.hint'),
           t(switch (form.units) {
+            // Said above the buttons until the sheet is touched, then here.
+            null when form.nowWhole && form.error == null =>
+              'giveback.now_whole',
             null => 'void.all_picked',
             0 => 'void.none_picked',
             _ => 'void.some_picked',
@@ -2225,9 +2237,8 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
                 MadarHeaderAction(
                   glyph: MadarGlyph.close,
                   tooltip: t('common.close'),
-                  onTap: form.busy
-                      ? () {}
-                      : () => Navigator.of(context).maybePop(false),
+                  enabled: !form.busy,
+                  onTap: () => Navigator.of(context).maybePop(false),
                 ),
               ],
             ),

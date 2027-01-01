@@ -477,6 +477,9 @@ fn en(key: &str) -> Option<&'static str> {
         "cash.fix.cancelled" => "Pay-out cancelled",
         "cash.fix.was_cancelled" => "Cancelled: {reason}",
         "cash.fix.was_cancelled_plain" => "Cancelled",
+        "cash.fix.cancelled_meanwhile" => "This pay-out was cancelled in the meantime. Check the list.",
+        "cash.fix.cancelled_meanwhile_why" => "This pay-out was cancelled in the meantime: {reason}. Check the list.",
+        "cash.fix.changed_meanwhile" => "This pay-out was changed in the meantime. Check the list.",
         "cash.fix.was_replaced" => "Fixed: a newer pay-out stands for it",
         "cash.fix.was_corrected" => "Corrected",
         "cash.fix.history" => "History",
@@ -2126,6 +2129,7 @@ fn en(key: &str) -> Option<&'static str> {
         "giveback.line_gone" => "Some of these were already voided or refunded: {left} left. Check the items again.",
         "giveback.nothing_left" => "Nothing is left on this sale to void.",
         "giveback.picks_gone" => "What you picked was already voided or refunded. Pick again from what is left.",
+        "giveback.now_whole" => "The other items are already gone, so this is now the whole sale.",
         "giveback.whole_only" => "This sale is still waiting to be sent, so only the whole sale can be voided for now.",
         "giveback.done_otherwise" => {
             "This was already done here with other figures. Check what was recorded before you give any money."
@@ -3996,6 +4000,9 @@ fn ar(key: &str) -> Option<&'static str> {
         "cash.fix.cancelled" => "تم إلغاء السحب",
         "cash.fix.was_cancelled" => "ملغى: {reason}",
         "cash.fix.was_cancelled_plain" => "ملغى",
+        "cash.fix.cancelled_meanwhile" => "تم إلغاء هذا السحب في هذه الأثناء. راجع القائمة.",
+        "cash.fix.cancelled_meanwhile_why" => "تم إلغاء هذا السحب في هذه الأثناء: {reason}. راجع القائمة.",
+        "cash.fix.changed_meanwhile" => "تم تغيير هذا السحب في هذه الأثناء. راجع القائمة.",
         "cash.fix.was_replaced" => "صُحّح: يحل محله سحب أحدث",
         "cash.fix.was_corrected" => "صُحّح",
         "cash.fix.history" => "السجل",
@@ -5644,6 +5651,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "giveback.line_gone" => "جزء من الأصناف دي اتلغى أو رجعت فلوسه قبل كده، والباقي {left}. راجع الأصناف تاني.",
         "giveback.nothing_left" => "مفيش حاجة باقية في البيعة دي تتلغي.",
         "giveback.picks_gone" => "اللي اخترته اتلغى أو رجعت فلوسه قبل كده. اختار تاني من الباقي.",
+        "giveback.now_whole" => "باقي الأصناف خلاص مش في البيعة، فده بقى البيعة كلها.",
         "giveback.whole_only" => "البيعة دي لسه مستنية تتبعت، فدلوقتي ينفع تتلغي كلها بس.",
         "giveback.done_otherwise" => {
             "العملية دي اتسجلت هنا قبل كده بأرقام تانية. راجع اللي اتسجل قبل ما تدي أي فلوس."

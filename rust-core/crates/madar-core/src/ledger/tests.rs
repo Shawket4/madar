@@ -1779,10 +1779,10 @@ fn the_repair_at_start_does_not_read_the_months_of_sales() {
             shadow(tx, T_ORDER, "mine", &cash_sale("mine", 3000), 7)?;
             tx.execute("UPDATE ledger_orders SET server_id=NULL WHERE okey='mine'", [])?;
             let t = std::time::Instant::now();
-            assert_eq!(fold::settle_told(tx)?, 1);
+            assert_eq!(fold::settle_told(tx)?, (1, 0));
             let took = t.elapsed();
             let t = std::time::Instant::now();
-            assert_eq!(fold::settle_told(tx)?, 0);
+            assert_eq!(fold::settle_told(tx)?, (0, 0));
             Ok((took, t.elapsed()))
         })
         .unwrap();
@@ -1801,4 +1801,52 @@ fn the_repair_at_start_does_not_read_the_months_of_sales() {
         })
         .unwrap();
     assert!(took.as_millis() < 250, "{took:?}");
+}
+
+/// One row that will not be put in place keeps none of the others waiting, and
+/// the diagnostics say how many.
+#[test]
+fn the_repair_at_start_goes_on_past_a_row_that_fails() {
+    let dir = std::env::temp_dir().join(format!("madar-aside-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("till.db").to_str().unwrap().to_string();
+    let row = |key: &str| {
+        json!({ "client_ref": key, "till_id": TILL, "amount": -5000, "kind": "pay_out",
+                "note": "ice", "created_at": "2026-12-30T10:00:00Z" })
+    };
+    let store = Store::open(&path).unwrap();
+    store
+        .with_tx(|tx| {
+            for (n, key) in ["pay-1", "pay-2", "pay-3"].into_iter().enumerate() {
+                let mut there = row(key);
+                there["id"] = json!(format!("server-{key}"));
+                write_row(tx, T_CASH, key, &row(key), Origin::Local, None)?;
+                shadow(tx, T_CASH, key, &there, 10 + n as i64)?;
+            }
+            tx.execute_batch(
+                "CREATE TRIGGER broken BEFORE UPDATE ON ledger_cash WHEN OLD.ckey='pay-2'
+                 BEGIN SELECT RAISE(ABORT, 'broken'); END;",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    drop(store);
+    let core = crate::MadarCore::new(crate::MadarConfig {
+        db_path: path,
+        ..crate::MadarConfig::from_env()
+    })
+    .unwrap();
+    let named: Vec<Option<String>> = core
+        .store
+        .with_conn(|c| {
+            let mut q = c.prepare("SELECT server_id FROM ledger_cash ORDER BY ckey")?;
+            let rows = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok(rows)
+        })
+        .unwrap();
+    assert_eq!(named, [Some("server-pay-1".into()), None, Some("server-pay-3".into())]);
+    let said: Vec<String> = core.recent_logs().into_iter().map(|l| l.message).collect();
+    assert!(said.iter().any(|m| m.contains("2 put in place, 1 left")), "{said:?}");
+    drop(core);
+    let _ = std::fs::remove_dir_all(&dir);
 }

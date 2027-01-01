@@ -3821,6 +3821,7 @@
  "tills.answerLostCancel": "لم يصل أي رد، لذلك قد يكون السحب ملغى بالفعل. اضغط الزر مرة أخرى: هذا آمن. أو أغلق هذه النافذة وراجع القائمة.",
  "tills.answerOther": "المحفوظ ليس ما أدخلته هنا. المسجّل الآن {{amount}}. راجع القائمة.",
  "tills.cancelledMeanwhile": "تم إلغاء هذا السحب في هذه الأثناء. راجع القائمة.",
+ "tills.changedMeanwhile": "تم تغيير هذا السحب في هذه الأثناء. راجع القائمة.",
  "insights.pickOrg": "اختر مؤسسة لعرض ربحية القائمة",
  "insights.repricing.error": "تعذّر تحميل اقتراحات التسعير",
  "insights.repricing.coverage": "الهدف {{target}} · {{costed}} من {{total}} صنف مُسعّر له تكلفة كاملة",

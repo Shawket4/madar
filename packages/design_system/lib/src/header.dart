@@ -184,7 +184,11 @@ class MadarHeaderAction extends StatelessWidget {
     this.icon,
     this.tint,
     this.tooltip,
+    this.enabled = true,
   }) : assert(glyph != null || icon != null, 'an action needs a glyph');
+
+  /// Greyed and dead while off.
+  final bool enabled;
 
   final MadarGlyph? glyph;
 
@@ -204,5 +208,6 @@ class MadarHeaderAction extends StatelessWidget {
     onTap: onTap,
     tint: tint,
     semanticLabel: tooltip,
+    enabled: enabled,
   );
 }
