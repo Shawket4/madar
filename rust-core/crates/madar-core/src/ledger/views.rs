@@ -683,6 +683,7 @@ pub(crate) fn till_refunds(store: &Store, till_id: &str) -> CoreResult<TillRefun
 /// read of its till: that brings the sale without its refunds.
 pub(crate) fn order_refunds(store: &Store, order_id: &str) -> CoreResult<Option<OrderRefundsView>> {
     store.with_conn(|c| {
+        let order_id = &super::sale_name(c, order_id)?;
         let row: Option<(String, Option<String>, String)> = c
             .query_row(
                 "SELECT okey, server_id, raw FROM ledger_orders WHERE (server_id=?1 OR okey=?1)
@@ -743,6 +744,7 @@ pub(crate) fn order_full(
     type Row = (Option<String>, String);
     let (detail, row, voided): (Option<String>, Option<Row>, bool) =
         store.with_conn(|c| {
+            let order_id = &super::sale_name(c, order_id)?;
             let detail = c
                 .query_row(
                     "SELECT raw FROM order_details WHERE order_id=?1",

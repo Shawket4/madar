@@ -290,15 +290,36 @@ pub(crate) fn stored_meta(conn: &Connection, ty: &str, key: &str) -> CoreResult<
         .optional()?)
 }
 
-/// The key of the order row a server order id (or a client key) names.
+/// The key of the order row a server order id (or a client key) names, or the
+/// id the device that opened the bill gave it.
 pub(crate) fn order_key_for(conn: &Connection, id_or_key: &str) -> CoreResult<Option<String>> {
-    Ok(conn
+    let named = conn
         .query_row(
             "SELECT okey FROM ledger_orders WHERE okey=?1 OR server_id=?1 LIMIT 1",
             [id_or_key],
             |r| r.get(0),
         )
+        .optional()?;
+    if named.is_some() {
+        return Ok(named);
+    }
+    Ok(conn
+        .query_row(
+            "SELECT o.okey FROM id_map m JOIN ledger_orders o ON o.okey=m.server_id
+              WHERE m.entity_type='sale_of_bill' AND m.client_temp_id=?1",
+            [id_or_key],
+            |r| r.get(0),
+        )
         .optional()?)
+}
+
+/// The sale `id` names, by a name its row goes by: its own where that is one.
+pub(crate) fn sale_name(conn: &Connection, id: &str) -> CoreResult<String> {
+    let by_row = "SELECT 1 FROM ledger_orders WHERE okey=?1 OR server_id=?1";
+    if conn.prepare_cached(by_row)?.exists([id])? {
+        return Ok(id.to_string());
+    }
+    Ok(order_key_for(conn, id)?.unwrap_or_else(|| id.to_string()))
 }
 
 /// The one identity rule (OFFLINE_B_DESIGN §7), for EVERY writer: a wire row is
@@ -306,7 +327,7 @@ pub(crate) fn order_key_for(conn: &Connection, id_or_key: &str) -> CoreResult<Op
 /// and refund `client_ref`), else whose `server_id` is its `id`, else (orders)
 /// whose `order_ref` is its `order_ref` (unless both carry client keys and they
 /// differ: two sales sharing a number) or whose key is its `open_ticket_id`
-/// (a settled bill's row is keyed by its ticket). A row first stored under its
+/// or `open_ticket_key` (a settled bill's row is keyed by its ticket). A row first stored under its
 /// server id (a history fetch, a pre-B cache, an ack with no body) is RE-KEYED
 /// to the client key when that key becomes known, and rows that turn out to be
 /// the same sale are merged — never a second row, and never a UNIQUE
@@ -361,6 +382,18 @@ pub(crate) fn resolve_key(
     }
     if let Some(o) = own.as_deref() {
         probe_keys.push(o);
+    }
+    // The sale says what the device that opened the bill called it: where the
+    // shop has a main device, no answer here names the two.
+    let opened_as = ticket.and_then(|t| s(v, "open_ticket_key").filter(|o| *o != t));
+    if let (Some(o), Some(t)) = (opened_as, ticket) {
+        probe_keys.push(o);
+        // Another till may say it by that name later.
+        conn.prepare_cached(
+            "INSERT INTO id_map(entity_type, client_temp_id, server_id) VALUES('sale_of_bill',?1,?2)
+             ON CONFLICT(entity_type, client_temp_id) DO NOTHING",
+        )?
+        .execute([o, t])?;
     }
     for k in probe_keys {
         if let Some(hit) = conn
@@ -490,7 +523,24 @@ pub(crate) fn resolve_key(
         ),
         params![max_seq, any_acked, server_id, canonical],
     )?;
+    if let Some(own) = opened_as.filter(|o| others.iter().any(|k| k == o)) {
+        bill_has_two_names(conn, own, &canonical)?;
+    }
     Ok(canonical)
+}
+
+/// The sale kept under this device's own id of its bill goes by the server's
+/// from here on: what was given back of it goes along.
+fn bill_has_two_names(conn: &Connection, own: &str, okey: &str) -> CoreResult<()> {
+    conn.execute(
+        "UPDATE ledger_refunds SET order_id=?2 WHERE order_id=?1",
+        params![own, okey],
+    )?;
+    conn.execute(
+        "UPDATE ledger_cash SET raw=json_set(raw,'$.void_of',?2) WHERE json_extract(raw,'$.void_of')=?1",
+        params![own, okey],
+    )?;
+    Ok(())
 }
 
 /// Where a row came from, for [`write_row`].
@@ -658,6 +708,8 @@ pub(crate) fn write_row(
             )?;
         }
         T_REFUND => {
+            // The screen, or the other till, may still have the bill's first name.
+            let sale = sale_name(conn, s(v, "order_id").unwrap_or(""))?;
             exec(conn,
                 "INSERT INTO ledger_refunds(rkey, server_id, order_id, till_id, amount, method, is_cash, issued_at, raw,
                                             srv_raw, srv_seq, origin, acked, local_updated_at)
@@ -670,7 +722,7 @@ pub(crate) fn write_row(
                 params![
                     key,
                     server_id_of(ty, key, v, origin),
-                    s(v, "order_id").unwrap_or(""),
+                    sale,
                     s(v, "till_id").unwrap_or(""),
                     i(v, "amount"),
                     s(v, "method").unwrap_or(""),

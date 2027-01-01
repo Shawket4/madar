@@ -298,6 +298,7 @@ impl MadarCore {
         self.store
             .with_conn(|c| {
                 use rusqlite::OptionalExtension;
+                let order_id = crate::ledger::sale_name(c, order_id)?;
                 Ok(c.query_row(
                     "SELECT server_id FROM ledger_orders WHERE (okey = ?1 OR server_id = ?1) AND server_id IS NOT NULL",
                     [order_id],

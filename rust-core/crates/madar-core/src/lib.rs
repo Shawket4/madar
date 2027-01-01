@@ -2490,20 +2490,7 @@ impl MadarCore {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string();
-                let order_id = self
-                    .store
-                    .with_conn(|c| {
-                        use rusqlite::OptionalExtension;
-                        Ok(c.query_row(
-                            "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL",
-                            [&key],
-                            |r| r.get::<_, String>(0),
-                        )
-                        .optional()?)
-                    })
-                    .ok()
-                    .flatten()
-                    .unwrap_or(key);
+                let order_id = self.order_server_id(&key).unwrap_or(key);
                 (
                     // The attach is a plain overwrite server-side, so a re-flush is safe.
                     serde_json::json!({ "op": "attach_customer", "teller_id": teller_id, "order_id": order_id, "customer_id": cmd.get("customer_id") }),
@@ -2560,18 +2547,7 @@ impl MadarCore {
                 if cmd.request.order_id.flatten().is_none() {
                     if let Some(key) = cmd.request.order_key.flatten().map(|k| k.to_string()) {
                         let server_id = self
-                            .store
-                            .with_conn(|c| {
-                                use rusqlite::OptionalExtension;
-                                Ok(c.query_row(
-                                    "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL",
-                                    [&key],
-                                    |r| r.get::<_, String>(0),
-                                )
-                                .optional()?)
-                            })
-                            .ok()
-                            .flatten()
+                            .order_server_id(&key)
                             .and_then(|id| uuid::Uuid::parse_str(&id).ok());
                         // The row may have been re-keyed to the server's key
                         // when it folded; the bill's server ticket id IS the
@@ -3570,6 +3546,7 @@ impl MadarCore {
         self.store
             .with_conn(|c| {
                 use rusqlite::OptionalExtension;
+                let okey = ledger::sale_name(c, okey)?;
                 Ok(c.query_row(
                     "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL AND server_id<>okey",
                     [okey],
@@ -13628,18 +13605,19 @@ impl MadarCore {
     fn refunded_on(&self, order_id: &str) -> Result<i64, CoreError> {
         self.store.with_conn(|c| {
             use rusqlite::OptionalExtension;
+            let order_id = ledger::sale_name(c, order_id)?;
             let server_id: Option<String> = c
                 .query_row(
                     "SELECT server_id FROM ledger_orders WHERE (okey=?1 OR server_id=?1) \
                        AND server_id IS NOT NULL LIMIT 1",
-                    [order_id],
+                    [&order_id],
                     |r| r.get(0),
                 )
                 .optional()?;
-            let sid = server_id.unwrap_or_else(|| order_id.to_string());
+            let sid = server_id.unwrap_or_else(|| order_id.clone());
             Ok(c.query_row(
                 "SELECT COALESCE(SUM(amount), 0) FROM ledger_refunds WHERE order_id IN (?1, ?2)",
-                [order_id, sid.as_str()],
+                [&order_id, &sid],
                 |r| r.get::<_, i64>(0),
             )?)
         })

@@ -280,6 +280,15 @@ pub(crate) fn commit_order(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Co
     )?;
     let seq = queue_money(tx, op)?;
     let key = op.entity_id.as_deref().expect("create_order names its row");
+    // A bill by the name its own till gave it, heard of after its sale came by
+    // the server's.
+    if let Some(there) = super::order_key_for(tx, key)?.filter(|k| k != key) {
+        tx.execute(
+            "UPDATE outbox SET entity_id=?1 WHERE seq=?2",
+            params![there, seq],
+        )?;
+        return Ok(seq);
+    }
     if stored(tx, T_ORDER, key)?.is_none_or(|s| again && s.origin == "local" && !s.acked) {
         write_row(tx, T_ORDER, key, row, Origin::Local, None)?;
     }

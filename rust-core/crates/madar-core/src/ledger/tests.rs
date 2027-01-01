@@ -1084,6 +1084,37 @@ fn an_ack_without_a_body_and_a_list_read_count_the_sale_once() {
     }
 }
 
+/// A bill paid under this till's own id before the server's was known here. With
+/// a main device in the shop no answer to its fire names the two: the sale says
+/// itself which bill it was. It counted twice in the drawer, for good.
+#[test]
+fn a_bill_paid_before_it_had_the_servers_id_is_one_sale() {
+    for feed_first in [false, true] {
+        let store = Store::open("").unwrap();
+        open_till(&store, 0);
+        sell(&store, "mine", 700);
+        let mut theirs = server_order("srv-1", Some("bill"), 700);
+        theirs["open_ticket_id"] = json!("bill");
+        theirs["open_ticket_key"] = json!("mine");
+        let feed = || feed_full(&store, &[(T_ORDER, theirs.clone(), 80)]).unwrap();
+        if feed_first {
+            feed();
+            ack(&store, "mine", None);
+        } else {
+            ack(&store, "mine", None);
+            feed();
+        }
+        assert_eq!(order_rows(&store), 1, "feed first: {feed_first}");
+        assert_eq!(expected(&store), 700, "feed first: {feed_first}");
+        // Another bill of the same money stays its own sale.
+        let mut other = server_order("srv-2", Some("bill-2"), 700);
+        other["open_ticket_id"] = json!("bill-2");
+        other["open_ticket_key"] = json!("not here");
+        feed_full(&store, &[(T_ORDER, other, 81)]).unwrap();
+        assert_eq!(order_rows(&store), 2);
+    }
+}
+
 /// A past till's list brings its sales without their refunds: what went back
 /// on one is then not known here (the server is asked), never "nothing". A
 /// sale the feed brought, or one rung here, is known.

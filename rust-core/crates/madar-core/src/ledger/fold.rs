@@ -83,6 +83,11 @@ pub(crate) fn told_first_rows(ty: &str) -> String {
 /// place and how many were left.
 pub(crate) fn settle_told(conn: &Connection) -> CoreResult<(usize, usize)> {
     let (mut done, mut left) = (0, 0);
+    conn.execute_batch("SAVEPOINT bills")?;
+    if join_bills(conn).is_err() {
+        conn.execute_batch("ROLLBACK TO bills")?;
+    }
+    conn.execute_batch("RELEASE bills")?;
     for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
         let keys = conn
             .prepare(&told_first_rows(ty))?
@@ -108,6 +113,24 @@ pub(crate) fn settle_told(conn: &Connection) -> CoreResult<(usize, usize)> {
         }
     }
     Ok((done, left))
+}
+
+/// A bill paid with a main device in the shop was kept twice by the version
+/// before: under this device's id of it, and as the server's sale beside it.
+fn join_bills(conn: &Connection) -> CoreResult<()> {
+    let twice = conn
+        .prepare(
+            "SELECT theirs.raw, theirs.okey FROM ledger_orders mine CROSS JOIN ledger_orders theirs
+              WHERE mine.server_id IS NULL AND mine.origin='local' AND theirs.till_id=mine.till_id
+                AND theirs.server_id IS NOT NULL AND json_extract(theirs.raw,'$.open_ticket_key')=mine.okey",
+        )?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (raw, okey) in twice {
+        let key = super::resolve_key(conn, T_ORDER, &serde_json::from_str(&raw)?, &okey)?;
+        super::local::reapply_pending(conn, T_ORDER, &key)?;
+    }
+    Ok(())
 }
 
 /// The sale `order_id` as the server says it stands now, unless an act on it

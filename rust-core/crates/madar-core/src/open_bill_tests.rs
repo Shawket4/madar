@@ -21,6 +21,10 @@ mod refused;
 #[path = "one_bill_tests.rs"]
 mod one_bill;
 
+/// A bill paid before the till knew the server's name for it.
+#[path = "one_sale_tests.rs"]
+mod one_sale;
+
 /// A refused bill whose guest pays.
 #[path = "refused_sale_tests.rs"]
 mod sold_apart;
@@ -102,6 +106,15 @@ impl World {
             .get(any)
             .cloned()
             .unwrap_or_else(|| any.to_string())
+    }
+
+    /// What the device that opened it called a bill.
+    fn key_of(&self, id: &str) -> Option<String> {
+        let bills = self.bill_of.lock().unwrap();
+        bills
+            .iter()
+            .find(|(_, there)| *there == id)
+            .map(|(key, _)| key.clone())
     }
 
     fn lines(env: &Value, round: i32) -> (Vec<Value>, i64) {
@@ -248,7 +261,7 @@ impl World {
                     "payment_legs": [{ "method": req["payment_method"], "amount": total, "is_cash": req["payment_method"] == "Cash" }],
                     "subtotal": total, "tax_amount": 0, "total_amount": total, "discount_amount": 0, "discount_value": 0,
                     "delivery_fee": 0, "service_charge_amount": 0, "amount_tendered": tendered, "change_given": change,
-                    "tip_amount": req["tip_amount"], "idempotency_key": id, "open_ticket_id": id,
+                    "tip_amount": req["tip_amount"], "idempotency_key": id, "open_ticket_id": id, "open_ticket_key": self.key_of(&id),
                     "created_at": kept(&req["settled_at"]), "timezone": "Africa/Cairo", "price_flagged": false,
                     "items": [] });
                 bill["status"] = json!("settled");
