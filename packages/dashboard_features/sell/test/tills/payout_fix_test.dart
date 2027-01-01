@@ -28,8 +28,10 @@ MockRow _milk(MockDb db) => db[TillTables.movements].rows.firstWhere(
 Future<DashHarness> _report(
   WidgetTester tester, {
   ({MockServer server, MockDb db})? s,
+  bool arabic = false,
 }) => pumpTills(
   tester,
+  locale: arabic ? 'ar' : 'en',
   server: s?.server,
   db: s?.db,
   query: 'report=${TillIds.helioMorning}',
@@ -148,6 +150,72 @@ void main() {
     expect(h.server.callsTo(tillReport).length, reads + 1);
     await h.flushTimers();
   });
+
+  for (final ar in [false, true]) {
+    testWidgets('a pay-out that was split says its parts and its whole amount, '
+        'which only a till changes; its type and note change here '
+        '(${ar ? 'Arabic' : 'English'})', (tester) async {
+      const fixAct = '/tills/{tillId}/pay-outs/{actId}/fix';
+      final s = tillsServer();
+      final milk = _milk(s.db)
+        ..addAll({
+          'act_id': 'act-1',
+          'parts': [
+            {'method': 'card', 'amount': -2000},
+          ],
+        });
+      s.server.on(
+        'POST',
+        fixAct,
+        (req) => MockResponse.ok({
+          'id': 'act-1',
+          'till_id': TillIds.helioMorning,
+          'amount': 10500,
+          'cash_amount': 8500,
+          'legs': <Object?>[],
+          'note': 'Milk and sugar',
+          'moved_by': milk['moved_by'],
+          'moved_by_name': milk['moved_by_name'],
+          'created_at': milk['created_at'],
+          'cancelled': false,
+          'fixed': true,
+        }),
+      );
+      final h = await _report(tester, s: s, arabic: ar);
+      await _open(h, milk['id']! as String);
+      final parts = textsOf(
+        tester,
+        find.byKey(const ValueKey('payout-parts')),
+      ).toString();
+      expect(parts, contains('85.00'));
+      expect(parts, contains('20.00'));
+      expect(parts, contains(h.t('payments.card')));
+      expect(
+        find.text(
+          ar
+              ? 'لتغيير المبلغ أو إلغاء السحب، افعل ذلك من جهاز الكاشير. '
+                    'يمكن تغيير النوع والملاحظة هنا.'
+              : 'To change the amount or cancel it, do it on a till. '
+                    'The type and the note can change here.',
+        ),
+        findsOneWidget,
+      );
+      final amount = tester.widget<DashMoneyField>(
+        find.byKey(const ValueKey('payout-fix-amount')),
+      );
+      expect((amount.value, amount.enabled), (10500, false));
+      expect(find.byKey(const ValueKey('payout-cancel-open')), findsNothing);
+      await h.enterText(
+        find.byKey(const ValueKey('payout-fix-note')),
+        'Milk and sugar',
+      );
+      await h.tap(_in(find.text(h.t('common.save'))));
+      final body = h.server.callsTo(fixAct).single.body! as Map;
+      expect(body.keys, unorderedEquals(['note', 'client_ref']));
+      expect(h.server.callsTo(_fixRoute), isEmpty);
+      await h.flushTimers();
+    });
+  }
 
   test('an older server says nothing about fixing: nothing is offered', () {
     const p = PayoutToFix(

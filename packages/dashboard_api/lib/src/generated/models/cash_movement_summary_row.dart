@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CashMovementSummaryRow {
   const CashMovementSummaryRow({
+    this.actId,
     required this.amount,
     this.canFixAmount,
     this.canFixLabels,
@@ -29,6 +30,7 @@ class CashMovementSummaryRow {
   factory CashMovementSummaryRow.fromJson(
     Map<String, Object?> json,
   ) => CashMovementSummaryRow(
+    actId: decStringN(json['act_id'], 'CashMovementSummaryRow.act_id'),
     amount: decInt(json['amount'], 'CashMovementSummaryRow.amount'),
     canFixAmount: decBoolN(
       json['can_fix_amount'],
@@ -79,6 +81,10 @@ class CashMovementSummaryRow {
     replaced: decBoolN(json['replaced'], 'CashMovementSummaryRow.replaced'),
   );
 
+  /// The cash part of a pay-out by several ways (`…/pay-outs`), which this
+  /// is the act of. Sent only then.
+  final String? actId;
+
   final int amount;
 
   /// On a pay-out, in `GET /tills/{id}/report`: may THIS caller fix the
@@ -128,6 +134,7 @@ class CashMovementSummaryRow {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (actId != null || explicitNulls.contains('act_id')) 'act_id': actId,
     'amount': amount,
     if (canFixAmount != null || explicitNulls.contains('can_fix_amount'))
       'can_fix_amount': canFixAmount,

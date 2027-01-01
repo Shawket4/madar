@@ -1260,7 +1260,7 @@ class _MovementsSection extends ConsumerWidget {
               _MovementRow(
                 key: ValueKey('till-movement:${m.id}'),
                 row: m,
-                payout: payoutOf(m, report.till),
+                payout: payoutOf(m, report),
                 meta: movementMeta(t, fmt, m, report.till.timezone),
                 amount: fmt.fmtMoneySigned(m.amount),
                 gone: DashType.mono.copyWith(

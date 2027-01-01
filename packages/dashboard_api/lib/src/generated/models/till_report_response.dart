@@ -15,9 +15,11 @@ class TillReportResponse {
     required this.cashTips,
     this.drawerOpens,
     required this.expectedCash,
+    this.methodPayouts,
     required this.netPayments,
     required this.nonCashTips,
     required this.paymentSummary,
+    this.payoutsByMethod,
     required this.printedAt,
     this.refundsIssuedAmount,
     this.refundsIssuedCash,
@@ -38,6 +40,9 @@ class TillReportResponse {
     this.totalTax,
     required this.totalTips,
     required this.voidedAmount,
+    this.voidsIssuedAmount,
+    this.voidsIssuedCash,
+    this.voidsIssuedCount,
     this.asOfSeq,
     this.heldOrdersLeftOpen,
     this.heldOrdersLeftOpenTotal,
@@ -103,6 +108,15 @@ class TillReportResponse {
           json['expected_cash'],
           'TillReportResponse.expected_cash',
         ),
+        methodPayouts: decListN<MethodPayoutRow>(
+          json['method_payouts'],
+          'TillReportResponse.method_payouts',
+          (e) => decObject(
+            e,
+            'TillReportResponse.method_payouts[]',
+            MethodPayoutRow.fromJson,
+          ),
+        ),
         netPayments: decInt(
           json['net_payments'],
           'TillReportResponse.net_payments',
@@ -118,6 +132,15 @@ class TillReportResponse {
             e,
             'TillReportResponse.payment_summary[]',
             PaymentSummaryRow.fromJson,
+          ),
+        ),
+        payoutsByMethod: decListN<PaidLeg>(
+          json['payouts_by_method'],
+          'TillReportResponse.payouts_by_method',
+          (e) => decObject(
+            e,
+            'TillReportResponse.payouts_by_method[]',
+            PaidLeg.fromJson,
           ),
         ),
         printedAt: decDateTime(
@@ -193,6 +216,18 @@ class TillReportResponse {
           json['voided_amount'],
           'TillReportResponse.voided_amount',
         ),
+        voidsIssuedAmount: decIntN(
+          json['voids_issued_amount'],
+          'TillReportResponse.voids_issued_amount',
+        ),
+        voidsIssuedCash: decIntN(
+          json['voids_issued_cash'],
+          'TillReportResponse.voids_issued_cash',
+        ),
+        voidsIssuedCount: decIntN(
+          json['voids_issued_count'],
+          'TillReportResponse.voids_issued_count',
+        ),
         asOfSeq: decIntN(json['as_of_seq'], 'TillReportResponse.as_of_seq'),
         heldOrdersLeftOpen: decIntN(
           json['held_orders_left_open'],
@@ -255,11 +290,18 @@ class TillReportResponse {
 
   final int expectedCash;
 
+  /// The pay-outs that were not cash: no part of the drawer or of
+  /// `cash_movements*`. Sent, with the two below, only when there is one.
+  final List<MethodPayoutRow>? methodPayouts;
+
   final int netPayments;
 
   final int nonCashTips;
 
   final List<PaymentSummaryRow> paymentSummary;
+
+  /// Everything paid out by each way, cash first, fixes and cancels taken off.
+  final List<PaidLeg>? payoutsByMethod;
 
   final DateTime printedAt;
 
@@ -315,6 +357,14 @@ class TillReportResponse {
 
   final int voidedAmount;
 
+  final int? voidsIssuedAmount;
+
+  final int? voidsIssuedCash;
+
+  /// The part of `refunds_issued_*` that is items voided of a paid sale, not
+  /// refunded. Sent only when there is one.
+  final int? voidsIssuedCount;
+
   /// The branch changefeed horizon read BEFORE the figures (OFFLINE_B_DESIGN
   /// §7): every change with `seq <= as_of_seq` is in this report. A device
   /// whose cursor has reached it, with nothing of the till still on its way,
@@ -356,9 +406,13 @@ class TillReportResponse {
     if (drawerOpens != null || explicitNulls.contains('drawer_opens'))
       'drawer_opens': drawerOpens?.map((e) => e.toJson()).toList(),
     'expected_cash': expectedCash,
+    if (methodPayouts != null || explicitNulls.contains('method_payouts'))
+      'method_payouts': methodPayouts?.map((e) => e.toJson()).toList(),
     'net_payments': netPayments,
     'non_cash_tips': nonCashTips,
     'payment_summary': paymentSummary.map((e) => e.toJson()).toList(),
+    if (payoutsByMethod != null || explicitNulls.contains('payouts_by_method'))
+      'payouts_by_method': payoutsByMethod?.map((e) => e.toJson()).toList(),
     'printed_at': encDateTime(printedAt),
     if (refundsIssuedAmount != null ||
         explicitNulls.contains('refunds_issued_amount'))
@@ -405,6 +459,14 @@ class TillReportResponse {
       'total_tax': totalTax,
     'total_tips': totalTips,
     'voided_amount': voidedAmount,
+    if (voidsIssuedAmount != null ||
+        explicitNulls.contains('voids_issued_amount'))
+      'voids_issued_amount': voidsIssuedAmount,
+    if (voidsIssuedCash != null || explicitNulls.contains('voids_issued_cash'))
+      'voids_issued_cash': voidsIssuedCash,
+    if (voidsIssuedCount != null ||
+        explicitNulls.contains('voids_issued_count'))
+      'voids_issued_count': voidsIssuedCount,
     if (asOfSeq != null || explicitNulls.contains('as_of_seq'))
       'as_of_seq': asOfSeq,
     if (heldOrdersLeftOpen != null ||

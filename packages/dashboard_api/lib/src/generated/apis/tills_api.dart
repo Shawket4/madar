@@ -303,6 +303,50 @@ class TillsApi {
     );
   }
 
+  /// `POST /tills/{till_id}/pay-outs/{act_id}/fix` (fix_pay_out_act)
+  Future<PayOutAct> fixPayOutAct({
+    required String tillId,
+    required String actId,
+    required PayOutActFix body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path:
+            '/tills/${pathSegment(tillId)}/pay-outs/${pathSegment(actId)}/fix',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'fix_pay_out_act',
+      (json) => decObject(json, 'fix_pay_out_act', PayOutAct.fromJson),
+    );
+  }
+
+  /// `GET /tills/{till_id}/pay-outs/{act_id}/history` (pay_out_act_history)
+  Future<List<PayOutActEdit>> payOutActHistory({
+    required String tillId,
+    required String actId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path:
+            '/tills/${pathSegment(tillId)}/pay-outs/${pathSegment(actId)}/history',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'pay_out_act_history',
+      (json) => decList<PayOutActEdit>(
+        json,
+        'pay_out_act_history',
+        (e) => decObject(e, 'pay_out_act_history[]', PayOutActEdit.fromJson),
+      ),
+    );
+  }
+
   /// `GET /tills/{till_id}/report` (get_till_report)
   Future<TillReportResponse> getTillReport({
     required String tillId,

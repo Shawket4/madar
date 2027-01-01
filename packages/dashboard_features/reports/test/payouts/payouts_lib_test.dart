@@ -4,6 +4,7 @@
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_reports/src/payouts/payouts_lib.dart';
+import 'package:dashboard_reports/src/payouts/payouts_list.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 PayoutRow _row(
@@ -12,13 +13,22 @@ PayoutRow _row(
   String? item,
   String teller = 't1',
   String note = '',
+  int amount = 100,
+  String? act,
+  String? method,
+  bool corrected = false,
 }) => PayoutRow(
-  amount: 100,
+  actId: act,
+  method: method,
+  isCash: method == null,
+  canFixAmount: true,
+  canFixLabels: true,
+  amount: amount,
   branchCode: 'ZAM',
   branchId: 'b1',
   branchName: 'Zamalek',
   businessDate: '2026-10-01',
-  corrected: false,
+  corrected: corrected,
   createdAt: DateTime.utc(2026, 10, 1, 8),
   expenseAdvance: false,
   id: id,
@@ -32,6 +42,27 @@ PayoutRow _row(
 );
 
 void main() {
+  test('Fix on any part of a split pay-out is the whole of it, its amount and '
+      'cancelling left to a till', () {
+    final rows = [
+      _row('cash', amount: 3000, act: 'a'),
+      _row('card', amount: 2000, act: 'a', method: 'card'),
+      _row('was', amount: 900, act: 'a', method: 'card', corrected: true),
+      _row('other', amount: 700),
+    ];
+    for (final r in rows.take(2)) {
+      final p = payoutToFix(r, rows);
+      expect((p.actId, p.amount), ('a', 5000));
+      expect(p.parts, [
+        (method: 'cash', amount: 3000),
+        (method: 'card', amount: 2000),
+      ]);
+      expect((p.canFixAmount, p.canFixLabels), (false, true));
+    }
+    final alone = payoutToFix(rows.last, rows);
+    expect((alone.actId, alone.amount, alone.canFixAmount), (null, 700, true));
+  });
+
   test('the period size a range opens with', () {
     expect(
       defaultPayoutGranularity(

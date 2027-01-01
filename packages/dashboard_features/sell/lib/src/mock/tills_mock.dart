@@ -48,6 +48,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         ForceCloseRequest,
         LastTillWarning,
         OpenBillsNotice,
+        MethodPayoutRow,
         OpenTillRequest,
         OrderNumberRange,
         PaymentSummaryRow,
@@ -1033,7 +1034,26 @@ TillReportResponse _report(
           replaced: m['replaced'] as bool?,
           edited: m['edited'] as bool?,
           fixesId: m['fixes_id'] as String?,
+          actId: m['act_id'] as String?,
         ),
+    ],
+    // A pay-out that was not all cash: its row holds the rest in `parts`.
+    methodPayouts: [
+      for (final m in moves)
+        for (final (i, p) in ((m['parts'] as List?) ?? const []).indexed)
+          MethodPayoutRow(
+            id: '${m['id']}-$i',
+            actId: m['act_id']! as String,
+            method: (p as Map)['method']! as String,
+            amount: p['amount']! as int,
+            kind: 'pay_out',
+            note: m['note']! as String,
+            movedBy: m['moved_by']! as String,
+            movedByName: m['moved_by_name']! as String,
+            createdAt: DateTime.parse(m['created_at']! as String),
+            canFixAmount: fix(m).amount,
+            canFixLabels: fix(m).labels,
+          ),
     ],
     cashMovementsIn: bucket('pay_in'),
     cashMovementsOut: -bucket('pay_out'),

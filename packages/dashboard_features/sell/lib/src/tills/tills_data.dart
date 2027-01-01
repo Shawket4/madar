@@ -11,7 +11,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         DeductionLogRow,
         OpenBillsNotice,
         PaginatedTills,
-        PayoutEdit,
+        PaidLeg,
         ReconciliationInput,
         ShiftSummary,
         Till,
@@ -253,14 +253,80 @@ final closePreviewProvider = FutureProvider.autoDispose
 /// `GET /tills/{till_id}/cash-movements/{movement_id}/history`: who fixed or
 /// cancelled a pay-out, oldest first.
 final payoutHistoryProvider = FutureProvider.autoDispose
-    .family<List<PayoutEdit>, ({String tillId, String movementId})>((ref, k) {
+    .family<
+      List<PayoutChange>,
+      ({String tillId, String movementId, String? actId})
+    >((ref, k) async {
       ref.webCache();
       ref.watch(realtimeEpochProvider('/tills/${k.tillId}/cash-movements'));
-      return ref
-          .watch(apiProvider)
-          .tills
-          .payoutHistory(tillId: k.tillId, movementId: k.movementId);
+      final tills = ref.watch(apiProvider).tills;
+      if (k.actId case final act?) {
+        List<PayoutPart> parts(List<PaidLeg> legs) => [
+          for (final l in legs)
+            (method: l.isCash ? 'cash' : l.method, amount: l.amount),
+        ];
+        return [
+          for (final e in await tills.payOutActHistory(
+            tillId: k.tillId,
+            actId: act,
+          ))
+            (
+              id: e.id,
+              action: e.action,
+              editedByName: e.editedByName,
+              editedAt: e.editedAt,
+              reason: e.reason,
+              oldParts: parts(e.oldLegs),
+              newParts: parts(e.newLegs),
+              oldPayoutType: e.oldPayoutType,
+              newPayoutType: e.newPayoutType,
+              oldPayoutItemName: e.oldPayoutItemName,
+              newPayoutItemName: e.newPayoutItemName,
+              oldNote: e.oldNote,
+              newNote: e.newNote,
+            ),
+        ];
+      }
+      return [
+        for (final e in await tills.payoutHistory(
+          tillId: k.tillId,
+          movementId: k.movementId,
+        ))
+          (
+            id: e.id,
+            action: e.action,
+            editedByName: e.editedByName,
+            editedAt: e.editedAt,
+            reason: e.reason,
+            oldParts: [(method: '', amount: e.oldAmount)],
+            newParts: [(method: '', amount: e.newAmount)],
+            oldPayoutType: e.oldPayoutType,
+            newPayoutType: e.newPayoutType,
+            oldPayoutItemName: e.oldPayoutItemName,
+            newPayoutItemName: e.newPayoutItemName,
+            oldNote: e.oldNote,
+            newNote: e.newNote,
+          ),
+      ];
     });
+
+/// One line of a pay-out's history. A part with no way is a cash pay-out's
+/// plain amount.
+typedef PayoutChange = ({
+  String id,
+  String action,
+  String editedByName,
+  DateTime editedAt,
+  String? reason,
+  List<PayoutPart> oldParts,
+  List<PayoutPart> newParts,
+  String? oldPayoutType,
+  String? newPayoutType,
+  String? oldPayoutItemName,
+  String? newPayoutItemName,
+  String oldNote,
+  String newNote,
+});
 
 /// `invalidateTills`: every `/tills…` and `/reports…` read (after an open,
 /// close, cash movement, force close or delete). Take it before the save's

@@ -15,9 +15,11 @@ class ShiftReportResponse {
     required this.cashTips,
     this.drawerOpens,
     required this.expectedCash,
+    this.methodPayouts,
     required this.netPayments,
     required this.nonCashTips,
     required this.paymentSummary,
+    this.payoutsByMethod,
     required this.printedAt,
     this.refundsIssuedAmount,
     this.refundsIssuedCash,
@@ -38,6 +40,9 @@ class ShiftReportResponse {
     this.totalTax,
     required this.totalTips,
     required this.voidedAmount,
+    this.voidsIssuedAmount,
+    this.voidsIssuedCash,
+    this.voidsIssuedCount,
     required this.shift,
     this.explicitNulls = const {},
   });
@@ -96,6 +101,15 @@ class ShiftReportResponse {
           json['expected_cash'],
           'ShiftReportResponse.expected_cash',
         ),
+        methodPayouts: decListN<MethodPayoutRow>(
+          json['method_payouts'],
+          'ShiftReportResponse.method_payouts',
+          (e) => decObject(
+            e,
+            'ShiftReportResponse.method_payouts[]',
+            MethodPayoutRow.fromJson,
+          ),
+        ),
         netPayments: decInt(
           json['net_payments'],
           'ShiftReportResponse.net_payments',
@@ -111,6 +125,15 @@ class ShiftReportResponse {
             e,
             'ShiftReportResponse.payment_summary[]',
             PaymentSummaryRow.fromJson,
+          ),
+        ),
+        payoutsByMethod: decListN<PaidLeg>(
+          json['payouts_by_method'],
+          'ShiftReportResponse.payouts_by_method',
+          (e) => decObject(
+            e,
+            'ShiftReportResponse.payouts_by_method[]',
+            PaidLeg.fromJson,
           ),
         ),
         printedAt: decDateTime(
@@ -186,6 +209,18 @@ class ShiftReportResponse {
           json['voided_amount'],
           'ShiftReportResponse.voided_amount',
         ),
+        voidsIssuedAmount: decIntN(
+          json['voids_issued_amount'],
+          'ShiftReportResponse.voids_issued_amount',
+        ),
+        voidsIssuedCash: decIntN(
+          json['voids_issued_cash'],
+          'ShiftReportResponse.voids_issued_cash',
+        ),
+        voidsIssuedCount: decIntN(
+          json['voids_issued_count'],
+          'ShiftReportResponse.voids_issued_count',
+        ),
         shift: decObject(
           json['shift'],
           'ShiftReportResponse.shift',
@@ -221,11 +256,18 @@ class ShiftReportResponse {
 
   final int expectedCash;
 
+  /// The pay-outs that were not cash: no part of the drawer or of
+  /// `cash_movements*`. Sent, with the two below, only when there is one.
+  final List<MethodPayoutRow>? methodPayouts;
+
   final int netPayments;
 
   final int nonCashTips;
 
   final List<PaymentSummaryRow> paymentSummary;
+
+  /// Everything paid out by each way, cash first, fixes and cancels taken off.
+  final List<PaidLeg>? payoutsByMethod;
 
   final DateTime printedAt;
 
@@ -281,6 +323,14 @@ class ShiftReportResponse {
 
   final int voidedAmount;
 
+  final int? voidsIssuedAmount;
+
+  final int? voidsIssuedCash;
+
+  /// The part of `refunds_issued_*` that is items voided of a paid sale, not
+  /// refunded. Sent only when there is one.
+  final int? voidsIssuedCount;
+
   final Shift shift;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -302,9 +352,13 @@ class ShiftReportResponse {
     if (drawerOpens != null || explicitNulls.contains('drawer_opens'))
       'drawer_opens': drawerOpens?.map((e) => e.toJson()).toList(),
     'expected_cash': expectedCash,
+    if (methodPayouts != null || explicitNulls.contains('method_payouts'))
+      'method_payouts': methodPayouts?.map((e) => e.toJson()).toList(),
     'net_payments': netPayments,
     'non_cash_tips': nonCashTips,
     'payment_summary': paymentSummary.map((e) => e.toJson()).toList(),
+    if (payoutsByMethod != null || explicitNulls.contains('payouts_by_method'))
+      'payouts_by_method': payoutsByMethod?.map((e) => e.toJson()).toList(),
     'printed_at': encDateTime(printedAt),
     if (refundsIssuedAmount != null ||
         explicitNulls.contains('refunds_issued_amount'))
@@ -351,6 +405,14 @@ class ShiftReportResponse {
       'total_tax': totalTax,
     'total_tips': totalTips,
     'voided_amount': voidedAmount,
+    if (voidsIssuedAmount != null ||
+        explicitNulls.contains('voids_issued_amount'))
+      'voids_issued_amount': voidsIssuedAmount,
+    if (voidsIssuedCash != null || explicitNulls.contains('voids_issued_cash'))
+      'voids_issued_cash': voidsIssuedCash,
+    if (voidsIssuedCount != null ||
+        explicitNulls.contains('voids_issued_count'))
+      'voids_issued_count': voidsIssuedCount,
     'shift': shift.toJson(),
   };
 

@@ -206,20 +206,35 @@ List<ReportColumn<PayoutRow>> payoutColumns(
 bool canFixPayout(PayoutRow r) =>
     r.canFixAmount == true || r.canFixLabels == true;
 
-PayoutToFix payoutToFix(PayoutRow r) => PayoutToFix(
-  id: r.id,
-  tillId: r.tillId,
-  branchId: r.branchId,
-  amount: r.amount.abs(),
-  type: r.payoutType,
-  itemId: r.payoutItemId,
-  itemName: r.payoutItemName,
-  note: r.note,
-  canFixAmount: r.canFixAmount == true,
-  canFixLabels: r.canFixLabels == true,
-  edited: r.edited == true,
-  tillOpen: r.tillOpen == true,
-);
+/// Paid several ways, it is a row for each: [rows] holds the others.
+PayoutToFix payoutToFix(PayoutRow r, List<PayoutRow> rows) {
+  final act = r.actId;
+  final parts = <PayoutPart>[
+    if (act != null)
+      for (final p in rows)
+        if (p.actId == act && !p.corrected)
+          (
+            method: p.isCash == true ? 'cash' : p.method ?? 'cash',
+            amount: p.amount,
+          ),
+  ];
+  return PayoutToFix(
+    id: r.id,
+    tillId: r.tillId,
+    branchId: r.branchId,
+    amount: act == null ? r.amount.abs() : payoutWhole(parts),
+    actId: act,
+    parts: parts,
+    type: r.payoutType,
+    itemId: r.payoutItemId,
+    itemName: r.payoutItemName,
+    note: r.note,
+    canFixAmount: r.canFixAmount == true,
+    canFixLabels: r.canFixLabels == true,
+    edited: r.edited == true,
+    tillOpen: r.tillOpen == true,
+  );
+}
 
 /// Every pay-out in the period, newest first, filtered by type, by who
 /// recorded it, by the item a stock purchase names, and by words in the note.
@@ -346,7 +361,8 @@ class PayoutList extends ConsumerWidget {
                     label: t('tills.fix.open'),
                     variant: DashButtonVariant.outline,
                     size: DashButtonSize.compact,
-                    onPressed: () => unawaited(fix(context, payoutToFix(r))),
+                    onPressed: () =>
+                        unawaited(fix(context, payoutToFix(r, rows))),
                   )
                 : const SizedBox.shrink(),
       loading: read.loading,

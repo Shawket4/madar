@@ -8,10 +8,18 @@
 /// Pay-outs report. What the person may do is the server's answer on the row
 /// (`can_fix_amount`, `can_fix_labels`); an older server sends neither, so
 /// nothing is offered that it would not take.
+///
+/// A pay-out that was not all cash is changed as one, all its ways together,
+/// and only a till can: here it says its parts, and its type and note change.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show CashMovementSummaryRow, PayoutEdit, PayoutFixRequest, PayoutType, Till;
+    show
+        CashMovementSummaryRow,
+        PayOutActFix,
+        PayoutFixRequest,
+        PayoutType,
+        TillReportResponse;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -23,20 +31,38 @@ import 'payout_fields.dart';
 import 'tills_data.dart';
 
 /// The till report's row as the dialog takes it: its amount is signed.
-PayoutToFix payoutOf(CashMovementSummaryRow m, Till till) => PayoutToFix(
-  id: m.id,
-  tillId: till.id,
-  branchId: till.branchId,
-  amount: m.amount.abs(),
-  note: m.note,
-  type: m.payoutType,
-  itemId: m.payoutItemId,
-  itemName: m.payoutItemName,
-  canFixAmount: m.canFixAmount ?? false,
-  canFixLabels: m.canFixLabels ?? false,
-  edited: m.edited ?? false,
-  tillOpen: till.closedAt == null,
-);
+/// Of one that was not all cash, [m] is the cash part and [report] has the rest.
+PayoutToFix payoutOf(CashMovementSummaryRow m, TillReportResponse report) {
+  final till = report.till;
+  final act = m.actId;
+  final parts = <PayoutPart>[
+    if (act != null) ...[
+      (method: 'cash', amount: m.amount.abs()),
+      for (final p in report.methodPayouts ?? const [])
+        if (p.actId == act &&
+            p.kind == 'pay_out' &&
+            p.replaced != true &&
+            p.cancelled != true)
+          (method: p.method, amount: p.amount.abs()),
+    ],
+  ];
+  return PayoutToFix(
+    id: m.id,
+    tillId: till.id,
+    branchId: till.branchId,
+    amount: act == null ? m.amount.abs() : payoutWhole(parts),
+    actId: act,
+    parts: parts,
+    note: m.note,
+    type: m.payoutType,
+    itemId: m.payoutItemId,
+    itemName: m.payoutItemName,
+    canFixAmount: m.canFixAmount ?? false,
+    canFixLabels: m.canFixLabels ?? false,
+    edited: m.edited ?? false,
+    tillOpen: till.closedAt == null,
+  );
+}
 
 /// Whether the row offers Fix: the server says so.
 bool canFixPayout(PayoutToFix p) => p.canFixAmount || p.canFixLabels;
@@ -106,27 +132,40 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
     final refresh = tillsInvalidator(ref);
     final act = {'id': _p.id, ...changes};
     final type = changes['payout_type'] as String?;
+    final tills = ref.read(apiProvider).tills;
+    final cleared = {
+      for (final e in changes.entries)
+        if (e.value == null) e.key,
+    };
     setState(() => _busy = true);
     try {
-      await ref
-          .read(apiProvider)
-          .tills
-          .fixPayout(
-            tillId: _p.tillId,
-            movementId: _p.id,
-            body: PayoutFixRequest(
-              amount: changes['amount'] as int?,
-              payoutType: type == null ? null : PayoutType.fromJson(type),
-              payoutItemId: changes['payout_item_id'] as String?,
-              note: changes['note'] as String?,
-              cancelReason: changes['cancel_reason'] as String?,
-              clientRef: _keys.keyFor(act),
-              explicitNulls: {
-                for (final e in changes.entries)
-                  if (e.value == null) e.key,
-              },
-            ),
-          );
+      if (_p.actId case final whole?) {
+        await tills.fixPayOutAct(
+          tillId: _p.tillId,
+          actId: whole,
+          body: PayOutActFix(
+            payoutType: type == null ? null : PayoutType.fromJson(type),
+            payoutItemId: changes['payout_item_id'] as String?,
+            note: changes['note'] as String?,
+            clientRef: _keys.keyFor(act),
+            explicitNulls: cleared,
+          ),
+        );
+      } else {
+        await tills.fixPayout(
+          tillId: _p.tillId,
+          movementId: _p.id,
+          body: PayoutFixRequest(
+            amount: changes['amount'] as int?,
+            payoutType: type == null ? null : PayoutType.fromJson(type),
+            payoutItemId: changes['payout_item_id'] as String?,
+            note: changes['note'] as String?,
+            cancelReason: changes['cancel_reason'] as String?,
+            clientRef: _keys.keyFor(act),
+            explicitNulls: cleared,
+          ),
+        );
+      }
       _keys.settle(act);
       refresh();
       if (!mounted) return;
@@ -183,6 +222,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
 
   Widget _fix() {
     final t = ref.watch(tProvider);
+    final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final asksItem = watchAsksPayoutItem(ref, _type);
     final data = payoutChanges(
@@ -222,13 +262,22 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
           enabled: _p.canFixAmount,
           onChanged: (v) => setState(() => _amount = v),
         ),
-        if (!_p.canFixAmount)
+        if (_p.actId != null)
           Text(
             t(
-              _p.tillOpen
-                  ? 'tills.fix.amountSupplier'
-                  : 'tills.fix.amountLocked',
+              'tills.fix.parts',
+              args: {'parts': payoutPartsText(t, fmt, _p.parts)},
             ),
+            key: const ValueKey('payout-parts'),
+            style: DashType.body.copyWith(color: c.textPrimary),
+          ),
+        if (!_p.canFixAmount)
+          Text(
+            t(switch (_p) {
+              PayoutToFix(tillOpen: false) => 'tills.fix.amountLocked',
+              PayoutToFix(actId: _?) => 'tills.fix.amountParts',
+              _ => 'tills.fix.amountSupplier',
+            }),
             key: const ValueKey('payout-amount-locked'),
             style: DashType.small.copyWith(color: c.textSecondary),
           ),
@@ -254,7 +303,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
             onChanged: (v) => setState(() => _note = v),
           ),
         ],
-        if (_p.edited) _PayoutHistory(tillId: _p.tillId, id: _p.id),
+        if (_p.edited) _PayoutHistory(payout: _p),
       ],
     );
   }
@@ -262,17 +311,20 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
 
 /// Who changed it, when, and from what to what: oldest first.
 class _PayoutHistory extends ConsumerWidget {
-  const _PayoutHistory({required this.tillId, required this.id});
+  const _PayoutHistory({required this.payout});
 
-  final String tillId;
-  final String id;
+  final PayoutToFix payout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
-    final key = payoutHistoryProvider((tillId: tillId, movementId: id));
+    final key = payoutHistoryProvider((
+      tillId: payout.tillId,
+      movementId: payout.id,
+      actId: payout.actId,
+    ));
     final q = ref.watch(key);
     final edits = q.value;
     final Widget body;
@@ -338,15 +390,29 @@ class _PayoutHistory extends ConsumerWidget {
   }
 }
 
+/// "Cash EGP 30.00 + Card EGP 20.00"; the amount alone when it has no way.
+String payoutPartsText(Translator t, DashFormat fmt, List<PayoutPart> parts) =>
+    [
+      for (final p in parts)
+        p.method.isEmpty
+            ? fmt.fmtMoney(p.amount)
+            : '${paymentMethodLabel(t, p.method)} '
+                  '${MadarFormat.isolate(fmt.fmtMoney(p.amount))}',
+    ].join(' + ');
+
 /// What one fix changed: label, before, after.
 List<(String, String, String)> editLines(
   Translator t,
   DashFormat fmt,
-  PayoutEdit e,
+  PayoutChange e,
 ) {
   final none = t('tills.payoutItemNone');
   return [
-    (t('common.amount'), fmt.fmtMoney(e.oldAmount), fmt.fmtMoney(e.newAmount)),
+    (
+      t('common.amount'),
+      payoutPartsText(t, fmt, e.oldParts),
+      payoutPartsText(t, fmt, e.newParts),
+    ),
     (
       t('tills.fix.type'),
       payoutTypeLabel(t, e.oldPayoutType),

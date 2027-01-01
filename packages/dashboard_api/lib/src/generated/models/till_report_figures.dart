@@ -17,9 +17,11 @@ class TillReportFigures {
     required this.cashTips,
     this.drawerOpens,
     required this.expectedCash,
+    this.methodPayouts,
     required this.netPayments,
     required this.nonCashTips,
     required this.paymentSummary,
+    this.payoutsByMethod,
     required this.printedAt,
     this.refundsIssuedAmount,
     this.refundsIssuedCash,
@@ -40,6 +42,9 @@ class TillReportFigures {
     this.totalTax,
     required this.totalTips,
     required this.voidedAmount,
+    this.voidsIssuedAmount,
+    this.voidsIssuedCash,
+    this.voidsIssuedCount,
     this.explicitNulls = const {},
   });
 
@@ -98,6 +103,15 @@ class TillReportFigures {
       json['expected_cash'],
       'TillReportFigures.expected_cash',
     ),
+    methodPayouts: decListN<MethodPayoutRow>(
+      json['method_payouts'],
+      'TillReportFigures.method_payouts',
+      (e) => decObject(
+        e,
+        'TillReportFigures.method_payouts[]',
+        MethodPayoutRow.fromJson,
+      ),
+    ),
     netPayments: decInt(json['net_payments'], 'TillReportFigures.net_payments'),
     nonCashTips: decInt(
       json['non_cash_tips'],
@@ -110,6 +124,15 @@ class TillReportFigures {
         e,
         'TillReportFigures.payment_summary[]',
         PaymentSummaryRow.fromJson,
+      ),
+    ),
+    payoutsByMethod: decListN<PaidLeg>(
+      json['payouts_by_method'],
+      'TillReportFigures.payouts_by_method',
+      (e) => decObject(
+        e,
+        'TillReportFigures.payouts_by_method[]',
+        PaidLeg.fromJson,
       ),
     ),
     printedAt: decDateTime(json['printed_at'], 'TillReportFigures.printed_at'),
@@ -179,6 +202,18 @@ class TillReportFigures {
       json['voided_amount'],
       'TillReportFigures.voided_amount',
     ),
+    voidsIssuedAmount: decIntN(
+      json['voids_issued_amount'],
+      'TillReportFigures.voids_issued_amount',
+    ),
+    voidsIssuedCash: decIntN(
+      json['voids_issued_cash'],
+      'TillReportFigures.voids_issued_cash',
+    ),
+    voidsIssuedCount: decIntN(
+      json['voids_issued_count'],
+      'TillReportFigures.voids_issued_count',
+    ),
   );
 
   /// The till's sold sales by who served them: the person picked at
@@ -209,11 +244,18 @@ class TillReportFigures {
 
   final int expectedCash;
 
+  /// The pay-outs that were not cash: no part of the drawer or of
+  /// `cash_movements*`. Sent, with the two below, only when there is one.
+  final List<MethodPayoutRow>? methodPayouts;
+
   final int netPayments;
 
   final int nonCashTips;
 
   final List<PaymentSummaryRow> paymentSummary;
+
+  /// Everything paid out by each way, cash first, fixes and cancels taken off.
+  final List<PaidLeg>? payoutsByMethod;
 
   final DateTime printedAt;
 
@@ -269,6 +311,14 @@ class TillReportFigures {
 
   final int voidedAmount;
 
+  final int? voidsIssuedAmount;
+
+  final int? voidsIssuedCash;
+
+  /// The part of `refunds_issued_*` that is items voided of a paid sale, not
+  /// refunded. Sent only when there is one.
+  final int? voidsIssuedCount;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -288,9 +338,13 @@ class TillReportFigures {
     if (drawerOpens != null || explicitNulls.contains('drawer_opens'))
       'drawer_opens': drawerOpens?.map((e) => e.toJson()).toList(),
     'expected_cash': expectedCash,
+    if (methodPayouts != null || explicitNulls.contains('method_payouts'))
+      'method_payouts': methodPayouts?.map((e) => e.toJson()).toList(),
     'net_payments': netPayments,
     'non_cash_tips': nonCashTips,
     'payment_summary': paymentSummary.map((e) => e.toJson()).toList(),
+    if (payoutsByMethod != null || explicitNulls.contains('payouts_by_method'))
+      'payouts_by_method': payoutsByMethod?.map((e) => e.toJson()).toList(),
     'printed_at': encDateTime(printedAt),
     if (refundsIssuedAmount != null ||
         explicitNulls.contains('refunds_issued_amount'))
@@ -337,6 +391,14 @@ class TillReportFigures {
       'total_tax': totalTax,
     'total_tips': totalTips,
     'voided_amount': voidedAmount,
+    if (voidsIssuedAmount != null ||
+        explicitNulls.contains('voids_issued_amount'))
+      'voids_issued_amount': voidsIssuedAmount,
+    if (voidsIssuedCash != null || explicitNulls.contains('voids_issued_cash'))
+      'voids_issued_cash': voidsIssuedCash,
+    if (voidsIssuedCount != null ||
+        explicitNulls.contains('voids_issued_count'))
+      'voids_issued_count': voidsIssuedCount,
   };
 
   @override
