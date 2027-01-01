@@ -11,6 +11,7 @@
 /// Not for app code: it reads a source file off disk.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -821,6 +822,14 @@ class FakeMoneyBack {
   /// The next void, refund or pay-out fails like this.
   MadarError? refuse;
 
+  /// The next void, refund or pay-out is answered when this completes.
+  Completer<void>? sending;
+
+  /// What a void gives back is answered when this completes, and cannot be
+  /// worked out while [noDue].
+  Completer<void>? dueAnswer;
+  bool noDue = false;
+
   /// The acts asked for.
   final List<Map<Symbol, dynamic>> voids = [];
   final List<Map<Symbol, dynamic>> refunds = [];
@@ -842,6 +851,11 @@ class FakeMoneyBack {
     into.add(call.namedArguments);
     final why = refuse;
     refuse = null;
+    final wait = sending;
+    sending = null;
+    if (wait != null) {
+      return wait.future.then((_) => why == null ? null : throw why);
+    }
     return why == null ? Future<void>.value() : Future<void>.error(why);
   }
 
@@ -898,10 +912,16 @@ class FakeMoneyBack {
             lines: [for (final (l, _) in lines) l],
             wholeOnly: wholeOnly,
             touched: false,
-            nothingLeft: false,
+            nothingLeft:
+                lines.isNotEmpty && lines.every((l) => l.$1.leftQty == 0),
           ),
         );
       case #voidDue:
+        if (noDue) {
+          return Future<VoidDueView>.error(
+            const MadarError.offline(detail: 'x'),
+          );
+        }
         final picks = a[#lines] as List<RefundLinePick>?;
         final whole = picks == null;
         final amount = whole
@@ -918,15 +938,15 @@ class FakeMoneyBack {
                             .$2,
               );
         final handed = amount + (whole ? tipMinor : 0);
-        return Future.value(
-          VoidDueView(
-            amountMinor: amount,
-            tipMinor: whole ? tipMinor : 0,
-            handedMinor: handed,
-            whole: whole,
-            legs: _way(handed),
-          ),
+        final due = VoidDueView(
+          amountMinor: amount,
+          tipMinor: whole ? tipMinor : 0,
+          handedMinor: handed,
+          whole: whole,
+          legs: _way(handed),
         );
+        final wait = dueAnswer;
+        return wait == null ? Future.value(due) : wait.future.then((_) => due);
       case #refundWay:
         return Future.value(_way(a[#amountMinor] as int));
       case #voidLines:

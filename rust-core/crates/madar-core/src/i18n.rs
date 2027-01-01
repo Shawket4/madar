@@ -2125,6 +2125,7 @@ fn en(key: &str) -> Option<&'static str> {
         "giveback.line_unknown" => "One of the items is not on this sale any more. Close this and open the sale again.",
         "giveback.line_gone" => "Some of these were already voided or refunded: {left} left. Check the items again.",
         "giveback.nothing_left" => "Nothing is left on this sale to void.",
+        "giveback.picks_gone" => "What you picked was already voided or refunded. Pick again from what is left.",
         "giveback.whole_only" => "This sale is still waiting to be sent, so only the whole sale can be voided for now.",
         "giveback.done_otherwise" => {
             "This was already done here with other figures. Check what was recorded before you give any money."
@@ -5642,6 +5643,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "giveback.line_unknown" => "فيه صنف مبقاش موجود في البيعة دي. اقفل الشاشة وافتح البيعة تاني.",
         "giveback.line_gone" => "جزء من الأصناف دي اتلغى أو رجعت فلوسه قبل كده، والباقي {left}. راجع الأصناف تاني.",
         "giveback.nothing_left" => "مفيش حاجة باقية في البيعة دي تتلغي.",
+        "giveback.picks_gone" => "اللي اخترته اتلغى أو رجعت فلوسه قبل كده. اختار تاني من الباقي.",
         "giveback.whole_only" => "البيعة دي لسه مستنية تتبعت، فدلوقتي ينفع تتلغي كلها بس.",
         "giveback.done_otherwise" => {
             "العملية دي اتسجلت هنا قبل كده بأرقام تانية. راجع اللي اتسجل قبل ما تدي أي فلوس."

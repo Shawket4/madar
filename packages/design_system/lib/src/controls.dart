@@ -1350,8 +1350,12 @@ class MadarAmountField extends StatefulWidget {
     this.onSubmitted,
     this.focusNode,
     this.selectAllOnFocus,
+    this.enabled = true,
     super.key,
   });
+
+  /// Off, the figure is read and not typed: what it says is on its way.
+  final bool enabled;
 
   /// See [MadarField.selectAllOnFocus]: false where a key typed outside the
   /// field starts the figure in it.
@@ -1541,6 +1545,7 @@ class _MadarAmountFieldState extends State<MadarAmountField>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
+                      readOnly: !widget.enabled,
                       selectAllOnFocus: widget.selectAllOnFocus,
                       onChanged: _changed,
                       onSubmitted: (v) {

@@ -376,6 +376,20 @@ class _FakeBridge implements MadarBridge {
   /// off, the sheet reads no lines (a money-only refund).
   final bool refundLines;
 
+  /// The lines [refundLines] answers with, and what has gone back of sale 1042
+  /// by now when another till gave some back meanwhile.
+  List<RefundableLineView> refundable = const [
+    RefundableLineView(
+      orderItemId: 'li-latte',
+      name: 'Latte',
+      soldQty: 2,
+      refundableQty: 2,
+      unitShareMinor: 6500,
+    ),
+  ];
+  int? refundedNow;
+  bool refundsFail = false;
+
   /// The signed-in person does not hold `till.cash_spot_check`.
   final bool blind;
   final bool arabic;
@@ -556,15 +570,7 @@ class _FakeBridge implements MadarBridge {
       return (a[#taxMinor] as int) > 0 && a[#totalMinor] == before;
     }
     if (name == #refundableLines && refundLines) {
-      return Future<List<RefundableLineView>>.value(const [
-        RefundableLineView(
-          orderItemId: 'li-latte',
-          name: 'Latte',
-          soldQty: 2,
-          refundableQty: 2,
-          unitShareMinor: 6500,
-        ),
-      ]);
+      return Future<List<RefundableLineView>>.value(refundable);
     }
     if (name == #refundMethodPlan) {
       final method = invocation.namedArguments[#orderPaymentMethod] as String;
@@ -654,7 +660,12 @@ class _FakeBridge implements MadarBridge {
           ? 0
           : fullyRefunded
           ? 24000
-          : 5000;
+          : refundedNow ?? 5000;
+      if (refundsFail) {
+        return Future<OrderRefundsView>.error(
+          const MadarError.offline(detail: 'x'),
+        );
+      }
       return (refundsAnswer?.future ?? Future<void>.value()).then(
         (_) => OrderRefundsView(
           orderId: id,
@@ -1855,9 +1866,10 @@ void main() {
     Finder payment(String id) => find.byKey(ValueKey('refund.payment.$id'));
     Future<void> give(WidgetTester tester) async {
       final inSheet = find.byType(MadarEnterKey);
-      final reason = find
-          .descendant(of: inSheet, matching: find.byType(MadarChip))
-          .last;
+      final reason = find.descendant(
+        of: inSheet,
+        matching: find.text('Customer asked'),
+      );
       await tester.ensureVisible(reason);
       await tester.tap(reason);
       await tester.pump();
@@ -2094,6 +2106,211 @@ void main() {
     expect(confirm.variant, MadarButtonVariant.danger);
   });
 
+  // The refund sheet and "Give the rest": a refusal never widens what goes back.
+  group('a refused refund', () {
+    const changed = MadarError.validation(field: 'amount', detail: 'changed');
+    final send = find.descendant(
+      of: find.byType(MadarEnterKey),
+      matching: find.byWidgetPredicate(
+        (b) => b is MadarButton && b.glyph == MadarGlyph.receipt,
+      ),
+    );
+
+    Future<void> choose(WidgetTester t, String words) async {
+      final chip = find.descendant(
+        of: find.byType(MadarEnterKey),
+        matching: find.text(words),
+      );
+      await t.ensureVisible(chip);
+      await t.tap(chip);
+      await _frames(t);
+    }
+
+    Future<void> tapSend(WidgetTester t) async {
+      await t.tap(send);
+      await _frames(t);
+    }
+
+    Future<void> note(WidgetTester t) async {
+      final field = find
+          .descendant(
+            of: find.byType(MadarEnterKey),
+            matching: find.byType(EditableText),
+          )
+          .last;
+      await t.ensureVisible(field);
+      await t.enterText(field, 'why');
+      await _frames(t);
+    }
+
+    Future<_FakeBridge> open(
+      WidgetTester tester, {
+      bool rest = false,
+      bool arabic = false,
+    }) async {
+      final bridge = _FakeBridge(refundLines: true, arabic: arabic);
+      if (rest) bridge.stillHeld = 500;
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'refund-refused-$rest-$arabic',
+        then: (t) async {
+          await _open(t, rest ? 1039 : 1042);
+          final press = rest
+              ? find.byKey(const ValueKey('sale.give_rest'))
+              : find.widgetWithText(
+                  MadarButton,
+                  (arabic ? _ar : _en)['history.refund_sale']!,
+                );
+          await t.ensureVisible(press);
+          await t.tap(press);
+          await _frames(t);
+        },
+      );
+      return bridge;
+    }
+
+    MadarStepper stepper(WidgetTester t) =>
+        t.widget<MadarStepper>(find.byType(MadarStepper));
+    MadarAmountField field(WidgetTester t) =>
+        t.widget<MadarAmountField>(find.byType(MadarAmountField));
+    int total(Map<Symbol, dynamic> asked) => (asked[#legs] as List<MoneyLeg>)
+        .fold<int>(0, (n, l) => n + l.amountMinor);
+
+    for (final rest in [false, true]) {
+      for (final arabic in [false, true]) {
+        testWidgets('"Other" asks for its note first, rest $rest, arabic '
+            '$arabic', (tester) async {
+          final w = arabic ? _ar : _en;
+          final bridge = await open(tester, rest: rest, arabic: arabic);
+          if (!rest) {
+            stepper(tester).onChanged(1);
+            await _frames(tester);
+          }
+          await choose(tester, w['history.refund_reason_other']!);
+          await tapSend(tester);
+          expect(bridge.refundsAsked, isEmpty);
+          expect(find.text(w['err.note_for_other']!), findsOneWidget);
+          await note(tester);
+          await tapSend(tester);
+          final asked = bridge.refundsAsked.single;
+          expect(total(asked), rest ? 500 : 6500);
+          expect(
+            asked[#lines],
+            rest
+                ? isEmpty
+                : const [RefundLinePick(orderItemId: 'li-latte', qty: 1)],
+          );
+        });
+      }
+    }
+
+    testWidgets('keeps its items and its amount', (tester) async {
+      final bridge = await open(tester);
+      stepper(tester).onChanged(1);
+      await _frames(tester);
+      field(tester).onAmountMinor!(4000);
+      await _frames(tester);
+      await choose(tester, 'Customer asked');
+      for (final fail in [false, true]) {
+        bridge
+          ..money.refuse = changed
+          ..refundsFail = fail;
+        await tapSend(tester);
+        expect(find.textContaining('changed'), findsOneWidget);
+        expect(stepper(tester).value, 1);
+        expect(field(tester).amountMinor, 4000);
+      }
+      await tapSend(tester);
+      expect(bridge.refundsAsked, hasLength(3));
+      for (final asked in bridge.refundsAsked) {
+        expect(total(asked), 4000);
+        expect(asked[#lines], const [
+          RefundLinePick(orderItemId: 'li-latte', qty: 1),
+        ]);
+      }
+    });
+
+    testWidgets('its items went back elsewhere: nothing is picked, no amount '
+        'stands in for them, and it is said', (tester) async {
+      final bridge = await open(tester);
+      stepper(tester).onChanged(1);
+      await _frames(tester);
+      await choose(tester, 'Customer asked');
+      bridge
+        ..money.refuse = changed
+        ..refundedNow = 18000
+        ..refundable = const [
+          RefundableLineView(
+            orderItemId: 'li-latte',
+            name: 'Latte',
+            soldQty: 2,
+            refundableQty: 0,
+            unitShareMinor: 6500,
+          ),
+        ];
+      await tapSend(tester);
+      expect(stepper(tester).value, 0);
+      expect(field(tester).amountMinor, 0);
+      expect(find.text(_en['giveback.picks_gone']!), findsOneWidget);
+      await tapSend(tester);
+      expect(bridge.refundsAsked, hasLength(1));
+      expect(find.text(_en['err.amount_zero']!), findsOneWidget);
+    });
+
+    testWidgets('the rest changed: read again, and that is what goes back', (
+      tester,
+    ) async {
+      final bridge = await open(tester, rest: true);
+      await choose(tester, 'Customer asked');
+      bridge
+        ..money.refuse = changed
+        ..stillHeld = 300;
+      await tapSend(tester);
+      expect(find.textContaining('changed'), findsOneWidget);
+      await tapSend(tester);
+      expect([for (final a in bridge.refundsAsked) total(a)], [500, 300]);
+    });
+
+    testWidgets('the amount is locked and the X is off while it is sent', (
+      tester,
+    ) async {
+      final bridge = await open(tester);
+      await choose(tester, 'Customer asked');
+      final sent = bridge.money.sending = Completer<void>();
+      await tapSend(tester);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byType(MadarAmountField),
+                matching: find.byType(TextField),
+              ),
+            )
+            .readOnly,
+        isTrue,
+      );
+      final x = find.descendant(
+        of: find.byType(MadarEnterKey),
+        matching: find.byType(MadarHeaderAction),
+      );
+      await tester.ensureVisible(x);
+      await tester.tap(x);
+      await _frames(tester);
+      expect(send, findsOneWidget);
+      await tester.tapAt(const Offset(4, 4));
+      await _frames(tester);
+      expect(send, findsNothing);
+      sent.complete();
+      await _frames(tester);
+      expect(tester.takeException(), isNull);
+      expect(bridge.refundsAsked, hasLength(1));
+    });
+  });
+
   group('items of a paid sale are voided', () {
     Future<_FakeBridge> open(
       WidgetTester tester, {
@@ -2314,6 +2531,279 @@ void main() {
       await press(tester);
       expect(find.text(words), findsOneWidget);
     });
+
+    // ── What goes out is what the button says ─────────────────────────────
+
+    const changed = MadarError.validation(field: 'amount', detail: 'changed');
+    const oneLatte = [RefundLinePick(orderItemId: 'li-latte', qty: 1)];
+
+    String label(WidgetTester t) => t.widget<MadarButton>(confirm()).label;
+    bool waiting(WidgetTester t) => t.widget<MadarButton>(confirm()).loading;
+
+    /// Keeps one latte, leaves the rest on the sale.
+    Future<void> keepOne(WidgetTester t) async {
+      stepper(t, 'li-cake').onChanged(0);
+      await _frames(t);
+      stepper(t, 'li-latte').onChanged(1);
+      await _frames(t);
+    }
+
+    Future<void> choose(
+      WidgetTester t,
+      String key, {
+      bool arabic = false,
+    }) async {
+      final chip = find.descendant(
+        of: find.byType(MadarEnterKey),
+        matching: find.text((arabic ? _ar : _en)[key]!),
+      );
+      await t.ensureVisible(chip);
+      await t.tap(chip);
+      await _frames(t);
+    }
+
+    Future<void> note(WidgetTester t) async {
+      final field = find
+          .descendant(
+            of: find.byType(MadarEnterKey),
+            matching: find.byType(EditableText),
+          )
+          .last;
+      await t.ensureVisible(field);
+      await t.enterText(field, 'why');
+      await _frames(t);
+    }
+
+    for (final arabic in [false, true]) {
+      testWidgets('"Other" asks for its note before anything is sent, and the '
+          'one item picked stays the one item, arabic $arabic', (tester) async {
+        final bridge = await open(tester, arabic: arabic, then: keepOne);
+        await choose(tester, 'void.reason_other', arabic: arabic);
+        await tester.tap(confirm());
+        await _frames(tester);
+        expect(bridge.money.voids, isEmpty);
+        expect(
+          find.text((arabic ? _ar : _en)['err.note_for_other']!),
+          findsOneWidget,
+        );
+        expect(label(tester), arabic ? 'إبطال صنف واحد' : 'Void 1 item');
+        await note(tester);
+        await tester.tap(confirm());
+        await _frames(tester);
+        final v = bridge.money.voids.single;
+        expect(v[#lines], oneLatte);
+        expect(v[#note], 'why');
+        expect(bridge.wholeVoids, isEmpty);
+      });
+    }
+
+    testWidgets('refused, then pressed again: still the one item', (
+      tester,
+    ) async {
+      final bridge = await open(
+        tester,
+        then: keepOne,
+        set: (b) => b.money.refuse = changed,
+      );
+      await press(tester);
+      expect(stepper(tester, 'li-latte').value, 1);
+      expect(stepper(tester, 'li-cake').value, 0);
+      expect(label(tester), 'Void 1 item');
+      await note(tester);
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(bridge.money.voids, hasLength(2));
+      for (final v in bridge.money.voids) {
+        expect(v[#lines], oneLatte);
+      }
+      expect(bridge.wholeVoids, isEmpty);
+    });
+
+    testWidgets('refused, and the sale cannot be read again: still the one '
+        'item', (tester) async {
+      final bridge = await open(
+        tester,
+        then: keepOne,
+        set: (b) => b.money.refuse = changed,
+      );
+      bridge.money.unread = true;
+      await press(tester);
+      expect(label(tester), 'Void 1 item');
+      expect(find.text(_en['void.items_unread']!), findsNothing);
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(bridge.wholeVoids, isEmpty);
+      expect(bridge.money.voids, hasLength(2));
+      expect(bridge.money.voids.last[#lines], oneLatte);
+    });
+
+    testWidgets('picks changed fast: the button waits for the new amount', (
+      tester,
+    ) async {
+      final bridge = await open(tester);
+      await choose(tester, 'void.reason_mistake');
+      final slow = bridge.money.dueAnswer = Completer<void>();
+      stepper(tester, 'li-cake').onChanged(0);
+      await tester.pump();
+      stepper(tester, 'li-latte').onChanged(1);
+      await tester.pump();
+      expect(waiting(tester), isTrue);
+      await tester.tap(confirm());
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _frames(tester);
+      expect(bridge.money.voids, isEmpty);
+      slow.complete();
+      await _frames(tester);
+      expect(waiting(tester), isFalse);
+      await tester.tap(confirm());
+      await _frames(tester);
+      final v = bridge.money.voids.single;
+      expect(v[#lines], oneLatte);
+      expect(v[#legs], const [MoneyLeg(method: 'cash', amountMinor: 6500)]);
+    });
+
+    testWidgets('part of it went elsewhere: the picks are cut, never widened', (
+      tester,
+    ) async {
+      final bridge = await open(
+        tester,
+        then: (t) async {
+          stepper(t, 'li-cake').onChanged(0);
+          await _frames(t);
+        },
+        set: (b) => b.money.refuse = changed,
+      );
+      final (latte, share) = bridge.money.lines.first;
+      bridge.money.lines = [
+        (
+          VoidableLineView(
+            orderItemId: latte.orderItemId,
+            name: latte.name,
+            soldQty: 2,
+            leftQty: 1,
+          ),
+          share,
+        ),
+        bridge.money.lines.last,
+      ];
+      await press(tester);
+      expect(stepper(tester, 'li-latte').value, 1);
+      expect(stepper(tester, 'li-cake').value, 0);
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(bridge.money.voids.last[#lines], oneLatte);
+    });
+
+    for (final arabic in [false, true]) {
+      testWidgets('what was picked is gone: nothing is picked, and it is said, '
+          'arabic $arabic', (tester) async {
+        final w = arabic ? _ar : _en;
+        final bridge = await open(
+          tester,
+          arabic: arabic,
+          then: keepOne,
+          set: (b) => b.money.refuse = changed,
+        );
+        final (latte, share) = bridge.money.lines.first;
+        bridge.money.lines = [
+          (
+            VoidableLineView(
+              orderItemId: latte.orderItemId,
+              name: latte.name,
+              soldQty: 2,
+              leftQty: 0,
+            ),
+            share,
+          ),
+          bridge.money.lines.last,
+        ];
+        await press(tester, arabic: arabic);
+        expect(stepper(tester, 'li-cake').value, 0);
+        expect(label(tester), w['void.confirm_items']);
+        expect(find.text(w['giveback.picks_gone']!), findsOneWidget);
+        await tester.tap(confirm());
+        await _frames(tester);
+        expect(find.text(w['giveback.pick_items']!), findsOneWidget);
+        expect(bridge.money.voids, hasLength(1));
+        expect(bridge.wholeVoids, isEmpty);
+      });
+    }
+
+    testWidgets('all of it is gone: said, and nothing more goes out', (
+      tester,
+    ) async {
+      final bridge = await open(tester, set: (b) => b.money.refuse = changed);
+      bridge.money.lines = [
+        for (final (l, share) in bridge.money.lines)
+          (
+            VoidableLineView(
+              orderItemId: l.orderItemId,
+              name: l.name,
+              soldQty: l.soldQty,
+              leftQty: 0,
+            ),
+            share,
+          ),
+      ];
+      await press(tester);
+      expect(find.text(_en['giveback.nothing_left']!), findsOneWidget);
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(find.text(_en['giveback.nothing_left']!), findsOneWidget);
+      expect(bridge.money.voids, hasLength(1));
+    });
+
+    testWidgets('an amount that cannot be worked out can be asked for again', (
+      tester,
+    ) async {
+      final bridge = await open(tester);
+      await choose(tester, 'void.reason_mistake');
+      bridge.money.noDue = true;
+      await keepOne(tester);
+      expect(waiting(tester), isFalse);
+      expect(label(tester), _en['history.retry']);
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(bridge.money.voids, isEmpty);
+      expect(label(tester), _en['history.retry']);
+      bridge.money.noDue = false;
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(bridge.money.voids, isEmpty);
+      expect(label(tester), 'Void 1 item');
+      await tester.tap(confirm());
+      await _frames(tester);
+      expect(bridge.money.voids.single[#lines], oneLatte);
+    });
+
+    for (final refused in [false, true]) {
+      testWidgets('the sheet put away while it is on its way: refused '
+          '$refused', (tester) async {
+        final bridge = await open(tester);
+        final sent = bridge.money.sending = Completer<void>();
+        if (refused) bridge.money.refuse = changed;
+        await press(tester);
+        // The X does nothing now; a tap beside the sheet still puts it away.
+        final x = find.descendant(
+          of: find.byType(MadarEnterKey),
+          matching: find.byType(MadarHeaderAction),
+        );
+        await tester.ensureVisible(x);
+        await tester.tap(x);
+        await _frames(tester);
+        expect(confirm(), findsOneWidget);
+        await tester.tapAt(const Offset(4, 4));
+        await _frames(tester);
+        expect(confirm(), findsNothing);
+        sent.complete();
+        await _frames(tester);
+        expect(tester.takeException(), isNull);
+        final toast = ProviderScope.containerOf(
+          tester.element(find.byType(OrderHistoryScreen)),
+        ).read(appToastProvider);
+        expect(toast?.text, refused ? contains('changed') : isNull);
+      });
+    }
 
     // Never opened here and no connection: the whole sale, as always.
     testWidgets('a sale that cannot be read is voided whole', (tester) async {
