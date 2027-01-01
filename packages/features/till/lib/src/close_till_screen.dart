@@ -534,6 +534,8 @@ class _Count extends ConsumerWidget {
                 ),
               MadarField(
                 controller: note,
+                onChanged: (_) =>
+                    ref.read(closeTillProvider.notifier).changed(),
                 kind: MadarFieldKind.note,
                 placeholder: switch (diff) {
                   null || 0 => t('till.cash_note'),

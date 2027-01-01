@@ -175,7 +175,9 @@ class TillNotifier extends Notifier<TillState> {
       // The drawer moved (a pay in/out, a sale, refund, void) without the
       // route or session changing — the shell listener above never fires
       // for it, which left expected cash stale until a screen change.
-      ..listen(drawerTickProvider, (_, _) => unawaited(refresh()));
+      ..listen(drawerTickProvider, (_, _) => unawaited(refresh()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(refresh()));
     unawaited(Future<void>.microtask(refresh));
     return TillState(
       isManager: _bridge.can(cap: Cap.tillReadBranch),
@@ -1001,13 +1003,21 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
     ref
       ..onDispose(() => _disposed = true)
       // Same drawer signal as the Till, so both read one expected figure.
-      ..listen(drawerTickProvider, (_, _) => unawaited(_load()));
+      ..listen(drawerTickProvider, (_, _) => unawaited(_load()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(_load()));
     unawaited(Future<void>.microtask(_load));
     return const CloseTillState();
   }
 
   /// The teller edited the count — null when they cleared it.
-  void setCounted(int? minor) => state = state.copyWith(countedMinor: minor);
+  void setCounted(int? minor) =>
+      state = state.copyWith(countedMinor: minor, error: null);
+
+  /// What was said of the last press is about what was asked then.
+  void changed() {
+    if (state.error != null) state = state.copyWith(error: null);
+  }
 
   /// The teller ticked Checked on [method].
   void markChecked(String method) => _setCheck(
@@ -1044,8 +1054,10 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
   void setMethodNote(String method, String note) =>
       _setCheck(method, state.checkFor(method).copyWith(note: note));
 
-  void _setCheck(String method, MethodCheck check) =>
-      state = state.copyWith(checks: {...state.checks, method: check});
+  void _setCheck(String method, MethodCheck check) => state = state.copyWith(
+    checks: {...state.checks, method: check},
+    error: null,
+  );
 
   /// Load the report again after a failure.
   Future<void> retry() => _load();
@@ -1343,6 +1355,8 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       ..onDispose(() => _disposed = true)
       // A movement sent, corrected or fixed elsewhere: read again.
       ..listen(drawerTickProvider, (_, _) => unawaited(_reread()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(load()))
       ..listen(
         tillConnectionProvider.select((c) => c.isOnline),
         (_, _) => unawaited(_reread()),
@@ -1957,7 +1971,9 @@ class TillReportNotifier extends Notifier<TillReportSheetState> {
     ref
       ..onDispose(() => _disposed = true)
       // A past till's sales and figures arrive after its report was opened.
-      ..listen(drawerTickProvider, (_, _) => unawaited(_reread()));
+      ..listen(drawerTickProvider, (_, _) => unawaited(_reread()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(_reread()));
     // Orders are NOT loaded until the teller expands the section (they add a
     // round trip + a lot of rows). Only the summary loads eagerly.
     unawaited(

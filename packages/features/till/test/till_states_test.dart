@@ -453,6 +453,24 @@ void main() {
       expect(container.read(closeTillProvider).closedTillId, 'sh-1');
     });
 
+    test('what was said of a press goes once the answer changes', () async {
+      container.listen(closeTillProvider, (_, _) {});
+      await _settle();
+      final notifier = container.read(closeTillProvider.notifier)
+        ..setCounted(90000);
+      UiText? said() => container.read(closeTillProvider).error;
+      for (final (what, change) in [
+        ('the count', () => notifier.setCounted(90100)),
+        ('the reason', notifier.changed),
+        ('a method', () => notifier.markChecked('card')),
+      ]) {
+        await notifier.close(note: '');
+        expect(said(), isNotNull, reason: what);
+        change();
+        expect(said(), isNull, reason: what);
+      }
+    });
+
     test('a report that cannot be read is an error with a retry', () async {
       bridge.failReport = true;
       container.listen(closeTillProvider, (_, _) {});

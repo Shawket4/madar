@@ -189,7 +189,13 @@ class _PanelPageState extends State<_PanelPage> implements DismissibleSurface {
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
-    final label = widget.backLabel;
+    // The host's words as they are now: a language picked while the page is
+    // open reaches its way out too.
+    final label =
+        context
+            .dependOnInheritedWidgetOfExactType<MadarPanelHost>()
+            ?.backLabel ??
+        widget.backLabel;
     // Escape closes the page, as it would close a sheet on a keyboard.
     return CallbackShortcuts(
       bindings: {

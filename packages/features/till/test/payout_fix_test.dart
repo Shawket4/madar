@@ -686,6 +686,24 @@ void main() {
     );
   });
 
+  testWidgets('what became of a pay-out follows the language at once', (
+    t,
+  ) async {
+    final b = _Bridge(_words('en'), [
+      _payout(struck: true, status: 'Corrected'),
+    ]);
+    await _pump(t, b, const Size(1194, 834), 'en');
+    expect(find.textContaining('Corrected'), findsOneWidget);
+    // The core words the list as it is read.
+    b.rows = [_row(_payout(struck: true, status: 'صُحّح'))];
+    ProviderScope.containerOf(
+      t.element(find.byType(CashInOutPanel)),
+    ).read(localeGenerationProvider.notifier).bump();
+    await t.pumpAndSettle();
+    expect(find.textContaining('Corrected'), findsNothing);
+    expect(find.textContaining('صُحّح'), findsOneWidget);
+  });
+
   for (final locale in ['en', 'ar']) {
     testWidgets('only the cash part of a pay-out is asked from the drawer, '
         '$locale', (t) async {

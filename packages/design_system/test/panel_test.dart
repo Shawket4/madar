@@ -2,6 +2,8 @@
 // place of what the panel shows, and hand back their result the way a sheet
 // does. Without a host a sheet is still the window-wide surface.
 
+import 'dart:async';
+
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,10 +12,11 @@ final _panelNav = GlobalKey<NavigatorState>();
 final GlobalKey _besideKey = GlobalKey();
 
 /// A cart-like column beside a panel whose rest page is the "menu".
-Widget _hosted() => MaterialApp(
+Widget _hosted({String? backLabel}) => MaterialApp(
   theme: MadarTheme.light(),
   home: MadarPanelHost(
     navigatorKey: _panelNav,
+    backLabel: backLabel,
     child: Row(
       children: [
         SizedBox(width: 200, child: Container(key: _besideKey)),
@@ -67,6 +70,24 @@ void main() {
     expect(await result, 'picked');
     expect(find.text('menu'), findsOneWidget);
     expect(find.text('choices'), findsNothing);
+  });
+
+  testWidgets('the way back of an open page follows the language', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_hosted(backLabel: 'Back to menu'));
+    unawaited(
+      showMadarSheet<void>(
+        _besideKey.currentContext!,
+        builder: (_) => const Text('charge'),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('Back to menu'), findsOneWidget);
+    await tester.pumpWidget(_hosted(backLabel: 'العودة إلى القائمة'));
+    await _settle(tester);
+    expect(find.text('Back to menu'), findsNothing);
+    expect(find.text('العودة إلى القائمة'), findsOneWidget);
   });
 
   testWidgets('a second sheet from beside REPLACES the first', (tester) async {
