@@ -37,6 +37,25 @@ Future<DashHarness> _report(
   query: 'report=${TillIds.helioMorning}',
 );
 
+/// The server's answer to a fix: the pay-out as it stands, and the edit.
+Map<String, Object?> _fixed(MockRow m, {String action = 'fix'}) => {
+  'movement': m,
+  'reversal': null,
+  'edit': {
+    'id': 'e1',
+    'action': action,
+    'edited_by': 'u1',
+    'edited_by_name': 'Nour',
+    'edited_at': '2026-10-08T10:00:00Z',
+    'from_movement_id': m['id'],
+    'to_movement_id': m['id'],
+    'old_amount': 1,
+    'new_amount': 1,
+    'old_note': '',
+    'new_note': '',
+  },
+};
+
 Future<void> _open(DashHarness h, String id) =>
     h.tapKey(ValueKey('payout-fix:$id'));
 
@@ -151,6 +170,85 @@ void main() {
     await h.flushTimers();
   });
 
+  testWidgets('a fix whose answer is lost is sent again as it was, so "fixed" '
+      'is never said of an earlier try', (tester) async {
+    final s = tillsServer();
+    final milk = _milk(s.db);
+    final done = <Object?>{};
+    var lose = 2;
+    // The server's rule: a reference it has seen changes nothing, and the
+    // answer is the pay-out as it now stands.
+    s.server.on('POST', _fixRoute, (req) {
+      final body = req.body! as Map;
+      if (done.add(body['client_ref'])) milk['note'] = body['note'];
+      if (lose-- > 0) return MockResponse.error(502, 'HTTP 502');
+      return MockResponse.ok(_fixed(milk));
+    });
+    final h = await _report(tester, s: s);
+    await _open(h, milk['id']! as String);
+    void type(String v) => tester
+        .widget<DashTextField>(find.byKey(const ValueKey('payout-fix-note')))
+        .onChanged(v);
+    for (final note in ['First', 'Second', 'First']) {
+      type(note);
+      await h.settle();
+      await h.tap(_in(find.text(h.t('common.save'))));
+    }
+    await h.expectToast('Pay-out fixed');
+    expect(milk['note'], 'First');
+    expect(done, hasLength(1));
+  });
+
+  testWidgets('"fixed" is said only when the answer is what was entered', (
+    tester,
+  ) async {
+    final s = tillsServer();
+    final milk = _milk(s.db);
+    s.server.on(
+      'POST',
+      _fixRoute,
+      (req) => MockResponse.ok(_fixed({...milk, 'amount': -7000})),
+    );
+    final h = await _report(tester, s: s);
+    await _open(h, milk['id']! as String);
+    await h.enterText(find.byKey(const ValueKey('payout-fix-amount')), '150');
+    await h.tap(_in(find.text(h.t('common.save'))));
+    expect(find.text('Pay-out fixed'), findsNothing);
+    expect(find.textContaining('70.00'), findsWidgets);
+    expect(find.byType(PayoutFixDialog), findsNothing);
+    await h.flushTimers();
+  });
+
+  testWidgets(
+    'a cancel whose answer is lost says so and sends the same again',
+    (tester) async {
+      final s = tillsServer();
+      final milk = _milk(s.db);
+      final refs = <Object?>[];
+      s.server.on('POST', _fixRoute, (req) {
+        refs.add((req.body! as Map)['client_ref']);
+        if (refs.length == 1) return MockResponse.error(504, 'HTTP 504');
+        return MockResponse.ok(
+          _fixed({...milk, 'cancelled': true}, action: 'cancel'),
+        );
+      });
+      final h = await _report(tester, s: s);
+      await _open(h, milk['id']! as String);
+      await h.tapKey(const ValueKey('payout-cancel-open'));
+      await h.enterText(
+        find.byKey(const ValueKey('payout-cancel-reason')),
+        'Never happened',
+      );
+      await h.tap(_in(find.text(h.t('tills.fix.cancel'))));
+      expect(find.text(h.t('tills.answerLostCancel')), findsOneWidget);
+      expect(find.text(h.t('errors.saveUnconfirmed')), findsOneWidget);
+      await h.shot('tills/answer-lost-cancel');
+      await h.tap(_in(find.text(h.t('tills.fix.cancel'))));
+      await h.expectToast('Pay-out cancelled');
+      expect(refs, [refs.first, refs.first]);
+    },
+  );
+
   for (final ar in [false, true]) {
     testWidgets('a pay-out that was split says its parts and its whole amount, '
         'which only a till changes; its type and note change here '
@@ -200,6 +298,7 @@ void main() {
         ),
         findsOneWidget,
       );
+      await h.shot('tills/payout-split');
       final amount = tester.widget<DashMoneyField>(
         find.byKey(const ValueKey('payout-fix-amount')),
       );

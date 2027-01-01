@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/error_text.dart';
+import '../shared/lost_answer.dart';
 import 'payout_fields.dart';
 import 'tills_data.dart';
 
@@ -126,8 +127,18 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
   /// never came is the same fix.
   final _keys = AttemptKeys();
 
-  Future<void> _send(Map<String, Object?> changes, String done) async {
+  /// What was sent and never answered: until it is, the form stays as it was
+  /// and the button sends this again. Changed and changed back, it would be
+  /// answered as the first try while the books hold the second.
+  Map<String, Object?>? _sent;
+
+  void _change(VoidCallback to) {
+    if (_sent == null && !_busy) setState(to);
+  }
+
+  Future<void> _send(Map<String, Object?> asked, String done) async {
     if (_busy) return;
+    final changes = _sent ?? asked;
     final t = ref.read(tProvider);
     final refresh = tillsInvalidator(ref);
     final act = {'id': _p.id, ...changes};
@@ -139,8 +150,9 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
     };
     setState(() => _busy = true);
     try {
+      final ({int amount, String note, String? type, bool cancelled}) now;
       if (_p.actId case final whole?) {
-        await tills.fixPayOutAct(
+        final out = await tills.fixPayOutAct(
           tillId: _p.tillId,
           actId: whole,
           body: PayOutActFix(
@@ -151,8 +163,14 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
             explicitNulls: cleared,
           ),
         );
+        now = (
+          amount: out.amount,
+          note: out.note,
+          type: out.payoutType,
+          cancelled: out.cancelled,
+        );
       } else {
-        await tills.fixPayout(
+        final out = await tills.fixPayout(
           tillId: _p.tillId,
           movementId: _p.id,
           body: PayoutFixRequest(
@@ -165,22 +183,54 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
             explicitNulls: cleared,
           ),
         );
+        now = (
+          amount: out.movement.amount.abs(),
+          note: out.movement.note,
+          type: out.movement.payoutType,
+          cancelled: out.edit.action == 'cancel',
+        );
       }
       _keys.settle(act);
       refresh();
       if (!mounted) return;
-      DashToast.success(context, done);
+      final cancels = changes.containsKey('cancel_reason');
+      final asAsked = cancels
+          ? now.cancelled
+          : !now.cancelled &&
+                now.amount == (changes['amount'] ?? _p.amount) &&
+                now.note.trim() == '${changes['note'] ?? _p.note}'.trim() &&
+                now.type ==
+                    (changes.containsKey('payout_type') ? type : _p.type);
+      if (asAsked) {
+        DashToast.success(context, done);
+      } else {
+        DashToast.error(
+          context,
+          now.cancelled
+              ? t('tills.fix.cancelled')
+              : t(
+                  'tills.answerOther',
+                  args: {
+                    'amount': ref.read(formatProvider).fmtMoney(now.amount),
+                  },
+                ),
+        );
+      }
       Navigator.of(context).pop();
     } on Object catch (e) {
       // Someone else fixed it, or the till closed: what is on screen is old.
       final old = isStaleRefusal(e);
-      if (old) refresh();
+      final lost = answerLost(e, before: _sent != null);
+      if (old || lost) refresh();
       if (!mounted) return;
-      DashToast.error(context, sellErrorText(e, t));
+      DashToast.error(context, lostAnswerText(e, t) ?? sellErrorText(e, t));
       if (old) {
         Navigator.of(context).pop();
       } else {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _sent = lost ? changes : null;
+        });
       }
     }
   }
@@ -200,8 +250,10 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
       ),
       description: t('tills.fix.cancelHint'),
       actions: DashDialogActions(
-        cancelLabel: t('common.back'),
-        onCancel: () => setState(() => _cancelling = false),
+        cancelLabel: t(_sent == null ? 'common.back' : 'common.close'),
+        onCancel: _sent == null
+            ? () => setState(() => _cancelling = false)
+            : null,
         label: t('tills.fix.cancel'),
         destructive: true,
         busy: _busy,
@@ -210,11 +262,18 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
             : () => _send({'cancel_reason': reason}, t('tills.fix.cancelled')),
       ),
       children: [
-        DashTextAreaField(
-          key: const ValueKey('payout-cancel-reason'),
-          label: t('tills.fix.reason'),
-          value: _reason,
-          onChanged: (v) => setState(() => _reason = v),
+        DashAsSent(
+          sending: _busy,
+          lost: _sent != null,
+          words: 'tills.answerLostCancel',
+          children: [
+            DashTextAreaField(
+              key: const ValueKey('payout-cancel-reason'),
+              label: t('tills.fix.reason'),
+              value: _reason,
+              onChanged: (v) => _change(() => _reason = v),
+            ),
+          ],
         ),
       ],
     );
@@ -244,7 +303,7 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
         cancelLabel: t('common.close'),
         busy: _busy,
         onSave: valid ? () => _send(data, t('tills.fix.saved')) : null,
-        start: _p.canFixAmount
+        start: _p.canFixAmount && _sent == null
             ? DashButton(
                 key: const ValueKey('payout-cancel-open'),
                 label: t('tills.fix.cancel'),
@@ -254,55 +313,61 @@ class _PayoutFixDialogState extends ConsumerState<PayoutFixDialog> {
             : null,
       ),
       children: [
-        DashMoneyField(
-          key: const ValueKey('payout-fix-amount'),
-          label: t('common.amount'),
-          value: _amount,
-          allowEmpty: true,
-          enabled: _p.canFixAmount,
-          onChanged: (v) => setState(() => _amount = v),
+        DashAsSent(
+          sending: _busy,
+          lost: _sent != null,
+          children: [
+            DashMoneyField(
+              key: const ValueKey('payout-fix-amount'),
+              label: t('common.amount'),
+              value: _amount,
+              allowEmpty: true,
+              enabled: _p.canFixAmount,
+              onChanged: (v) => _change(() => _amount = v),
+            ),
+            if (_p.actId != null)
+              Text(
+                t(
+                  'tills.fix.parts',
+                  args: {'parts': payoutPartsText(t, fmt, _p.parts)},
+                ),
+                key: const ValueKey('payout-parts'),
+                style: DashType.body.copyWith(color: c.textPrimary),
+              ),
+            if (!_p.canFixAmount)
+              Text(
+                t(switch (_p) {
+                  PayoutToFix(tillOpen: false) => 'tills.fix.amountLocked',
+                  PayoutToFix(actId: _?) => 'tills.fix.amountParts',
+                  _ => 'tills.fix.amountSupplier',
+                }),
+                key: const ValueKey('payout-amount-locked'),
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+            if (_p.canFixLabels) ...[
+              PayoutTypeField(
+                key: const ValueKey('payout-type'),
+                value: _type,
+                onChanged: (v) => _change(() => _type = v),
+              ),
+              if (asksItem)
+                PayoutItemField(
+                  key: const ValueKey('payout-item'),
+                  value: _itemId,
+                  current: itemId != null && itemName != null
+                      ? (id: itemId, name: itemName)
+                      : null,
+                  onChanged: (v) => _change(() => _itemId = v),
+                ),
+              DashTextField(
+                key: const ValueKey('payout-fix-note'),
+                label: t('common.notes'),
+                value: _note,
+                onChanged: (v) => _change(() => _note = v),
+              ),
+            ],
+          ],
         ),
-        if (_p.actId != null)
-          Text(
-            t(
-              'tills.fix.parts',
-              args: {'parts': payoutPartsText(t, fmt, _p.parts)},
-            ),
-            key: const ValueKey('payout-parts'),
-            style: DashType.body.copyWith(color: c.textPrimary),
-          ),
-        if (!_p.canFixAmount)
-          Text(
-            t(switch (_p) {
-              PayoutToFix(tillOpen: false) => 'tills.fix.amountLocked',
-              PayoutToFix(actId: _?) => 'tills.fix.amountParts',
-              _ => 'tills.fix.amountSupplier',
-            }),
-            key: const ValueKey('payout-amount-locked'),
-            style: DashType.small.copyWith(color: c.textSecondary),
-          ),
-        if (_p.canFixLabels) ...[
-          PayoutTypeField(
-            key: const ValueKey('payout-type'),
-            value: _type,
-            onChanged: (v) => setState(() => _type = v),
-          ),
-          if (asksItem)
-            PayoutItemField(
-              key: const ValueKey('payout-item'),
-              value: _itemId,
-              current: itemId != null && itemName != null
-                  ? (id: itemId, name: itemName)
-                  : null,
-              onChanged: (v) => setState(() => _itemId = v),
-            ),
-          DashTextField(
-            key: const ValueKey('payout-fix-note'),
-            label: t('common.notes'),
-            value: _note,
-            onChanged: (v) => setState(() => _note = v),
-          ),
-        ],
         if (_p.edited) _PayoutHistory(payout: _p),
       ],
     );
