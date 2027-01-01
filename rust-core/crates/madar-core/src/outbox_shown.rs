@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 use crate::{
-    display::{has_rtl, ltr_isolate, typed, FSI, LRI, PDI},
+    display::{group_amount, has_rtl, ltr_isolate, typed, FSI, LRI, PDI},
     i18n::{is_arabic, tr},
     ledger::s,
 };
@@ -12,12 +12,14 @@ use crate::{
 /// Items named on a row before the rest are left out.
 const NAMED: usize = 3;
 
-/// What `payload` was about: its sale's number, its items, its note.
+/// What `payload` was about: its sale's number, its items, how it was paid, its
+/// note.
 pub(crate) fn about(
     locale: &str,
     payload: &Value,
     number: Option<&str>,
     name_of: impl Fn(&str) -> Option<String>,
+    way_of: impl Fn(&str) -> String,
 ) -> Option<String> {
     let request = &payload["request"];
     let rtl = is_arabic(locale);
@@ -43,13 +45,38 @@ pub(crate) fn about(
             })
         })
         .collect();
+    let comma = if rtl { "، " } else { ", " };
     if !names.is_empty() {
-        let comma = if rtl { "، " } else { ", " };
         let more = if names.len() > NAMED { "…" } else { "" };
         said.push(format!("{}{more}", names[..names.len().min(NAMED)].join(comma)));
     }
     if let Some(name) = s(request, "payout_item_name") {
         said.push(typed(name, rtl));
+    }
+    let parts = ["legs", "payment_splits"]
+        .iter()
+        .find_map(|k| request[*k].as_array().filter(|l| !l.is_empty()));
+    let ways: Vec<String> = match parts.map(Vec::as_slice) {
+        Some([only]) => s(only, "method")
+            .map(|m| typed(&way_of(m), rtl))
+            .into_iter()
+            .collect(),
+        // Each part with its own money.
+        Some(parts) => parts
+            .iter()
+            .filter_map(|l| {
+                let of = ltr_isolate(&group_amount(l["amount"].as_i64()?));
+                Some(format!("{} {of}", typed(&way_of(s(l, "method")?), rtl)))
+            })
+            .collect(),
+        None => s(request, "payment_method")
+            .or_else(|| s(request, "method"))
+            .map(|m| typed(&way_of(m), rtl))
+            .into_iter()
+            .collect(),
+    };
+    if !ways.is_empty() {
+        said.push(ways.join(comma));
     }
     if let Some(note) = s(request, "note").map(str::trim).filter(|n| !n.is_empty()) {
         said.push(typed(note, rtl));
@@ -66,7 +93,10 @@ pub(crate) fn refusal_now(locale: &str, said: &str) -> String {
         None => (said, None),
     };
     let arabic = is_arabic(locale);
-    if line.is_empty() || has_rtl(line) == arabic {
+    // Arabic letters on an Arabic till: its own words, or a name in an English
+    // refusal. Only the second is worded again.
+    let own = has_rtl(line) == arabic;
+    if line.is_empty() || (own && !arabic) {
         return said.to_string();
     }
     if let (false, Some(below)) = (arabic, below) {
@@ -84,6 +114,7 @@ pub(crate) fn refusal_now(locale: &str, said: &str) -> String {
     });
     match worded {
         Some(words) => words,
+        None if own => said.to_string(),
         None if arabic => format!("{}\n{}", tr(locale, "sync.refused"), ltr_isolate(line)),
         None => said.to_string(),
     }
@@ -345,6 +376,23 @@ mod tests {
         }
     }
 
+    /// An Arabic name in an English refusal does not make it Arabic.
+    #[test]
+    fn a_refusal_that_names_somebody_follows_the_till_too() {
+        let named = |l: &str| {
+            let words = WORDS.iter().map(|k| (tr("en", k), tr(l, k)));
+            let (_, words) = { words }
+                .find(|(en, _)| en.contains("{name}") && en.matches('{').count() == 1)
+                .expect("a refusal that names somebody");
+            words
+        };
+        let en = named("en").replace("{name}", "سارة");
+        let ar = named("ar").replace("{name}", &ltr_isolate("سارة"));
+        assert_eq!(refusal_now("ar", &en), ar);
+        assert_eq!(refusal_now("ar", &ar), ar);
+        assert_eq!(refusal_now("en", &ar), en);
+    }
+
     #[test]
     fn what_only_the_server_worded_stays_readable_in_both() {
         let body = r#"{"error":"Conflict: Table has not been cleared"}"#;
@@ -369,13 +417,22 @@ mod tests {
     #[test]
     fn a_row_names_its_sale_its_items_and_its_note() {
         let latte = |id: &str| (id == "m1").then(|| "Latte".to_string());
+        let way = |m: &str| if m == "cash" { "Cash" } else { "Card" }.to_string();
         let sale = json!({ "request": { "items": [
             { "menu_item_id": "m1", "quantity": 2 }, { "menu_item_id": "gone", "quantity": 1 } ] } });
-        let said = about("en", &sale, Some("36B-12"), latte).unwrap();
+        let said = about("en", &sale, Some("36B-12"), latte, way).unwrap();
         assert_eq!(said.replace([LRI, PDI], ""), "#36B-12 · 2× Latte");
+        // How it was paid: the name, or each part with its money.
+        let one = json!({ "request": { "method": "cash" } });
+        assert_eq!(about("en", &one, None, latte, way).unwrap(), "Cash");
+        let split = json!({ "request": { "note": "ice",
+            "legs": [{ "method": "cash", "amount": 3_000 }, { "method": "card", "amount": 1_050 }] } });
+        let bare = |l: &str| about(l, &split, None, latte, way).unwrap().replace([LRI, FSI, PDI], "");
+        assert_eq!(bare("en"), "Cash 30.00, Card 10.50 · ice");
+        assert_eq!(bare("ar"), "Cash 30.00، Card 10.50 · ice");
         let void = json!({ "request": { "note": " wrong cup ",
             "lines": [{ "item_name": "Cake", "quantity": 1 }] } });
-        assert_eq!(about("en", &void, None, latte).unwrap(), "Cake · wrong cup");
-        assert_eq!(about("en", &json!({ "request": {} }), None, latte), None);
+        assert_eq!(about("en", &void, None, latte, way).unwrap(), "Cake · wrong cup");
+        assert_eq!(about("en", &json!({ "request": {} }), None, latte, way), None);
     }
 }

@@ -10194,7 +10194,11 @@ impl MadarCore {
         };
         let op = discard_op_of(&i.op_type, &i.payload);
         let amount = match op.as_str() {
-            "void_order" => payload["amount"].as_i64(),
+            // Queued beside the request; a relayed copy has it inside.
+            "void_order" => (payload["amount"].as_i64())
+                .or_else(|| payload["request"]["amount"].as_i64()),
+            // Cash out is below zero, whichever act took it.
+            giveback::PAY_OUT => discard_amount(&i.op_type, &i.payload).map(|minor| -minor),
             _ => discard_amount(&i.op_type, &i.payload),
         };
         let sale = match op.as_str() {
@@ -10208,7 +10212,8 @@ impl MadarCore {
             let items = &catalog.as_ref()?.items;
             items.iter().find(|m| m.id == id).map(|m| m.name.clone())
         };
-        let about = outbox_shown::about(locale, &payload, number.as_deref(), name_of);
+        let way_of = |name: &str| self.payment_method_label(name.into());
+        let about = outbox_shown::about(locale, &payload, number.as_deref(), name_of, way_of);
         (amount, about)
     }
 

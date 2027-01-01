@@ -173,9 +173,11 @@ async fn one_item_of_a_paid_sale_is_voided() {
 
     let o = core.list_till_orders().await.unwrap().remove(0);
     assert_eq!(o.status, "completed");
-    // The list says that part of it is gone, and its own figure is what stands.
+    // The list says that part of it is gone. The till's sales (the card, the
+    // header) stay whole, as the report's payments above what was voided.
     assert_eq!((o.voided_minor, o.refunded_minor), (Some(3_000), None));
-    assert_eq!(crate::orders::till_stats(&[o]).sales_minor, 7_000);
+    assert_eq!(core.till_stats(vec![o]).sales_minor, 10_000);
+    assert_eq!(r.total_payments_minor, 10_000);
     let left = core.void_sheet(SALE.into()).await.unwrap();
     assert_eq!(left.lines[0].left_qty, 1);
     assert!(left.touched);
@@ -211,6 +213,16 @@ async fn a_refused_row_says_its_money_its_sale_and_its_note() {
     core.record_cash_movement(-5_000, "milk".into(), Some("pay_out".into()), None)
         .await
         .unwrap();
+    core.record_pay_out_by(
+        core.new_act(),
+        vec![leg("Cash", 2_000), leg("Card", 3_000)],
+        "rent".into(),
+        "expense".into(),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let said = |l: &str| crate::i18n::tr(l, "sync.err_till_not_open");
     for i in core.store.pending().unwrap() {
         core.store.mark_dead(i.seq, &said("en")).unwrap();
@@ -225,10 +237,17 @@ async fn a_refused_row_says_its_money_its_sale_and_its_note() {
         };
         let void = row("void_lines");
         assert_eq!(void.amount_minor, Some(3_000));
-        assert_eq!(bare(void), "#7 · Latte · wrong cup");
+        let cash = core.payment_method_label("Cash".into());
+        assert_eq!(bare(void), format!("#7 · Latte · {cash} · wrong cup"));
         assert_eq!(void.last_error.as_deref(), Some(said(l).as_str()));
         let out = row("cash_movement");
         assert_eq!((out.amount_minor, bare(out).as_str()), (Some(-5_000), "milk"));
+        // By two ways: cash out all the same, and each way with its money.
+        let out = row("pay_out");
+        let comma = if l == "ar" { "،" } else { "," };
+        let card = core.payment_method_label("Card".into());
+        assert_eq!(out.amount_minor, Some(-5_000));
+        assert_eq!(bare(out), format!("{cash} 20.00{comma} {card} 30.00 · rent"));
     }
 }
 
@@ -1414,7 +1433,7 @@ async fn a_void_queued_before_the_update_goes_as_it_was() {
 
     let (peer, _) = self::till("http://127.0.0.1:1").await;
     crate::mirror_replay_op(&peer.store, &now.to_string());
-    let (_, sent) = on_the_wire(&peer, "lan_mirror");
+    let (kept, sent) = on_the_wire(&peer, "lan_mirror");
     assert_eq!(sent["request"]["amount"], 10_000);
 }
 
@@ -1480,6 +1499,7 @@ async fn an_item_of_a_sale_not_sent_yet_is_refunded_behind_it() {
 /// Part of the money, no item said.
 #[tokio::test]
 async fn an_amount_of_a_sale_not_sent_yet_is_refunded_behind_it() {
+    assert_eq!(peer.outbox_about("en", &kept).0, Some(10_000));
     let (core, _) = till("http://127.0.0.1:1").await;
     let sale = ring(&core, 5_000, CASH, 10_000).await;
     let id = sale.local_order_id;

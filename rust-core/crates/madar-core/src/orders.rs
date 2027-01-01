@@ -1118,7 +1118,7 @@ pub fn till_stats(orders: &[OrderSummaryView]) -> TillStatsView {
             continue;
         }
         order_count += 1;
-        sales_minor += o.total_minor - o.voided_minor.unwrap_or(0);
+        sales_minor += o.total_minor;
     }
     TillStatsView {
         sales_minor,
