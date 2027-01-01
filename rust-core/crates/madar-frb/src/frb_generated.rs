@@ -29580,6 +29580,8 @@ const _: fn() = || {
         let _: bool = OrderSummaryView.price_flagged;
         let _: Option<String> = OrderSummaryView.order_ref;
         let _: String = OrderSummaryView.display_number;
+        let _: Option<i64> = OrderSummaryView.voided_minor;
+        let _: Option<i64> = OrderSummaryView.refunded_minor;
     }
     {
         let OutboxItemView = None::<crate::api::sync::OutboxItemView>.unwrap();
@@ -29590,6 +29592,8 @@ const _: fn() = || {
         let _: Option<String> = OutboxItemView.last_error;
         let _: String = OutboxItemView.event_at;
         let _: bool = OutboxItemView.blocked;
+        let _: Option<i64> = OutboxItemView.amount_minor;
+        let _: Option<String> = OutboxItemView.about;
     }
     {
         let PaidTwiceView = None::<crate::api::tickets::PaidTwiceView>.unwrap();
@@ -29615,6 +29619,7 @@ const _: fn() = || {
         let _: bool = PaymentMethodView.is_cash;
         let _: String = PaymentMethodView.icon;
         let _: String = PaymentMethodView.color;
+        let _: Option<bool> = PaymentMethodView.shop_cash;
     }
     {
         let PayoutChangeView = None::<crate::api::till::PayoutChangeView>.unwrap();
@@ -36807,6 +36812,8 @@ impl SseDecode for crate::api::orders::OrderSummaryView {
         let mut var_priceFlagged = <bool>::sse_decode(deserializer);
         let mut var_orderRef = <Option<String>>::sse_decode(deserializer);
         let mut var_displayNumber = <String>::sse_decode(deserializer);
+        let mut var_voidedMinor = <Option<i64>>::sse_decode(deserializer);
+        let mut var_refundedMinor = <Option<i64>>::sse_decode(deserializer);
         return crate::api::orders::OrderSummaryView {
             id: var_id,
             order_number: var_orderNumber,
@@ -36824,6 +36831,8 @@ impl SseDecode for crate::api::orders::OrderSummaryView {
             price_flagged: var_priceFlagged,
             order_ref: var_orderRef,
             display_number: var_displayNumber,
+            voided_minor: var_voidedMinor,
+            refunded_minor: var_refundedMinor,
         };
     }
 }
@@ -36838,6 +36847,8 @@ impl SseDecode for crate::api::sync::OutboxItemView {
         let mut var_lastError = <Option<String>>::sse_decode(deserializer);
         let mut var_eventAt = <String>::sse_decode(deserializer);
         let mut var_blocked = <bool>::sse_decode(deserializer);
+        let mut var_amountMinor = <Option<i64>>::sse_decode(deserializer);
+        let mut var_about = <Option<String>>::sse_decode(deserializer);
         return crate::api::sync::OutboxItemView {
             id: var_id,
             op_type: var_opType,
@@ -36846,6 +36857,8 @@ impl SseDecode for crate::api::sync::OutboxItemView {
             last_error: var_lastError,
             event_at: var_eventAt,
             blocked: var_blocked,
+            amount_minor: var_amountMinor,
+            about: var_about,
         };
     }
 }
@@ -36896,12 +36909,14 @@ impl SseDecode for crate::api::catalog::PaymentMethodView {
         let mut var_isCash = <bool>::sse_decode(deserializer);
         let mut var_icon = <String>::sse_decode(deserializer);
         let mut var_color = <String>::sse_decode(deserializer);
+        let mut var_shopCash = <Option<bool>>::sse_decode(deserializer);
         return crate::api::catalog::PaymentMethodView {
             id: var_id,
             name: var_name,
             is_cash: var_isCash,
             icon: var_icon,
             color: var_color,
+            shop_cash: var_shopCash,
         };
     }
 }
@@ -45949,6 +45964,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::orders::OrderSumma
             self.0.price_flagged.into_into_dart().into_dart(),
             self.0.order_ref.into_into_dart().into_dart(),
             self.0.display_number.into_into_dart().into_dart(),
+            self.0.voided_minor.into_into_dart().into_dart(),
+            self.0.refunded_minor.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -45975,6 +45992,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::sync::OutboxItemVi
             self.0.last_error.into_into_dart().into_dart(),
             self.0.event_at.into_into_dart().into_dart(),
             self.0.blocked.into_into_dart().into_dart(),
+            self.0.amount_minor.into_into_dart().into_dart(),
+            self.0.about.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -46048,6 +46067,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::catalog::PaymentMe
             self.0.is_cash.into_into_dart().into_dart(),
             self.0.icon.into_into_dart().into_dart(),
             self.0.color.into_into_dart().into_dart(),
+            self.0.shop_cash.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -53287,6 +53307,8 @@ impl SseEncode for crate::api::orders::OrderSummaryView {
         <bool>::sse_encode(self.price_flagged, serializer);
         <Option<String>>::sse_encode(self.order_ref, serializer);
         <String>::sse_encode(self.display_number, serializer);
+        <Option<i64>>::sse_encode(self.voided_minor, serializer);
+        <Option<i64>>::sse_encode(self.refunded_minor, serializer);
     }
 }
 
@@ -53300,6 +53322,8 @@ impl SseEncode for crate::api::sync::OutboxItemView {
         <Option<String>>::sse_encode(self.last_error, serializer);
         <String>::sse_encode(self.event_at, serializer);
         <bool>::sse_encode(self.blocked, serializer);
+        <Option<i64>>::sse_encode(self.amount_minor, serializer);
+        <Option<String>>::sse_encode(self.about, serializer);
     }
 }
 
@@ -53334,6 +53358,7 @@ impl SseEncode for crate::api::catalog::PaymentMethodView {
         <bool>::sse_encode(self.is_cash, serializer);
         <String>::sse_encode(self.icon, serializer);
         <String>::sse_encode(self.color, serializer);
+        <Option<bool>>::sse_encode(self.shop_cash, serializer);
     }
 }
 

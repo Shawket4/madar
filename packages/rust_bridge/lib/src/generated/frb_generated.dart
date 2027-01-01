@@ -27636,8 +27636,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   OrderSummaryView dco_decode_order_summary_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 16)
-      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return OrderSummaryView(
       id: dco_decode_String(arr[0]),
       orderNumber: dco_decode_opt_box_autoadd_i_32(arr[1]),
@@ -27655,6 +27655,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       priceFlagged: dco_decode_bool(arr[13]),
       orderRef: dco_decode_opt_String(arr[14]),
       displayNumber: dco_decode_String(arr[15]),
+      voidedMinor: dco_decode_opt_box_autoadd_i_64(arr[16]),
+      refundedMinor: dco_decode_opt_box_autoadd_i_64(arr[17]),
     );
   }
 
@@ -27662,8 +27664,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   OutboxItemView dco_decode_outbox_item_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return OutboxItemView(
       id: dco_decode_String(arr[0]),
       opType: dco_decode_String(arr[1]),
@@ -27672,6 +27674,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       lastError: dco_decode_opt_String(arr[4]),
       eventAt: dco_decode_String(arr[5]),
       blocked: dco_decode_bool(arr[6]),
+      amountMinor: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      about: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -27710,14 +27714,15 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   PaymentMethodView dco_decode_payment_method_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return PaymentMethodView(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       isCash: dco_decode_bool(arr[2]),
       icon: dco_decode_String(arr[3]),
       color: dco_decode_String(arr[4]),
+      shopCash: dco_decode_opt_box_autoadd_bool(arr[5]),
     );
   }
 
@@ -36158,6 +36163,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_priceFlagged = sse_decode_bool(deserializer);
     var var_orderRef = sse_decode_opt_String(deserializer);
     var var_displayNumber = sse_decode_String(deserializer);
+    var var_voidedMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_refundedMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
     return OrderSummaryView(
       id: var_id,
       orderNumber: var_orderNumber,
@@ -36175,6 +36182,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       priceFlagged: var_priceFlagged,
       orderRef: var_orderRef,
       displayNumber: var_displayNumber,
+      voidedMinor: var_voidedMinor,
+      refundedMinor: var_refundedMinor,
     );
   }
 
@@ -36188,6 +36197,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_lastError = sse_decode_opt_String(deserializer);
     var var_eventAt = sse_decode_String(deserializer);
     var var_blocked = sse_decode_bool(deserializer);
+    var var_amountMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_about = sse_decode_opt_String(deserializer);
     return OutboxItemView(
       id: var_id,
       opType: var_opType,
@@ -36196,6 +36207,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       lastError: var_lastError,
       eventAt: var_eventAt,
       blocked: var_blocked,
+      amountMinor: var_amountMinor,
+      about: var_about,
     );
   }
 
@@ -36247,12 +36260,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_isCash = sse_decode_bool(deserializer);
     var var_icon = sse_decode_String(deserializer);
     var var_color = sse_decode_String(deserializer);
+    var var_shopCash = sse_decode_opt_box_autoadd_bool(deserializer);
     return PaymentMethodView(
       id: var_id,
       name: var_name,
       isCash: var_isCash,
       icon: var_icon,
       color: var_color,
+      shopCash: var_shopCash,
     );
   }
 
@@ -43913,6 +43928,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self.priceFlagged, serializer);
     sse_encode_opt_String(self.orderRef, serializer);
     sse_encode_String(self.displayNumber, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.voidedMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.refundedMinor, serializer);
   }
 
   @protected
@@ -43928,6 +43945,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.lastError, serializer);
     sse_encode_String(self.eventAt, serializer);
     sse_encode_bool(self.blocked, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.amountMinor, serializer);
+    sse_encode_opt_String(self.about, serializer);
   }
 
   @protected
@@ -43968,6 +43987,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self.isCash, serializer);
     sse_encode_String(self.icon, serializer);
     sse_encode_String(self.color, serializer);
+    sse_encode_opt_box_autoadd_bool(self.shopCash, serializer);
   }
 
   @protected

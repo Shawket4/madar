@@ -1046,12 +1046,18 @@ class PaymentMethodView {
   final String icon;
   final String color;
 
+  /// The shop's own cash, where money goes back or out (`money_ways`):
+  /// what a sheet starts with. A shop can have another way that is cash, a
+  /// courier's. `None` for any other way, and on the Charge sheet.
+  final bool? shopCash;
+
   const PaymentMethodView({
     required this.id,
     required this.name,
     required this.isCash,
     required this.icon,
     required this.color,
+    this.shopCash,
   });
 
   @override
@@ -1060,7 +1066,8 @@ class PaymentMethodView {
       name.hashCode ^
       isCash.hashCode ^
       icon.hashCode ^
-      color.hashCode;
+      color.hashCode ^
+      shopCash.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1071,7 +1078,8 @@ class PaymentMethodView {
           name == other.name &&
           isCash == other.isCash &&
           icon == other.icon &&
-          color == other.color;
+          color == other.color &&
+          shopCash == other.shopCash;
 }
 
 class RecipeLineView {

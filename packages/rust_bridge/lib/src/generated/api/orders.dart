@@ -449,6 +449,13 @@ class OrderSummaryView {
   final String? orderRef;
   final String displayNumber;
 
+  /// The part of it voided since, tips apart; `None` when none was, or when
+  /// this device does not know.
+  final PlatformInt64? voidedMinor;
+
+  /// The same for what was refunded.
+  final PlatformInt64? refundedMinor;
+
   const OrderSummaryView({
     required this.id,
     this.orderNumber,
@@ -466,6 +473,8 @@ class OrderSummaryView {
     required this.priceFlagged,
     this.orderRef,
     required this.displayNumber,
+    this.voidedMinor,
+    this.refundedMinor,
   });
 
   @override
@@ -485,7 +494,9 @@ class OrderSummaryView {
       customerName.hashCode ^
       priceFlagged.hashCode ^
       orderRef.hashCode ^
-      displayNumber.hashCode;
+      displayNumber.hashCode ^
+      voidedMinor.hashCode ^
+      refundedMinor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -507,7 +518,9 @@ class OrderSummaryView {
           customerName == other.customerName &&
           priceFlagged == other.priceFlagged &&
           orderRef == other.orderRef &&
-          displayNumber == other.displayNumber;
+          displayNumber == other.displayNumber &&
+          voidedMinor == other.voidedMinor &&
+          refundedMinor == other.refundedMinor;
 }
 
 /// How the "Who's serving?" section lays its people out.
