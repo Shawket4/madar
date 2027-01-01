@@ -19,6 +19,7 @@ class _Bridge implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     final args = invocation.namedArguments;
     if (invocation.memberName == #tr) return args[#key];
+    if (invocation.memberName == #locale) return 'en';
     if (invocation.memberName == #tillPunch) {
       pins.add(args[#pin] as String);
       if (refusal case final e?) return Future<TillPunchView>.error(e);
