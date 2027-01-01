@@ -119,6 +119,27 @@ const _config = DeviceConfigView(
 
 /// A teller's queue: two sales waiting, a cash-out mid-send, a charge the
 /// server refused, and one sale stranded behind a dead till opening.
+/// A refused void as the core hands it over: on an Arabic till each Latin part
+/// keeps its own order.
+OutboxItemView _refused({required bool arabic}) {
+  String typed(String s) => arabic ? '\u2068$s\u2069' : s;
+  final items = [
+    '\u20662\u2069× ${typed('Latte')}',
+    typed('Cheesecake'),
+  ].join(arabic ? '، ' : ', ');
+  return OutboxItemView(
+    id: 'refused',
+    opType: 'void_lines',
+    status: 'dead',
+    blocked: false,
+    attempts: 3,
+    lastError: 'Ticket T-0410 is already settled',
+    eventAt: '2026-09-11T19:12:00Z',
+    amountMinor: 18500,
+    about: '\u2066#36B-12\u2069 · $items · ${typed('table by the door')}',
+  );
+}
+
 const _tellerOutbox = [
   OutboxItemView(
     blocked: false,
@@ -1262,7 +1283,11 @@ void main() {
           size: size,
           theme: MadarTheme.light(),
           home: const SyncScreen(),
-          bridge: _FakeBridge(lang: arabic ? 'ar' : 'en'),
+          bridge: _FakeBridge(
+            lang: arabic ? 'ar' : 'en',
+            outbox: [_refused(arabic: arabic)],
+          ),
+          rtl: arabic,
           name: 'sync-about-${size.width.round()}-$arabic',
         );
         final row = find.byWidgetPredicate(
@@ -1278,6 +1303,32 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(what, findsNWidgets(2));
         expect(find.textContaining('185'), findsNWidgets(2));
+        // Read in the till's direction: the money, the sale, its items, the
+        // note, whatever script each of them is in.
+        final ask = find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().contains('185'),
+        );
+        final said = tester.renderObject<RenderParagraph>(ask.last);
+        final text = said.text.toPlainText();
+        final at = [
+          for (final part in ['185', '36B', 'Latte', 'Cheesecake', 'table'])
+            said
+                .getBoxesForSelection(
+                  TextSelection(
+                    baseOffset: text.indexOf(part),
+                    extentOffset: text.indexOf(part) + 1,
+                  ),
+                )
+                .single,
+        ];
+        for (final (i, next) in at.skip(1).indexed) {
+          if (next.top > at[i].top + 4) continue; // the next line
+          expect(
+            arabic ? next.left < at[i].left : next.left > at[i].left,
+            isTrue,
+            reason: '$at',
+          );
+        }
         await _save(tester, 'sync-about-ask-${size.width.round()}-$arabic');
       });
     }

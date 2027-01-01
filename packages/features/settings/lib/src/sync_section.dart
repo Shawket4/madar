@@ -593,7 +593,8 @@ class _StuckItem extends ConsumerWidget {
             signed: false,
           ),
         ),
-      if (item.about case final about?) MadarFormat.isolate(about),
+      // Its parts keep their own order already; the line is the till's.
+      ?item.about,
     ].join(' · ');
     final ok = await showMadarConfirm(
       context,
