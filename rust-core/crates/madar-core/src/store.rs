@@ -890,6 +890,15 @@ impl Store {
         Ok(())
     }
 
+    /// [`Self::mark_acked`] of a row the shop's main device says is booked: no
+    /// answer comes here, and the feed may have brought the server's row already.
+    pub(crate) fn mark_booked(&self, seq: i64) -> CoreResult<()> {
+        self.mark_acked(seq, None)?;
+        // It is booked whatever becomes of this: the next start does it again.
+        let _ = self.with_tx(|tx| crate::ledger::fold::booked(tx, seq));
+        Ok(())
+    }
+
     pub fn mark_dead(&self, seq: i64, error: &str) -> CoreResult<()> {
         self.outbox().mark_dead(seq, error)?;
         self.changes.emit([crate::changes::OUTBOX]);

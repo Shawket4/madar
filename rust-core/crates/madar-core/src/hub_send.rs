@@ -261,7 +261,7 @@ impl MadarCore {
             match hub.with(|r| r.fate(&act)) {
                 Fate::Here | Fate::WithHub => {}
                 Fate::Booked => {
-                    self.store.mark_acked(row.seq, None)?;
+                    self.store.mark_booked(row.seq)?;
                     let _ = self.store.kv_delete(&format!("{K_ACT}{}", row.id));
                     report.acked += 1;
                     self.store
@@ -275,7 +275,7 @@ impl MadarCore {
                 // Gone from the log, so the server has it.
                 Fate::Unknown if cut => self.hub_end_copy(row),
                 Fate::Unknown => {
-                    self.store.mark_acked(row.seq, None)?;
+                    self.store.mark_booked(row.seq)?;
                     let _ = self.store.kv_delete(&format!("{K_ACT}{}", row.id));
                 }
             }
@@ -290,7 +290,7 @@ impl MadarCore {
             // The pull brings the server's row, which the ledger keys onto the
             // one here.
             Fate::Booked => {
-                self.store.mark_acked(row.seq, None)?;
+                self.store.mark_booked(row.seq)?;
                 let _ = self.store.kv_delete(&answered);
                 report.acked += 1;
                 self.store

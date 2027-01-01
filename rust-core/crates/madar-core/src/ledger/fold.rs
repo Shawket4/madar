@@ -68,6 +68,25 @@ fn told_first(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> {
     Ok(())
 }
 
+/// Queue row `seq` is booked and nobody answers it here: what the feed kept
+/// aside of its rows is them from now on.
+pub(crate) fn booked(conn: &Connection, seq: i64) -> CoreResult<()> {
+    let (ty, key): (Option<String>, Option<String>) = conn
+        .prepare_cached("SELECT entity_type, entity_id FROM outbox WHERE seq=?1")?
+        .query_row([seq], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (Some(ty), Some(key)) = (ty, key) else {
+        return Ok(());
+    };
+    if super::table_of(&ty).is_none() {
+        return Ok(());
+    }
+    told_first(conn, &ty, &key)?;
+    for (ty, key) in super::siblings(conn, &ty, &key)? {
+        told_first(conn, ty, &key)?;
+    }
+    Ok(())
+}
+
 /// By `server_id`, which every table has an index of: the sales the server has
 /// named, all but today's, are not read.
 pub(crate) fn told_first_rows(ty: &str) -> String {

@@ -169,6 +169,111 @@ async fn a_bill_booked_by_the_main_device_is_one_sale() {
     assert_eq!(ledger_rows(&core).len(), 1);
 }
 
+/// The feed has the sale before the till hears that the main device booked it,
+/// its own or the copy it keeps of a neighbour's: then it is the server's sale,
+/// number and all, without the app being started again.
+#[tokio::test]
+async fn a_sale_the_feed_had_first_is_the_servers_once_booked() {
+    for copy in [false, true] {
+        let (world, _stub, core, _, bill) = paid_offline().await;
+        let rows = core.store.pending().unwrap();
+        let said: Vec<String> = rows
+            .iter()
+            .filter(|i| matches!(&*i.op_type, "open_ticket" | "settle_open_ticket"))
+            .map(|i| core.replay_envelope(i).ok().unwrap().0.to_string())
+            .collect();
+        for env in &said {
+            assert!(world.apply(&serde_json::from_str(env).unwrap()).0 < 300);
+        }
+        as_rung(&world, &core, &bill);
+        let (_, _stub2, other, _) = shop().await;
+        let till = if copy { &other } else { &core };
+        if copy {
+            crate::mirror_replay_op(&other.store, &said[1]);
+        }
+        let theirs = sales(&world).remove(0);
+        let feed = crate::ledger::apply::PageCtx {
+            full: false,
+            window_from: None,
+            stream_window_from: None,
+            now_ms: 0,
+            horizon: None,
+        };
+        till.store
+            .with_tx(|tx| crate::ledger::apply::upsert(tx, "order", &theirs, 9, &feed))
+            .unwrap();
+        let named = || {
+            till.store
+                .with_conn(|c| {
+                    let sql = "SELECT server_id, order_ref FROM ledger_orders";
+                    let all = c
+                        .prepare(sql)?
+                        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                        .collect::<Result<Vec<(Option<String>, Option<String>)>, _>>()?;
+                    Ok(all)
+                })
+                .unwrap()
+        };
+        assert_eq!(named().len(), 1);
+        assert_eq!(named()[0].0, None, "still on its way");
+        for row in till.store.pending().unwrap() {
+            till.store.mark_acked(row.seq, None).unwrap();
+            // Without a main device a row is marked so and nothing else.
+            assert_eq!(named()[0].0, None, "marked");
+            till.store.mark_booked(row.seq).unwrap();
+        }
+        let text = |k: &str| theirs[k].as_str().map(str::to_string);
+        assert_eq!(named(), [(text("id"), text("order_ref"))], "copy: {copy}");
+    }
+}
+
+/// "Booked" for a till's own row, or for one the ledger has no row of, changes
+/// nothing but the queue.
+#[tokio::test]
+async fn booked_leaves_a_till_and_other_rows_alone() {
+    let (_, _stub, core, till) = shop().await;
+    let held = || {
+        core.store
+            .with_conn(|c| {
+                let mut all = Vec::new();
+                for t in ["tills", "orders", "cash", "refunds", "method_payouts"] {
+                    let n = format!("SELECT COUNT(*) FROM ledger_{t}");
+                    all.push(c.query_row(&n, [], |r| r.get::<_, i64>(0))?.to_string());
+                }
+                let sql = "SELECT raw || COALESCE(srv_raw,'') || origin || srv_seq || acked FROM ledger_tills";
+                let tills = c.prepare(sql)?.query_map([], |r| r.get(0))?;
+                all.extend(tills.collect::<Result<Vec<String>, _>>()?);
+                Ok(all)
+            })
+            .unwrap()
+    };
+    let before = held();
+    let kinds = [
+        (Some("till"), Some(till.as_str())),
+        (Some("customer"), Some("c1")),
+        (Some("order"), Some("not here")),
+        (Some("order"), None),
+        (None, None),
+    ];
+    for (n, (ty, key)) in kinds.into_iter().enumerate() {
+        let id = format!("row-{n}");
+        let op = crate::store::NewOutboxOp {
+            id: id.clone(),
+            op_type: "lan_mirror".into(),
+            idempotency_key: id,
+            payload: "{}".into(),
+            event_at: "2026-09-14T10:00:00Z".into(),
+            entity_type: ty.map(str::to_string),
+            entity_id: key.map(str::to_string),
+            ..Default::default()
+        };
+        let seq = core.store.enqueue(&op).unwrap();
+        core.store.mark_booked(seq).unwrap();
+        assert!(core.store.pending().unwrap().iter().all(|r| r.seq != seq));
+        assert_eq!(held(), before, "{ty:?} {key:?}");
+    }
+}
+
 /// Another till: the feed brought the sale, and only then it hears, by the name
 /// the bill had on the till that opened it, that it was paid, and that money of
 /// it was given back.
