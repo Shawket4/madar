@@ -94,6 +94,13 @@ pub(crate) fn settle_told(conn: &Connection) -> CoreResult<(usize, usize)> {
         conn.execute_batch("ROLLBACK TO acts")?;
     }
     conn.execute_batch("RELEASE acts")?;
+    // Money given back that an older till counted as cash and as a refund.
+    let _ = conn.execute(
+        "DELETE FROM ledger_cash WHERE srv_seq=0 AND server_id IS NULL
+            AND EXISTS (SELECT 1 FROM ledger_refunds r WHERE r.rkey=ledger_cash.ckey
+                         AND (r.srv_seq>0 OR r.server_id IS NOT NULL))",
+        [],
+    );
     for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
         let keys = conn
             .prepare(&told_first_rows(ty))?
@@ -474,6 +481,9 @@ pub(crate) fn fold(
             let prev = stored(conn, T_REFUND, &key)?;
             let row = merged(prev.as_ref().map(|p| &p.raw), b);
             write_row(conn, T_REFUND, &key, &row, Origin::Ack, None)?;
+            if super::refund_took_cashs_place(conn, &key)? {
+                touched.push(c::CASH_MOVEMENTS);
+            }
             // The other ways it went by are booked with it.
             mark_acked(conn, T_REFUND, &key)?;
             // Where the sale now stands (`refunded` once fully returned).

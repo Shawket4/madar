@@ -94,6 +94,9 @@ pub(crate) fn upsert(
             super::local::reapply_pending(conn, ty, &key)?;
         }
     }
+    if ty == T_REFUND {
+        super::refund_took_cashs_place(conn, &key)?;
+    }
     if ty == T_TILL {
         mark_till_complete(conn, &key, v, prev.is_none(), ctx)?;
     }

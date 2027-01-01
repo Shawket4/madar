@@ -864,6 +864,17 @@ pub(crate) fn cash_took_refunds_place(conn: &Connection, key: &str) -> CoreResul
     Ok(!booked && delete_row(conn, T_REFUND, key)? > 0)
 }
 
+/// The other way round: money of a bill's second payment, as this device knew
+/// it, was given back as plain cash, and the server booked that payment as the
+/// bill's sale. The refund counts.
+pub(crate) fn refund_took_cashs_place(conn: &Connection, key: &str) -> CoreResult<bool> {
+    let own = stored_meta(conn, T_CASH, key)?.is_some_and(|c| c.srv_seq == 0);
+    let told = conn
+        .prepare_cached("SELECT 1 FROM ledger_refunds WHERE rkey=?1 AND (srv_seq>0 OR server_id IS NOT NULL)")?
+        .exists([key])?;
+    Ok(own && told && delete_row(conn, T_CASH, key)? > 0)
+}
+
 #[cfg(test)]
 mod prop_tests;
 #[cfg(test)]

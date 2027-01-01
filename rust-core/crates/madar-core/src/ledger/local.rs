@@ -484,6 +484,7 @@ pub(crate) fn commit_cash(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Cor
         .expect("cash_movement names its row");
     if stored(tx, T_CASH, key)?.is_none() {
         write_row(tx, T_CASH, key, row, Origin::Local, None)?;
+        super::refund_took_cashs_place(tx, key)?;
     }
     Ok(seq)
 }

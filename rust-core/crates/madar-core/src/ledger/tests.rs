@@ -1115,6 +1115,76 @@ fn a_bill_paid_before_it_had_the_servers_id_is_one_sale() {
     }
 }
 
+/// Money of a bill paid twice, given back: this till took its payment for the
+/// second one, whose cash only leaves the drawer, and the server booked it as
+/// the bill's sale, so this is a refund of it. One name, one row, whichever is
+/// heard first, and on a till that kept both.
+#[test]
+fn a_payment_given_back_that_is_a_refund_after_all_is_counted_once() {
+    let f = false;
+    for (feed_first, kept_both, answered) in
+        [(f, f, f), (f, f, true), (true, f, f), (true, true, f)]
+    {
+        let what = format!("feed first {feed_first}, kept both {kept_both}, {answered}");
+        let store = Store::open("").unwrap();
+        open_till(&store, 0);
+        let sale = server_order("srv-1", Some("bill"), 700);
+        feed_full(&store, &[(T_ORDER, sale.clone(), 80)]).unwrap();
+        let back = || {
+            let op = NewOutboxOp {
+                id: "back".into(),
+                op_type: "refund_order".into(),
+                idempotency_key: "back".into(),
+                payload: "{}".into(),
+                event_at: "2026-09-14T10:00:00Z".into(),
+                till_id: Some(TILL.into()),
+                entity_type: Some(T_CASH.into()),
+                entity_id: Some("back".into()),
+                ..Default::default()
+            };
+            let row = json!({"id": "back", "client_ref": "back", "till_id": TILL, "amount": -700,
+                             "kind": "pay_out", "created_at": "2026-09-14T10:00:00Z"});
+            store
+                .with_tx(|tx| {
+                    local::commit_cash(tx, &op, &row)?;
+                    if kept_both {
+                        write_row(tx, T_CASH, "back", &row, Origin::Local, None)?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        };
+        let refund = json!({"id": "srv-r", "client_ref": "back", "act_id": "back", "order_id": "srv-1",
+                            "till_id": TILL, "amount": 700, "method": "Cash", "is_cash": true,
+                            "issued_at": "2026-09-14T10:00:00Z"});
+        let feed = || {
+            let rows = [(T_ORDER, sale.clone(), 80), (T_REFUND, refund.clone(), 81)];
+            feed_full(&store, &rows).unwrap();
+        };
+        if feed_first {
+            feed();
+            back();
+        } else {
+            back();
+            assert_eq!(expected(&store), 0, "{what}: given back");
+            if answered {
+                ack(&store, "back", Some(refund.clone()));
+                assert_eq!(expected(&store), 0, "{what}: answered first");
+            }
+            feed();
+        }
+        if kept_both {
+            store.with_tx(|tx| fold::settle_told(tx)).unwrap();
+        }
+        assert_eq!(expected(&store), 0, "{what}");
+        if !answered {
+            ack(&store, "back", None);
+        }
+        feed();
+        assert_eq!(expected(&store), 0, "{what}: answered");
+    }
+}
+
 /// A past till's list brings its sales without their refunds: what went back
 /// on one is then not known here (the server is asked), never "nothing". A
 /// sale the feed brought, or one rung here, is known.
