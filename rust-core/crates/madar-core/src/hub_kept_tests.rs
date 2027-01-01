@@ -1065,7 +1065,7 @@ async fn a_managers_word_is_taken_back_and_the_bill_charged_again() {
             let shown = b.list_outbox().unwrap();
             let shown = shown.into_iter().find(|r| r.id == row.id).unwrap();
             let way = b.payment_method_label("card".into());
-            assert_eq!(shown.amount_minor, Some(5_000));
+            assert_eq!(shown.amount_minor, Some(5_700), "with the tax");
             let about = shown.about.expect("what it was for");
             assert!(about.contains(&way), "{about}");
             let said = ["sync.err_kept_money", "sync.word_only_here"].map(|k| crate::i18n::tr(l, k));

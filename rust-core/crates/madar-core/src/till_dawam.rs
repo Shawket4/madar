@@ -904,7 +904,12 @@ mod tests {
                 );
             }
         }
-        assert_ne!(reasons(&core)[0], reasons(&core)[3], "English, then Arabic");
+        // Refused in English, then in Arabic: all read in the till's language now.
+        for locale in ["ar", "en"] {
+            core.set_locale(locale.into());
+            let now = keys.map(|k| crate::i18n::tr(locale, k));
+            assert_eq!(reasons(&core), [now.clone(), now].concat(), "{locale}");
+        }
     }
 
     /// Minor #40: with Dawam switched off the till still offered "Clock
