@@ -708,9 +708,9 @@ async fn the_cash_of_a_pay_out_has_the_name_of_the_way_in_use() {
     }
 }
 
-/// The sheets start with the first cash way they are given: it is the one the
-/// till calls its cash. One switched off is never offered instead, and the
-/// shop's cash is not offered twice when it was renamed.
+/// The sheets start with the cash that is marked: it is the one the till calls
+/// its cash. One switched off is never offered instead, and the shop's cash is
+/// not offered twice when it was renamed.
 #[tokio::test]
 async fn the_ways_money_goes_back_by_start_with_the_shops_cash() {
     let method = |n: u8, name: &str, active: bool, made: &str| {
@@ -725,22 +725,26 @@ async fn the_ways_money_goes_back_by_start_with_the_shops_cash() {
             let key = crate::menu::K_PAYMENT_METHODS;
             core.store.kv_put(key, &all.to_string()).unwrap();
             let ways = core.money_ways(used).unwrap();
+            let name = crate::giveback::cash_name(&core.store);
+            for m in &ways {
+                assert_eq!(m.shop_cash, (m.id == name).then_some(true), "{}", m.id);
+            }
             let cash: Vec<String> = ways
                 .into_iter()
                 .filter(|m| m.is_cash)
                 .map(|m| m.id)
                 .collect();
-            (cash, crate::giveback::cash_name(&core.store))
+            (cash, name)
         }
     };
-    // Two in use: the older one first, as the server names it.
+    // Two in use: the older one is the shop's, wherever it stands.
     let both = json!([
         method(3, "courier_cash", true, "2026-02-01"),
         card,
         method(1, "cash", true, "2026-01-01")
     ]);
     let (cash, name) = ways(both, &[]).await;
-    assert_eq!((cash[0].as_str(), cash.len()), ("cash", 2));
+    assert_eq!(cash, ["courier_cash", "cash"]);
     assert_eq!(name, "cash");
     // Renamed, and a sale from before: neither the one that is off nor a copy.
     let renamed = json!([
@@ -1189,6 +1193,66 @@ async fn a_void_stays_with_a_sale_the_server_refused() {
 
 // ── the ways offered ────────────────────────────────────────────────────────
 
+/// A cashier's fingers know where each way stands: void, refund and pay-out have
+/// them as Charge does, and another till's news of one does not move them.
+#[tokio::test]
+async fn the_ways_stand_where_charge_has_them() {
+    let (core, _) = till("http://127.0.0.1:1").await;
+    let way = |n: u8, name: &str, color: &str| {
+        json!({ "id": format!("00000000-0000-0000-0000-0000000000e{n}"), "name": name,
+            "is_cash": name == "Cash", "is_active": true, "color": color })
+    };
+    for color in ["red", "blue"] {
+        let all = json!([way(1, "Wallet", color), way(2, "Cash", ""), way(3, "Card", "")]);
+        let key = crate::menu::K_PAYMENT_METHODS;
+        core.store.kv_put(key, &all.to_string()).unwrap();
+        let charge = core.list_payment_methods().unwrap();
+        let charge: Vec<String> = charge.into_iter().map(|m| m.name).collect();
+        assert_eq!(charge, ["Wallet", "Cash", "Card"]);
+        for used in [vec![], vec!["Card".to_string()]] {
+            let back = core.money_ways(used).unwrap();
+            let back: Vec<String> = back.into_iter().map(|m| m.name).collect();
+            assert_eq!(back, charge);
+        }
+    }
+}
+
+/// With a courier's cash beside the shop's own, whichever of the two comes
+/// first: the order is Charge's, and the shop's own is the one marked.
+#[tokio::test]
+async fn two_cash_ways_stand_where_charge_has_them() {
+    let way = |n: u8, name: &str, made: &str| {
+        json!({ "id": format!("00000000-0000-0000-0000-0000000000e{n}"), "name": name,
+            "is_cash": name != "card", "is_active": true, "created_at": made })
+    };
+    for (ours, couriers) in [(1, 3), (3, 1)] {
+        let (core, _) = till("http://127.0.0.1:1").await;
+        let mut all = vec![
+            way(ours, "cash", "2026-01-01T00:00:00Z"),
+            way(2, "card", "2026-01-01T00:00:00Z"),
+            way(couriers, "courier_cash", "2026-02-01T00:00:00Z"),
+        ];
+        // The feed hands them over by id.
+        all.sort_by_key(|m| m["id"].to_string());
+        let key = crate::menu::K_PAYMENT_METHODS;
+        core.store.kv_put(key, &json!(all).to_string()).unwrap();
+        let charge = core.list_payment_methods().unwrap();
+        for used in [vec![], vec!["courier_cash".to_string()]] {
+            let back = core.money_ways(used).unwrap();
+            let names = |w: &[crate::menu::PaymentMethodView]| {
+                w.iter().map(|m| m.name.clone()).collect::<Vec<_>>()
+            };
+            assert_eq!(names(&back), names(&charge));
+            let marked: Vec<&str> = back
+                .iter()
+                .filter(|m| m.shop_cash == Some(true))
+                .map(|m| m.id.as_str())
+                .collect();
+            assert_eq!(marked, ["cash"]);
+        }
+    }
+}
+
 /// The Charge sheet's ways, named as the act names them. The guest's own way is
 /// there though the shop switched it off since, and cash always.
 #[tokio::test]
@@ -1435,6 +1499,7 @@ async fn a_void_queued_before_the_update_goes_as_it_was() {
     crate::mirror_replay_op(&peer.store, &now.to_string());
     let (kept, sent) = on_the_wire(&peer, "lan_mirror");
     assert_eq!(sent["request"]["amount"], 10_000);
+    assert_eq!(peer.outbox_about("en", &kept).0, Some(10_000));
 }
 
 // ── a refund on a sale not sent yet ─────────────────────────────────────────
@@ -1499,7 +1564,6 @@ async fn an_item_of_a_sale_not_sent_yet_is_refunded_behind_it() {
 /// Part of the money, no item said.
 #[tokio::test]
 async fn an_amount_of_a_sale_not_sent_yet_is_refunded_behind_it() {
-    assert_eq!(peer.outbox_about("en", &kept).0, Some(10_000));
     let (core, _) = till("http://127.0.0.1:1").await;
     let sale = ring(&core, 5_000, CASH, 10_000).await;
     let id = sale.local_order_id;

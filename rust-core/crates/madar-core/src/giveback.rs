@@ -1569,8 +1569,8 @@ impl MadarCore {
     }
 
     /// The ways money can go back or out by, as the Charge sheet offers them and
-    /// in its order, but the shop's own cash before any other that is cash; `id`
-    /// is the name the act carries. `used`: ways on the sale, good though switched
+    /// in its order, with the shop's own cash marked; `id` is the name the act
+    /// carries. `used`: ways on the sale, good though switched
     /// off since.
     pub fn money_ways(
         &self,
@@ -1600,14 +1600,12 @@ impl MadarCore {
                 is_cash: known.map_or(name == "cash", |r| r.is_cash),
                 icon: known.map(|r| r.icon.clone()).unwrap_or_default(),
                 color: known.map(|r| r.color.clone()).unwrap_or_default(),
+                shop_cash: None,
                 id: name,
             });
         }
-        // The sheets start with the first that is cash.
-        let first = out.iter().position(|m| m.is_cash);
-        let ours = out.iter().position(|m| m.is_cash && m.id == cash);
-        if let (Some(first), Some(ours)) = (first, ours) {
-            out.swap(first, ours);
+        for m in &mut out {
+            m.shop_cash = (m.is_cash && m.id == cash).then_some(true);
         }
         Ok(out)
     }

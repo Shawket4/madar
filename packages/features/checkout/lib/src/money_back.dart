@@ -148,8 +148,10 @@ class MoneyWaysNotifier extends Notifier<MoneyWays> {
   /// Opens with the shop's cash.
   void startWithCash(int amountMinor) {
     start(const []);
-    if (!state.methods.any((m) => m.isCash)) _offer(const ['cash']);
-    final cash = state.methods.where((m) => m.isCash).firstOrNull;
+    // A courier's cash is cash too: only the one the core marks is the shop's.
+    bool ours(PaymentMethodView m) => m.shopCash ?? false;
+    if (!state.methods.any(ours)) _offer(const ['cash']);
+    final cash = state.methods.where(ours).firstOrNull;
     state = state._with(amountMinor: amountMinor, picked: () => cash?.id);
   }
 

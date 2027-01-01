@@ -358,7 +358,7 @@ void _saidInView(WidgetTester t, String when) {
 
 void main() {
   setUpAll(() async {
-    if (_render) await _loadFonts();
+    await _loadFonts();
   });
 
   const saved = PayoutFixOutcome(done: true, message: 'Pay-out fixed');
@@ -689,6 +689,59 @@ void main() {
       reason: 'what was picked is still picked',
     );
   });
+
+  // A courier's cash stands where Charge has it, and is never taken for the
+  // shop's own.
+  const courier = PaymentMethodView(
+    id: 'courier_cash',
+    name: 'Courier cash',
+    isCash: true,
+    icon: 'banknote',
+    color: '',
+  );
+  for (final methods in const [
+    [courier, FakeMoneyBack.card, FakeMoneyBack.cash],
+    [FakeMoneyBack.cash, FakeMoneyBack.card, courier],
+  ]) {
+    testWidgets("two ways that are cash, ${methods.first.id} first: the shop's "
+        "own is picked and the keys are Charge's", (t) async {
+      final b = _Bridge(_words('en'), [_payout()])
+        ..money = FakeMoneyBack(methods: methods);
+      await _pump(t, b, const Size(1194, 834), 'en');
+      PaymentWays ways() => t.widget(find.byType(PaymentWays).last);
+      await t.enterText(find.byType(EditableText).first, '15');
+      await t.pumpAndSettle();
+      expect(ways().methods, methods);
+      expect(ways().selected, 'cash');
+      for (final (i, key) in const [
+        LogicalKeyboardKey.f1,
+        LogicalKeyboardKey.f2,
+        LogicalKeyboardKey.f3,
+      ].indexed) {
+        await t.sendKeyEvent(key);
+        await t.pump();
+        expect(ways().selected, methods[i].id);
+      }
+      // Its Fix: cash alone was the shop's own.
+      await t.tap(find.text('Fix'));
+      await t.pumpAndSettle();
+      expect(ways().methods, methods);
+      expect(ways().selected, 'cash');
+      // A void, a refund, the rest of a sale: the way the guest paid.
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(CashInOutPanel)),
+      );
+      final back = moneyWaysProvider('a sale');
+      container.listen(back, (_, _) {});
+      container.read(back.notifier).start(const [
+        MoneyLeg(method: 'courier_cash', amountMinor: 900),
+      ]);
+      expect(container.read(back).picked, 'courier_cash');
+      expect(container.read(back).legs, const [
+        MoneyLeg(method: 'courier_cash', amountMinor: 900),
+      ]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+  }
 
   testWidgets('what became of a pay-out follows the language at once', (
     t,

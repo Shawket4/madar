@@ -248,6 +248,10 @@ pub struct PaymentMethodView {
     pub is_cash: bool,
     pub icon: String,
     pub color: String,
+    /// The shop's own cash, where money goes back or out (`money_ways`):
+    /// what a sheet starts with. A shop can have another way that is cash, a
+    /// courier's. `None` for any other way, and on the Charge sheet.
+    pub shop_cash: Option<bool>,
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -936,6 +940,7 @@ pub(crate) fn payment_methods(store: &Store, locale: &str) -> CoreResult<Vec<Pay
             is_cash: p.is_cash,
             icon: p.icon.clone(),
             color: p.color.clone(),
+            shop_cash: None,
         })
         .collect())
 }

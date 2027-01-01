@@ -772,6 +772,7 @@ class FakeMoneyBack {
     isCash: true,
     icon: 'banknote',
     color: '',
+    shopCash: true,
   );
 
   /// The shop's card.
@@ -789,6 +790,7 @@ class FakeMoneyBack {
     isCash: true,
     icon: 'banknote',
     color: '',
+    shopCash: true,
   );
 
   static const _cardAr = PaymentMethodView(
@@ -877,6 +879,7 @@ class FakeMoneyBack {
                 isCash: name == 'cash',
                 icon: '',
                 color: '',
+                shopCash: name == 'cash' ? true : null,
               ),
         ];
       case #splitRestHere:
