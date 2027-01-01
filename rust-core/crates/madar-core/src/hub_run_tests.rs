@@ -46,6 +46,13 @@ pub(crate) async fn pass(cores: &[&MadarCore], seconds: i64) {
 
 /// A shop with its hub on: the devices named, linked with each other.
 pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
+    let cores = unlinked_shop(stub, n).await;
+    link(&cores.iter().map(|c| &**c).collect::<Vec<_>>()).await;
+    cores
+}
+
+/// The same, before any device heard where the others are.
+pub(crate) async fn unlinked_shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
     let mut cores = Vec::new();
     let mut keys = Vec::new();
     for _ in 0..n {
@@ -74,7 +81,6 @@ pub(crate) async fn shop(stub: &Stub, n: usize) -> Vec<Arc<MadarCore>> {
         // Only now is it whole.
         core.hub_run_sync();
     }
-    link(&cores.iter().map(|c| &**c).collect::<Vec<_>>()).await;
     cores
 }
 

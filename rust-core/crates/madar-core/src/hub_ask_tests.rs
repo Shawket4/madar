@@ -5,13 +5,14 @@
 
 use madar_hub::{Act, AskAct, BillId, OpBody, PersonId, Standing};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
 
-use crate::branch_hub_tests::{bundle, busy_server, list_of, server, server_with};
+use crate::branch_hub_tests::{bundle, busy_server, list_of, server, server_with, sign_out};
 use crate::error::CoreError;
 use crate::hub_run_tests::{
     charge, fire, link, open_till, pass, people_of, put_people, queued, refusal, settle, shop,
-    state, CARD, CASH,
+    state, unlinked_shop, CARD, CASH,
 };
 use crate::testkit::{Stub, StubResponse, BRANCH, TELLER};
 use crate::trust_tests::approval;
@@ -1642,4 +1643,306 @@ async fn a_void_names_the_payment_it_gives_back() {
         "{no:?}"
     );
     assert_eq!(queued(&a, "void_order").len(), 1);
+}
+
+// ── A second copy that meets a shut door ────────────────────────────────────
+
+/// The network between two devices, where one way can go quiet and the cable can
+/// be pulled.
+struct Cable {
+    port: u16,
+    /// Nothing that `(the called, the caller)` say arrives.
+    quiet: Arc<(AtomicBool, AtomicBool)>,
+    pulled: tokio::sync::watch::Sender<u32>,
+}
+
+impl Cable {
+    async fn to(port: u16) -> Cable {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let quiet = Arc::new((AtomicBool::new(false), AtomicBool::new(false)));
+        let (pulled, seen) = tokio::sync::watch::channel(0);
+        let cable = Cable {
+            port: listener.local_addr().unwrap().port(),
+            quiet: quiet.clone(),
+            pulled,
+        };
+        tokio::spawn(async move {
+            while let Ok((caller, _)) = listener.accept().await {
+                let Ok(called) = tokio::net::TcpStream::connect(("127.0.0.1", port)).await else {
+                    continue;
+                };
+                let (quiet, mut pulled) = (quiet.clone(), seen.clone());
+                pulled.mark_unchanged();
+                tokio::spawn(async move {
+                    let (from_caller, to_caller) = caller.into_split();
+                    let (from_called, to_called) = called.into_split();
+                    tokio::select! {
+                        () = carry(from_called, to_caller, &quiet.0) => {}
+                        () = carry(from_caller, to_called, &quiet.1) => {}
+                        _ = pulled.changed() => {}
+                    }
+                });
+            }
+        });
+        cable
+    }
+
+    /// Out and in again, and both ways are heard from now on.
+    async fn plugged_in_again(&self, hub: &MadarCore, b: &MadarCore) {
+        self.pulled.send_modify(|n| *n += 1);
+        until("cut off", || {
+            hub.hub_setup().links == 0 && b.hub_setup().links == 0
+        })
+        .await;
+        self.quiet.0.store(false, SeqCst);
+        self.quiet.1.store(false, SeqCst);
+        self.link(hub, b).await;
+    }
+
+    async fn link(&self, hub: &MadarCore, b: &MadarCore) {
+        b.hub_heard(&hub.lan_device_id(), "127.0.0.1", Some(self.port));
+        until("linked", || {
+            hub.hub_setup().links == 1 && b.hub_setup().links == 1
+        })
+        .await;
+    }
+}
+
+async fn carry(
+    mut from: tokio::net::tcp::OwnedReadHalf,
+    mut to: tokio::net::tcp::OwnedWriteHalf,
+    quiet: &AtomicBool,
+) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut buf = vec![0; 65_536];
+    while let Ok(n @ 1..) = from.read(&mut buf).await {
+        if !quiet.load(SeqCst) && to.write_all(&buf[..n]).await.is_err() {
+            break;
+        }
+    }
+}
+
+/// Until `is` so, with no time passing for the devices.
+async fn until(what: &str, is: impl Fn() -> bool) {
+    for _ in 0..1_000 {
+        if is() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("never: {what}");
+}
+
+/// The next person signs in at this till.
+fn signs_in(core: &MadarCore, person: &str) {
+    let mut session = core.session.write().unwrap();
+    let Some(s) = session.as_mut() else {
+        panic!("somebody is signed in");
+    };
+    s.snapshot.user_id = person.into();
+}
+
+fn block(core: &MadarCore, person: &str) {
+    let mut people = core.hub_people();
+    people.version += 10;
+    let who = people.people.get_mut(&PersonId::new(person)).unwrap();
+    who.may.insert(Act::Refund);
+    who.blocked = true;
+    core.hub_running().unwrap().with(|r| r.set_people(people));
+}
+
+fn refunded(core: &MadarCore, sale: &str) -> i64 {
+    let hub = core.hub_running().unwrap();
+    hub.with(|r| r.node().state().kitchen.sales[&madar_hub::SaleId::new(sale)].refunded())
+}
+
+/// What becomes of the person between the two copies of the ask.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gone {
+    SignedOut,
+    Blocked,
+}
+
+/// A till asks for a refund. `heard`: the main device writes its yes down and the
+/// answer gets lost; else the ask itself is lost. The person is gone before the
+/// second copy, which hears that. Answers the shop `(main device, till)`.
+async fn gone_before_the_second_copy(
+    stub: &Stub,
+    sale: &str,
+    gone: Gone,
+    heard: bool,
+) -> (Vec<Arc<MadarCore>>, Cable) {
+    let mut shop = unlinked_shop(stub, 2).await;
+    // Whoever is alone for so long is the main device.
+    pass(&[&shop[0]], 25).await;
+    assert!(shop[0].hub_status().here);
+    let (hub, b) = (shop.remove(0), shop.remove(0));
+    let cable = Cable::to(hub.hub_link_port().unwrap()).await;
+    cable.link(&hub, &b).await;
+    pass(&[&hub, &b], 3).await;
+    assert!(hub.hub_status().here && !b.hub_status().here);
+    open_till(&b).await;
+    for core in [&hub, &b] {
+        may(core, TELLER, &[Act::Refund]);
+    }
+    counter_sale(&hub, sale);
+    until("the sale on both", || {
+        let r = b.hub_running().unwrap();
+        r.with(|r| !r.node().state().kitchen.sales.is_empty())
+    })
+    .await;
+
+    let way = if heard {
+        &cable.quiet.0
+    } else {
+        &cable.quiet.1
+    };
+    way.store(true, SeqCst);
+    let asking = {
+        let (b, sale) = (b.clone(), sale.to_string());
+        tokio::spawn(async move {
+            b.refund_order(sale, 1_000, "cash".into(), "customer_request".into(), None)
+                .await
+        })
+    };
+    if heard {
+        until("the yes", || {
+            assert!(!asking.is_finished(), "answered already");
+            refunded(&hub, sale) == 1_000
+        })
+        .await;
+    } else {
+        // It is on its way, and nothing comes of it.
+        until("the ask", || {
+            assert!(!asking.is_finished(), "answered already");
+            let kept = b.store.with_conn(|c| {
+                Ok(c.query_row(
+                    "SELECT count(*) FROM hub_intent WHERE v LIKE '%refund%'",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )?)
+            });
+            kept.unwrap() == 1
+        })
+        .await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let who = b.session.read().unwrap().clone();
+    match gone {
+        Gone::SignedOut => sign_out(&b),
+        Gone::Blocked => block(&hub, TELLER),
+    }
+    cable.plugged_in_again(&hub, &b).await;
+    // The till asks again by itself after a second and a half, and waits for
+    // three: no more passes, however slow the machine.
+    pass(&[&hub, &b], 2).await;
+    until("the answer", || asking.is_finished()).await;
+    let said = asking.await.unwrap();
+    match gone {
+        Gone::SignedOut => assert!(
+            matches!(said, Err(CoreError::Unauthenticated { .. })),
+            "{said:?}"
+        ),
+        Gone::Blocked => assert_eq!(refusal(said).0, "HUB_PERSON", "the real no"),
+    }
+    assert!(queued(&b, "refund_order").is_empty());
+    pass(&[&hub, &b], 3).await;
+    *b.session.write().unwrap() = who;
+    (vec![hub, b], cable)
+}
+
+/// The main device said yes to a refund, its answer got lost, and the person was
+/// signed out or blocked before the till asked again. The next person at that
+/// till is asked whether the guest got the money, and it is booked once, or not.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_next_person_is_asked_about_a_refund_whose_asker_is_gone() {
+    for gone in [Gone::SignedOut, Gone::Blocked] {
+        for gave in [true, false] {
+            let stub = server(Arc::default()).await;
+            let sale = "00000000-0000-0000-0000-0000000000e7";
+            let (shop, _cable) = gone_before_the_second_copy(&stub, sale, gone, true).await;
+            let (hub, b) = (&*shop[0], &*shop[1]);
+            signs_in(b, MANAGER);
+            let asks = b.hub_unfinished();
+            assert_eq!(asks.len(), 1, "{gone:?}: nobody is asked");
+            assert_eq!((asks[0].amount_minor, &*asks[0].order_id), (1_000, sale));
+            assert!(queued(b, "refund_order").is_empty(), "never by itself");
+            for _ in 0..2 {
+                b.hub_finish(asks[0].key.clone(), gave).unwrap();
+            }
+            assert!(b.hub_unfinished().is_empty());
+            pass(&[hub, b], 3).await;
+            assert_eq!(queued(b, "refund_order").len(), usize::from(gave));
+            for core in [hub, b] {
+                assert_eq!(refunded(core, sale), if gave { 1_000 } else { 0 });
+                // Never given: the log names whoever said so.
+                let said_by: Vec<String> = core.hub_running().unwrap().with(|r| {
+                    let ops = r.node().ledger().ops();
+                    ops.filter_map(|op| match &op.body {
+                        OpBody::NotDone { by, .. } => Some(by.to_string()),
+                        _ => None,
+                    })
+                    .collect()
+                });
+                let named = if gave { vec![] } else { vec![MANAGER] };
+                assert_eq!(said_by, named);
+            }
+            // Given: it is the refund of the person who asked for it.
+            let rows = b.store.queued_after(0, 1_000).unwrap();
+            let by = rows.iter().filter(|r| r.op_type == "refund_order");
+            assert!(by.clone().all(|r| r.user_id.as_deref() == Some(TELLER)));
+        }
+    }
+}
+
+/// The ask itself was lost, and its person is blocked: the shop never allowed
+/// it, so nobody is asked, and "yes, the guest got it" books nothing. Nor does it
+/// where the hub is switched off meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_blocked_person_books_nothing_by_a_question_nobody_asked() {
+    let stub = server(Arc::default()).await;
+    let sale = "00000000-0000-0000-0000-0000000000e8";
+    let (shop, _cable) = gone_before_the_second_copy(&stub, sale, Gone::Blocked, false).await;
+    let (hub, b) = (&*shop[0], &*shop[1]);
+    assert!(
+        b.hub_unfinished().is_empty(),
+        "the shop's log has no refund"
+    );
+    let kept: Vec<String> = b
+        .store
+        .with_conn(|c| {
+            let mut st = c.prepare("SELECT k FROM hub_intent")?;
+            let keys = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok(keys)
+        })
+        .unwrap();
+    for key in &kept {
+        b.hub_finish(key.clone(), true).unwrap();
+    }
+    let again = b.refund_order(
+        sale.into(),
+        1_000,
+        "cash".into(),
+        "customer_request".into(),
+        None,
+    );
+    let pump = async {
+        loop {
+            pass(&[hub, b], 1).await;
+        }
+    };
+    let again = tokio::select! { said = again => said, () = pump => unreachable!() };
+    assert_eq!(refusal(again).0, "HUB_PERSON");
+    assert!(queued(b, "refund_order").is_empty());
+    for core in [hub, b] {
+        assert_eq!(refunded(core, sale), 0);
+    }
+
+    // Nor is anybody asked once the hub is switched off.
+    let key = |core: &MadarCore| core.hub_own().unwrap().key().unwrap().public();
+    let keys = [(hub, Some(key(hub))), (b, Some(key(b)))];
+    bundle(b, Some(list_of(3, false, &keys, Standing::Fixed))).await;
+    assert!(b.hub_running().is_none());
+    assert!(b.hub_unfinished().is_empty());
+    assert!(queued(b, "refund_order").is_empty());
 }
