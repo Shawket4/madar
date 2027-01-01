@@ -1048,7 +1048,7 @@ class _LastOrder extends StatelessWidget {
               SizedBox(
                 width: 32,
                 child: Text(
-                  MadarFormat.ltr('${l.qty}×'),
+                  MadarFormat.times(l.qty),
                   style: MadarType.num.copyWith(color: colors.textSecondary),
                 ),
               ),

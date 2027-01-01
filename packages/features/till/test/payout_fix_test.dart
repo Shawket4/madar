@@ -709,6 +709,49 @@ void main() {
   });
 
   for (final locale in ['en', 'ar']) {
+    testWidgets('a pay-out beside its History is read whole at 1280x720, '
+        '$locale', (t) async {
+      final ar = locale == 'ar';
+      final b = _Bridge(_words(locale), const [])
+        ..rows = [
+          CashMovementView(
+            id: 'cm-1',
+            kind: 'pay_out',
+            amountMinor: -125000,
+            note: ar ? 'لبن وقهوة للأسبوع كله' : 'Milk and coffee, all week',
+            movedByName: ar ? 'عمر عبد الرحمن' : 'Omar Abdelrahman',
+            createdAt: '2026-12-23T10:00:00Z',
+            payoutType: 'stock_purchase',
+            payoutItemName: ar ? 'لبن كامل الدسم' : 'Whole milk, 1 litre',
+            payout: _payout(
+              offer: 'none',
+              edited: true,
+              struck: true,
+              status: _words(locale)['cash.fix.cancelled'],
+            ),
+            cashMinor: -50000,
+            legs: const [
+              MoneyLeg(method: 'cash', amountMinor: 50000),
+              MoneyLeg(method: 'card', amountMinor: 75000),
+            ],
+          ),
+        ];
+      // The window less the till's rail.
+      await _pump(t, b, const Size(1192, 720), locale);
+      await _shot(t, 'row-$locale');
+      final texts = find.descendant(
+        of: find.byType(MadarListRow),
+        matching: find.byType(RichText),
+      );
+      expect(texts, findsWidgets);
+      for (final e in texts.evaluate()) {
+        final p = e.renderObject! as RenderParagraph;
+        expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
+      }
+    });
+  }
+
+  for (final locale in ['en', 'ar']) {
     testWidgets('only the cash part of a pay-out is asked from the drawer, '
         '$locale', (t) async {
       final words = _words(locale);

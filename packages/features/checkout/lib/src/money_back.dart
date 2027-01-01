@@ -24,7 +24,9 @@ String moneyLegsText(MadarBridge bridge, List<MoneyLeg> legs, String currency) {
       currency: currency,
       signed: false,
     );
-    return '$way ${MadarFormat.isolate(money)}';
+    // Each way keeps to itself: two with English names, side by side in an
+    // Arabic line, ran together backwards.
+    return MadarFormat.isolate('$way ${MadarFormat.isolate(money)}');
   }
 
   return legs.map(one).join(' · ');

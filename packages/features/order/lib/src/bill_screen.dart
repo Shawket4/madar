@@ -343,8 +343,10 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (_) =>
-          WaiterVoidSheet(ticket: t, lineLabel: '${line.qty}× ${line.name}'),
+      builder: (_) => WaiterVoidSheet(
+        ticket: t,
+        lineLabel: '${MadarFormat.times(line.qty)} ${line.name}',
+      ),
     );
     if (result == null || !mounted) return;
     await _notifier.voidTicketLine(
@@ -832,7 +834,7 @@ class _RoundCard extends StatelessWidget {
                 MadarRow(
                   // A voided line is history: nothing to tap.
                   onTap: line.voided ? null : () => onVoidLine(line),
-                  title: '${line.qty}× ${line.name}',
+                  title: '${MadarFormat.times(line.qty)} ${line.name}',
                   titleStyle: line.voided
                       ? MadarType.title.copyWith(
                           color: colors.textMuted,

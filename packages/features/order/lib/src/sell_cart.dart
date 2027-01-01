@@ -776,7 +776,7 @@ class _OnBillLine extends StatelessWidget {
           ),
           Expanded(
             child: MadarClippedText(
-              '${MadarFormat.ltr('${line.qty}×')} ${line.name}',
+              '${MadarFormat.times(line.qty)} ${line.name}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: MadarType.bodySm.copyWith(color: ink, decoration: strike),
@@ -1581,7 +1581,7 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
         ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 26),
           child: Text(
-            MadarFormat.ltr('${line.qty}×'),
+            MadarFormat.times(line.qty),
             style: MadarType.numLg.copyWith(color: colors.textPrimary),
           ),
         ),
@@ -2857,7 +2857,10 @@ class CartPartRow extends StatelessWidget {
       locale: MadarFormat.localeOf(context),
     );
     final head = [
-      if (part.qty > 1) '${part.qty}× ${part.itemName}' else part.itemName,
+      if (part.qty > 1)
+        '${MadarFormat.times(part.qty)} ${part.itemName}'
+      else
+        part.itemName,
       if (part.sizeLabel case final s? when s.isNotEmpty) s,
     ].join(' · ');
     final extras = [

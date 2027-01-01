@@ -37,6 +37,10 @@ abstract final class MadarFormat {
   /// "المبيعات 42 ·" bug).
   static String ltr(String s) => '$lri$s$pdi';
 
+  /// "2×" before the thing counted. Only the number is an island: the sign
+  /// stays between it and the name, whichever way the line runs.
+  static String times(int count) => '${ltr('$count')}×';
+
   /// U+2068 FIRST STRONG ISOLATE.
   static const String fsi = '\u2068';
 

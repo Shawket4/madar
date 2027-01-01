@@ -191,7 +191,8 @@ class SalePanel extends ConsumerWidget {
                             start: line.kind == 'combo_part' ? Space.xl : 0,
                           ),
                           child: MadarListRow.bill(
-                            title: '${ltrIsland('${line.qty}×')} ${line.name}',
+                            title:
+                                '${MadarFormat.times(line.qty)} ${line.name}',
                             meta: _mods(line, bridge, currency),
                             minor: line.lineTotalMinor,
                             currency: currency,
@@ -463,7 +464,7 @@ class _Refunded extends ConsumerWidget {
             ].join(' · '),
             meta: [
               for (final l in r.lines)
-                '${ltrIsland('${l.qty}×')} ${l.itemName}',
+                '${MadarFormat.times(l.qty)} ${l.itemName}',
               r.issuedByName,
               if (r.queued) t('history.refund_queued'),
             ].where((p) => p.isNotEmpty).join(' · '),

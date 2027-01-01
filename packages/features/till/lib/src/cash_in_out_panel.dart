@@ -598,9 +598,10 @@ class CashLedger extends ConsumerWidget {
                 m.movedByName,
                 MadarFormat.isolate(bridge.formatStamp(rfc3339: m.createdAt)),
               ].join(' · '),
-              // Beside the form the list is narrow: what it was for, whole.
-              titleLines: 3,
-              metaLines: 2,
+              // Beside the form the list is narrow: what it was for
+              // and what became of it, whole, also beside Fix or History.
+              titleLines: 5,
+              metaLines: 6,
               minor: m.amountMinor,
               currency: currency,
               struck: m.payout?.struck ?? false,
