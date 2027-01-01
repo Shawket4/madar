@@ -241,7 +241,8 @@ async fn booked_leaves_a_till_and_other_rows_alone() {
                     all.push(c.query_row(&n, [], |r| r.get::<_, i64>(0))?.to_string());
                 }
                 let sql = "SELECT raw || COALESCE(srv_raw,'') || origin || srv_seq || acked FROM ledger_tills";
-                let tills = c.prepare(sql)?.query_map([], |r| r.get(0))?;
+                let mut st = c.prepare(sql)?;
+                let tills = st.query_map([], |r| r.get(0))?;
                 all.extend(tills.collect::<Result<Vec<String>, _>>()?);
                 Ok(all)
             })
