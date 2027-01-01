@@ -295,7 +295,13 @@ class PayoutFixNotifier extends Notifier<PayoutFixState> {
       return true;
     } on MadarError catch (e) {
       if (!_disposed) {
-        state = state.copyWith(busy: false, error: UiText.error(e));
+        state = state.copyWith(
+          busy: false,
+          // It may have arrived; the core sends the same act again.
+          error: e is MadarError_Transient
+              ? const UiText.key('err.money_unsure')
+              : UiText.error(e),
+        );
       }
     } on Exception catch (_) {
       if (!_disposed) {

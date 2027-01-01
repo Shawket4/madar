@@ -2476,6 +2476,9 @@ fn en(key: &str) -> Option<&'static str> {
             "You're offline and this teller hasn't been set up for offline sign-in yet."
         }
         "err.needs_connection" => "This needs a connection. Try again once this device is online.",
+        "err.money_unsure" => {
+            "No answer came back. It may be saved already. Trying again is safe: it is never counted twice."
+        }
         "err.network" => "Network problem, please try again.",
         "err.not_allowed" => "You don't have permission to do that.",
         "err.blocked_upstream" => "Something on this network is blocking the Madar server. Try another connection, or ask whoever runs the shop's internet.",
@@ -6015,8 +6018,11 @@ fn ar(key: &str) -> Option<&'static str> {
         "settings.reconfigure_shift_open" => "أغلق الوردية الحالية قبل إعادة ضبط الجهاز.",
         "err.offline_no_setup" => "أنت غير متصل ولم يتم تهيئة هذا الأمين للدخول دون اتصال بعد.",
         "err.needs_connection" => "هذا يحتاج إلى اتصال. حاول مرة أخرى عندما يتصل الجهاز.",
-        "err.network" => "مشكلة في الشبكة، حاول مرة أخرى.",
+        "err.money_unsure" => {
+            "لم يصل رد. ربما تم الحفظ بالفعل. المحاولة مرة أخرى آمنة: لن يُحسب مرتين أبدًا."
+        }
         "err.not_allowed" => "ليس لديك صلاحية للقيام بذلك.",
+        "err.network" => "مشكلة في الشبكة، حاول مرة أخرى.",
         "err.blocked_upstream" => "شيء ما على هذه الشبكة يحجب سيرفر مدار. جرّب اتصالًا آخر، أو اسأل المسؤول عن إنترنت المحل.",
         "err.delivery_past_preparing" => "تجاوز هذا الطلب مرحلة التحضير، فلم يعد ممكنًا تغيير وقته.",
         "err.push_token_moved" => "سُجّل هذا الجهاز في مكان آخر للتو. حاول مرة أخرى.",

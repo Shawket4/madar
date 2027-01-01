@@ -856,7 +856,8 @@ void main() {
     final save = find.widgetWithText(MadarButton, 'Save');
     await tester.tap(save);
     await tester.pumpAndSettle();
-    expect(find.text('Network problem, please try again.'), findsOneWidget);
+    // It may be booked, and the same Save is the same act.
+    expect(find.text(_words('en')['err.money_unsure']!), findsOneWidget);
     expect(find.text('Bus'), findsOneWidget);
     Future<void> note(String words) async {
       await tester.enterText(

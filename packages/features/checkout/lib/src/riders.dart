@@ -73,10 +73,11 @@ String deliveryTitle(DeliveryOrderView o) =>
 
 /// What went wrong with a live act, for the screen that asked: no answer is
 /// said as what it is, and an expired sign-in raises the app's own request.
-UiText _failure(Ref ref, MadarError e) {
+/// [money]: an act the core sends again as the same act.
+UiText _failure(Ref ref, MadarError e, {bool money = false}) {
   if (isTransportError(e)) {
     ref.read(tillConnectionProvider.notifier).reportError(e);
-    return const UiText.key('err.network');
+    return UiText.key(money ? 'err.money_unsure' : 'err.network');
   }
   if (e is MadarError_Unauthenticated) {
     ref.read(reauthRequestProvider.notifier).request();
@@ -1275,7 +1276,7 @@ class _CountNotifier extends Notifier<_CountState> {
         _say(booked, toast, delivered: true);
         return booked;
       }
-      final error = _failure(ref, e);
+      final error = _failure(ref, e, money: true);
       if (refused) _marks[riderId] = (at: _now(), lines: sent.lines);
       state = _CountState(
         lines: sent.lines,
