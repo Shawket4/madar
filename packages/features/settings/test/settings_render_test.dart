@@ -144,6 +144,8 @@ const _tellerOutbox = [
     attempts: 3,
     lastError: 'Ticket T-0410 is already settled',
     eventAt: '2026-09-11T19:12:00Z',
+    amountMinor: 18500,
+    about: '#36B-12 · 2× Latte, Cheesecake · table by the door',
   ),
 ];
 
@@ -1248,6 +1250,38 @@ void main() {
     expect(find.text('Cancel'), findsOneWidget);
     await _save(tester, 'sync-discard');
   });
+
+  // Nobody throws money away blind: the row, and the question after it, say
+  // how much it is, which sale, and its note.
+  for (final arabic in [false, true]) {
+    for (final size in [_phone, const Size(1280, 720)]) {
+      testWidgets('a refused row says its money and what it was for, '
+          '${size.width}, arabic $arabic', (tester) async {
+        await _shoot(
+          tester,
+          size: size,
+          theme: MadarTheme.light(),
+          home: const SyncScreen(),
+          bridge: _FakeBridge(lang: arabic ? 'ar' : 'en'),
+          name: 'sync-about-${size.width.round()}-$arabic',
+        );
+        final row = find.byWidgetPredicate(
+          (w) => w is MadarListRow && w.minor == 18500,
+        );
+        final what = find.textContaining('table by the door');
+        expect(find.descendant(of: row, matching: what), findsOneWidget);
+        expect(find.textContaining('185'), findsOneWidget);
+        final words = arabic ? _ar : _en;
+        await tester.tap(find.text(words['sync.discard']!));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull);
+        expect(what, findsNWidgets(2));
+        expect(find.textContaining('185'), findsNWidgets(2));
+        await _save(tester, 'sync-about-ask-${size.width.round()}-$arabic');
+      });
+    }
+  }
 
   // Money taken twice: the two ways to settle it, whose PIN it takes, and no
   // plain Discard.

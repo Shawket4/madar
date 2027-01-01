@@ -251,6 +251,13 @@ pub struct OrderSummaryView {
     /// server number otherwise, empty while a legacy queued sale has none.
     #[serde(default)]
     pub display_number: String,
+    /// The part of it voided since, tips apart; `None` when none was, or when
+    /// this device does not know.
+    #[serde(default)]
+    pub voided_minor: Option<i64>,
+    /// The same for what was refunded.
+    #[serde(default)]
+    pub refunded_minor: Option<i64>,
 }
 
 /// One line of a fetched order (item + its chosen modifiers) — the expanded
@@ -1111,7 +1118,7 @@ pub fn till_stats(orders: &[OrderSummaryView]) -> TillStatsView {
             continue;
         }
         order_count += 1;
-        sales_minor += o.total_minor;
+        sales_minor += o.total_minor - o.voided_minor.unwrap_or(0);
     }
     TillStatsView {
         sales_minor,
@@ -1157,6 +1164,8 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
             o.device_code.clone().flatten().as_deref(),
             o.order_number as i64,
         ),
+        voided_minor: None,
+        refunded_minor: None,
     }
 }
 
@@ -1218,6 +1227,8 @@ mod tests {
             customer_name: None,
             order_ref: None,
             display_number: String::new(),
+            voided_minor: None,
+            refunded_minor: None,
         }
     }
 

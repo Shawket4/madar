@@ -2334,6 +2334,8 @@ mod tests {
             price_flagged: false,
             order_ref: None,
             display_number: String::new(),
+            voided_minor: None,
+            refunded_minor: None,
         };
         let mut labels = till_labels();
         labels.tz = tz;

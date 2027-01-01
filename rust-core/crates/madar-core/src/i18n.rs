@@ -3597,6 +3597,7 @@ fn en(key: &str) -> Option<&'static str> {
         "history.empty_message" => "Sales you ring up appear here.",
         "history.refund_left_label" => "Left to refund",
         "history.status_paid" => "Paid",
+        "history.status_part_voided" => "Partly voided",
         "history.status_part_refunded" => "Partly refunded",
         "tills.length" => "Length",
         "tills.balanced" => "Balanced",
@@ -6021,8 +6022,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "err.money_unsure" => {
             "لم يصل رد. ربما تم الحفظ بالفعل. المحاولة مرة أخرى آمنة: لن يُحسب مرتين أبدًا."
         }
-        "err.not_allowed" => "ليس لديك صلاحية للقيام بذلك.",
         "err.network" => "مشكلة في الشبكة، حاول مرة أخرى.",
+        "err.not_allowed" => "ليس لديك صلاحية للقيام بذلك.",
         "err.blocked_upstream" => "شيء ما على هذه الشبكة يحجب سيرفر مدار. جرّب اتصالًا آخر، أو اسأل المسؤول عن إنترنت المحل.",
         "err.delivery_past_preparing" => "تجاوز هذا الطلب مرحلة التحضير، فلم يعد ممكنًا تغيير وقته.",
         "err.push_token_moved" => "سُجّل هذا الجهاز في مكان آخر للتو. حاول مرة أخرى.",
@@ -7119,6 +7120,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "history.empty_message" => "تظهر هنا المبيعات التي تسجّلها.",
         "history.refund_left_label" => "المتبقي للاسترداد",
         "history.status_paid" => "مدفوع",
+        "history.status_part_voided" => "مُبطَل جزئيًا",
         "history.status_part_refunded" => "مُسترد جزئيًا",
         "tills.length" => "المدة",
         "tills.balanced" => "مطابقة",

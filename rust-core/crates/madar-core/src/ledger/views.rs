@@ -83,6 +83,24 @@ pub(crate) fn shown_status<'a>(conn: &Connection, v: &'a Value, ids: [&str; 2]) 
     })
 }
 
+/// What was voided on a sale and what was refunded, tips apart: `None` for
+/// neither. `ids` are its server id and its client key.
+pub(crate) fn given_back(
+    conn: &Connection,
+    ids: [&str; 2],
+) -> CoreResult<(Option<i64>, Option<i64>)> {
+    let (voided, refunded): (i64, i64) = conn
+        .prepare_cached(
+            "SELECT COALESCE(SUM(IIF(void, back, 0)),0), COALESCE(SUM(IIF(void, 0, back)),0)
+               FROM (SELECT json_extract(raw,'$.kind') IS 'void' AS void,
+                            amount - COALESCE(json_extract(raw,'$.tip_amount'),0) AS back
+                       FROM ledger_refunds WHERE order_id IN (?1, ?2))",
+        )?
+        .query_row(ids, |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let some = |minor: i64| (minor > 0).then_some(minor);
+    Ok((some(voided), some(refunded)))
+}
+
 fn order_summary(
     conn: &Connection,
     okey: &str,
@@ -90,7 +108,9 @@ fn order_summary(
     v: &Value,
 ) -> CoreResult<OrderSummaryView> {
     let unsent = create_state(conn, okey)?;
-    let status = shown_status(conn, v, [server_id.as_deref().unwrap_or(okey), okey])?;
+    let ids = [server_id.as_deref().unwrap_or(okey), okey];
+    let status = shown_status(conn, v, ids)?;
+    let (voided_minor, refunded_minor) = given_back(conn, ids)?;
     let order_number = v.get("order_number").and_then(Value::as_i64);
     Ok(OrderSummaryView {
         // A synced sale is named by its server id (void, refund and detail take
@@ -135,6 +155,32 @@ fn order_summary(
             s(v, "device_code"),
             order_number.unwrap_or(0),
         ),
+        voided_minor,
+        refunded_minor,
+    })
+}
+
+/// The number a sale goes by, if it has one.
+pub(crate) fn number_of(store: &Store, id: &str) -> CoreResult<Option<String>> {
+    store.with_conn(|c| {
+        let raw: Option<String> = c
+            .query_row(
+                "SELECT raw FROM ledger_orders WHERE server_id=?1 OR okey=?1 LIMIT 1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let v: Value = raw
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default();
+        let number = crate::checkout::server_display_number(
+            s(&v, "display_number"),
+            s(&v, "order_ref"),
+            s(&v, "device_code"),
+            i(&v, "order_number"),
+        );
+        // A sale the server has not numbered yet reads 0.
+        Ok(Some(number).filter(|n| !n.is_empty() && n != "0"))
     })
 }
 

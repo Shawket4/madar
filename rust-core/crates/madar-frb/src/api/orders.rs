@@ -525,6 +525,11 @@ pub struct _OrderSummaryView {
     /// Optional human order ref (server-assigned) shown under the order number.
     pub order_ref: Option<String>,
     pub display_number: String,
+    /// The part of it voided since, tips apart; `None` when none was, or when
+    /// this device does not know.
+    pub voided_minor: Option<i64>,
+    /// The same for what was refunded.
+    pub refunded_minor: Option<i64>,
 }
 
 /// One line of a fetched order (item + its chosen modifiers).

@@ -373,6 +373,8 @@ class _Totals extends StatelessWidget {
       totalMinor: order.totalMinor,
     );
     final voided = order.status == 'voided';
+    // Part of it was voided since: what stands is not the total.
+    final part = voided ? null : order.voidedMinor;
     MadarSummaryLine line(String label, int minor, {bool muted = false}) =>
         MadarSummaryLine(
           label: label,
@@ -408,10 +410,20 @@ class _Totals extends StatelessWidget {
           label: t('order.total'),
           minor: order.totalMinor,
           currency: currency,
-          emphasis: true,
+          emphasis: part == null,
           strike: voided,
         ),
         if (inclusive) line(vatLabel, tax, muted: true),
+        if (part != null) ...[
+          line(t('history.voided_items'), -part),
+          MadarSummaryLine(
+            key: const ValueKey('sale-stands'),
+            label: t('receipt.total_left'),
+            minor: order.totalMinor - part,
+            currency: currency,
+            emphasis: true,
+          ),
+        ],
         if (tip > 0) line(t('history.tip'), tip, muted: true),
       ],
     );

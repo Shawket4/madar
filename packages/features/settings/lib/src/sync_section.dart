@@ -581,10 +581,25 @@ class _StuckItem extends ConsumerWidget {
 
   Future<void> _confirmDiscard(BuildContext context, WidgetRef ref) async {
     final bridge = ref.read(bridgeProvider);
+    // Nobody throws money away blind: what goes, before the question is
+    // answered.
+    final what = [
+      outboxOpLabel(bridge, item.opType),
+      if (item.amountMinor case final minor?)
+        MadarFormat.isolate(
+          bridge.formatMoney(
+            minor: minor,
+            currency: ref.read(shellProvider).session?.currencyCode ?? '',
+            signed: false,
+          ),
+        ),
+      if (item.about case final about?) MadarFormat.isolate(about),
+    ].join(' · ');
     final ok = await showMadarConfirm(
       context,
       title: bridge.tr(key: 'sync.discard_title'),
-      body: bridge.discardQuestion(id: item.id),
+      // The core says what becomes of it: a manager's word has its own.
+      body: '$what\n${bridge.discardQuestion(id: item.id)}',
       confirmLabel: bridge.tr(key: 'sync.discard'),
       cancelLabel: bridge.tr(key: 'common.cancel'),
     );
@@ -597,8 +612,7 @@ class _StuckItem extends ConsumerWidget {
       approval = await askManagerWith(
         context,
         reason: decision.reason,
-        approve: (pin) =>
-            bridge.approveDiscard(id: item.id, approverPin: pin),
+        approve: (pin) => bridge.approveDiscard(id: item.id, approverPin: pin),
       );
       if (approval == null) return;
     }
@@ -637,6 +651,12 @@ class _StuckItem extends ConsumerWidget {
           ),
           rail: MadarTone.danger,
           chevron: false,
+          minor: item.amountMinor,
+          currency: ref.watch(
+            shellProvider.select((s) => s.session?.currencyCode ?? ''),
+          ),
+          metaLines: 2,
+          detail: item.about,
           trailing: second != null
               ? null
               : MadarButton(

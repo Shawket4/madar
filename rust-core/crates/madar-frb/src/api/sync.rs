@@ -28,6 +28,10 @@ pub struct _OutboxItemView {
     /// Held behind a dead root: queued, but nothing will send it until that
     /// root is retried or discarded.
     pub blocked: bool,
+    /// The money it is about, as it was sent: below zero for cash going out.
+    pub amount_minor: Option<i64>,
+    /// What it is about: its sale's number, its items, its note.
+    pub about: Option<String>,
 }
 
 /// Sync health (§10.3).

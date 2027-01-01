@@ -96,6 +96,8 @@ OrderSummaryView _order(
   String? customer,
   String? ref,
   String display = '',
+  int? voided,
+  int? backed,
 }) => OrderSummaryView(
   id: queued ? 'local-$n' : 'o-$n',
   orderNumber: queued ? null : n,
@@ -112,6 +114,8 @@ OrderSummaryView _order(
   orderType: type,
   customerName: customer,
   orderRef: ref,
+  voidedMinor: voided,
+  refundedMinor: backed,
 );
 
 /// This till, newest first, the way the mirror hands them back.
@@ -1016,10 +1020,6 @@ Future<void> _loadFonts() async {
   }
 }
 
-/// The note field of a void or a refund: optional, until "Other" is picked.
-void _noteSays(Map<String, String> w, {required bool optional}) {
-  final plain = w == _ar ? 'ملاحظة' : 'Note';
-  final said = w == _ar ? 'ملاحظة (اختياري)' : 'Note (optional)';
 /// The whole note field stands over what the sheet says and its buttons.
 void _noteInView(WidgetTester t) {
   final field = find.byWidgetPredicate(
@@ -1032,6 +1032,10 @@ void _noteInView(WidgetTester t) {
   expect(t.getTopLeft(field).dy, greaterThan(0));
 }
 
+/// The note field of a void or a refund: optional, until "Other" is picked.
+void _noteSays(Map<String, String> w, {required bool optional}) {
+  final plain = w == _ar ? 'ملاحظة' : 'Note';
+  final said = w == _ar ? 'ملاحظة (اختياري)' : 'Note (optional)';
   expect(find.text(said), optional ? findsOneWidget : findsNothing);
   expect(find.text(plain), optional ? findsNothing : findsOneWidget);
 }
@@ -2127,6 +2131,60 @@ void main() {
   });
 
   // The refund sheet and "Give the rest": a refusal never widens what goes back.
+  // What was voided since is not paid any more: the row and the sale say
+  // what stands.
+  for (final arabic in [false, true]) {
+    testWidgets('a sale voided in part says so, with what stands, arabic '
+        '$arabic', (tester) async {
+      final w = arabic ? _ar : _en;
+      final bridge = _FakeBridge(arabic: arabic, refunded: false)
+        ..tillOrders = [
+          _order(1042, at: '2026-09-12T19:31:00Z', voided: 3500),
+          _order(1041, at: '2026-09-12T19:28:00Z', total: 4500, backed: 1000),
+          _order(1040, at: '2026-09-12T19:20:00Z', total: 5000),
+        ];
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: bridge,
+        size: const Size(1280, 720),
+        theme: MadarTheme.light(),
+        name: 'part-voided-$arabic',
+      );
+      Finder said(String key) => find.descendant(
+        of: find.byType(OrdersTable),
+        matching: find.text(w[key]!),
+      );
+      expect(said('history.status_part_voided'), findsOneWidget);
+      expect(said('history.status_part_refunded'), findsOneWidget);
+      expect(said('history.status_paid'), findsOneWidget);
+      Finder inList(String figure) => find.descendant(
+        of: find.byType(OrdersTable),
+        matching: find.textContaining(figure),
+      );
+      expect(inList('161.00'), findsOneWidget);
+      expect(inList('196.00'), findsNothing);
+      // Money that went back is another act: the sale was still that much.
+      expect(inList('45.00'), findsOneWidget);
+      await _open(tester, 1042);
+      final stands = tester.widget<MadarSummaryLine>(
+        find.byKey(const ValueKey('sale-stands')),
+      );
+      expect((stands.label, stands.minor), (w['receipt.total_left'], 16100));
+      await tester.ensureVisible(find.byKey(const ValueKey('sale-stands')));
+      await _frames(tester);
+      // The VAT is the whole sale's: it stands with that total, not under the
+      // one that is left.
+      expect(
+        tester.getTopLeft(find.text(w['history.vat_included']!)).dy,
+        lessThan(
+          tester.getTopLeft(find.byKey(const ValueKey('sale-stands'))).dy,
+        ),
+      );
+      await _capture(tester, 'part-voided-$arabic-open');
+    });
+  }
+
   group('a refused refund', () {
     const changed = MadarError.validation(field: 'amount', detail: 'changed');
     final send = find.descendant(
@@ -2210,12 +2268,15 @@ void main() {
             stepper(tester).onChanged(1);
             await _frames(tester);
           }
+          tester.view.physicalSize = const Size(1280, 720);
+          await _frames(tester);
           _noteSays(w, optional: true);
           await choose(tester, w['history.refund_reason_other']!);
           _noteSays(w, optional: false);
           await tapSend(tester);
           expect(bridge.refundsAsked, isEmpty);
           expect(find.text(w['err.note_for_other']!), findsOneWidget);
+          _noteInView(tester);
           await note(tester);
           await tapSend(tester);
           final asked = bridge.refundsAsked.single;
@@ -2258,15 +2319,12 @@ void main() {
 
     testWidgets('its items went back elsewhere: nothing is picked, no amount '
         'stands in for them, and it is said', (tester) async {
-          tester.view.physicalSize = const Size(1280, 720);
-          await _frames(tester);
       final bridge = await open(tester);
       stepper(tester).onChanged(1);
       await _frames(tester);
       await choose(tester, 'Customer asked');
       bridge
         ..money.refuse = changed
-          _noteInView(tester);
         ..refundedNow = 18000
         ..refundable = const [
           RefundableLineView(
@@ -2648,6 +2706,8 @@ void main() {
       testWidgets('"Other" asks for its note before anything is sent, and the '
           'one item picked stays the one item, arabic $arabic', (tester) async {
         final bridge = await open(tester, arabic: arabic, then: keepOne);
+        tester.view.physicalSize = const Size(1280, 720);
+        await _frames(tester);
         _noteSays(arabic ? _ar : _en, optional: true);
         await choose(tester, 'void.reason_other', arabic: arabic);
         _noteSays(arabic ? _ar : _en, optional: false);
@@ -2658,6 +2718,7 @@ void main() {
           find.text((arabic ? _ar : _en)['err.note_for_other']!),
           findsOneWidget,
         );
+        _noteInView(tester);
         expect(label(tester), arabic ? 'إبطال صنف واحد' : 'Void 1 item');
         await note(tester);
         await tester.tap(confirm());
@@ -2696,8 +2757,6 @@ void main() {
       final bridge = await open(
         tester,
         then: keepOne,
-        tester.view.physicalSize = const Size(1280, 720);
-        await _frames(tester);
         set: (b) => b.money.refuse = changed,
       );
       bridge.money.unread = true;
@@ -2708,7 +2767,6 @@ void main() {
       await _frames(tester);
       expect(bridge.wholeVoids, isEmpty);
       expect(bridge.money.voids, hasLength(2));
-        _noteInView(tester);
       expect(bridge.money.voids.last[#lines], oneLatte);
     });
 

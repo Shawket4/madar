@@ -27,6 +27,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart'
     show ChipTone, MadarDigitsFormatter, Money, foldForSearch;
+import 'package:feature_history/src/orders_table.dart' show standingMinor;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -644,8 +645,23 @@ class HistoryNotifier extends Notifier<HistoryState> {
   void _restate(OrderDetailView? detail, OrderRefundsView? refunds) {
     final row = state.selected;
     if (detail == null || row == null || row.status != 'completed') return;
-    if (detail.status == row.status) return;
     final back = refunds?.refunds ?? const <RefundView>[];
+    int? sum(Iterable<RefundView> of) {
+      final minor = of.fold(0, (n, r) => n + r.amountMinor - r.tipMinor);
+      return minor > 0 ? minor : null;
+    }
+
+    final voided = refunds == null
+        ? row.voidedMinor
+        : sum(back.where((r) => r.kind == 'void'));
+    final refunded = refunds == null
+        ? row.refundedMinor
+        : sum(back.where((r) => r.kind != 'void'));
+    if (detail.status == row.status &&
+        voided == row.voidedMinor &&
+        refunded == row.refundedMinor) {
+      return;
+    }
     final now = OrderSummaryView(
       id: row.id,
       orderNumber: row.orderNumber,
@@ -666,6 +682,8 @@ class HistoryNotifier extends Notifier<HistoryState> {
       priceFlagged: row.priceFlagged,
       orderRef: row.orderRef,
       displayNumber: row.displayNumber,
+      voidedMinor: voided,
+      refundedMinor: refunded,
     );
     state = _derive(
       state.copyWith(
@@ -743,9 +761,11 @@ class HistoryNotifier extends Notifier<HistoryState> {
           foldForSearch(o.paymentLabel).contains(named) ||
           // An amount, with or without its commas: "196", "1420", "1,420.00".
           (amount.isNotEmpty &&
-              Money.format(
-                o.totalMinor,
-              ).replaceAll(',', '').startsWith(amount));
+              // The paper's total, or what stands after a void.
+              [o.totalMinor, standingMinor(o)].any(
+                (minor) =>
+                    Money.format(minor).replaceAll(',', '').startsWith(amount),
+              ));
     }
 
     // The till mirror and the server both hand rows back newest first;

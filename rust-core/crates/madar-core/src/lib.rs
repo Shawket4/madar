@@ -196,6 +196,7 @@ pub mod order_flow;
 /// Order history reads — synced + still-queued orders for the shift.
 pub mod orders;
 /// A queued op the server refused, worded in the till's language (B-POS-6).
+mod outbox_shown;
 pub(crate) mod outbox_words;
 pub(crate) mod parity;
 #[cfg(test)]
@@ -10146,6 +10147,10 @@ pub struct OutboxItemView {
     /// way — the section must not show it as merely "waiting", because nothing
     /// will move it until the root is retried or discarded.
     pub blocked: bool,
+    /// The money it is about, as it was sent: below zero for cash going out.
+    pub amount_minor: Option<i64>,
+    /// What it is about: its sale's number, its items, its note.
+    pub about: Option<String>,
 }
 
 // ── sync center (outbox visibility + retry/discard) ──────────────────────────
@@ -10160,20 +10165,51 @@ impl MadarCore {
             .into_iter()
             .map(|(id, _)| id)
             .collect();
+        let locale = self.current_locale();
         Ok(self
             .store
             .list_active()?
             .into_iter()
-            .map(|i| OutboxItemView {
-                blocked: blocked.contains(&i.id),
-                id: i.id,
-                op_type: i.op_type,
-                status: i.status,
-                attempts: i.attempts,
-                last_error: i.last_error,
-                event_at: i.event_at,
+            .map(|i| {
+                let (amount_minor, about) = self.outbox_about(&locale, &i);
+                OutboxItemView {
+                    blocked: blocked.contains(&i.id),
+                    id: i.id,
+                    op_type: i.op_type,
+                    status: i.status,
+                    attempts: i.attempts,
+                    last_error: i.last_error.map(|e| outbox_shown::refusal_now(&locale, &e)),
+                    event_at: i.event_at,
+                    amount_minor,
+                    about,
+                }
             })
             .collect())
+    }
+
+    /// The money a queued op is about, and what it is about in words.
+    fn outbox_about(&self, locale: &str, i: &store::OutboxItem) -> (Option<i64>, Option<String>) {
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(&i.payload) else {
+            return (None, None);
+        };
+        let op = discard_op_of(&i.op_type, &i.payload);
+        let amount = match op.as_str() {
+            "void_order" => payload["amount"].as_i64(),
+            _ => discard_amount(&i.op_type, &i.payload),
+        };
+        let sale = match op.as_str() {
+            "create_order" | "settle_open_ticket" => i.entity_id.as_deref(),
+            _ => ledger::s(&payload, "order_id")
+                .or_else(|| ledger::s(&payload["request"], "order_id")),
+        };
+        let number = sale.and_then(|id| ledger::views::number_of(&self.store, id).ok().flatten());
+        let catalog = self.catalog().ok();
+        let name_of = |id: &str| {
+            let items = &catalog.as_ref()?.items;
+            items.iter().find(|m| m.id == id).map(|m| m.name.clone())
+        };
+        let about = outbox_shown::about(locale, &payload, number.as_deref(), name_of);
+        (amount, about)
     }
 
     /// [`Self::discard_outbox_item`], with what the owner reads as its reason
@@ -13468,6 +13504,17 @@ impl MadarCore {
             timefmt::remember_payload_tz(&self.store, &o.timezone);
         }
         let mut orders: Vec<_> = resp.data.iter().map(orders::from_server).collect();
+        // The list does not say what was given back: this device does, for the
+        // sales it holds.
+        self.store.with_conn(|c| {
+            for (row, o) in orders.iter_mut().zip(&resp.data) {
+                let key = o.idempotency_key.flatten().map(|k| k.to_string());
+                let ids = [row.id.as_str(), key.as_deref().unwrap_or(&row.id)];
+                let (voided, refunded) = ledger::views::given_back(c, ids)?;
+                (row.voided_minor, row.refunded_minor) = (voided, refunded);
+            }
+            Ok(())
+        })?;
         let mut total = resp.total.max(0) as u32;
         let has_more = resp.page * resp.per_page < resp.total;
         // Surface still-queued OFFLINE orders on page 1, else search history is

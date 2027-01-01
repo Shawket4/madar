@@ -173,6 +173,9 @@ async fn one_item_of_a_paid_sale_is_voided() {
 
     let o = core.list_till_orders().await.unwrap().remove(0);
     assert_eq!(o.status, "completed");
+    // The list says that part of it is gone, and its own figure is what stands.
+    assert_eq!((o.voided_minor, o.refunded_minor), (Some(3_000), None));
+    assert_eq!(crate::orders::till_stats(&[o]).sales_minor, 7_000);
     let left = core.void_sheet(SALE.into()).await.unwrap();
     assert_eq!(left.lines[0].left_qty, 1);
     assert!(left.touched);
@@ -186,6 +189,47 @@ async fn one_item_of_a_paid_sale_is_voided() {
         ("Latte", 1)
     );
     assert_eq!(voided.ways[0].amount_minor, 3_000);
+}
+
+/// Nobody throws money away blind: a refused row says how much it is, which
+/// sale it is of, what went and why, in the till's language of now.
+#[tokio::test]
+async fn a_refused_row_says_its_money_its_sale_and_its_note() {
+    let (core, till) = till("http://127.0.0.1:1").await;
+    paid(&core, &till, &[("Cash", 10_000)], 0);
+    core.void_lines(
+        core.new_act(),
+        SALE.into(),
+        Some(vec![pick(LATTE, 1)]),
+        vec![leg("Cash", 3_000)],
+        "mistake".into(),
+        Some("wrong cup".into()),
+        None,
+    )
+    .await
+    .unwrap();
+    core.record_cash_movement(-5_000, "milk".into(), Some("pay_out".into()), None)
+        .await
+        .unwrap();
+    let said = |l: &str| crate::i18n::tr(l, "sync.err_till_not_open");
+    for i in core.store.pending().unwrap() {
+        core.store.mark_dead(i.seq, &said("en")).unwrap();
+    }
+    for l in ["en", "ar"] {
+        core.set_locale(l.into());
+        let rows = core.list_outbox().unwrap();
+        let row = |op: &str| rows.iter().find(|r| r.op_type == op).unwrap();
+        let bare = |r: &crate::OutboxItemView| {
+            let about = r.about.clone().unwrap();
+            about.replace(['\u{2066}', '\u{2068}', '\u{2069}'], "")
+        };
+        let void = row("void_lines");
+        assert_eq!(void.amount_minor, Some(3_000));
+        assert_eq!(bare(void), "#7 · Latte · wrong cup");
+        assert_eq!(void.last_error.as_deref(), Some(said(l).as_str()));
+        let out = row("cash_movement");
+        assert_eq!((out.amount_minor, bare(out).as_str()), (Some(-5_000), "milk"));
+    }
 }
 
 /// All of it, the way the guest paid: the void a till always sent, so any
