@@ -51,14 +51,50 @@ bool discardedButBooked(ReplayFlag f) =>
 bool _thrownAway(ReplayFlag f) =>
     f.reason == 'kept_for_review' && f.details['code'] == 'THROWN_AWAY';
 
-/// The words of a flag's reason (`flag-detail.ts` `flagReasonKey`): two amounts
-/// under one refund's name need not be too much.
+/// What two tills wrote down as one act, each with another amount or another way
+/// of paying: only the first is booked (`first_minor`), the other
+/// (`amount_minor`) is not. Null for any other flag.
+String? _writtenTwice(ReplayFlag f) {
+  if (f.reason != 'refund_over_payment' ||
+      f.details['why'] != 'written_twice') {
+    return null;
+  }
+  return switch (f.details['op_type']) {
+    'refund_order' || 'refund_split' => 'refund',
+    'void_order' || 'void_lines' => 'void',
+    'pay_out' => 'pay_out',
+    _ => 'record',
+  };
+}
+
+/// Money that went back and was not more than was left of its payment: told
+/// because it went back twice, or because the drawer it came from was deleted.
+/// Null when it was more, or when nobody knows what was left.
+String? _withinWhatWasLeft(Map<String, Object?> d) {
+  final (amount, left) = (d['amount_minor'], d['left_minor']);
+  if (amount is! num || left is! num || amount > left) return null;
+  if (_whyTwice.contains(d['why'])) return 'refund_twice';
+  return d['no_drawer_entry'] == true ? 'refund_no_drawer' : 'refund_to_check';
+}
+
+/// The reason's words of an act written down twice. With one amount (or one not
+/// said) the two differ in how it was paid, and the server does not say in what.
+String _twiceReason(String kind, Map<String, Object?> d) {
+  final (first, second) = (d['first_minor'], d['amount_minor']);
+  final two = first is num && second is num && first != second;
+  return '${kind}_${two ? 'two_amounts' : 'came_twice'}';
+}
+
+/// The words of a flag's reason (`flag-detail.ts` `flagReasonKey`): one act
+/// written down twice need not be too much.
 String flagReasonKey(ReplayFlag f) {
   final reason = switch (f.reason) {
     _ when discardedButBooked(f) => 'discarded_but_booked',
     _ when _thrownAway(f) => 'kept_thrown_away',
-    'refund_over_payment' when f.details['why'] == 'written_twice' =>
-      'refund_written_twice',
+    'refund_over_payment' => switch (_writtenTwice(f)) {
+      final kind? => _twiceReason(kind, f.details),
+      null => _withinWhatWasLeft(f.details) ?? f.reason,
+    },
     final reason => reason,
   };
   return 'access.review.reasons.$reason';
@@ -175,11 +211,36 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
       // The owner may have entered it by hand: it can be in twice.
       if (d['already_reviewed'] == true)
         (key: 'access.review.detail.ownerDealtWith', args: const {}),
-      if (d['names_no_void'] == true)
-        (key: 'access.review.detail.whichVoid', args: const {}),
       if (approver != null)
         (key: 'access.review.detail.approvedBy', args: {'name': approver}),
       ...noManager,
+    ],
+    'refund_over_payment' when _writtenTwice(f) != null => [
+      (
+        key: 'access.review.detail.writtenTwice.${_writtenTwice(f)}',
+        args: const {},
+      ),
+      if (str('ticket_ref') != null)
+        (key: 'access.review.detail.bill', args: {'bill': str('ticket_ref')}),
+      if (minor('first_minor') case final first?
+          when first == minor('amount_minor'))
+        (key: 'access.review.detail.sameAmount', args: {'amount': money(first)})
+      else ...[
+        if (minor('first_minor') case final first?)
+          (key: 'access.review.detail.booked', args: {'amount': money(first)}),
+        if (minor('amount_minor') case final other?)
+          (
+            key: 'access.review.detail.notBooked',
+            args: {'amount': money(other)},
+          ),
+      ],
+      // Nothing of a voided sale can be voided or refunded again: its money
+      // goes in as a pay-out.
+      if (_writtenTwice(f) != 'record')
+        (
+          key: 'access.review.detail.secondByHand.${_writtenTwice(f)}',
+          args: const {},
+        ),
     ],
     'refund_over_payment' => [
       // A newer server's word is left out, not shown as a key.
@@ -187,8 +248,6 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
         (key: 'access.review.detail.whyTwice.${str('why')}', args: const {}),
       if (str('ticket_ref') != null)
         (key: 'access.review.detail.bill', args: {'bill': str('ticket_ref')}),
-      if (minor('first_minor') case final first?)
-        (key: 'access.review.detail.givenBack', args: {'amount': money(first)}),
       if (minor('amount_minor') != null)
         (
           key: 'access.review.detail.givenBack',
@@ -201,6 +260,8 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
         )
       else if (d['known'] == false)
         (key: 'access.review.detail.unknownPayment', args: const {}),
+      if (d['no_drawer_entry'] == true)
+        (key: 'access.review.detail.noDrawer', args: const {}),
     ],
     _ => const [],
   };
@@ -212,7 +273,6 @@ const Set<String> _whyTwice = {
   'voided_after_refund',
   'refunded_after_void',
   'refunded_twice',
-  'written_twice',
 };
 
 final RegExp _uuid = RegExp(

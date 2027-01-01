@@ -3006,6 +3006,10 @@ fn en(key: &str) -> Option<&'static str> {
         "review.why_refund_over_payment" => {
             "More money was given back than was left of this payment."
         }
+        "review.why_written_twice" => {
+            "Probably one act written down on two tills, not the same way. Only the first is booked."
+        }
+        "review.why_refund_to_check" => "Money was given back. The owner has to check it.",
         "review.why_till_counted_twice" => "This till was counted twice, with different figures.",
         "review.why_kept_for_review" => {
             "The server could not book this. It is kept for the owner."
@@ -6511,6 +6515,10 @@ fn ar(key: &str) -> Option<&'static str> {
         "review.why_refund_over_payment" => {
             "اترجعت فلوس أكتر من اللي باقي من الدفعة دي."
         }
+        "review.why_written_twice" => {
+            "غالبًا عملية واحدة اتسجلت على جهازين بشكل مختلف. المحسوب هو الأولى بس."
+        }
+        "review.why_refund_to_check" => "رجعت فلوس للضيف، وصاحب المكان محتاج يراجعها.",
         "review.why_till_counted_twice" => "الدرج ده اتعد مرتين بأرقام مختلفة.",
         "review.why_kept_for_review" => {
             "السيرفر ماقدرش يسجّل العملية دي. محفوظة لصاحب المحل."

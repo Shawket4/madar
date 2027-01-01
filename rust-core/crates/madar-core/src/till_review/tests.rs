@@ -490,6 +490,43 @@ async fn a_wrong_pin_is_one_refusal_for_the_batch_not_a_per_item_reason() {
     assert_eq!(core.pending_manager_actions().count, 1);
 }
 
+/// Money given back: of one act two tills wrote down only the first is booked, so
+/// it was not "more than was left". Nor was what stayed within it. A flag pulled
+/// before the till kept the figures says only what is true of all of them.
+#[tokio::test]
+async fn money_given_back_says_only_what_is_true_of_it() {
+    let cases = [
+        (json!({ "why": "written_twice", "op_type": "void_order", "first_minor": 3000, "amount_minor": 2000 }), "written_twice"),
+        (json!({ "why": "written_twice", "first_minor": 3000, "amount_minor": 3000 }), "written_twice"),
+        (json!({ "why": "voided_twice", "amount_minor": 900, "left_minor": 0 }), "refund_over_payment"),
+        (json!({ "amount_minor": 900, "left_minor": null, "known": false }), "refund_over_payment"),
+        (json!({ "amount_minor": 900, "left_minor": 900, "no_drawer_entry": true }), "refund_to_check"),
+        (json!(null), "refund_to_check"),
+    ];
+    let rows: Vec<_> = cases.iter().enumerate().map(|(n, (details, _))| json!({
+        "id": n, "branch_id": BRANCH, "op": "HubAct", "author_id": TELLER, "author_name": "Sara",
+        "capability": "orders.void:payment", "reason": "refund_over_payment", "details": details,
+        "occurred_at": format!("2026-09-17T09:0{n}:00Z"), "created_at": "2026-09-17T09:10:00Z",
+    })).collect();
+    let stub = Stub::start(move |r| {
+        r.path.starts_with("/authz/flags").then(|| StubResponse::json(200, json!(rows)))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.refresh_review_flags().await.unwrap();
+    for l in ["en", "ar"] {
+        core.set_locale(l.into());
+        let shown = core.pending_manager_actions().items;
+        assert_eq!(shown.len(), cases.len());
+        for (row, (details, key)) in shown.iter().zip(&cases) {
+            let key = format!("review.why_{key}");
+            let said = crate::i18n::tr(l, &key);
+            assert_ne!(said, key, "{l}: no words");
+            assert_eq!(row.why, said, "{l} {details}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_pull_keeps_only_this_branch_s_flags() {
     let stub = Stub::start(|r| {
