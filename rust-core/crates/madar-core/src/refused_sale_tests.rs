@@ -380,6 +380,28 @@ async fn a_sale_booked_by_both_tills_is_said() {
     }
 }
 
+/// The second till hears of the sale before it charges: it takes no money, even
+/// on the word a person gave a moment earlier.
+#[tokio::test]
+async fn a_sale_heard_of_before_the_charge_is_not_paid_again() {
+    for method in [CASH, CARD] {
+        let (world, stub, core, till) = shop().await;
+        refuse(&world, "fire_open_ticket", 422);
+        let bill = order(&core, None).await;
+        let (other, till2) = the_same_bill(&world, &stub, &core, &bill).await;
+        anyway(&core, &bill, &till, 17_100).await;
+        flush(&core).await;
+        other.take_refused_anyway(bill.clone()).unwrap();
+        read(&other).await;
+        let r = charge(&other, &bill, &till2, method, None, Some(17_100)).await;
+        assert_eq!(field(r), "bill_paid");
+        flush(&other).await;
+        assert_eq!(sales(&world).len(), 1);
+        assert_eq!((cash(&other).await, cash(&core).await), (0, 17_100));
+        assert_eq!(other.paid_twice().unwrap(), vec![]);
+    }
+}
+
 /// Another till that holds the refused bill as its own send.
 async fn the_same_bill(
     world: &World,

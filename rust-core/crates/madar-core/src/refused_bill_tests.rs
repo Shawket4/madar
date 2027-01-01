@@ -574,6 +574,9 @@ pub(super) async fn beside(
             "1",
         )
         .unwrap();
+    // It reads the server when the test says so: a send that was answered starts
+    // a read of its own a moment later, and a slow machine puts that anywhere.
+    other.set_manual_scheduling(true);
     other.set_online(true);
     hear(&ear, said_on_the_lan(core));
     (other, ear)
