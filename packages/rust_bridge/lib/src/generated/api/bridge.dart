@@ -930,7 +930,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Discard a single DEAD command (the teller gives up on it). Returns true
   /// if a dead command with that id was removed.
+  /// Of money the server keeps for the owner, the server is asked first: booked
+  /// meanwhile, this is an error that says so, and nothing is thrown away.
   Future<bool> discardOutboxItem({required String id, ApprovalView? approval});
+
+  /// What a person is asked before a dead command is thrown away.
+  String discardQuestion({required String id});
 
   /// Sign the riders' app out on their phone; a new code connects it again.
   /// Live.

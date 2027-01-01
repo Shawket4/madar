@@ -117,6 +117,20 @@ struct SaleState {
     queued: bool,
 }
 
+/// How a void by line goes.
+struct Way {
+    /// Its name.
+    act: String,
+    /// What it is asked of the main device under. `None`: that device allowed
+    /// it already, to whoever gave the money.
+    hub_key: Option<String>,
+    /// The drawer the money leaves.
+    till: String,
+    legs: Vec<MoneyLeg>,
+    /// What the owner hears beside it.
+    past: Option<Value>,
+}
+
 impl SaleState {
     fn states(&self) -> Vec<LineState> {
         self.lines.iter().map(|(l, _)| l.clone()).collect()
@@ -1019,6 +1033,21 @@ impl MadarCore {
                 detail: "not signed in".into(),
             });
         }
+        let picked = lines.iter().flatten().map(|l| l.order_item_id.clone());
+        let picked: Vec<String> = picked.collect();
+        // The guest had the money from another device: its void is booked.
+        if let Some(theirs) = self.hub_theirs(&self.sale_key(&order_id), &picked) {
+            return match theirs.items {
+                Some(_) => {
+                    self.book_their_items(order_id, lines, reason, note, approval)
+                        .await
+                }
+                None => {
+                    self.void_order_approved(order_id, reason, note, true, approval)
+                        .await
+                }
+            };
+        }
         let act = parse_act(&act)?;
         if self.is_queued_act(&act, &legs)? {
             return Ok(());
@@ -1048,13 +1077,6 @@ impl MadarCore {
         if sale.whole_only && lines.is_some() {
             return Err(self.refused("lines", "giveback.whole_only"));
         }
-        let mapped = crate::map_void_reason(&reason);
-        let note = crate::note_for_reason(
-            &reason,
-            mapped == madar_api::models::VoidReason::Other,
-            note,
-        )?;
-
         // The very act an earlier press asked the shop's main device for, with
         // no answer: the same one again, never a second.
         let mut of: Vec<String> = due
@@ -1082,10 +1104,117 @@ impl MadarCore {
             act
         };
 
+        let past = self.hub_lines_overruled(&sale.okey);
+        let way = Way {
+            act,
+            hub_key: Some(hub_key),
+            till: open.id,
+            legs,
+            past,
+        };
+        self.void_items(&sale, &due, way, reason, note, approval)
+            .await
+    }
+
+    /// The void of some items another device was allowed, never confirmed, and
+    /// the guest has the money of: booked as that device's own act, out of its
+    /// drawer, the way the sale was paid. What this press asks for beyond it is
+    /// still to be done, and the person hears so.
+    pub(crate) async fn book_their_items(
+        &self,
+        order_id: String,
+        lines: Option<Vec<RefundLinePick>>,
+        reason: String,
+        note: Option<String>,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), CoreError> {
+        let picked = lines.iter().flatten().map(|l| l.order_item_id.clone());
+        let picked: Vec<String> = picked.collect();
+        let okey = self.sale_key(&order_id);
+        let theirs = self.hub_theirs(&okey, &picked);
+        let Some((theirs, (units, _))) = theirs.and_then(|t| Some((t.clone(), t.items?))) else {
+            return Err(self.refused("amount", "giveback.amount_changed"));
+        };
+        let sale = self.sale_state(&order_id).await?;
+        // Of a sale whose items it could not name either.
+        let all = units.iter().any(|u| u.line.as_str() == "all");
+        let gave: Vec<RefundLinePick> = units
+            .iter()
+            .map(|u| {
+                let mut known = sale.lines.iter().map(|(l, _)| &l.id);
+                let id = known.find(|id| id.eq_ignore_ascii_case(u.line.as_str()));
+                RefundLinePick {
+                    order_item_id: id.map_or_else(|| u.line.to_string(), String::clone),
+                    qty: i32::try_from(u.quantity).unwrap_or(i32::MAX),
+                }
+            })
+            .collect();
+        let due = sale
+            .due((!all).then_some(&gave[..]))
+            .map_err(|e| self.why_not(&e))?;
+        let more = match &lines {
+            None => !due.whole,
+            Some(asked) => asked.iter().any(|p| {
+                let had = gave.iter().find(|g| g.order_item_id == p.order_item_id);
+                !all && p.qty > had.map_or(0, |g| g.qty)
+            }),
+        };
+        let act = parse_act(&theirs.void)?;
+        let legs = views(sale.own_way(due.handed()));
+        if !self.is_queued_act(&act, &legs)? {
+            let way = Way {
+                hub_key: None,
+                act,
+                till: theirs
+                    .till
+                    .as_ref()
+                    .map_or_else(|| sale.till_id.clone(), |t| t.to_string()),
+                legs,
+                past: Some(self.hub_theirs_past(&theirs)),
+            };
+            self.void_items(&sale, &due, way, reason, note, approval)
+                .await?;
+        }
+        self.hub_theirs_done(&okey);
+        if more {
+            let by = self.hub_device_name(&theirs.by);
+            return Err(CoreError::Validation {
+                field: "lines".into(),
+                detail: self.hub_words("hub.void_theirs_booked", &by),
+            });
+        }
+        Ok(())
+    }
+
+    /// Void `due` of `sale`: asked of the shop's main device where there is one,
+    /// and queued.
+    async fn void_items(
+        &self,
+        sale: &SaleState,
+        due: &Due,
+        way: Way,
+        reason: String,
+        note: Option<String>,
+        approval: Option<ApprovalView>,
+    ) -> Result<(), CoreError> {
+        let Way {
+            act,
+            hub_key,
+            till,
+            legs,
+            past,
+        } = way;
+        let mapped = crate::map_void_reason(&reason);
+        let note = crate::note_for_reason(
+            &reason,
+            mapped == madar_api::models::VoidReason::Other,
+            note,
+        )?;
+
         let at = self.corrected_now();
         let mut request = json!({
             "id": act,
-            "till_id": open.id,
+            "till_id": till,
             "legs": wire(&legs),
             "tip_amount": due.tip.get(),
             "reason": mapped.to_string(),
@@ -1120,7 +1249,7 @@ impl MadarCore {
             "kind": "void",
             "order_id": sale.order_id,
             "branch_id": sale.branch_id,
-            "till_id": open.id,
+            "till_id": till,
             "reason": mapped.to_string(),
             "note": note,
             "issued_by_name": self.current_session().map(|x| x.display_name).unwrap_or_default(),
@@ -1153,33 +1282,30 @@ impl MadarCore {
             &act,
             payload,
             at,
-            &open.id,
+            &till,
             self.sale_unsent(&sale.okey)?,
             (T_REFUND, act.clone()),
         )?;
         // Beside a void another till was allowed and never confirmed: the owner
         // hears what the guest said.
-        op.payload =
-            crate::hub_run::with_past_hub(op.payload, self.hub_lines_overruled(&sale.okey));
+        op.payload = crate::hub_run::with_past_hub(op.payload, past);
         let units = crate::hub_run::sale_units(&gone, |id| {
             let mut all = sale.lines.iter();
             all.find(|(l, _)| l.id == id).map(|(l, _)| l.quantity)
         });
         let asked = given_back(op, rows);
-        let gate = self
-            .hub_ask_void_lines(
-                &hub_key,
-                &sale.okey,
-                (&act, &open.id, due.amount.get()),
-                units,
-                &asked,
-                approval.as_ref(),
-            )
-            .await?;
+        let gate = match &hub_key {
+            None => hub_ask::Gate::Go(None),
+            Some(hub_key) => {
+                let what = (&*act, &*till, due.amount.get());
+                self.hub_ask_void_lines(hub_key, &sale.okey, what, units, &asked, approval.as_ref())
+                    .await?
+            }
+        };
         self.give_back(&asked, gate)?;
         let gone_whole = due.whole;
         if gone_whole {
-            self.sale_voided_here(&order_id, &sale.okey);
+            self.sale_voided_here(&sale.order_id, &sale.okey);
         }
         Ok(())
     }

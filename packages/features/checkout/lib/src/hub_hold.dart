@@ -362,7 +362,8 @@ class HubHoldNotifier extends Notifier<HubHold?> {
         seconds == null &&
         // The wait is over: a phone hears where to charge it instead.
         (now.seconds != null || _bridge.hubStatus().ready);
-    if (waits ? found : (bill == null && _wasSomebody(now.code))) {
+    final over = _wasSomebody(now.code) || now.code == HubRefusal.checkFirst;
+    if (waits ? found : (bill == null && over)) {
       unawaited(ask());
       return;
     }

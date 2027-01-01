@@ -680,7 +680,7 @@ fn kv_get(conn: &Connection, k: &str) -> CoreResult<Option<String>> {
         .optional()?)
 }
 
-fn kv_set(conn: &Connection, k: &str, v: &str) -> CoreResult<()> {
+pub(crate) fn kv_set(conn: &Connection, k: &str, v: &str) -> CoreResult<()> {
     conn.execute(
         "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
          ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",

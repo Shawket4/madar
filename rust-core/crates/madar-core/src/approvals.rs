@@ -1278,6 +1278,76 @@ mod own_sale_tests {
         }
     }
 
+    /// A payment that a manager said another till's card machine took: only who
+    /// may say so takes that back, with no internet, by PIN or own login. Not a
+    /// cashier, not who may throw other records away, and not a wrong PIN.
+    #[test]
+    fn who_takes_a_managers_word_back() {
+        const CLOSE: &str = "till.force_close";
+        const REVIEW: &str = "approvals.review";
+        const SPOT: &str = "till.cash_spot_check";
+        let people: [(&[&str], bool); 4] = [
+            (&[CLOSE], true),
+            (&[REVIEW], false),
+            (&[REVIEW, SPOT, "orders.void"], false),
+            (&["orders.create", "payments.take"], false),
+        ];
+        let who = |n: usize| format!("00000000-0000-0000-0000-0000000000f{n}");
+        for (n, (caps, may)) in people.into_iter().enumerate() {
+            let core = core();
+            let bundle = serde_json::json!({ "org_id": "00000000-0000-0000-0000-0000000000aa",
+                "generated_at": "2026-06-19T10:00:00Z", "lan_secret": "00",
+                "tellers": [{ "user_id": who(n), "name": "Mona", "role": "teller",
+                    "is_active": true, "offline_pin_hash": offline_hash("4711") }] });
+            core.store
+                .kv_put(crate::session::BUNDLE_KEY, &bundle.to_string())
+                .unwrap();
+            let row = serde_json::json!({ "id": who(n), "user_id": who(n), "name": "Mona",
+                "role_kinds": ["custom"], "is_active": true, "capabilities": caps,
+                "is_owner": false });
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                        rusqlite::params![BRANCH, who(n), row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            sign_in(&core, TELLER);
+            let id = "ticket:settle:claim";
+            let seq = core
+                .store
+                .enqueue(&crate::store::NewOutboxOp {
+                    id: id.into(),
+                    op_type: "settle_open_ticket".into(),
+                    idempotency_key: id.into(),
+                    payload: r#"{"request":{"total_amount":5000},"card_reference":"0042"}"#.into(),
+                    event_at: "2026-12-29T10:00:00Z".into(),
+                    ..Default::default()
+                })
+                .unwrap();
+            core.store.mark_dead(seq, "refused").unwrap();
+            assert_eq!(core.decide_discard(id.into()).outcome, "needs_approval");
+            // The cashier alone, and a PIN nobody has.
+            assert!(core.discard_outbox_item(id.into(), None).is_err());
+            assert!(core.approve_discard(id.into(), "9999".into()).is_err());
+            let given = core.approve_discard(id.into(), "4711".into());
+            assert_eq!(given.is_ok(), may, "{caps:?}, by PIN: {given:?}");
+            if !may {
+                // Their word for another kind of record is none for this one.
+                for cap in [REVIEW, SPOT] {
+                    let other = crate::trust_tests::approval(cap);
+                    assert!(core.discard_outbox_item(id.into(), Some(other)).is_err());
+                }
+            }
+            sign_in_with(&core, &who(n), caps);
+            let asked = core.decide_discard(id.into()).outcome;
+            assert_eq!(asked == "allow", may, "{caps:?}, own login");
+            assert_eq!(core.discard_outbox_item(id.into(), None).is_ok(), may, "{caps:?}");
+        }
+    }
+
     /// The same online, for somebody whose one right is the old one.
     #[test]
     fn online_the_right_it_took_before_still_settles_a_double_payment() {

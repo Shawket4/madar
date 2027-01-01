@@ -2156,6 +2156,7 @@ fn en(key: &str) -> Option<&'static str> {
         "till.cash_in_refunded" => "Cash on refunded sales",
         "till.cash_tips" => "Tips in cash",
         "till.cash_moves" => "Cash in/out",
+        "till.paid_twice" => "Paid twice: {bill}",
         "till.void_paid_here" => "Void of {sale}, paid back from this drawer",
         "till.void_paid_elsewhere" => "Void of {sale}, paid back from another drawer",
         "till.cash_in" => "Cash in",
@@ -2273,6 +2274,9 @@ fn en(key: &str) -> Option<&'static str> {
         "order.payment" => "Payment",
         // void order
         "void.items" => "Items to void",
+        "void.pick_items" => "Pick items",
+        "void.pick_what_is_left" => "Pick only the items still to void.",
+        "void.refund_what_is_left" => "To give back what is left, refund it instead.",
         "void.pick_none" => "Pick none",
         "void.pick_all" => "Pick all",
         "void.items_unread" => "The items of this sale can't be read right now, so the whole sale is voided.",
@@ -2884,6 +2888,12 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.check_first" => {
             "{device} may have taken payment for this bill. Check before you charge."
         }
+        "hub.refund_waits" => {
+            "{amount} was allowed to go back to the guest on this bill, and nobody has said yet that it did. Check before you charge."
+        }
+        "hub.charged_over_refund" => {
+            "Charged again while a refund of {amount} on this bill was not confirmed. The cashier said they had checked."
+        }
         "hub.bill_closed" => "This bill is already paid or voided.",
         "hub.needs_till" => "Open a till on this device first.",
         "hub.till_open" => "You already have a till open. Close it first.",
@@ -2902,6 +2912,10 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.pick_payment" => "Two tills were paid for this bill. Which payment are you giving back?",
         "hub.pick_payment_hint" => "Pick the payment the guest gets back.",
         "hub.leaves_drawer" => "The money leaves this drawer: {device}",
+        "hub.paid_too_much_title" => "This bill was paid twice",
+        "hub.paid_too_much" => {
+            "The guest paid {amount} too much: this bill was paid twice. Give it back now: open the sale in History, press Refund and pick the payment."
+        }
         "hub.given_back_twice" => {
             "More money was given back on this sale than was paid: two devices did it while they were cut off from each other. Tell a manager."
         }
@@ -2963,6 +2977,10 @@ fn en(key: &str) -> Option<&'static str> {
             "{device} was allowed to void this sale and hasn't confirmed it. Did the guest get the money back?"
         }
         "hub.void_had_money" => "{device} was allowed to void it and never confirmed. The guest said they had the money back.",
+        "hub.void_their_drawer" => "It is booked out of the drawer of {device}.",
+        "hub.void_drawer_unknown" => "Nobody could confirm which drawer the money came from: the books take it from the sale's own drawer.",
+        "hub.void_ways_assumed" => "Nobody could confirm how it was given back: the books take it as the sale was paid.",
+        "hub.void_theirs_booked" => "What {device} gave back is booked. If the guest should get more, void what is left now.",
         "hub.void_no_money" => "{device} was allowed to void it and never confirmed. The guest said they did not get the money back.",
         "hub.void_yes_back" => "Yes, they have it",
         "hub.void_not_back" => "No, give it back now",
@@ -3110,11 +3128,23 @@ fn en(key: &str) -> Option<&'static str> {
         "sync.retry_all" => "Retry all",
         "sync.discard_title" => "Discard this action?",
         "sync.discard_body" => "It will never reach the server. The work it carried is lost.",
+        "sync.discard_kept_body" => "Only if the money never changed hands, or the amount is wrong. It comes off this till, the owner is told, and you can record it again.",
+        "sync.discard_word_body" => "A manager said the card machine took this payment. Only if the card machine shows no payment. This can't be undone here. The bill is unpaid again on every till and can be charged again, and the owner is told who took this back.",
+        "sync.booked_at" => "The server has booked this already, at {amount}. Don't record it again.",
+        "sync.booked" => "The server has booked this already. Don't record it again.",
+        "sync.booked_elsewhere" => "This payment of {amount} is booked already: it was confirmed at another till. Don't charge it again.",
+        "sync.booked_sale" => "If it is wrong, void or refund the sale.",
+        "sync.booked_back" => "If more went back, refund the rest. If less went back, record the difference as a pay-in, with a note.",
+        "sync.owner_dealt" => "The owner has dealt with this already and may have entered it by hand. Ask before you record it again. To take it off this till, press Discard again.",
+        "sync.booked_cash" => "If the amount is wrong, record only the difference, as a pay-in or a pay-out with a note.",
         "sync.tries" => "tries",
         "sync.more" => "more",
         "sync.see_all" => "See all",
         "sync.refused" => "The server refused it",
         // Why the server refused a queued op, in the till's language (B-POS-6).
+        "sync.err_kept_money" => "The owner has this money to look at, so don't take it or give it back again. If it never changed hands, or the amount is wrong, press Discard on the Sync screen: the owner is told, and you can record it again.",
+        "sync.err_thrown_away" => "This was thrown away on a till before the server got it, so nothing was booked. The owner can see it. If the money did change hands, press Discard here and do it again.",
+        "sync.word_only_here" => "A manager said the card machine took this payment. Only this till can take that back.",
         "sync.err_kept_for_review" => "The server kept this for the owner to look at. Review it on the dashboard.",
         // What a branch's main device, or a device beside it, is refused.
         "sync.err_act_person_mismatch" => "This names two different people, so it was not recorded. Check whether it is there, and if not, sign in again and do it once more.",
@@ -5678,6 +5708,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "till.cash_in_refunded" => "نقد مبيعات مستردة",
         "till.cash_tips" => "البقشيش النقدي",
         "till.cash_moves" => "إيداع/سحب",
+        "till.paid_twice" => "دُفعت مرتين: {bill}",
         "till.void_paid_here" => "إلغاء {sale}، الفلوس رجعت من الدرج ده",
         "till.void_paid_elsewhere" => "إلغاء {sale}، الفلوس رجعت من درج تاني",
         "till.cash_in" => "إيداع نقدي",
@@ -5788,6 +5819,9 @@ fn ar(key: &str) -> Option<&'static str> {
         "history.type.delivery" => "توصيل",
         "order.payment" => "طريقة الدفع",
         "void.items" => "الأصناف اللي هتتلغي",
+        "void.pick_items" => "اختار الأصناف",
+        "void.pick_what_is_left" => "اختار الأصناف اللي لسه هتتلغي بس.",
+        "void.refund_what_is_left" => "عشان ترجع الباقي، دوس استرداد بدل الإبطال.",
         "void.pick_none" => "شيل الكل",
         "void.pick_all" => "اختار الكل",
         "void.items_unread" => "أصناف البيعة دي مش ظاهرة دلوقتي، فالبيعة كلها هتتلغي.",
@@ -6365,6 +6399,12 @@ fn ar(key: &str) -> Option<&'static str> {
         }
         "hub.payment_unknown_short" => "ممكن تكون دفعة الكارت تمت. راجع ماكينة الكارت.",
         "hub.check_first" => "ممكن يكون {device} أخد فلوس الفاتورة دي. راجع قبل ما تقبض.",
+        "hub.refund_waits" => {
+            "اتسمح برجوع {amount} للضيف في الفاتورة دي، ولسه محدش قال إنها رجعت. راجع قبل ما تقبض."
+        }
+        "hub.charged_over_refund" => {
+            "اتقبضت تاني واسترجاع {amount} في الفاتورة دي لسه متأكدش. الكاشير قال إنه راجع."
+        }
         "hub.bill_closed" => "الفاتورة دي اتدفعت أو اتلغت خلاص.",
         "hub.needs_till" => "افتح درج على الجهاز ده الأول.",
         "hub.till_open" => "عندك درج مفتوح بالفعل. اقفله الأول.",
@@ -6377,6 +6417,10 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.pick_payment" => "الفاتورة دي اتدفعت على كاشيرين. هترجّع أنهي دفعة؟",
         "hub.pick_payment_hint" => "اختار الدفعة اللي هترجع للضيف.",
         "hub.leaves_drawer" => "الفلوس هتطلع من درج: {device}",
+        "hub.paid_too_much_title" => "الفاتورة دي اتدفعت مرتين",
+        "hub.paid_too_much" => {
+            "الضيف دفع {amount} زيادة: الفاتورة دي اتدفعت مرتين. رجّعهم دلوقتي: افتح البيعة من السجل، دوس استرداد واختار الدفعة."
+        }
         "hub.given_back_twice" => {
             "رجعت فلوس أكتر من اللي اتدفع في البيعة دي: جهازين رجّعوها وهما مش شايفين بعض. بلّغ المدير."
         }
@@ -6436,6 +6480,10 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.void_given" => "إلغاء البيعة دي اتسمح بيه. رجّعت الفلوس للضيف؟",
         "hub.void_unconfirmed" => "{device} اتسمحله يلغي البيعة دي ولسه ماأكدش. الضيف خد فلوسه؟",
         "hub.void_had_money" => "{device} اتسمحله يلغيها وماأكدش. الضيف قال إنه خد فلوسه.",
+        "hub.void_their_drawer" => "اتسجلت من درج {device}.",
+        "hub.void_drawer_unknown" => "محدش قدر يأكد الفلوس طلعت من أنهي درج: الحسابات خصمتها من درج البيعة نفسها.",
+        "hub.void_ways_assumed" => "محدش قدر يأكد رجعت إزاي: الحسابات سجلتها بنفس طريقة دفع البيعة.",
+        "hub.void_theirs_booked" => "اللي رجع من {device} اتسجل. لو الضيف لسه له فلوس، الغي الباقي دلوقتي.",
         "hub.void_no_money" => "{device} اتسمحله يلغيها وماأكدش. الضيف قال إنه ماخدش فلوسه.",
         "hub.void_yes_back" => "أيوه، خدها",
         "hub.void_not_back" => "لأ، رجّعها دلوقتي",
@@ -6575,10 +6623,22 @@ fn ar(key: &str) -> Option<&'static str> {
         "sync.retry_all" => "إعادة محاولة الكل",
         "sync.discard_title" => "تجاهل هذا الإجراء؟",
         "sync.discard_body" => "لن يصل إلى السيرفر أبداً، وسيُفقد ما كان يحمله.",
+        "sync.discard_kept_body" => "بس لو الفلوس متحركتش أصلًا أو المبلغ غلط. هتتشال من الجهاز ده، وصاحب المكان هيعرف، وتقدر تسجّلها تاني.",
+        "sync.discard_word_body" => "مدير قال إن ماكينة الكارت أخدت الدفعة دي. بس لو ماكينة الكارت مش مبيّنة أي دفعة. مينفعش ترجع فيها من هنا. الحساب هيرجع مش مدفوع على كل الأجهزة ويتحاسب من جديد، وصاحب المكان هيعرف مين اللي عمل كده.",
+        "sync.booked_at" => "السيرفر سجّل العملية دي خلاص بمبلغ {amount}. متسجّلهاش تاني.",
+        "sync.booked" => "السيرفر سجّل العملية دي خلاص. متسجّلهاش تاني.",
+        "sync.booked_elsewhere" => "الدفعة دي بمبلغ {amount} متسجّلة خلاص: اتأكدت من جهاز تاني. متحصّلهاش تاني.",
+        "sync.booked_sale" => "لو فيها غلط، الغي البيعة أو رجّع فلوسها.",
+        "sync.booked_back" => "لو رجع أكتر من كده، رجّع الباقي. لو رجع أقل، سجّل الفرق إيداع مع ملاحظة.",
+        "sync.owner_dealt" => "صاحب المكان راجع العملية دي خلاص وممكن يكون سجّلها بنفسه. اسأله قبل ما تسجّلها تاني. عشان تشيلها من الجهاز ده، دوس تجاهل تاني.",
+        "sync.booked_cash" => "لو المبلغ غلط، سجّل الفرق بس، إيداع أو سحب مع ملاحظة.",
         "sync.tries" => "محاولات",
         "sync.more" => "أخرى",
         "sync.see_all" => "عرض الكل",
         "sync.refused" => "رفضه السيرفر",
+        "sync.err_kept_money" => "الفلوس دي عند صاحب المكان يراجعها، فمتاخدهاش أو ترجعها تاني. لو الفلوس متحركتش أصلًا أو المبلغ غلط، دوس تجاهل في شاشة المزامنة: صاحب المكان هيعرف، وتقدر تسجّلها تاني.",
+        "sync.err_thrown_away" => "العملية دي اتشالت من جهاز قبل ما توصل للسيرفر، فماتسجلتش. صاحب المكان شايفها. لو الفلوس اتحركت فعلًا، دوس تجاهل هنا واعملها تاني.",
+        "sync.word_only_here" => "مدير قال إن ماكينة الكارت أخدت الدفعة دي. الجهاز ده بس اللي يقدر يرجع في الكلام ده.",
         "sync.err_kept_for_review" => "السيرفر حفظ العملية دي عشان صاحب المكان يراجعها من لوحة التحكم.",
         "sync.err_act_person_mismatch" => "العملية دي عليها اسمين لشخصين مختلفين، فماتسجلتش. شوف هي موجودة ولا لأ، ولو مش موجودة سجّل الدخول من جديد واعملها تاني.",
         "sync.err_bill_not_open" => "الحساب ده اتدفع أو اتلغى خلاص، فمينفعش يتنقل عليه حاجة. اختار حساب مفتوح.",

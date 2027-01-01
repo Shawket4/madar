@@ -95,6 +95,59 @@ void main() {
           'access.review.detail.approvedBy {name: Owner}',
         ],
       );
+      final closed = [
+        {'amount_minor': 2500},
+        {'amount_minor': 2500},
+        {'amount_minor': null},
+      ];
+      const both = [
+        'access.review.detail.discardedOnServer {amount: EGP 2500}',
+        'access.review.detail.noManager {}',
+      ];
+      expect(
+        lines(
+          flag('discarded', {
+            'amount_minor': 1,
+            'closed': closed,
+            'no_valid_approval': true,
+          }),
+        ),
+        ['access.review.detail.discardedAmount {amount: EGP 1}', ...both],
+      );
+      expect(
+        lines(
+          flag('discarded', {
+            'already_booked': true,
+            'booked_minor': 3000,
+            'closed': closed,
+            'no_valid_approval': true,
+          }),
+        ),
+        ['access.review.detail.alreadyBooked {amount: EGP 3000}', ...both],
+      );
+      expect(
+        lines(
+          flag('discarded', {'amount_minor': 3000, 'already_reviewed': true}),
+        ),
+        [
+          'access.review.detail.discardedAmount {amount: EGP 3000}',
+          'access.review.detail.ownerDealtWith {}',
+        ],
+      );
+      expect(
+        lines(
+          flag('discarded', {
+            'amount_minor': 3000,
+            'already_booked': true,
+            'booked_minor': 3000,
+            'again_minor': 2000,
+          }),
+        ),
+        [
+          'access.review.detail.alreadyBooked {amount: EGP 3000}',
+          'access.review.detail.thenRecorded {amount: EGP 2000}',
+        ],
+      );
       expect(
         lines(
           flag('value_unknown', {
@@ -122,6 +175,37 @@ void main() {
           'access.review.detail.givenBack {amount: EGP 900}',
           'access.review.detail.leftOfPayment {amount: EGP 0}',
         ],
+      );
+      expect(lines(flag('discarded', {'names_no_void': true})), [
+        'access.review.detail.whichVoid {}',
+      ]);
+      final late = flag('kept_for_review', {
+        'op_id': 'note:act:a',
+        'code': 'THROWN_AWAY',
+        'amount_minor': 3000,
+      });
+      expect(lines(late), [
+        'access.review.detail.amount {amount: EGP 3000}',
+        'access.review.detail.doItAgain {}',
+      ]);
+      expect(flagReasonKey(late), 'access.review.reasons.kept_thrown_away');
+      final twice = flag('refund_over_payment', {
+        'why': 'written_twice',
+        'first_minor': 3000,
+        'amount_minor': 2000,
+      });
+      expect(lines(twice), [
+        'access.review.detail.whyTwice.written_twice {}',
+        'access.review.detail.givenBack {amount: EGP 3000}',
+        'access.review.detail.givenBack {amount: EGP 2000}',
+      ]);
+      expect(
+        flagReasonKey(twice),
+        'access.review.reasons.refund_written_twice',
+      );
+      expect(
+        flagReasonKey(flag('refund_over_payment', {})),
+        'access.review.reasons.refund_over_payment',
       );
       expect(
         lines(flag('refund_over_payment', {'why': 'new', 'known': false})),

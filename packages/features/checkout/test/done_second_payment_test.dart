@@ -20,6 +20,9 @@ class _Bridge implements MadarBridge {
   String? own = 'pending';
   bool second = false;
 
+  /// What the core says of a bill that was paid twice.
+  String? tooMuch;
+
   /// The bill's sale as this till has it; null: not here.
   ReceiptView? sale = _sale;
 
@@ -30,6 +33,7 @@ class _Bridge implements MadarBridge {
     return switch (i.memberName) {
       #tr => coreWord(i.namedArguments[#key] as String),
       #isRtl => false,
+      #hubSaleWarning => tooMuch,
       #locale => 'en',
       #orderReceiptView => switch (sale) {
         final sale? => Future.value(sale),
@@ -133,6 +137,15 @@ Future<(_Bridge, ProviderContainer)> _card(
 }
 
 void main() {
+  testWidgets('a bill that was paid twice says so, and the card waits', (
+    tester,
+  ) async {
+    await _card(tester, _Bridge()..tooMuch = 'The guest paid too much');
+    expect(find.text('The guest paid too much'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.byType(DoneCard), findsOneWidget);
+  });
+
   testWidgets('answered before the card was up: no card, and no "will send"', (
     tester,
   ) async {

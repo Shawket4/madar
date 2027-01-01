@@ -322,6 +322,9 @@ class _FakeBridge implements MadarBridge {
   /// The core refuses the discard with this (N1), when set.
   MadarError? discardError;
 
+  /// What the core asks before a row is thrown away.
+  String discardWords = 'It will never reach the server.';
+
   /// Money taken for a bill that was paid already, and what was said of it.
   List<PaidTwiceView> twice = const [];
   final List<String> closed = [];
@@ -500,6 +503,7 @@ class _FakeBridge implements MadarBridge {
       return Future<bool>.value(!gone);
     }
     if (name == #decideDiscard) return discardDecision;
+    if (name == #discardQuestion) return discardWords;
     if (name == #discardOutboxItem && discardError != null) {
       return Future<bool>.error(discardError!);
     }
@@ -1405,6 +1409,23 @@ void main() {
       c.read(appToastProvider)?.text,
       'Throwing away a refused sale needs a manager.',
     );
+  });
+
+  // The server booked it meanwhile: the till says so, and nothing is recorded.
+  testWidgets('money that is booked already is said so', (tester) async {
+    const words =
+        "The server has booked this already, at EGP 105.00. Don't record it again.";
+    final bridge = _FakeBridge()
+      ..discardError = const MadarError.validation(
+        field: 'already_booked',
+        detail: words,
+      );
+    final c = ProviderContainer(
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+    );
+    addTearDown(c.dispose);
+    await c.read(syncProvider.notifier).discard('dead-1');
+    expect(c.read(appToastProvider)?.text, words);
   });
 
   testWidgets('a tablet that needs a manager for offline sign-in says so', (

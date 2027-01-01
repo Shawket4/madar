@@ -17,6 +17,13 @@ use crate::i18n;
 /// and `body` (its `{error, code, vars}` envelope), in `locale`.
 pub(crate) fn refusal(locale: &str, op_type: &str, status: u16, body: &str) -> String {
     if let Some(code) = crate::net::extract_error_code(body) {
+        let fault = serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|b| b["vars"]["fault"].as_str().map(str::to_owned));
+        // Kept because it was thrown away: nothing of it will be booked.
+        if (code.as_str(), fault.as_deref()) == ("KEPT_FOR_REVIEW", Some("thrown_away")) {
+            return i18n::tr(locale, "sync.err_thrown_away");
+        }
         if let Some(key) = op_key(op_type, &code) {
             return i18n::tr(locale, key);
         }
@@ -24,9 +31,7 @@ pub(crate) fn refusal(locale: &str, op_type: &str, status: u16, body: &str) -> S
         // sent: `sync.err_<code>`, then the till's `err.<code>`.
         // A code that stands for several faults says which (`fault`).
         let lower = code.to_lowercase();
-        let fault = serde_json::from_str::<serde_json::Value>(body)
-            .ok()
-            .and_then(|b| Some(format!("err.{lower}.{}", b["vars"]["fault"].as_str()?)));
+        let fault = fault.map(|f| format!("err.{lower}.{f}"));
         let of_code = [format!("sync.err_{lower}"), format!("err.{lower}")];
         for key in fault.into_iter().chain(of_code) {
             let words = i18n::tr(locale, &key);
@@ -117,6 +122,12 @@ fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
         ("open_ticket" | "fire_open_ticket", "BOOKING_NOT_ACTIVE") => {
             Some("sync.err_fire_booking_not_active")
         }
+        // Money the server keeps for the owner may still be booked.
+        (
+            "settle_open_ticket" | "create_order" | "void_order" | "void_lines" | "refund_order"
+            | "refund_split" | "pay_out" | "cash_movement",
+            "KEPT_FOR_REVIEW",
+        ) => Some("sync.err_kept_money"),
         // A booked party seated at a table somebody else has.
         ("seat_booking", "TABLE_HELD" | "TABLE_OCCUPIED" | "TABLE_DIRTY") => {
             Some("sync.err_seat_table_busy")
@@ -129,6 +140,27 @@ fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
 mod tests {
     use super::refusal;
     use crate::i18n::tr;
+
+    #[test]
+    fn what_was_thrown_away_may_be_done_again() {
+        let kept = r#"{"error":"x","code":"KEPT_FOR_REVIEW"}"#;
+        let gone = r#"{"error":"x","code":"KEPT_FOR_REVIEW","vars":{"fault":"thrown_away"}}"#;
+        for locale in ["en", "ar"] {
+            for op in ["refund_order", "void_order", "settle_open_ticket"] {
+                let said = refusal(locale, op, 409, gone);
+                assert_eq!(said, tr(locale, "sync.err_thrown_away"));
+                assert_eq!(
+                    refusal(locale, op, 409, kept),
+                    tr(locale, "sync.err_kept_money")
+                );
+            }
+        }
+        let said = tr("en", "sync.err_thrown_away");
+        assert!(
+            said.contains("press Discard here and do it again"),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_code_the_core_has_words_for_is_said_in_them() {
@@ -489,8 +521,14 @@ mod tests {
         let body = r#"{"error":"Bad request: Refund of 30000 exceeds","code":"REFUND_OVER_LEFT","vars":{"amount":30000,"left":120429,"total":120429}}"#;
         for (locale, currency) in [("en", "EGP"), ("ar", "جنيه")] {
             let said = refusal(locale, "refund_order", 400, body);
-            assert!(said.contains("1,204.29") && said.contains(currency), "{said}");
-            assert!(said.contains("300.00") && !said.contains("120429"), "{said}");
+            assert!(
+                said.contains("1,204.29") && said.contains(currency),
+                "{said}"
+            );
+            assert!(
+                said.contains("300.00") && !said.contains("120429"),
+                "{said}"
+            );
         }
         // Without the figures there is nothing to fill in: the fallback.
         let bare = r#"{"error":"Bad request: Too much","code":"REFUND_OVER_LEFT"}"#;
@@ -519,7 +557,8 @@ mod tests {
             refusal(locale, "refund_split", 400, &body)
         };
         for locale in ["en", "ar"] {
-            let mut all = ["none", "zero", "twice", "sum", "one not known yet"].map(|f| said(locale, f));
+            let mut all =
+                ["none", "zero", "twice", "sum", "one not known yet"].map(|f| said(locale, f));
             assert_eq!(all[4], tr(locale, "err.giveback_legs_invalid"));
             all.sort();
             assert!(all.windows(2).all(|w| w[0] != w[1]), "{all:#?}");
@@ -532,9 +571,15 @@ mod tests {
         let body = r#"{"error":"Not found: Order not found","code":"SALE_NOT_FOUND"}"#;
         for op in ["void_order", "void_lines"] {
             let en = refusal("en", op, 404, body);
-            assert!(en.starts_with("This sale never reached the server, so it can't be voided there."), "{en}");
+            assert!(
+                en.starts_with("This sale never reached the server, so it can't be voided there."),
+                "{en}"
+            );
             assert!(en.contains("send it first"), "{en}");
-            assert_eq!(refusal("ar", op, 404, body), tr("ar", "sync.err_sale_missing"));
+            assert_eq!(
+                refusal("ar", op, 404, body),
+                tr("ar", "sync.err_sale_missing")
+            );
         }
     }
 

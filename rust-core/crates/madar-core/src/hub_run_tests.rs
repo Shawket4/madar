@@ -15,7 +15,7 @@ use crate::testkit::{Stub, TELLER};
 use crate::{session, MadarCore};
 
 pub(crate) const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
-const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
+pub(crate) const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
 /// Both clocks go on together, and nothing looks at them in between. Moved
 /// alone, the one people set is a second ahead of the other at every turn: just

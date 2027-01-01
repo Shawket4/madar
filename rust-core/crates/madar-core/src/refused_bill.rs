@@ -115,6 +115,19 @@ pub(crate) fn drop_rows<'a>(
     Ok(())
 }
 
+/// Two settles say the same of what the guest handed over.
+pub(crate) fn same_money(one: &Value, two: &Value) -> bool {
+    [
+        "payment_method",
+        "amount_tendered",
+        "tip_amount",
+        "tip_payment_method",
+        "payment_splits",
+    ]
+    .iter()
+    .all(|k| one[k] == two[k])
+}
+
 impl MadarCore {
     /// A bill or a round was queued just now: nobody else has it.
     pub(crate) fn not_sent_yet(&self, id: &str) -> Result<(), CoreError> {
@@ -186,7 +199,7 @@ impl MadarCore {
     /// The payment this till took for a bill: waiting, on its way, given up on
     /// without an answer, or sent. One the server refused is none: the bill is
     /// charged again. A bill has one payment, its parts are legs of it.
-    fn payment_of(&self, bill: &str) -> Result<Option<(String, Value)>, CoreError> {
+    pub(crate) fn payment_of(&self, bill: &str) -> Result<Option<(String, Value)>, CoreError> {
         let mut ids = vec![bill.to_string(), self.server_ticket_id(bill)];
         ids.extend(self.store.id_map_client("open_ticket", bill)?);
         for id in ids {
@@ -229,10 +242,30 @@ impl MadarCore {
 
     /// The words for a bill this till has the money of, as a key.
     fn paid_key(&self, bill: &str) -> Result<Option<&'static str>, CoreError> {
-        Ok(self.payment_of(bill)?.map(|(status, _)| match &*status {
+        let Some((status, _)) = self.payment_of(bill)? else {
+            return Ok(None);
+        };
+        if status == "dead" && self.owner_has_payment(bill)? {
+            return Ok(Some("sync.err_kept_money"));
+        }
+        Ok(Some(match &*status {
             "acked" => "bill.already_paid",
             _ => "bill.already_paid_waits",
         }))
+    }
+
+    /// The server keeps this bill's payment for the owner, and may still book it.
+    fn owner_has_payment(&self, bill: &str) -> Result<bool, CoreError> {
+        let mut ids = vec![bill.to_string(), self.server_ticket_id(bill)];
+        ids.extend(self.store.id_map_client("open_ticket", bill)?);
+        let mut rows: Vec<String> = ids.iter().map(|id| format!("{id}:settle")).collect();
+        rows.extend(self.sold_as(bill)?);
+        for row in rows {
+            if self.owner_has(&row)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Before a payment is written: a bill paid here is not paid a second time.
@@ -246,18 +279,9 @@ impl MadarCore {
             return Ok(());
         };
         let asked = serde_json::to_value(asked)?;
-        // What the guest handed over. The bill's own figures are not compared:
-        // a paid bill is off the board, and has no price here any more.
-        let same = [
-            "payment_method",
-            "amount_tendered",
-            "tip_amount",
-            "tip_payment_method",
-            "payment_splits",
-        ]
-        .iter()
-        .all(|k| asked[k] == first["request"][k]);
-        if same {
+        // The bill's own figures are not compared: a paid bill is off the board,
+        // and has no price here any more.
+        if same_money(&asked, &first["request"]) {
             return Ok(());
         }
         let key = self.paid_key(bill)?.unwrap_or("bill.already_paid");

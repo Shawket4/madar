@@ -633,6 +633,43 @@ void main() {
     });
   }
 
+  for (final arabic in [false, true]) {
+    testWidgets('a record thrown away after it was booked says both '
+        '(${arabic ? 'Arabic' : 'English'})', (tester) async {
+      final s = reviewServer();
+      addFlags(s.db, 1);
+      flagRows(s.db).rows.firstWhere((r) => r['id'] == 101).addAll({
+        'reason': 'discarded',
+        'details': {
+          'amount_minor': 3000,
+          'already_booked': true,
+          'booked_minor': 3000,
+          'again_minor': 2000,
+        },
+      });
+      final h = await pumpReview(
+        tester,
+        server: s.server,
+        db: s.db,
+        locale: arabic ? 'ar' : 'en',
+      );
+      expect(
+        find.text(
+          arabic
+              ? 'حُذف السجل من الجهاز، لكن الخادم كان سجّله بالفعل'
+              : 'The till threw this record away, but the server had already '
+                    'booked it',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(arabic ? 'سُجّل بعدها' : 'Recorded after that'),
+        findsOneWidget,
+      );
+      expect(h.t('access.review.reasons.discarded_but_booked'), isNotEmpty);
+    });
+  }
+
   testWidgets('intent: resting on Show reviewed warms that list; pressing '
       'asks nothing more', (tester) async {
     final h = await pumpReview(tester);

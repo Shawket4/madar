@@ -469,6 +469,33 @@ async fn a_401_parks_the_queue_and_the_sign_in_flushes_it() {
 
 // ── A server outage never kills a sale (owner, 2026-12-19) ──────────────────
 
+/// A server that takes what it is sent.
+pub(crate) fn takes(body: &serde_json::Value) -> StubResponse {
+    let req = &body["request"];
+    match body["op"].as_str().unwrap_or("") {
+        "open_till" => StubResponse::json(
+            201,
+            json!({
+                "id": req["id"], "branch_id": testkit::BRANCH, "teller_id": testkit::TELLER,
+                "teller_name": "Sara", "status": "open", "opening_cash": req["opening_cash"],
+                "opened_at": req["opened_at"], "opening_cash_was_edited": false,
+                "verification": "unverified", "opened_while_another_open": false, "disagreement_count": 0}),
+        ),
+        "create_order" => StubResponse::json(
+            201,
+            json!({
+                "id": uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, req["idempotency_key"].as_str().unwrap().as_bytes()),
+                "branch_id": req["branch_id"], "till_id": req["till_id"], "shift_id": req["till_id"],
+                "teller_id": testkit::TELLER, "teller_name": "Sara", "order_number": 7, "order_ref": req["order_ref"],
+                "status": "completed", "order_type": "takeaway", "payment_method": req["payment_method"],
+                "payment_legs": [], "subtotal": req["subtotal"], "tax_amount": req["tax_amount"],
+                "total_amount": req["total_amount"], "discount_amount": 0, "discount_value": 0, "delivery_fee": 0,
+                "created_at": req["created_at"], "items": []}),
+        ),
+        _ => StubResponse::json(200, json!({"id": uuid::Uuid::new_v4()})),
+    }
+}
+
 /// A till whose server answers every replay 503 until `up` is set, and then
 /// takes the till's open and its sale.
 async fn outage_stub(up: Arc<AtomicU32>) -> Stub {
@@ -479,24 +506,7 @@ async fn outage_stub(up: Arc<AtomicU32>) -> Stub {
         if up.load(SeqCst) == 0 {
             return Some(StubResponse::json(503, json!({"error": "bad gateway"})));
         }
-        let body = r.json();
-        let req = &body["request"];
-        Some(match body["op"].as_str().unwrap_or("") {
-            "open_till" => StubResponse::json(201, json!({
-                "id": req["id"], "branch_id": testkit::BRANCH, "teller_id": testkit::TELLER,
-                "teller_name": "Sara", "status": "open", "opening_cash": req["opening_cash"],
-                "opened_at": req["opened_at"], "opening_cash_was_edited": false,
-                "verification": "unverified", "opened_while_another_open": false, "disagreement_count": 0})),
-            "create_order" => StubResponse::json(201, json!({
-                "id": uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, req["idempotency_key"].as_str().unwrap().as_bytes()),
-                "branch_id": req["branch_id"], "till_id": req["till_id"], "shift_id": req["till_id"],
-                "teller_id": testkit::TELLER, "teller_name": "Sara", "order_number": 7, "order_ref": req["order_ref"],
-                "status": "completed", "order_type": "takeaway", "payment_method": req["payment_method"],
-                "payment_legs": [], "subtotal": req["subtotal"], "tax_amount": req["tax_amount"],
-                "total_amount": req["total_amount"], "discount_amount": 0, "discount_value": 0, "delivery_fee": 0,
-                "created_at": req["created_at"], "items": []})),
-            _ => StubResponse::json(200, json!({"id": uuid::Uuid::new_v4()})),
-        })
+        Some(takes(&r.json()))
     })
     .await
 }

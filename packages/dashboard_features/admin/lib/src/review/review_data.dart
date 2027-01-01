@@ -43,6 +43,27 @@ DashTone reasonTone(String reason) => switch (reason) {
   _ => DashTone.neutral,
 };
 
+/// A record thrown away on the till that the server had booked: it is not gone.
+bool discardedButBooked(ReplayFlag f) =>
+    f.reason == 'discarded' && f.details['already_booked'] == true;
+
+/// An act the till had thrown away before it got here: nothing is wrong with it.
+bool _thrownAway(ReplayFlag f) =>
+    f.reason == 'kept_for_review' && f.details['code'] == 'THROWN_AWAY';
+
+/// The words of a flag's reason (`flag-detail.ts` `flagReasonKey`): two amounts
+/// under one refund's name need not be too much.
+String flagReasonKey(ReplayFlag f) {
+  final reason = switch (f.reason) {
+    _ when discardedButBooked(f) => 'discarded_but_booked',
+    _ when _thrownAway(f) => 'kept_thrown_away',
+    'refund_over_payment' when f.details['why'] == 'written_twice' =>
+      'refund_written_twice',
+    final reason => reason,
+  };
+  return 'access.review.reasons.$reason';
+}
+
 /// The one line under a flag's reason that names what the owner needs: who
 /// approved it, whose name it carried, the two bill figures, what was thrown
 /// away (`flag-detail.ts` `flagDetailLines`). Keys and their interpolation
@@ -63,6 +84,23 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
   }
 
   final approver = f.approverName ?? str('approver_name');
+  // What the till says it threw away, and what the server had of it.
+  final closed = d['closed'];
+  final onServer = [
+    for (final amount in {
+      if (closed is List)
+        for (final c in closed)
+          if (c is Map && c['amount_minor'] is num) c['amount_minor'] as num,
+    })
+      (
+        key: 'access.review.detail.discardedOnServer',
+        args: {'amount': money(amount)},
+      ),
+  ];
+  final noManager = [
+    if (d['no_valid_approval'] == true)
+      (key: 'access.review.detail.noManager', args: const <String, Object?>{}),
+  ];
   return switch (f.reason) {
     'approved_offline' when approver != null => [
       (key: 'access.review.detail.approvedBy', args: {'name': approver}),
@@ -104,14 +142,44 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
       if (approver != null)
         (key: 'access.review.detail.approvedBy', args: {'name': approver}),
     ],
+    // Both are in the books. That what came after is the same money is a guess,
+    // and the words say so.
+    'kept_for_review' when _thrownAway(f) => [
+      if (minor('amount_minor') case final amount?)
+        (key: 'access.review.detail.amount', args: {'amount': money(amount)}),
+      (key: 'access.review.detail.doItAgain', args: const {}),
+    ],
+    'discarded' when discardedButBooked(f) => [
+      if ((minor('booked_minor') ?? minor('amount_minor')) case final booked?)
+        (
+          key: 'access.review.detail.alreadyBooked',
+          args: {'amount': money(booked)},
+        ),
+      if (minor('again_minor') case final then?)
+        (
+          key: 'access.review.detail.thenRecorded',
+          args: {'amount': money(then)},
+        ),
+      ...onServer,
+      if (approver != null)
+        (key: 'access.review.detail.approvedBy', args: {'name': approver}),
+      ...noManager,
+    ],
     'discarded' => [
       if (minor('amount_minor') != null)
         (
           key: 'access.review.detail.discardedAmount',
           args: {'amount': money(minor('amount_minor')!)},
         ),
+      ...onServer,
+      // The owner may have entered it by hand: it can be in twice.
+      if (d['already_reviewed'] == true)
+        (key: 'access.review.detail.ownerDealtWith', args: const {}),
+      if (d['names_no_void'] == true)
+        (key: 'access.review.detail.whichVoid', args: const {}),
       if (approver != null)
         (key: 'access.review.detail.approvedBy', args: {'name': approver}),
+      ...noManager,
     ],
     'refund_over_payment' => [
       // A newer server's word is left out, not shown as a key.
@@ -119,6 +187,8 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
         (key: 'access.review.detail.whyTwice.${str('why')}', args: const {}),
       if (str('ticket_ref') != null)
         (key: 'access.review.detail.bill', args: {'bill': str('ticket_ref')}),
+      if (minor('first_minor') case final first?)
+        (key: 'access.review.detail.givenBack', args: {'amount': money(first)}),
       if (minor('amount_minor') != null)
         (
           key: 'access.review.detail.givenBack',
@@ -142,6 +212,7 @@ const Set<String> _whyTwice = {
   'voided_after_refund',
   'refunded_after_void',
   'refunded_twice',
+  'written_twice',
 };
 
 final RegExp _uuid = RegExp(

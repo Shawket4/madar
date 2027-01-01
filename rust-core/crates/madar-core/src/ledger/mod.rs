@@ -247,6 +247,19 @@ pub(crate) fn stored(conn: &Connection, ty: &str, key: &str) -> CoreResult<Optio
     }))
 }
 
+/// Has the server every row of this act (one by several ways has one for each)?
+pub(crate) fn server_has(conn: &Connection, ty: &str, key: &str) -> CoreResult<bool> {
+    let (table, kcol) = table_of(ty).expect("ledger type");
+    Ok(conn.query_row(
+        &format!(
+            "SELECT COUNT(*) > 0 AND MIN(srv_seq) > 0 FROM {table}
+              WHERE {kcol}=?1 OR ({kcol}>?2 AND {kcol}<?3)"
+        ),
+        params![key, format!("{key}:"), format!("{key};")],
+        |r| r.get::<_, Option<bool>>(0),
+    )? == Some(true))
+}
+
 /// A stored row's bookkeeping only (no JSON parsed): what the apply path checks.
 #[derive(Debug, Clone)]
 pub(crate) struct Meta {

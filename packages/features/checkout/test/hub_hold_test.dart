@@ -306,6 +306,24 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
+  _test('"check first" goes by itself once the other device answered', (
+    tester,
+  ) async {
+    final hub = _Hub()
+      ..bills = [_bill('check_first')]
+      ..no.add(_no('HUB_CHECK_FIRST', 'EGP 200 was allowed to go back'));
+    final (_, container) = await _open(tester, hub);
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(hub.asked, ['charge']);
+    expect(_barOn(tester), isFalse);
+    hub.bills = const [];
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'charge']);
+    expect(_barOn(tester), isTrue);
+  });
+
   _test('no main device yet: the seconds, then Charge by itself', (
     tester,
   ) async {

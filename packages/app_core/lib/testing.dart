@@ -814,7 +814,7 @@ class FakeMoneyBack {
   final List<MoneyLeg> paid;
 
   /// Why only the whole sale can be voided, or null.
-  final String? wholeOnly;
+  String? wholeOnly;
 
   /// The sale cannot be read on this device.
   bool unread = false;

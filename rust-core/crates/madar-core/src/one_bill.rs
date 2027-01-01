@@ -26,6 +26,8 @@ use crate::{changes, i18n, kds, ledger, sync_pull, till, MadarCore};
 pub(crate) const SECOND_CAP: &str = "till.cash_spot_check";
 /// The right it took before goes on working for whoever was given it.
 const SECOND_CAPS: [&str; 2] = [SECOND_CAP, crate::DISCARD_CAP];
+/// As [`madar_hub::Act::ResolvePayment`] in `hub_run::RIGHTS`.
+const WORD_CAPS: [&str; 1] = ["till.force_close"];
 
 /// How long Charge waits for the server to say whether it has the bill.
 const K_SURE_WAIT: std::time::Duration = std::time::Duration::from_secs(6);
@@ -247,7 +249,11 @@ impl MadarCore {
             // The server says the bill's own key where it is asked to.
             let named = bills
                 .iter()
-                .find(|b| b.client_key.flatten().is_some_and(|k| k.to_string() == bill))
+                .find(|b| {
+                    b.client_key
+                        .flatten()
+                        .is_some_and(|k| k.to_string() == bill)
+                })
                 .map(|b| b.id.to_string());
             let round =
                 kds::derive_kitchen_ticket_id(text(&sent["request"], "round_idempotency_key"));
@@ -304,7 +310,8 @@ impl MadarCore {
             && theirs.items.len() >= items
             && table.unwrap_or_default() == text(&sent["request"], "table_id")
             && !matches!(
-                self.store.id_map_client("open_ticket", &theirs.id.to_string()),
+                self.store
+                    .id_map_client("open_ticket", &theirs.id.to_string()),
                 Ok(Some(_))
             )
     }
@@ -425,7 +432,12 @@ impl MadarCore {
         if self.still_unsure(bill)? {
             return Ok((!anyway).then_some("bill.unsure"));
         }
-        if !anyway && self.may_be_paid(&self.bill_source())?.iter().any(|b| b == bill) {
+        if !anyway
+            && self
+                .may_be_paid(&self.bill_source())?
+                .iter()
+                .any(|b| b == bill)
+        {
             return Ok(Some("bill.unsure_paid"));
         }
         // It had to be asked, and the server's bill is not open any more:
@@ -442,7 +454,11 @@ impl MadarCore {
     /// The same, asked by the payment itself: no money is written before.
     pub(crate) async fn sure_before_charge(&self, bill: &str) -> Result<(), CoreError> {
         if !self.asked_since(bill)
-            && (self.hub_on() || !self.may_be_paid(&self.bill_source())?.iter().any(|b| b == bill))
+            && (self.hub_on()
+                || !self
+                    .may_be_paid(&self.bill_source())?
+                    .iter()
+                    .any(|b| b == bill))
         {
             return Ok(());
         }
@@ -546,7 +562,11 @@ impl MadarCore {
             return Ok(false);
         }
         let mut sent = queued["request"].clone();
-        let at = if from_bill { "created_at" } else { "settled_at" };
+        let at = if from_bill {
+            "created_at"
+        } else {
+            "settled_at"
+        };
         // As it went out, the till's clock put right (`goes with the send`).
         if let Ok((env, _)) = self.replay_envelope(item) {
             sent["settled_at"] = env["request"][at].clone();
@@ -678,11 +698,7 @@ impl MadarCore {
                 "UPDATE outbox SET failing_since=NULL WHERE seq=?1",
                 [item.seq],
             )?;
-            sync_pull::put_kv(
-                tx,
-                &format!("{K_TWICE}{}", item.id),
-                &kept.to_string(),
-            )?;
+            sync_pull::put_kv(tx, &format!("{K_TWICE}{}", item.id), &kept.to_string())?;
             Ok(())
         })?;
         self.store.mark_dead(item.seq, &words)?;
@@ -700,10 +716,7 @@ impl MadarCore {
         for r in self.store.list_active()? {
             if r.status == "dead"
                 && till.is_none_or(|t| r.till_id.as_deref() == Some(t))
-                && self
-                    .store
-                    .kv_get(&format!("{K_TWICE}{}", r.id))?
-                    .is_none()
+                && self.store.kv_get(&format!("{K_TWICE}{}", r.id))?.is_none()
             {
                 ids.push(r.id);
             }
@@ -712,7 +725,11 @@ impl MadarCore {
     }
 
     /// The rights that throwing the dead row `id` away takes: any one of them.
+    /// A manager's word on a payment is taken back by whoever may give it.
     pub(crate) fn discard_caps(&self, id: &str) -> &'static [&'static str] {
+        if self.is_a_word(id) {
+            return &WORD_CAPS;
+        }
         match self.store.kv_get(&format!("{K_TWICE}{id}")) {
             Ok(Some(_)) => &SECOND_CAPS,
             _ => &SECOND_CAPS[1..],
@@ -902,6 +919,7 @@ impl MadarCore {
                 )
             })
             .transpose()?;
+        self.stop_if_booked(&id, approval.as_ref()).await?;
         // The gate is the discard's own: a manager, or a manager's PIN. The
         // pay-in is written with it, or neither is.
         self.discard_with(id, approval, Some(said), kept)

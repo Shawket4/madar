@@ -15,19 +15,19 @@ use crate::orders::RefundLinePick;
 use crate::testkit::{self, Stub, StubResponse};
 use crate::MadarCore;
 
-const SALE: &str = "00000000-0000-0000-0000-00000000d001";
-const LATTE: &str = "00000000-0000-0000-0000-00000000f001";
-const CAKE: &str = "00000000-0000-0000-0000-00000000f002";
+pub(crate) const SALE: &str = "00000000-0000-0000-0000-00000000d001";
+pub(crate) const LATTE: &str = "00000000-0000-0000-0000-00000000f001";
+pub(crate) const CAKE: &str = "00000000-0000-0000-0000-00000000f002";
 const WATER: &str = "00000000-0000-0000-0000-00000000f003";
 
-fn leg(method: &str, amount_minor: i64) -> MoneyLeg {
+pub(crate) fn leg(method: &str, amount_minor: i64) -> MoneyLeg {
     MoneyLeg {
         method: method.into(),
         amount_minor,
     }
 }
 
-fn pick(id: &str, qty: i32) -> RefundLinePick {
+pub(crate) fn pick(id: &str, qty: i32) -> RefundLinePick {
     RefundLinePick {
         order_item_id: id.into(),
         qty,
@@ -42,7 +42,7 @@ fn line(id: &str, name: &str, qty: i64, total: i64) -> Value {
 
 /// A paid sale the server has: two lattes of 30.00, a cake of 40.00 and a free
 /// water; `legs` paid its 100.00, `tip` in cash on top.
-fn paid(core: &MadarCore, till: &str, legs: &[(&str, i64)], tip: i64) {
+pub(crate) fn paid(core: &MadarCore, till: &str, legs: &[(&str, i64)], tip: i64) {
     let legs: Vec<Value> = legs
         .iter()
         .map(|(m, a)| json!({ "method": m, "amount": a, "is_cash": *m == "Cash" }))
@@ -101,7 +101,7 @@ fn with_wallet(core: &MadarCore) {
     core.store.kv_put(key, &all.to_string()).unwrap();
 }
 
-fn queued(core: &MadarCore, op: &str) -> Vec<Value> {
+pub(crate) fn queued(core: &MadarCore, op: &str) -> Vec<Value> {
     core.store
         .pending()
         .unwrap()
@@ -111,7 +111,7 @@ fn queued(core: &MadarCore, op: &str) -> Vec<Value> {
         .collect()
 }
 
-async fn void(
+pub(crate) async fn void(
     core: &MadarCore,
     act: &str,
     lines: Option<Vec<RefundLinePick>>,
@@ -1156,9 +1156,17 @@ async fn the_ways_are_the_shops_and_the_guests_own() {
 /// Two tills of a shop with a main device, one paid sale of 100.00 on both and
 /// known to the main device.
 async fn two(may: &[madar_hub::Act]) -> (crate::testkit::Stub, Vec<Arc<MadarCore>>) {
-    use crate::hub_run_tests as hub;
     let stub = crate::branch_hub_tests::server(Arc::default()).await;
-    let shop = hub::shop(&stub, 2).await;
+    let shop = two_at(&stub, may).await;
+    (stub, shop)
+}
+
+pub(crate) async fn two_at(
+    stub: &crate::testkit::Stub,
+    may: &[madar_hub::Act],
+) -> Vec<Arc<MadarCore>> {
+    use crate::hub_run_tests as hub;
+    let shop = hub::shop(stub, 2).await;
     hub::pass(&[&shop[0], &shop[1]], 25).await;
     for core in &shop {
         crate::hub_ask_tests::may(core, crate::testkit::TELLER, may);
@@ -1182,7 +1190,7 @@ async fn two(may: &[madar_hub::Act]) -> (crate::testkit::Stub, Vec<Arc<MadarCore
     }
     crate::hub_ask_tests::counter_sale_of(&shop[0], SALE, 10_000);
     hub::pass(&[&shop[0], &shop[1]], 2).await;
-    (stub, shop)
+    shop
 }
 
 /// Both tills give all of it back by two ways, before either heard of the
@@ -1368,7 +1376,7 @@ async fn a_void_queued_before_the_update_goes_as_it_was() {
 
 // ── a refund on a sale not sent yet ─────────────────────────────────────────
 
-async fn refund(
+pub(crate) async fn refund(
     core: &MadarCore,
     id: &str,
     legs: Vec<MoneyLeg>,

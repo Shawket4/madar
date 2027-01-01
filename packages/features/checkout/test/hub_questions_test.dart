@@ -22,6 +22,9 @@ class _Shop extends ChargeFake {
   ];
   final List<String> said = [];
 
+  /// The bill was charged again before the answer.
+  String? tooMuch;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final a = invocation.namedArguments;
@@ -30,6 +33,8 @@ class _Shop extends ChargeFake {
         return 'EGP ${a[#minor]}';
       case #hubUnfinished:
         return left;
+      case #hubSaleWarning:
+        return tooMuch;
       case #hubFinish:
         said.add('${a[#key]} ${a[#gave]}');
         left = const [];
@@ -69,6 +74,19 @@ void main() {
     await tester.tap(find.text(coreWord('hub.gave_nothing')));
     await settleCharge(tester);
     expect(shop.said, ['refund:1 false']);
+    expect(find.byKey(const ValueKey('hub.paid_too_much')), findsNothing);
+  });
+
+  testWidgets('no, and the bill was paid again meanwhile: the person hears '
+      'it there and then', (tester) async {
+    final shop = _Shop()..tooMuch = 'The guest paid EGP 100 too much';
+    await _mount(tester, shop);
+    await tester.tap(find.text(coreWord('hub.gave_nothing')));
+    await settleCharge(tester);
+    expect(find.text('The guest paid EGP 100 too much'), findsOneWidget);
+    await tester.tap(find.text(coreWord('bill.seen')));
+    await settleCharge(tester);
+    expect(find.byKey(const ValueKey('hub.paid_too_much')), findsNothing);
   });
 
   testWidgets('turned away from, it says nothing, does not nag, and is asked '

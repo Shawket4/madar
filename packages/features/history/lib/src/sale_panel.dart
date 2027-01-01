@@ -935,6 +935,7 @@ class _VoidFormState {
     this.reason,
     this.busy = false,
     this.error,
+    this.partGone = false,
     this.sheet,
     this.unread = false,
     this.picked = const {},
@@ -950,6 +951,10 @@ class _VoidFormState {
   final String? reason;
   final bool busy;
   final UiText? error;
+
+  /// [error] is the main device's: part of the sale went back already, which
+  /// this till may not have heard of. Only the person can say what is left.
+  final bool partGone;
 
   /// The sale's lines and what is left of each; null while they load.
   final VoidSheetView? sheet;
@@ -1004,6 +1009,10 @@ class _VoidFormState {
   /// How many units are picked; null for all of the sale.
   int? get units => all ? null : picked.values.fold<int>(0, (a, b) => a + b);
 
+  /// Whether single items can be picked at all.
+  bool get canPick =>
+      !unread && sheet?.wholeOnly == null && (sheet?.lines.isNotEmpty ?? false);
+
   /// Nothing to press yet.
   bool get loading => !unread && due == null && !stuck && units != 0;
 
@@ -1013,6 +1022,7 @@ class _VoidFormState {
     String? reason,
     bool? busy,
     Object? error = _unset,
+    bool partGone = false,
     VoidSheetView? sheet,
     bool? unread,
     Map<String, int>? picked,
@@ -1026,6 +1036,7 @@ class _VoidFormState {
       reason: reason ?? this.reason,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
+      partGone: error == _unset ? this.partGone : partGone,
       sheet: sheet ?? this.sheet,
       unread: unread ?? this.unread,
       picked: picked ?? this.picked,
@@ -1278,10 +1289,17 @@ class _VoidFormNotifier extends Notifier<_VoidFormState> {
         app.read(reauthRequestProvider.notifier).request();
       }
       if (_alive) {
-        state = state.copyWith(busy: false, error: UiText.error(e));
+        state = state.copyWith(
+          busy: false,
+          error: UiText.error(e),
+          partGone: hubCodeOf(e) == 'HUB_REFUND_TOO_BIG',
+        );
         ref.read(hubAskNowProvider.notifier).on(e);
-        // Another till may have taken units off it: what is left, now.
+        // Another till may have taken units off it: what is left, now. What
+        // that till gave back may just have been booked here.
         if (!unread && e is MadarError_Validation) {
+          ref.read(shellProvider.notifier).refresh();
+          ref.read(drawerTickProvider.notifier).bump();
           unawaited(open(orderId, error: UiText.error(e)));
         }
       } else {
@@ -2028,6 +2046,7 @@ class _VoidSheet extends ConsumerStatefulWidget {
 
 class _VoidSheetState extends ConsumerState<_VoidSheet> {
   final TextEditingController _note = TextEditingController();
+  final GlobalKey _items = GlobalKey();
 
   static const List<(String, String)> _reasons = [
     ('mistake', 'void.reason_mistake'),
@@ -2076,6 +2095,16 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
     if (ok && mounted) await Navigator.of(context).maybePop(true);
   }
 
+  /// Back to the items with none picked: what is left is the person's to say.
+  void _pickLeft() {
+    unawaited(
+      ref.read(_voidFormProvider.notifier).pickAll(widget.order.id, on: false),
+    );
+    if (_items.currentContext case final items?) {
+      Scrollable.ensureVisible(items);
+    }
+  }
+
   /// Whether the guest had their money from the till that never confirmed its
   /// void. Turned away from: nothing is voided.
   Future<bool?> _askGuest(String question) {
@@ -2120,6 +2149,7 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
     final settled = form.due != null;
     return [
       MadarSectionHeader(
+        key: _items,
         text: t('void.items'),
         trailing: sheet.nothingLeft || sheet.lines.length < 2 && !form.lost
             ? null
@@ -2225,7 +2255,19 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
           ? null
           : () => unawaited(_confirm(form.units)),
       child: MadarSheetForm(
-        refusal: form.error?.of(bridge),
+        refusal: switch (form.error) {
+          null => null,
+          // Never a dead end: what to press next.
+          final error => [
+            error.of(bridge),
+            if (form.partGone)
+              t(
+                form.canPick
+                    ? 'void.pick_what_is_left'
+                    : 'void.refund_what_is_left',
+              ),
+          ].join(' '),
+        },
         form: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.lg,
@@ -2276,6 +2318,14 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
               Text(
                 t('history.void_stock'),
                 style: MadarType.bodySm.copyWith(color: colors.textSecondary),
+              ),
+            if (form.partGone && form.canPick)
+              MadarButton(
+                key: const ValueKey('void.pick_left'),
+                label: t('void.pick_items'),
+                variant: MadarButtonVariant.secondary,
+                enabled: !form.busy,
+                onTap: _pickLeft,
               ),
           ],
         ),

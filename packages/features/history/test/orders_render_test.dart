@@ -2527,20 +2527,64 @@ void main() {
 
     // What is left is the main device's figure: this till has not heard of
     // what went back on another.
-    testWidgets('what is left is said as the main device said it', (
+    for (final arabic in [false, true]) {
+      testWidgets('what is left, and what to press next, arabic $arabic', (
+        tester,
+      ) async {
+        const words =
+            'Part of this sale already went back. What is left is EGP 60.00.';
+        final w = arabic ? _ar : _en;
+        final bridge = await open(
+          tester,
+          arabic: arabic,
+          size: _phone,
+          name: 'void-part-gone',
+          set: (b) => b.money.refuse = const MadarError.forbidden(
+            resource: 'HUB_REFUND_TOO_BIG',
+            action: words,
+          ),
+        );
+        await press(tester, arabic: arabic);
+        // And what to do next, a press away.
+        final said = find.text('$words ${w['void.pick_what_is_left']}');
+        expect(said, findsOneWidget);
+        _uncut(tester);
+        final pick = find.byKey(const ValueKey('void.pick_left'));
+        await tester.ensureVisible(pick);
+        await tester.tap(pick);
+        await _frames(tester);
+        expect(said, findsNothing);
+        expect(find.text(w['void.none_picked']!).hitTestable(), findsOneWidget);
+        bridge.money.refuse = null;
+        stepper(tester, 'li-latte').onChanged(1);
+        await _frames(tester);
+        await tester.tap(confirm());
+        await _frames(tester);
+        expect(bridge.money.voids.last[#lines], const [
+          RefundLinePick(orderItemId: 'li-latte', qty: 1),
+        ]);
+      });
+    }
+
+    // Its items cannot be picked: a refund gives back what is left.
+    testWidgets('a part gone of a sale without items points at the refund', (
       tester,
     ) async {
-      const words =
-          'Part of this sale already went back. What is left is EGP 60.00.';
       await open(
         tester,
-        set: (b) => b.money.refuse = const MadarError.forbidden(
-          resource: 'HUB_REFUND_TOO_BIG',
-          action: words,
-        ),
+        set: (b) => b.money
+          ..wholeOnly = 'Only the whole sale.'
+          ..refuse = const MadarError.forbidden(
+            resource: 'HUB_REFUND_TOO_BIG',
+            action: 'Part went back.',
+          ),
       );
       await press(tester);
-      expect(find.text(words), findsOneWidget);
+      expect(
+        find.text('Part went back. ${_en['void.refund_what_is_left']}'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('void.pick_left')), findsNothing);
     });
 
     // ── What goes out is what the button says ─────────────────────────────

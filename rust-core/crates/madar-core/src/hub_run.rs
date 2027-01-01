@@ -21,7 +21,7 @@ use madar_authz::{
     decide, guard, needs_a_manager, Cap, Decision, EffectiveSet, LimitKey, Request, RoleKind,
 };
 use madar_hub::charging::{Charging, WayOut};
-use madar_hub::cloud::MailState;
+use madar_hub::cloud::{HubAct, MailState, Moved};
 use madar_hub::people::PersonRefusal;
 use madar_hub::{
     Act, ApprovalId, AskAct, BillId, ClaimId, DeviceId, EventId, Generation, HubTimings, Limit,
@@ -50,6 +50,9 @@ use crate::{changes, checkout, i18n, ledger, session, tickets, timefmt, MadarCor
 
 /// How often the running hub is told that time passes.
 const TICK: Duration = Duration::from_millis(250);
+/// How long time stands still after a tick that panicked: twice as long each
+/// time in a row, at most this.
+const TICK_AGAIN_MOST: Duration = Duration::from_secs(30);
 /// How often the people and their rights are read again.
 const PEOPLE_EVERY_MS: i64 = 30_000;
 /// How long the bill's own copy is waited for before the cashier goes on with
@@ -94,7 +97,7 @@ const K_BOOT: &str = "hub:boot";
 /// What is only of the branch whose log this device holds: gone when it is put
 /// in another one. A name that ends in a colon is all that begins with it.
 /// Every `hub:` key is here or in [`OF_THE_DEVICE`] (a test sees to it).
-const OF_THE_BRANCH: [&str; 13] = [
+const OF_THE_BRANCH: [&str; 15] = [
     K_FOLLOWED,
     K_SESSION,
     K_WAS_OFF,
@@ -105,6 +108,8 @@ const OF_THE_BRANCH: [&str; 13] = [
     K_PAST,
     K_FACTS,
     crate::hub_send::K_ANSWERED,
+    crate::hub_send::K_OWNER_HAS,
+    crate::hub_kept::K_NEVER,
     crate::hub_ask::K_ASKING,
     crate::hub_hear::K_ACT,
     crate::hub_hear::K_HEARD,
@@ -164,6 +169,9 @@ pub(crate) struct Running {
     run: Mutex<Option<Shared>>,
     /// The loop that moves time runs.
     ticking: AtomicBool,
+    /// Ticks so far, and how many of the next ones panic.
+    #[cfg(test)]
+    pub(crate) ticks: [std::sync::atomic::AtomicU32; 2],
     /// One reader of the queue at a time: rows go in in order.
     following: Mutex<()>,
     /// PINs typed for an approval, until the act it is for is asked.
@@ -194,12 +202,37 @@ pub(crate) struct Running {
     knows_time: AtomicBool,
 }
 
+/// A void another device was allowed and never confirmed.
+#[derive(Clone, Debug)]
+pub(crate) struct Theirs {
+    /// The id of the void: what that device would send says the same.
+    pub void: String,
+    pub by: DeviceId,
+    /// The drawer it handed the money from, when that is known.
+    pub till: Option<TillId>,
+    /// Its items and what they gave back without the tip; `None`: all of the
+    /// sale.
+    pub items: Option<(Vec<madar_hub::SaleUnits>, i64)>,
+}
+
 #[derive(Clone, Debug)]
 struct Overruled {
     /// The guest had their money already.
     money_back: bool,
     /// The device that was allowed to void it.
     by: String,
+}
+
+/// The loop that moves time. However it ends, another may start: with its
+/// runtime gone, nothing else would say so.
+struct Ticks(Option<std::sync::Weak<MadarCore>>);
+
+impl Drop for Ticks {
+    fn drop(&mut self) {
+        if let Some(core) = self.0.take().and_then(|c| c.upgrade()) {
+            core.hub.running.ticking.store(false, Ordering::SeqCst);
+        }
+    }
 }
 
 impl Running {
@@ -598,6 +631,7 @@ impl MadarCore {
                 self.hub_over_while_off();
                 self.hub_heard_meanwhile();
                 self.hub_tell_not_given();
+                self.hub_tell_never();
                 self.hub_read_feed();
                 self.hub_tick();
                 self.hub_keep_ticking();
@@ -629,6 +663,9 @@ impl MadarCore {
     pub(crate) fn hub_run_ensure(&self) {
         if self.hub_running().is_none() && self.hub_on() {
             self.hub_run_sync();
+        } else if self.hub_running().is_some() {
+            // Started where no timer could run, or its loop is gone.
+            self.hub_keep_ticking();
         }
     }
 
@@ -673,6 +710,8 @@ impl MadarCore {
         lock(&self.hub.running.differs).clear();
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
+        // The next start asks again what the log does not know yet.
+        self.hub.running.knows_time.store(false, Ordering::SeqCst);
         self.hub_sending().stop();
         self.hub_questions_asked().stop();
         // What the log had not brought to the server goes from here again.
@@ -691,6 +730,8 @@ impl MadarCore {
         lock(&self.hub.running.differs).clear();
         lock(&self.hub.running.pins).clear();
         *lock(&self.hub.running.shown) = None;
+        // The next start asks again what the log does not know yet.
+        self.hub.running.knows_time.store(false, Ordering::SeqCst);
         self.hub_sending().stop();
         self.hub_questions_asked().stop();
     }
@@ -705,10 +746,17 @@ impl MadarCore {
             self.hub.running.ticking.store(false, Ordering::SeqCst);
             return;
         };
+        let ticks = Ticks(Some(self.me.clone()));
         let weak = self.me.clone();
         handle.spawn(async move {
+            let mut ticks = ticks;
+            let mut failed = 0u32;
             loop {
-                tokio::time::sleep(TICK).await;
+                let wait = match failed {
+                    0 => TICK,
+                    n => Duration::from_secs(1 << (n - 1).min(5)).min(TICK_AGAIN_MOST),
+                };
+                tokio::time::sleep(wait).await;
                 let Some(core) = weak.upgrade() else { return };
                 if core.hub_running().is_none() {
                     core.hub.running.ticking.store(false, Ordering::SeqCst);
@@ -716,10 +764,28 @@ impl MadarCore {
                     if core.hub_running().is_none()
                         || core.hub.running.ticking.swap(true, Ordering::SeqCst)
                     {
+                        // Another loop has the flag now, or nobody.
+                        ticks.0.take();
                         return;
                     }
                 }
-                core.hub_tick();
+                // Without time the hub answers nobody: a fault in one tick must
+                // not be the last one.
+                let tick = std::panic::AssertUnwindSafe(|| core.hub_tick());
+                match std::panic::catch_unwind(tick) {
+                    Ok(()) => failed = 0,
+                    Err(why) => {
+                        failed = failed.saturating_add(1);
+                        let why = why
+                            .downcast_ref::<String>()
+                            .cloned()
+                            .or_else(|| why.downcast_ref::<&str>().map(|w| w.to_string()))
+                            .unwrap_or_default();
+                        let said = format!("hub: the timer failed {failed} in a row: {why}");
+                        core.push_diag("error", &*said);
+                        crate::obs::capture_bg_error("hub.timer", said);
+                    }
+                }
             }
         });
     }
@@ -730,6 +796,14 @@ impl MadarCore {
         let Some(hub) = self.hub_running() else {
             return;
         };
+        #[cfg(test)]
+        {
+            let [ticks, panics] = &self.hub.running.ticks;
+            ticks.fetch_add(1, Ordering::SeqCst);
+            let less = |n: u32| n.checked_sub(1);
+            let fails = panics.fetch_update(Ordering::SeqCst, Ordering::SeqCst, less);
+            assert!(fails.is_err(), "a tick fails");
+        }
         let now = self.corrected_now_ms();
         let read = self.hub.running.people_at_ms.load(Ordering::SeqCst);
         let fresh = now.saturating_sub(read) < PEOPLE_EVERY_MS;
@@ -742,7 +816,10 @@ impl MadarCore {
         hub.with(Run::tick);
         let sure = self.api.clock_is_sure();
         if self.hub.running.knows_time.swap(sure, Ordering::SeqCst) != sure && sure {
-            self.hub_mend(&hub);
+            // Once, the rows that are gone from the queue too: while the hub was
+            // off they went from here, and the log's copies still wait for the
+            // time, with all that comes after them.
+            self.hub_mend_rows(&hub, self.store.queued_after(0, -1).unwrap_or_default());
         }
         let _ = self.hub_asker(&hub, false);
         lock(&self.hub.running.pins)
@@ -893,7 +970,8 @@ impl MadarCore {
     /// order. Reading one twice (cut short in between) changes nothing. `true`:
     /// every one of them is there.
     pub(crate) fn hub_follow(&self) -> bool {
-        if self.hub_running().is_none() {
+        // What was done over is a new try only once the first one is off the log.
+        if self.hub_running().is_none() || !self.hub_tell_never() {
             return false;
         }
         let _one = lock(&self.hub.running.following);
@@ -944,23 +1022,31 @@ impl MadarCore {
         if !self.api.clock_is_sure() {
             return;
         }
-        for row in self.store.pending().unwrap_or_default() {
-            if !self.hub_takes(&row) {
-                continue;
-            }
-            let Ok((envelope, _)) = self.replay_envelope(&row) else {
-                continue;
-            };
-            let Some(act) = self.hub_act_id(&row, &envelope) else {
+        self.hub_mend_rows(hub, self.store.pending().unwrap_or_default());
+    }
+
+    fn hub_mend_rows(&self, hub: &Shared, rows: Vec<OutboxItem>) {
+        for row in rows {
+            let Some((act, envelope, at)) = self.hub_as_known(&row) else {
                 continue;
             };
-            let at = self.hub_done_at(&row);
             if let Err(why) = hub.with(|r| r.mend(&act, &envelope, at)) {
                 // Its disk is full: the next pass says it.
                 self.push_diag("warn", format!("hub: {} not mended: {why:?}", row.op_type));
                 return;
             }
         }
+    }
+
+    /// Row `row` as it would be sent now: its act, the envelope, and when it was
+    /// done.
+    pub(crate) fn hub_as_known(&self, row: &OutboxItem) -> Option<(String, Value, i64)> {
+        if !self.hub_takes(row) {
+            return None;
+        }
+        let (envelope, _) = self.replay_envelope(row).ok()?;
+        let act = self.hub_act_id(row, &envelope)?;
+        Some((act, envelope, self.hub_done_at(row)))
     }
 
     /// Another device of the shop knows the time, and this one does not.
@@ -1034,11 +1120,14 @@ impl MadarCore {
     /// What is kept of rows that are gone from the queue.
     fn hub_sweep_said(&self) {
         let _ = self.store.with_conn(|c| {
-            Ok(c.execute(
-                "DELETE FROM kv WHERE k LIKE 'hub:said_at:%' AND substr(k, ?1) NOT IN \
-                 (SELECT id FROM outbox WHERE status <> 'acked')",
-                [i64::try_from(K_SAID_AT.len()).unwrap_or(0) + 1],
-            )?)
+            for of in [K_SAID_AT, crate::hub_send::K_OWNER_HAS] {
+                c.execute(
+                    "DELETE FROM kv WHERE substr(k, 1, length(?1)) = ?1 AND substr(k, length(?1) + 1) \
+                     NOT IN (SELECT id FROM outbox WHERE status <> 'acked')",
+                    [of],
+                )?;
+            }
+            Ok(())
         });
     }
 
@@ -1147,7 +1236,8 @@ impl MadarCore {
     /// The act a queued row is, in the log and at the server.
     pub(crate) fn hub_act_id(&self, row: &OutboxItem, envelope: &Value) -> Option<String> {
         let me = DeviceId::new(self.lan_device_id());
-        act_of(&row.idempotency_key, envelope, &me, made_ms(row)).map(|act| act.to_string())
+        let act = act_of(&row.idempotency_key, envelope, &me, made_ms(row))?;
+        Some(act.to_string())
     }
 
     /// When a queued row was done, by the shop's clock.
@@ -1564,9 +1654,15 @@ impl MadarCore {
 
     /// This press of Void on a sale: the one asked for before with no answer, or
     /// a new one. Two tills never say the same: only one of them may hand the
-    /// money back. The act is queued under the sale's own name all the same.
-    /// `None`: it was allowed and queued since, and whoever pressed never heard.
-    fn hub_sale_void_id(&self, key: &str) -> Option<EventId> {
+    /// money back. The act that is queued says it too, so the log and the server
+    /// know which void it is. `None`: it was allowed and queued since, and
+    /// whoever pressed never heard.
+    pub(crate) fn hub_sale_void_id(&self, okey: &str) -> Option<EventId> {
+        if self.hub_running().is_none() {
+            let own = madar_hub::cloud::void_name(okey, &self.lan_device_id());
+            return Some(EventId::new(own));
+        }
+        let key = &*format!("void-sale:{okey}");
         match self.hub_before(key) {
             Before::Done => None,
             Before::Asked(AskAct::VoidSale { void, .. }) => Some(void),
@@ -1622,6 +1718,7 @@ impl MadarCore {
     pub(crate) async fn hub_ask_void_sale(
         &self,
         okey: &str,
+        void: EventId,
         reason: &str,
         asked: &Asked,
         approval: Option<&ApprovalView>,
@@ -1638,9 +1735,6 @@ impl MadarCore {
             .hub_payments_of(okey)
             .into_iter()
             .find(|(_, sale)| *sale);
-        let Some(void) = self.hub_sale_void_id(&key) else {
-            return Ok(Gate::Done);
-        };
         let anyway = lock(&self.hub.running.unconfirmed)
             .get(&key)
             .is_some_and(|(_, over)| over.is_some());
@@ -1738,39 +1832,15 @@ impl MadarCore {
         if !self.hub_on() {
             return None;
         }
-        let over = lock(&self.hub.running.unconfirmed).get(key)?.1.clone()?;
-        let words = if over.money_back {
-            "hub.void_had_money"
-        } else {
-            "hub.void_no_money"
-        };
-        Some(past_hub(
-            "other",
-            Some(self.hub_words(words, &over.by)),
-            None,
-        ))
+        let by = lock(&self.hub.running.unconfirmed).get(key)?.1.clone()?.by;
+        let words = self.hub_words("hub.void_no_money", &by);
+        Some(past_hub("other", Some(words), None))
     }
 
     /// See [`MadarCore::hub_void_anyway`].
     fn hub_overrule(&self, okey: &str, money_back: bool) {
-        let by = self.hub_running().and_then(|hub| {
-            let now = self.corrected_now_ms();
-            let sale = SaleId::new(okey.to_lowercase());
-            let of = self
-                .hub_payments_of(okey)
-                .into_iter()
-                .find(|(_, sale)| *sale)
-                .map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment));
-            hub.with(|r| {
-                let log = r.node().ledger();
-                madar_hub::asks::unconfirmed(log, &sale, now).or_else(|| {
-                    let lost = madar_hub::parts::lost(log, &sale, of.as_ref(), now);
-                    lost.into_values().next()
-                })
-            })
-        });
-        let by = match by {
-            Some(by) => self.hub_device_name(&by),
+        let by = match self.hub_unconfirmed(okey, &[]) {
+            Some(theirs) => self.hub_device_name(&theirs.by),
             None => self.hub_words("hub.another_device", ""),
         };
         let mut held = lock(&self.hub.running.unconfirmed);
@@ -1782,6 +1852,123 @@ impl MadarCore {
                 });
             }
         }
+    }
+
+    /// The void of `okey` another device was allowed and never confirmed, as the
+    /// shop's log has it: of the whole sale, or else of some items, of `picked`
+    /// first.
+    fn hub_unconfirmed(&self, okey: &str, picked: &[String]) -> Option<Theirs> {
+        let now = self.corrected_now_ms();
+        let sale = SaleId::new(okey.to_lowercase());
+        let of = self
+            .hub_payments_of(okey)
+            .into_iter()
+            .find(|(_, sale)| *sale)
+            .map(|(p, _)| (self.hub_bill_of_sale(okey), p.payment));
+        let theirs = |r: &madar_hub_run::Run| {
+            let log = r.node().ledger();
+            if let Some(by) = madar_hub::asks::unconfirmed(log, &sale, now) {
+                let voids = log.ops().filter_map(|op| match &op.body {
+                    OpBody::SaleVoided {
+                        void,
+                        sale: on,
+                        by: Some(whose),
+                        at,
+                        ..
+                    } if *on == sale && *whose == by => Some((*at, void)),
+                    _ => None,
+                });
+                let (at, void) = voids.max()?;
+                return Some(Theirs {
+                    void: void.to_string(),
+                    till: till_of(r, &by, at),
+                    items: None,
+                    by,
+                });
+            }
+            let lost = madar_hub::parts::lost(log, &sale, of.as_ref(), now);
+            let mut all = log.ops().filter_map(|op| match &op.body {
+                OpBody::Refunded {
+                    refund,
+                    units,
+                    amount,
+                    void: Some(void),
+                    ..
+                }
+                | OpBody::SaleRefunded {
+                    refund,
+                    units,
+                    amount,
+                    void: Some(void),
+                    ..
+                } if lost.contains_key(refund) => Some(Theirs {
+                    void: refund.to_string(),
+                    till: void.till.clone().or_else(|| till_of(r, &void.by, void.at)),
+                    items: Some((units.clone(), *amount)),
+                    by: void.by.clone(),
+                }),
+                _ => None,
+            });
+            let first = all.next()?;
+            let same = |t: &Theirs| {
+                let units = t.items.iter().flat_map(|(units, _)| units);
+                let mut lines = units.map(|u| u.line.as_str());
+                lines.any(|l| picked.iter().any(|p| p.eq_ignore_ascii_case(l)))
+            };
+            if same(&first) {
+                return Some(first);
+            }
+            Some(all.find(|t| same(t)).unwrap_or(first))
+        };
+        self.hub_running()?.with(|r| theirs(r))
+    }
+
+    /// The guest had the money back from another device, the person says: that
+    /// device's void is what is booked, by its own name and out of its own
+    /// drawer, so that its late copy is the same act. `picked`: the items this
+    /// press is about.
+    pub(crate) fn hub_theirs(&self, okey: &str, picked: &[String]) -> Option<Theirs> {
+        if !self.hub_on() {
+            return None;
+        }
+        let had = {
+            let held = lock(&self.hub.running.unconfirmed);
+            [format!("void-sale:{okey}"), void_lines_of(okey)]
+                .iter()
+                .filter_map(|key| held.get(key)?.1.as_ref())
+                .any(|over| over.money_back)
+        };
+        if !had {
+            return None;
+        }
+        let theirs = self.hub_unconfirmed(okey, picked);
+        if theirs.is_none() {
+            // Confirmed meanwhile: this press is one like any other.
+            self.hub_theirs_done(okey);
+        }
+        theirs
+    }
+
+    /// What the person said of a void nobody confirmed is dealt with.
+    pub(crate) fn hub_theirs_done(&self, okey: &str) {
+        let mut held = lock(&self.hub.running.unconfirmed);
+        held.remove(&format!("void-sale:{okey}"));
+        held.remove(&void_lines_of(okey));
+    }
+
+    /// What the owner reads beside a void booked for the device that never
+    /// confirmed it: whose word it is, and what nobody could tell.
+    pub(crate) fn hub_theirs_past(&self, theirs: &Theirs) -> Value {
+        let by = self.hub_device_name(&theirs.by);
+        let mut words = vec![self.hub_words("hub.void_had_money", &by)];
+        words.push(match theirs.till {
+            Some(_) => self.hub_words("hub.void_their_drawer", &by),
+            None => self.hub_words("hub.void_drawer_unknown", &by),
+        });
+        if theirs.items.is_some() {
+            words.push(self.hub_words("hub.void_ways_assumed", &by));
+        }
+        past_hub("other", Some(words.join(" ")), None)
     }
 
     /// The id of this very refund at an earlier press that was never answered:
@@ -2472,6 +2659,16 @@ impl MadarCore {
         if hub.held(&bill).is_none() {
             self.hub_forget_taking(&bill);
         }
+        // Money allowed to go back on it, and nobody said yet that it did: the
+        // guest may still have paid. The cashier looks, and may go on.
+        let waits = hub.with(|r| refund_waits(r, &bill));
+        let asked = checked || hub.held(&bill).is_some();
+        if let (Some(amount), false) = (waits, asked) {
+            return Err(CoreError::Forbidden {
+                resource: format!("{HUB_REFUSED}CHECK_FIRST"),
+                action: self.hub_refund_waits(amount),
+            });
+        }
         let new = ClaimId::new(uuid::Uuid::new_v4().to_string());
         let far = self
             .hub_carried()
@@ -2486,10 +2683,25 @@ impl MadarCore {
         if differ {
             let said = past_hub("other", Some("figure_shown".into()), None);
             let _ = self.hub_keep_past(&bill, &said);
+        } else if let Some(amount) = waits {
+            let said = self.hub_words("hub.charged_over_refund", "");
+            let said = said.replace("{amount}", &self.hub_money(amount));
+            let _ = self.hub_keep_past(&bill, &past_hub("other", Some(said), None));
         } else {
             let _ = self.store.kv_delete(&past);
         }
         Ok(Some(claim))
+    }
+
+    /// An amount in the shop's currency, as a sentence says it.
+    fn hub_money(&self, minor: i64) -> String {
+        let currency = self.current_session().map(|s| s.currency_code);
+        crate::receipt::money(minor, &currency.unwrap_or_default())
+    }
+
+    fn hub_refund_waits(&self, amount: i64) -> String {
+        self.hub_words("hub.refund_waits", "")
+            .replace("{amount}", &self.hub_money(amount))
     }
 
     fn hub_remember_taking(&self, bill: &BillId, claim: &ClaimId, amount: i64, card: bool) {
@@ -2603,10 +2815,48 @@ impl MadarCore {
         (card || shown.is_none_or(|s| s == amount)).then_some((claim, amount))
     }
 
-    /// The payment of a settle that waits here under `op_id`, refused or not sent.
-    pub(crate) fn hub_payment_of_row(&self, op_id: &str) -> Option<String> {
+    /// The payment of a settle that waits here under `op_id`, refused or not
+    /// sent, when it is the money `asked` says. Another amount under its name
+    /// would be taken for the first one.
+    pub(crate) fn hub_payment_of_row(
+        &self,
+        op_id: &str,
+        asked: &madar_api::models::SettleOpenTicketRequest,
+    ) -> Option<String> {
         let rows = self.store.list_active().ok()?;
-        payment_of(&rows.iter().find(|r| r.id == op_id)?.payload)
+        let row = rows.iter().find(|r| r.id == op_id)?;
+        let first: Value = serde_json::from_str(&row.payload).ok()?;
+        let asked = serde_json::to_value(asked).ok()?;
+        let same = crate::refused_bill::same_money(&asked, &first["request"])
+            && match (&asked["total_amount"], &first["request"]["total_amount"]) {
+                // One of them says no figure: the bill was off the board.
+                (Value::Null, _) | (_, Value::Null) => true,
+                (one, two) => one == two,
+            };
+        payment_of(&row.payload).filter(|_| same)
+    }
+
+    /// Money was taken here for a bill this till has a payment of already, and
+    /// it is not that payment: another claim's, or on another word of a manager.
+    pub(crate) fn hub_took_again(
+        &self,
+        ticket_id: &str,
+        claim: Option<&ClaimId>,
+        on_word: bool,
+    ) -> CoreResult<bool> {
+        if !self.hub_on() || (claim.is_none() && !on_word) {
+            return Ok(false);
+        }
+        let Some((_, first)) = self.payment_of(ticket_id)? else {
+            return Ok(false);
+        };
+        Ok(match claim {
+            Some(claim) => first["payment_id"] != PaymentId::of(claim).as_str(),
+            None => {
+                let word = self.hub_past_of(ticket_id).map(|past| past["id"].clone());
+                word.is_none_or(|id| first["past_hub"]["id"] != id)
+            }
+        })
     }
 
     /// The settle of `ticket_id` is queued.
@@ -2637,7 +2887,7 @@ impl MadarCore {
     }
 
     /// What people call a device of the shop.
-    fn hub_device_name(&self, device: &DeviceId) -> String {
+    pub(crate) fn hub_device_name(&self, device: &DeviceId) -> String {
         self.hub_own()
             .and_then(|o| o.directory().device(device))
             .map(|d| d.name)
@@ -2921,14 +3171,17 @@ impl MadarCore {
         let Some(hub) = self.hub_running() else {
             return Vec::new();
         };
-        let (busy, unsent, far) = hub.with(|r| {
+        let (busy, waits, unsent, far) = hub.with(|r| {
             let n = r.node();
             let open = n.state().bills.iter().filter(|(_, b)| b.is_open());
-            let busy: Vec<(BillId, Charging)> = open
+            let (free, busy): (Vec<_>, Vec<_>) = open
                 .map(|(id, _)| (id.clone(), n.charging(id)))
-                .filter(|(_, c)| *c != Charging::Free)
+                .partition(|(_, c)| *c == Charging::Free);
+            let waits = free.into_iter();
+            let waits: Vec<(BillId, i64)> = waits
+                .filter_map(|(id, _)| refund_waits(r, &id).map(|amount| (id, amount)))
                 .collect();
-            (busy, self.hub_sending().unsent(n), n.out_of_reach())
+            (busy, waits, self.hub_sending().unsent(n), n.out_of_reach())
         });
         let mut views: Vec<HubBillView> = Vec::new();
         for (id, letter) in unsent {
@@ -2940,7 +3193,8 @@ impl MadarCore {
                 Some(MailState::Taken) => continue,
             };
             // Who is charging it comes first.
-            if busy.iter().all(|(b, _)| *b != id) {
+            let said = busy.iter().map(|(b, _)| b);
+            if said.chain(waits.iter().map(|(b, _)| b)).all(|b| *b != id) {
                 let mut view = self.hub_bill_view(&id, Charging::Free);
                 view.state = state.into();
                 view.here = true;
@@ -2953,11 +3207,18 @@ impl MadarCore {
                 .iter()
                 .map(|v| v.bill_key.clone())
                 .chain(busy.iter().map(|(b, _)| b.to_string()))
+                .chain(waits.iter().map(|(b, _)| b.to_string()))
                 .collect();
             let old = self.hub_bills_from_server();
             views.extend(old.into_iter().filter(|v| !said.contains(&v.bill_key)));
         }
         views.extend(busy.into_iter().map(|(id, c)| self.hub_bill_view(&id, c)));
+        views.extend(waits.into_iter().map(|(id, amount)| {
+            let mut view = self.hub_bill_view(&id, Charging::Free);
+            view.state = "check_first".into();
+            view.words = self.hub_refund_waits(amount);
+            view
+        }));
         views
     }
 
@@ -3163,21 +3424,33 @@ impl MadarCore {
             .collect()
     }
 
-    /// More money was given back on this sale than was paid: two tills that did
-    /// not hear each other. What to tell the person. `None` otherwise, and
+    /// More money was given back on this sale than was paid, or more was paid
+    /// than the bill came to: two tills that did not hear each other, or a
+    /// refund that was not given after all. What to tell the person, who can
+    /// give what is too much back from here ([`Self::hub_payments`]). `None` otherwise, and
     /// always where the branch has no hub.
     pub fn hub_sale_warning(&self, order_id: String) -> Option<String> {
         let hub = self.hub_running()?;
         let okey = self.sale_key(&order_id);
         let bill = self.hub_bill_of_sale(&okey);
-        let twice = hub.with(|r| {
+        let (twice, over) = hub.with(|r| {
             let state = r.node().state();
             let of_table = state.bill(&bill);
+            let over = of_table.map_or(0, |b| match b.flags.contains(&madar_hub::Flag::OverPaid) {
+                true => b.paid.saturating_sub(b.total),
+                false => 0,
+            });
             // A sale at the counter has no bill to flag.
             let counter = state.kitchen.sales.get(&SaleId::new(okey.to_lowercase()));
-            of_table.is_some_and(|b| b.flags.contains(&madar_hub::Flag::GivenBackTwice))
-                || counter.is_some_and(madar_hub::kitchen::SaleView::undone_twice)
+            let twice = of_table
+                .is_some_and(|b| b.flags.contains(&madar_hub::Flag::GivenBackTwice))
+                || counter.is_some_and(madar_hub::kitchen::SaleView::undone_twice);
+            (twice, over)
         });
+        if !twice && over > 0 && !self.hub_sale_is_voided(&okey) {
+            let words = self.hub_words("hub.paid_too_much", "");
+            return Some(words.replace("{amount}", &self.hub_money(over)));
+        }
         twice.then(|| self.hub_words("hub.given_back_twice", ""))
     }
 
@@ -3473,6 +3746,59 @@ pub(crate) fn sale_units(
             })
         })
         .collect()
+}
+
+/// The money of `bill` that was allowed to go back and that no device wrote
+/// down yet as given or as not given. `None`: there is none.
+fn refund_waits(r: &madar_hub_run::Run, bill: &BillId) -> Option<i64> {
+    let log = r.node().ledger();
+    let view = r.node().state().bill(bill)?;
+    if view.refunds.is_empty() && view.sale_voids.is_empty() {
+        return None;
+    }
+    let moved = Moved::all(log);
+    let waits = log.ops().filter_map(|op| match &op.body {
+        OpBody::Refunded {
+            refund,
+            bill: on,
+            amount,
+            ..
+        } if on == bill && view.refunds.contains_key(refund) => {
+            moved.said(&op.id()).is_none().then_some(*amount)
+        }
+        OpBody::SaleVoided {
+            void,
+            sale,
+            of: Some(of),
+            by: Some(by),
+            ..
+        } if of.bill == *bill => {
+            let voids = view.sale_voids.get(&of.payment);
+            let stands = voids.is_some_and(|v| v.contains(void));
+            let said = moved.said(&op.id());
+            let said =
+                said.or_else(|| Moved::unasked(log, sale.as_str(), by).map(|(stands, _)| stands));
+            (stands && said.is_none()).then_some(of.amount)
+        }
+        _ => None,
+    });
+    let waits: i64 = waits.sum();
+    (waits > 0).then_some(waits)
+}
+
+/// The till `device` had open at `at`, by what it wrote into the log itself.
+fn till_of(r: &madar_hub_run::Run, device: &DeviceId, at: i64) -> Option<TillId> {
+    let acts = r
+        .node()
+        .ledger()
+        .ops()
+        .filter_map(|op| HubAct::of(&op.body));
+    let opened = acts
+        .filter(|a| a.device == *device && a.at_ms <= at && a.envelope["op"] == "open_till")
+        .max_by_key(|a| a.at_ms)?;
+    let till = till_key(opened.envelope["request"]["id"].as_str()?);
+    let closed = r.node().state().tills.get(&till)?.closed_at;
+    closed.is_none_or(|c| c >= at).then_some(till)
 }
 
 /// Where a void of some items waits for the person's word about another one.

@@ -392,7 +392,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
   if (readFlagCapability(f.capability).known case final k?) {
     return (label: t(k.key), tone: k.tone);
   }
-  final key = 'access.review.reasons.${f.reason}';
+  final key = flagReasonKey(f);
   return (label: t.exists(key) ? t(key) : f.reason, tone: reasonTone(f.reason));
 }
 

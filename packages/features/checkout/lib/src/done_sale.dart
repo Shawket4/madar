@@ -117,6 +117,16 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     }
   }
 
+  /// This bill was paid twice and the guest is still here: said on the card,
+  /// which then waits. Null in a shop with no main device.
+  late final String? _paidTooMuch = _readPaidTooMuch();
+
+  String? _readPaidTooMuch() {
+    final id = _outcome.orderId ?? _outcome.orderKey;
+    if (id == null) return null;
+    return ref.read(bridgeProvider).hubSaleWarning(orderId: id);
+  }
+
   void _holdOpen() {
     _autoDismiss?.cancel();
     _autoDismiss = null;
@@ -127,7 +137,7 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     // A table still waiting for "cleared?", or paper that did not come out,
     // is a question for the teller: those cards wait.
     final o = _outcome;
-    if (o.tableId != null) return;
+    if (o.tableId != null || _paidTooMuch != null) return;
     if (_print == PrintState.failed || _print == PrintState.noPrinter) return;
     _autoDismiss = Timer(_dismissAfter, () {
       // Paper still on its way: the printer's answer arms this again.

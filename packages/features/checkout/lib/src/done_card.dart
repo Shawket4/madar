@@ -303,6 +303,13 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
                 ),
               ],
             ),
+            if (_paidTooMuch case final words?)
+              NoticeBanner(
+                key: const ValueKey('done.paid_too_much'),
+                text: words,
+                tone: ChipTone.danger,
+                icon: 'exclamationmark.circle',
+              ),
             if (_clearError case final err?)
               NoticeBanner(
                 text: err,

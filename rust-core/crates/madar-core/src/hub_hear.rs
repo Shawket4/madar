@@ -299,7 +299,9 @@ impl MadarCore {
     }
 
     /// The hub stopped here: a copy with something left out must not be sent
-    /// for the act. The others wait for the server as a relay's copy does.
+    /// for the act. The others wait for the server as a relay's copy does, and
+    /// keep the name of their act: thrown away meanwhile on the till it was done
+    /// on, the act never gets there, and with the hub on again its copy goes too.
     pub(crate) fn hub_drop_cut_copies(&self) {
         let Ok(kept) = self.store.kv_list_prefix(K_ACT) else {
             return;
@@ -307,14 +309,43 @@ impl MadarCore {
         if kept.is_empty() {
             return;
         }
-        for row in self.store.pending().unwrap_or_default() {
-            if self.hub_copy_of(&row).is_some_and(|(_, cut)| cut) {
-                self.hub_end_copy(&row);
-            }
+        let rows = self
+            .store
+            .list_active_of_types(&["lan_mirror"])
+            .unwrap_or_default();
+        let (cut, whole): (Vec<_>, Vec<_>) = rows
+            .iter()
+            .filter_map(|row| Some((row, self.hub_copy_of(row)?.1)))
+            .partition(|(_, cut)| *cut);
+        for (row, _) in cut {
+            self.hub_end_copy(row);
         }
         for (key, _) in kept {
-            let _ = self.store.kv_delete(&key);
+            let id = key.trim_start_matches(K_ACT);
+            if !whole.iter().any(|(row, _)| row.id == id) {
+                let _ = self.store.kv_delete(&key);
+            }
         }
+    }
+
+    /// The act a copy stands for was refused: what it showed goes with it, and a
+    /// sale is again as the server has it. Left as it was, a void somebody threw
+    /// away kept the sale voided on every other till for good.
+    pub(crate) fn hub_undo_copy(&self, row: &OutboxItem) -> Result<(), crate::CoreError> {
+        self.store.with_tx_touch(|tx, touched| {
+            tx.execute("DELETE FROM outbox WHERE seq=?1", [row.seq])?;
+            if let (Some(ty), Some(key)) = (&row.entity_type, &row.entity_id) {
+                if crate::ledger::is_ledger_type(ty) {
+                    crate::ledger::local::discard(tx, ty, key)?;
+                }
+            }
+            touched.extend(crate::changes::lan_mirror_tables(&crate::discard_op_of(
+                &row.op_type,
+                &row.payload,
+            )));
+            Ok(())
+        })?;
+        self.store.kv_delete(&format!("{K_ACT}{}", row.id))
     }
 
     /// Let go of a copy without sending it.

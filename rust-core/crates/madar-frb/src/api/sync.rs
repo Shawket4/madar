@@ -129,14 +129,23 @@ impl MadarBridge {
 
     /// Discard a single DEAD command (the teller gives up on it). Returns true
     /// if a dead command with that id was removed.
-    pub fn discard_outbox_item(
+    /// Of money the server keeps for the owner, the server is asked first: booked
+    /// meanwhile, this is an error that says so, and nothing is thrown away.
+    pub async fn discard_outbox_item(
         &self,
         id: String,
         approval: Option<ApprovalView>,
     ) -> Result<bool, MadarError> {
         self.inner
-            .discard_outbox_item(id, approval)
+            .discard_asked(id, approval)
+            .await
             .map_err(MadarError::from)
+    }
+
+    /// What a person is asked before a dead command is thrown away.
+    #[frb(sync)]
+    pub fn discard_question(&self, id: String) -> String {
+        self.inner.discard_question(id)
     }
 
     /// Is offline sign-in off on this tablet until a manager signs in on it

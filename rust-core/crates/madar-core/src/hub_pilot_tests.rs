@@ -10,7 +10,7 @@ use madar_hub::Act;
 use madar_time::ext::*;
 use serde_json::{json, Value};
 
-use crate::branch_hub_tests::server;
+use crate::branch_hub_tests::{bundle, list, server, server_with};
 use crate::hub_ask_tests::{alone, counter_sale, full, killed, may};
 use crate::hub_run_tests::{
     open_till, pass, people_of, pin_hash, put_people, queued, refusal, shop, CASH,
@@ -571,4 +571,386 @@ async fn a_question_does_not_go_along_to_another_branch() {
         assert!(a.store.kv_list_prefix("hub:asking:").unwrap().is_empty());
         assert!(queued(&a, "void_order").is_empty());
     }
+}
+
+// ── A wrong clock, the two roads, and the hub switched meanwhile ────────────
+
+/// The internet and the server's clock, as far as this device is concerned.
+#[derive(Default)]
+struct Web {
+    down: std::sync::atomic::AtomicBool,
+    /// The next `/health` is answered after a second and a half.
+    slow: std::sync::atomic::AtomicBool,
+    /// How many seconds the device's clock is behind.
+    behind: AtomicI64,
+    /// No answer says the time, and `/health` fails (1) or never answers in
+    /// time (2).
+    mute: std::sync::atomic::AtomicU8,
+}
+
+/// The server as it is: every answer says the time, and it takes what it is
+/// sent by either road.
+async fn web_server(web: &Arc<Web>) -> Stub {
+    use crate::testkit::StubResponse;
+    let web = web.clone();
+    server_with(Arc::default(), move |req| {
+        if web.down.load(Relaxed) {
+            return Some(StubResponse::hangup());
+        }
+        let now = madar_time::OffsetDateTime::now_utc()
+            + madar_time::Duration::seconds(web.behind.load(Relaxed));
+        let (day, month) = (now.weekday().to_string(), now.month().to_string());
+        let (h, m, s) = (now.hour(), now.minute(), now.second());
+        let date = format!(
+            "{}, {:02} {} {} {h:02}:{m:02}:{s:02} GMT",
+            &day[..3],
+            now.day(),
+            &month[..3],
+            now.year()
+        );
+        let mute = web.mute.load(Relaxed);
+        let said = if req.path.starts_with("/health") && mute > 0 {
+            let said = StubResponse::json(503, json!({}));
+            Some(match mute {
+                1 => said,
+                _ => said.after_ms(30_000),
+            })
+        } else if req.path.starts_with("/health") {
+            let said = StubResponse::json(200, json!({ "status": "ok" }));
+            Some(match web.slow.swap(false, Relaxed) {
+                true => said.after_ms(1_500),
+                false => said,
+            })
+        } else if req.path.starts_with("/sync/replay") {
+            let said = req.json();
+            // A till opened, a sale or its like "in the future" is refused.
+            let mut all = Vec::new();
+            moments("", &said, &mut all);
+            let soon = now.unix_millis() + 300_000;
+            let ahead = said["op"] != "close_till" && all.iter().any(|(_, t)| *t > soon);
+            let no =
+                json!({ "error": "opened_at is too far in the future — check the device clock." });
+            Some(match ahead {
+                true => StubResponse::json(400, no),
+                false => crate::pump_tests::takes(&said),
+            })
+        } else {
+            crate::hub_send_tests::says(req, &Refuses::default())
+        };
+        match mute {
+            0 => said.map(|r| r.with_header("date", &date)),
+            _ => said,
+        }
+    })
+    .await
+}
+
+/// How many seconds off the moments of what the server got are, by each road in
+/// the order it came, at most.
+fn roads(stub: &Stub, truth: i64) -> Vec<(String, String, i64)> {
+    let mut out = Vec::new();
+    for req in stub.seen.lock().unwrap().iter() {
+        let mut said = |road: &str, e: &Value, at: Option<i64>| {
+            let mut all = Vec::new();
+            moments("", e, &mut all);
+            let all = all.into_iter().map(|(_, t)| t).chain(at);
+            let worst = all.map(|t| (t - truth) / 1_000).max_by_key(|t| t.abs());
+            let op = e["op"].as_str().unwrap_or_default().to_string();
+            out.push((road.to_string(), op, worst.unwrap_or_default()));
+        };
+        if req.path.starts_with("/sync/replay") {
+            said("own", &req.json(), None);
+        } else if req.path.starts_with("/sync/hub") {
+            let push: madar_hub::cloud::HubPush = serde_json::from_value(req.json()).unwrap();
+            for act in push.ops.iter().filter_map(|op| HubAct::of(&op.body)) {
+                said("hub", &act.envelope, Some(act.at_ms));
+            }
+        }
+    }
+    out
+}
+
+/// The hub is switched off while the app lives on, in every way there is, with
+/// work in its log that was done under a wrong clock: whichever road goes
+/// first, the server never gets a time the till knows to be wrong, and nothing
+/// waits for a word that nobody will say.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_road_says_a_time_the_till_knows_to_be_wrong() {
+    let mut wrong = Vec::new();
+    for behind in [-2 * HOUR, 2 * HOUR] {
+        for how in [
+            "off",
+            "off half an hour",
+            "off and on",
+            "in a pass",
+            "in a pass, on",
+        ] {
+            let web = Arc::new(Web::default());
+            let stub = web_server(&web).await;
+            let a = shop(&stub, 1).await.remove(0);
+            pass(&[&a], 25).await;
+            a.api.forget_clock();
+            web.behind.store(behind, Relaxed);
+            web.down.store(true, Relaxed);
+            stub.seen.lock().unwrap().clear();
+            a_days_work(&a).await;
+            pass(&[&a], 2).await;
+            stub.seen.lock().unwrap().clear();
+            let key = || Some(a.hub_own().unwrap().key().unwrap().public());
+            let mut going = None;
+            if how.starts_with("in a pass") {
+                web.slow.store(true, Relaxed);
+                web.down.store(false, Relaxed);
+                a.store.clear_network_backoff().unwrap();
+                let (b, w) = (a.clone(), web.clone());
+                going = Some(tokio::spawn(async move {
+                    for _ in 0..90 {
+                        pass(&[&b], 1).await;
+                        b.store.clear_network_backoff().unwrap();
+                        let _ = b.drain_outbox().await;
+                        if !w.slow.load(Relaxed) {
+                            break;
+                        }
+                    }
+                }));
+                // Until it waits for an answer.
+                for _ in 0..1_000 {
+                    if !web.slow.load(Relaxed) {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                assert!(!web.slow.load(Relaxed), "{behind} {how}: nothing asked");
+            }
+            bundle(&a, Some(list(50, false, &[(&a, key())]))).await;
+            assert!(a.hub_running().is_none());
+            if let Some(going) = going {
+                going.await.unwrap();
+            }
+            if how == "off half an hour" {
+                let kept = a.store.kv_get(crate::hub_send::K_AFTER).unwrap().unwrap();
+                let mut since: Value = serde_json::from_str(&kept).unwrap();
+                since["since_ms"] = json!(since["since_ms"].as_i64().unwrap() - 1_800_000);
+                let key = crate::hub_send::K_AFTER;
+                a.store.kv_put(key, &since.to_string()).unwrap();
+            }
+            web.down.store(false, Relaxed);
+            for _ in 0..8 {
+                a.store.clear_network_backoff().unwrap();
+                let _ = a.drain_outbox().await;
+            }
+            if how.ends_with("on") {
+                bundle(&a, Some(list(51, true, &[(&a, key())]))).await;
+                a.hub_run_ensure();
+                pass(&[&a], 30).await;
+                send(&[&a], 8).await;
+            }
+            let truth = madar_time::OffsetDateTime::now_utc().unix_millis() + behind * 1_000;
+            let said = roads(&stub, truth);
+            let left = waiting(&a);
+            let held = a.hub_running().map_or(0, |h| {
+                h.with(|r| {
+                    let saved = r.node().saved();
+                    let acts = saved
+                        .ledger
+                        .ops()
+                        .filter(|op| HubAct::of(&op.body).is_some());
+                    acts.filter(|op| !saved.cloud_confirmed.contains_key(&op.id()))
+                        .count()
+                })
+            });
+            let off = said.iter().any(|(_, _, off)| off.abs() > 120);
+            if off || !left.is_empty() || held > 0 || said.len() < 4 {
+                wrong.push(format!(
+                    "{behind} {how}: {said:?} left {left:?} held {held}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The app on `db`, started.
+async fn started(stub: &Stub, db: &str) -> Arc<MadarCore> {
+    let c = crate::testkit::online_core(&stub.base, db).await;
+    c.set_manual_scheduling(true);
+    c.set_device_branch(crate::testkit::BRANCH.into(), Some("Garden".into()))
+        .unwrap();
+    c
+}
+
+/// A branch with no hub: a day's work with no internet and the clock `behind`,
+/// then the app is ended and started again.
+async fn worked_and_restarted(web: &Arc<Web>, stub: &Stub, behind: i64) -> Arc<MadarCore> {
+    let file = std::env::temp_dir().join(format!("clock-{}.db", uuid::Uuid::new_v4()));
+    let db = file.to_string_lossy().to_string();
+    web.behind.store(behind, Relaxed);
+    web.down.store(true, Relaxed);
+    let a = started(stub, &db).await;
+    crate::offline_b_tests::seed_methods(&a);
+    a_days_work(&a).await;
+    drop(a);
+    let a = started(stub, &db).await;
+    stub.seen.lock().unwrap().clear();
+    a
+}
+
+async fn passes(a: &MadarCore) {
+    for _ in 0..8 {
+        a.store.clear_network_backoff().unwrap();
+        let _ = a.drain_outbox().await;
+    }
+}
+
+const WORK: [&str; 4] = ["open_till", "create_order", "cash_movement", "close_till"];
+
+/// The acts the server took, in their order, and how far off the worst moment of
+/// them is.
+fn took(stub: &Stub, web: &Web) -> (Vec<String>, i64) {
+    let truth =
+        madar_time::OffsetDateTime::now_utc().unix_millis() + web.behind.load(Relaxed) * 1_000;
+    let all = roads(stub, truth);
+    let off = all.iter().map(|(_, _, off)| off.abs()).max();
+    (
+        all.into_iter().map(|(_, op, _)| op).collect(),
+        off.unwrap_or(0),
+    )
+}
+
+/// The till's clock is wrong and nobody has said the time since it started: it
+/// asks before its first row goes, so nothing is refused, nobody presses Retry,
+/// and no act is in the books at a wrong time.
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_hub_the_first_row_knows_the_time() {
+    let mut wrong = Vec::new();
+    for behind in [-2 * HOUR, 2 * HOUR] {
+        for passes_offline in [0, 2] {
+            let web = Arc::new(Web::default());
+            let stub = web_server(&web).await;
+            let a = worked_and_restarted(&web, &stub, behind).await;
+            for _ in 0..passes_offline {
+                let _ = a.drain_outbox().await;
+            }
+            stub.seen.lock().unwrap().clear();
+            web.down.store(false, Relaxed);
+            passes(&a).await;
+            let (acts, off) = took(&stub, &web);
+            if acts != WORK || off > 120 || !waiting(&a).is_empty() {
+                wrong.push(format!("{behind} {passes_offline}: {acts:?} {off} s off"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The server does not say the time, for good: not at all, or never in time. The
+/// rows go as they did, and no pass waits for long.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_time_is_no_reason_to_keep_a_row() {
+    for mute in [1, 2] {
+        let web = Arc::new(Web::default());
+        let stub = web_server(&web).await;
+        let a = worked_and_restarted(&web, &stub, 0).await;
+        web.mute.store(mute, Relaxed);
+        web.down.store(false, Relaxed);
+        for _ in 0..4 {
+            a.store.clear_network_backoff().unwrap();
+            let began = std::time::Instant::now();
+            let _ = a.drain_outbox().await;
+            assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+        }
+        assert_eq!(took(&stub, &web).0, WORK, "{mute}");
+        assert!(waiting(&a).is_empty(), "{mute}");
+    }
+}
+
+/// An app before this one sent the opening with a time ahead of the server's: it
+/// was refused, and holds the rest. Pressed Retry on this one, all of it goes.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_opening_refused_before_the_update_goes_on_retry() {
+    let web = Arc::new(Web::default());
+    let stub = web_server(&web).await;
+    let a = worked_and_restarted(&web, &stub, -2 * HOUR).await;
+    let rows = a.store.list_active().unwrap();
+    let open = rows.iter().find(|r| r.op_type == "open_till").unwrap();
+    a.store
+        .mark_dead(open.seq, "opened_at is too far in the future")
+        .unwrap();
+    web.down.store(false, Relaxed);
+    passes(&a).await;
+    assert_eq!(took(&stub, &web).0.len(), 0, "the rest waits for it");
+    a.retry_outbox().await.unwrap();
+    passes(&a).await;
+    let (acts, off) = took(&stub, &web);
+    assert_eq!(acts, WORK);
+    assert!(off < 120, "{off}");
+    assert!(waiting(&a).is_empty());
+}
+
+// ── The timer ───────────────────────────────────────────────────────────────
+
+fn ticked(c: &MadarCore) -> u32 {
+    c.hub.running.ticks[0].load(Relaxed)
+}
+
+/// Whether time moves on `c` by itself, within `seconds`.
+async fn time_moves(c: &MadarCore, seconds: u64) -> bool {
+    let (was, until) = (ticked(c), std::time::Instant::now());
+    while until.elapsed().as_secs() < seconds {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if ticked(c) > was + 2 {
+            return true;
+        }
+    }
+    false
+}
+
+/// A fault in one tick of the hub's timer: it goes on by itself, not at once
+/// again and again, and it can be read what happened.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hubs_timer_goes_on_after_a_panic() {
+    let stub = server(Arc::default()).await;
+    let a = shop(&stub, 1).await.remove(0);
+    a.set_manual_scheduling(false);
+    let key = || Some(a.hub_own().unwrap().key().unwrap().public());
+    bundle(&a, Some(list(50, false, &[(&a, key())]))).await;
+    bundle(&a, Some(list(51, true, &[(&a, key())]))).await;
+    a.hub_run_ensure();
+    assert!(time_moves(&a, 20).await, "off and on");
+    a.hub.running.ticks[1].store(2, Relaxed);
+    let until = std::time::Instant::now();
+    while a.hub.running.ticks[1].load(Relaxed) > 0 && until.elapsed().as_secs() < 30 {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let second = until.elapsed();
+    assert!(second.as_millis() >= 1_000, "not at once again: {second:?}");
+    assert!(time_moves(&a, 30).await, "it goes on");
+    let lines = a.recent_logs();
+    let said = lines.iter().filter(|d| d.message.contains("a tick fails"));
+    assert_eq!(said.count(), 2);
+    // Switched off and on, time moves too.
+    bundle(&a, Some(list(52, false, &[(&a, key())]))).await;
+    assert!(a.hub_running().is_none());
+    bundle(&a, Some(list(53, true, &[(&a, key())]))).await;
+    a.hub_run_ensure();
+    assert!(time_moves(&a, 20).await, "off and on after it");
+}
+
+/// The hub's timer went with the runtime it ran on, or the hub was started
+/// where there is none: the next pass over the queue gives it one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hub_whose_timer_is_gone_gets_another() {
+    let stub = server(Arc::default()).await;
+    let a = shop(&stub, 1).await.remove(0);
+    a.set_manual_scheduling(false);
+    let c = a.clone();
+    std::thread::spawn(move || {
+        let other = tokio::runtime::Runtime::new().unwrap();
+        other.block_on(async { c.hub_run_ensure() });
+    })
+    .join()
+    .unwrap();
+    assert!(!time_moves(&a, 2).await);
+    let _ = a.drain_outbox().await;
+    assert!(time_moves(&a, 20).await);
 }

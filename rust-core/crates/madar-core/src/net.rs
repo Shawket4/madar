@@ -198,6 +198,8 @@ impl ApiClient {
         use std::sync::atomic::Ordering::Relaxed;
         let taken = clamp_skew(skew);
         if taken == skew {
+            // Before it is called sure: another thread may write with it at once.
+            self.clock_skew.store(taken, Relaxed);
             self.clock_heard.store(clock_origin_ms(), Relaxed);
             self.clock_told.store(false, Relaxed);
         } else if self.clock_told.load(Relaxed) && self.clock_is_sure() {

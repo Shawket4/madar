@@ -584,7 +584,7 @@ class _StuckItem extends ConsumerWidget {
     final ok = await showMadarConfirm(
       context,
       title: bridge.tr(key: 'sync.discard_title'),
-      body: bridge.tr(key: 'sync.discard_body'),
+      body: bridge.discardQuestion(id: item.id),
       confirmLabel: bridge.tr(key: 'sync.discard'),
       cancelLabel: bridge.tr(key: 'common.cancel'),
     );
@@ -597,7 +597,7 @@ class _StuckItem extends ConsumerWidget {
       approval = await askManagerWith(
         context,
         reason: decision.reason,
-        approve: (pin) => 
+        approve: (pin) =>
             bridge.approveDiscard(id: item.id, approverPin: pin),
       );
       if (approval == null) return;

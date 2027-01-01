@@ -493,6 +493,37 @@ pub(crate) fn write_moves(tx: &Connection, rows: &[Value]) -> CoreResult<()> {
     Ok(())
 }
 
+/// The cash of a payment for a bill this till was paid for already (`row`: the
+/// bill's sale as this payment would make it), as the server books it: into the
+/// drawer, by the payment's own id. `None`: no cash.
+pub(crate) fn extra_cash(row: &Value, payment: &str, locale: &str) -> Option<Value> {
+    let legs = row["payment_legs"].as_array()?;
+    let cash = legs.iter().filter(|l| l["is_cash"] == true);
+    let mut amount: i64 = cash.filter_map(|l| l["amount"].as_i64()).sum();
+    if row["tip_is_cash"] == true {
+        amount += row["tip_amount"].as_i64().unwrap_or(0);
+    }
+    let bill = s(row, "order_ref").unwrap_or("-");
+    let note = crate::i18n::tr(locale, "till.paid_twice").replace("{bill}", bill);
+    (amount > 0).then(|| {
+        json!({
+            "id": payment, "client_ref": payment, "till_id": row["till_id"], "amount": amount,
+            "kind": "pay_in", "note": note, "moved_by_name": row["teller_name"],
+            "created_at": row["created_at"],
+        })
+    })
+}
+
+/// That payment will never be sent: its cash goes with it.
+pub(crate) fn extra_cash_gone(tx: &Connection, payload: &str) -> CoreResult<bool> {
+    let payload: Value = serde_json::from_str(payload)?;
+    let Some(payment) = payload["payment_id"].as_str() else {
+        return Ok(false);
+    };
+    let sql = "DELETE FROM ledger_cash WHERE ckey=?1 AND origin='local' AND acked=0";
+    Ok(tx.execute(sql, [payment])? > 0)
+}
+
 /// A void that will never be sent moved no money between drawers: its two rows
 /// go with it. Those the server has stay.
 pub(crate) fn void_moves_gone(tx: &Connection, payload: &str) -> CoreResult<bool> {

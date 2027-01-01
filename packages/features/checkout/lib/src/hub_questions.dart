@@ -74,6 +74,23 @@ Future<void> _askHubQuestions(BuildContext context, WidgetRef ref) async {
     }
     ref.read(shellProvider.notifier).refresh();
     ref.read(drawerTickProvider.notifier).bump();
+    // Nothing was given, and the bill was charged again meanwhile: the guest
+    // paid twice, and whoever stands here can give it back now.
+    final over = gave ? null : bridge.hubSaleWarning(orderId: q.orderId);
+    if (over == null || !context.mounted) continue;
+    await showMadarModal<void>(
+      context,
+      dismissible: false,
+      builder: (sheet) => MadarModalBody(
+        key: const ValueKey('hub.paid_too_much'),
+        title: bridge.trChecked('hub.paid_too_much_title'),
+        body: over,
+        primary: MadarModalAction(
+          bridge.trChecked('bill.seen'),
+          () => Navigator.of(sheet).maybePop(),
+        ),
+      ),
+    );
   }
 }
 
