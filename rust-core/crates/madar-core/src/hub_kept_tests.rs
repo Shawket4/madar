@@ -114,6 +114,25 @@ async fn a_void_the_owner_has_is_not_given_back_again() {
     }
 }
 
+/// The server has the bill and no payment of it, so it sends it down open.
+fn sent_down_open(core: &MadarCore, bill: &str) {
+    let round = core.hub_running().unwrap().with(|r| {
+        let key = madar_hub::BillId::new(bill);
+        let bill = r.node().state().bill(&key).unwrap();
+        bill.rounds.first().unwrap().to_string()
+    });
+    let theirs = json!({ "id": bill, "client_key": bill, "branch_id": crate::testkit::BRANCH,
+        "status": "open", "subtotal": 5_000, "opened_at": "2026-12-29T01:00:00Z",
+        "opened_by": crate::testkit::TELLER,
+        "rounds": [{ "id": round, "number": 1, "client_key": round,
+                     "fired_at": "2026-12-29T01:00:00Z" }],
+        "items": [{ "id": uuid::Uuid::from_u128(1), "line": { "name": "Latte", "qty": 1 },
+                    "round_number": 1, "round_fired_at": "2026-12-29T01:00:00Z", "line_no": 0,
+                    "line_total": 5_000, "voided": false }] });
+    crate::hub_ask_tests::row(core, "open_ticket", bill, &theirs);
+    core.hub_read_feed();
+}
+
 /// The same of a payment.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_payment_the_owner_has_is_not_taken_again() {
@@ -124,14 +143,6 @@ async fn a_payment_the_owner_has_is_not_taken_again() {
     pass(&[a], 25).await;
     let t = open_till(a).await;
     let bill = fire(a, 5_000).await;
-    let round = {
-        let hub = a.hub_running().unwrap();
-        hub.with(|r| {
-            let key = madar_hub::BillId::new(&*bill);
-            let bill = r.node().state().bill(&key).unwrap();
-            bill.rounds.first().unwrap().to_string()
-        })
-    };
     let before = cash(a).await;
     charge(a, &bill, &t).await.unwrap();
     refuses
@@ -158,17 +169,7 @@ async fn a_payment_the_owner_has_is_not_taken_again() {
     assert_eq!(told(a)["hub_ops"], json!([format!("note:act:{act}")]));
     assert!(!a.is_paid(&bill).unwrap(), "it never happened");
     assert_eq!(cash(a).await, before);
-    // The server has the bill and no payment of it, so it sends it down open.
-    let theirs = json!({ "id": bill, "client_key": bill, "branch_id": crate::testkit::BRANCH,
-        "status": "open", "subtotal": 5_000, "opened_at": "2026-12-29T01:00:00Z",
-        "opened_by": crate::testkit::TELLER,
-        "rounds": [{ "id": round, "number": 1, "client_key": round,
-                     "fired_at": "2026-12-29T01:00:00Z" }],
-        "items": [{ "id": uuid::Uuid::from_u128(1), "line": { "name": "Latte", "qty": 1 },
-                    "round_number": 1, "round_fired_at": "2026-12-29T01:00:00Z", "line_no": 0,
-                    "line_total": 5_000, "voided": false }] });
-    crate::hub_ask_tests::row(a, "open_ticket", &bill, &theirs);
-    a.hub_read_feed();
+    sent_down_open(a, &bill);
     // The guest pays now, and once. The latte is 50.00, and the shop's settings
     // (`testkit`) put 14 % tax on top, 7.00: 57.00.
     refuses.lock().unwrap().clear();
@@ -994,79 +995,111 @@ async fn a_void_thrown_away_while_the_hub_was_off_can_be_done_again() {
 /// A manager says that the card machine of a dead till took a payment, and the
 /// server does not book it. Whoever may only throw records away can't take his
 /// word back; one who may give it can, with the same press. Then the bill is
-/// charged again, as another payment, and the server has that one alone.
+/// charged again, as another payment, and the server has that one alone. Was
+/// the dead till the main device too, its successor marked the bill, and who
+/// charges it next is asked once to look at the card machine, as ever.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_managers_word_is_taken_back_and_the_bill_charged_again() {
-    let refuses = Refuses::default();
-    let stub = shop_server(&refuses).await;
-    let shop = shop(&stub, 2).await;
-    let (a, b) = (&*shop[0], &*shop[1]);
-    pass(&[a, b], 25).await;
-    let t = open_till(a).await;
-    let bill = fire(a, 5_000).await;
-    charge(a, &bill, &t).await.unwrap();
-    a.hub_card_started(bill.clone()).unwrap();
-    pass(&[a, b], 2).await;
-    a.hub_links_stop();
-    a.hub_run_drop();
-    pass(&[b], 60).await;
-    b.hub.running.stop_reading_people();
-    let mut people = b.hub_people();
-    let who = people
-        .people
-        .get_mut(&madar_hub::PersonId::new(crate::testkit::TELLER))
-        .unwrap();
-    who.may.insert(madar_hub::Act::ResolvePayment);
-    people.version += 1;
-    let hub = b.hub_running().unwrap();
-    hub.with(|r| r.set_people(people));
-    refuses
-        .lock()
-        .unwrap()
-        .extend([("settle_open_ticket", KEPT)]);
-    b.hub_resolve_payment(bill.clone(), CARD.into(), Some("0042".into()), None)
-        .await
-        .unwrap();
-    send(&[b], 6).await;
-    let row = dead(b).pop().expect("the manager hears of it");
-    let paid = || {
-        hub.with(|r| {
-            let state = r.node().state();
-            let b = state.bill(&madar_hub::BillId::new(&*bill)).unwrap();
-            (b.paid > 0, b.payments.len(), b.flags.len())
-        })
-    };
-    assert_eq!(paid(), (true, 1, 0));
-    let asks = b.discard_question(row.id.clone());
-    assert!(asks.contains("unpaid again on every till"), "{asks}");
-    assert!(asks.contains("card machine shows no payment. This can't be undone here"));
-    let words = row.last_error.clone().unwrap();
-    assert!(
-        words.contains("Only this till can take that back"),
-        "{words}"
-    );
-    let alone = b.discard_asked(row.id.clone(), None).await;
-    assert_eq!(refusal(alone.map(|_| ())).0, "DISCARD_NEEDS_MANAGER");
+    for of_the_main_device in [true, false] {
+        let refuses = Refuses::default();
+        let stub = shop_server(&refuses).await;
+        let shop = shop(&stub, 2).await;
+        pass(&[&shop[0], &shop[1]], 25).await;
+        let main = shop
+            .iter()
+            .position(|c| c.hub_running().unwrap().with(|r| r.node().is_hub()))
+            .unwrap();
+        let first = if of_the_main_device { main } else { 1 - main };
+        let (a, b) = (&*shop[first], &*shop[1 - first]);
+        let may_vouch = |c: &MadarCore| {
+            c.hub.running.stop_reading_people();
+            let mut people = c.hub_people();
+            let who = madar_hub::PersonId::new(crate::testkit::TELLER);
+            let who = people.people.get_mut(&who).unwrap();
+            who.may.insert(madar_hub::Act::ResolvePayment);
+            people.version += 1;
+            c.hub_running().unwrap().with(|r| r.set_people(people));
+        };
+        let t = open_till(a).await;
+        let bill = fire(a, 5_000).await;
+        charge(a, &bill, &t).await.unwrap();
+        a.hub_card_started(bill.clone()).unwrap();
+        pass(&[a, b], 2).await;
+        // The till is there: it says itself what became of the money.
+        may_vouch(&shop[main]);
+        let vouch = || b.hub_resolve_payment(bill.clone(), CARD.into(), Some("0042".into()), None);
+        let here = refusal(vouch().await.map(|_| ()));
+        assert_eq!(here.0, "HUB_DEVICE_HERE", "{}", here.1);
+        a.hub_links_stop();
+        a.hub_run_drop();
+        pass(&[b], 60).await;
+        may_vouch(b);
+        refuses
+            .lock()
+            .unwrap()
+            .extend([("settle_open_ticket", KEPT)]);
+        vouch().await.unwrap();
+        send(&[b], 6).await;
+        let row = dead(b).pop().expect("the manager hears of it");
+        let seen = || {
+            b.hub_running().unwrap().with(|r| {
+                let state = r.node().state();
+                let b = state.bill(&madar_hub::BillId::new(&*bill)).unwrap();
+                let flags: Vec<_> = b.flags.iter().cloned().collect();
+                (b.paid > 0, b.payments.len(), flags)
+            })
+        };
+        assert_eq!(seen(), (true, 1, vec![]));
+        let asks = b.discard_question(row.id.clone());
+        assert!(asks.contains("unpaid again on every till"), "{asks}");
+        assert!(asks.contains("card machine shows no payment. This can't be undone here"));
+        let words = row.last_error.clone().unwrap();
+        assert!(
+            words.contains("Only this till can take that back"),
+            "{words}"
+        );
+        let alone = b.discard_asked(row.id.clone(), None).await;
+        assert_eq!(refusal(alone.map(|_| ())).0, "DISCARD_NEEDS_MANAGER");
+        let only_records = Some(approval("approvals.review"));
+        let no = b.discard_asked(row.id.clone(), only_records).await;
+        assert_eq!(refusal(no.map(|_| ())).0, "DISCARD_NEEDS_MANAGER");
+        assert_eq!((seen(), dead(b).len()), ((true, 1, vec![]), 1));
+        let by = Some(approval("till.force_close"));
+        assert!(b.discard_asked(row.id, by).await.unwrap());
+        let device = madar_hub::DeviceId::new(a.lan_device_id().to_lowercase());
+        let look = madar_hub::Flag::CheckFirst { device };
+        let flags = if of_the_main_device {
+            vec![look]
+        } else {
+            vec![]
+        };
+        assert_eq!(seen(), (false, 0, flags));
+        let kept = of(&stub, "settle_open_ticket").remove(0);
+        let names = told(b)["hub_ops"].clone();
+        assert_eq!(names, json!([format!("note:act:{}", kept.act)]));
 
-    let only_records = Some(approval("approvals.review"));
-    let no = b.discard_asked(row.id.clone(), only_records).await;
-    assert_eq!(refusal(no.map(|_| ())).0, "DISCARD_NEEDS_MANAGER");
-    assert_eq!((paid(), dead(b).len()), ((true, 1, 0), 1));
-    let by = Some(approval("till.force_close"));
-    assert!(b.discard_asked(row.id, by).await.unwrap());
-    assert_eq!(paid(), (false, 0, 0));
-    let first = of(&stub, "settle_open_ticket").remove(0);
-    let names = told(b)["hub_ops"].clone();
-    assert_eq!(names, json!([format!("note:act:{}", first.act)]));
-
-    refuses.lock().unwrap().clear();
-    charge(b, &bill, &t).await.unwrap();
-    settle(b, &bill, &t, CASH).await.unwrap();
-    send(&[b], 6).await;
-    assert_eq!(paid(), (true, 1, 0));
-    let sent = of(&stub, "settle_open_ticket");
-    assert_eq!(sent.len(), 2, "one refused, one booked");
-    assert_ne!(sent[1].act, first.act);
-    assert_ne!(sent[1].envelope["payment_id"], first.envelope["payment_id"]);
-    assert!(charge(b, &bill, &t).await.is_err(), "once");
+        refuses.lock().unwrap().clear();
+        sent_down_open(b, &bill);
+        if of_the_main_device {
+            let first = refusal(charge(b, &bill, &t).await);
+            assert_eq!(first.0, "HUB_CHECK_FIRST");
+            assert!(first.1.contains("may have taken payment"), "{}", first.1);
+            assert_eq!(crate::hub_run_tests::state(b, &bill), "check_first");
+            b.hub_charge(bill.clone(), t.clone(), vec![], None, None, false, true)
+                .await
+                .unwrap();
+        } else {
+            charge(b, &bill, &t).await.unwrap();
+        }
+        settle(b, &bill, &t, CASH).await.unwrap();
+        send(&[b], 6).await;
+        assert_eq!(seen(), (true, 1, vec![]));
+        let sent = of(&stub, "settle_open_ticket");
+        assert_eq!(sent.len(), 2, "one refused, one booked");
+        // In no order: the other one is another act, of another payment.
+        let other: Vec<_> = sent.iter().filter(|s| s.act != kept.act).collect();
+        assert_eq!(other.len(), 1);
+        assert_ne!(other[0].envelope["payment_id"], kept.envelope["payment_id"]);
+        assert!(charge(b, &bill, &t).await.is_err(), "once");
+    }
 }
