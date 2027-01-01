@@ -507,7 +507,11 @@ fn discard_amount(op_type: &str, payload: &str) -> Option<i64> {
     let path: &[&str] = match op.as_str() {
         "create_order" | "settle_open_ticket" => &["request", "total_amount"],
         "refund_order" | "cash_movement" => &["request", "amount"],
-        "void_order" => &["amount"],
+        // Queued beside the request; a relayed copy has it inside.
+        "void_order" => {
+            let inside = || v["request"]["amount"].as_i64();
+            return v["amount"].as_i64().or_else(inside);
+        }
         "open_till" | "open_shift" => &["request", "opening_cash"],
         "close_till" | "close_shift" => &["request", "closing_cash_declared"],
         op if giveback::NEW_ACTS.contains(&op) => return giveback::handed_of(&v),
@@ -10194,9 +10198,6 @@ impl MadarCore {
         };
         let op = discard_op_of(&i.op_type, &i.payload);
         let amount = match op.as_str() {
-            // Queued beside the request; a relayed copy has it inside.
-            "void_order" => (payload["amount"].as_i64())
-                .or_else(|| payload["request"]["amount"].as_i64()),
             // Cash out is below zero, whichever act took it.
             giveback::PAY_OUT => discard_amount(&i.op_type, &i.payload).map(|minor| -minor),
             _ => discard_amount(&i.op_type, &i.payload),
@@ -10349,6 +10350,33 @@ impl MadarCore {
         discard_is_money(&dead.op_type, &dead.payload)
             || self.owner_has(&dead.id).unwrap_or(true)
             || dead.op_type == "void_order" && self.hub_log_has(dead)
+            || self.voids_money(dead)
+    }
+
+    /// `dead` voids all of a paid sale: the guest may have the money already. Not
+    /// when there is none in it, nor while the sale itself never left this till.
+    fn voids_money(&self, dead: &store::OutboxItem) -> bool {
+        if discard_op_of(&dead.op_type, &dead.payload) != "void_order" {
+            return false;
+        }
+        let unsent = self.voided_sale(dead).map(|sale| self.sale_unsent(&sale));
+        self.thrown_amount(dead) != Some(0) && !matches!(unsent, Some(Ok(Some(_))))
+    }
+
+    /// The sale a void is of, by the key its row has here.
+    fn voided_sale(&self, dead: &store::OutboxItem) -> Option<String> {
+        let payload: serde_json::Value = serde_json::from_str(&dead.payload).ok()?;
+        ledger::s(&payload, "order_id").map(|id| self.sale_key(id))
+    }
+
+    /// [`discard_amount`]; a void that names none (queued by 0.32.0) is of all
+    /// the sale's money.
+    fn thrown_amount(&self, dead: &store::OutboxItem) -> Option<i64> {
+        discard_amount(&dead.op_type, &dead.payload).or_else(|| {
+            let void = discard_op_of(&dead.op_type, &dead.payload) == "void_order";
+            let sale = void.then(|| self.voided_sale(dead)).flatten()?;
+            self.whole_void_amount(&sale).ok().flatten()
+        })
     }
 
     /// Whoever is signed in may throw away the money of row `id`, or `approval` is
@@ -10422,7 +10450,7 @@ impl MadarCore {
                 "id": id,
                 "op_type": dead.op_type,
                 "capability": till_review::capability_for_op(&dead.op_type, &dead.payload),
-                "amount_minor": discard_amount(&dead.op_type, &dead.payload),
+                "amount_minor": self.thrown_amount(dead),
                 "last_error": dead.last_error,
                 "envelope": envelope,
                 "till_id": dead.till_id.clone().filter(|t| uuid::Uuid::parse_str(t).is_ok()),

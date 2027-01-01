@@ -550,6 +550,88 @@ async fn an_item_of_a_sale_not_sent_yet_is_voided_behind_it() {
     assert_eq!(r.voids_issued_minor, sale.total_minor);
 }
 
+/// The void of a whole paid sale is the guest's money, as one of its items is:
+/// thrown away only by who may, or with their word, and the owner is told. Free
+/// as before when no money is in it, or when the sale never left this till.
+#[tokio::test]
+async fn a_refused_void_of_a_paid_sale_is_not_thrown_away_alone() {
+    let dead = |core: &MadarCore, change: &dyn Fn(&mut Value)| {
+        let all = core.store.list_active().unwrap();
+        let row = all.into_iter().find(|i| i.op_type == "void_order").unwrap();
+        let mut payload: Value = serde_json::from_str(&row.payload).unwrap();
+        change(&mut payload);
+        core.store
+            .with_conn(|c| {
+                Ok(c.execute("UPDATE outbox SET payload=?1 WHERE seq=?2", (payload.to_string(), row.seq))?)
+            })
+            .unwrap();
+        core.store.mark_dead(row.seq, "refused").unwrap();
+        row.id
+    };
+    let drop = |m: &mut Value| {
+        for k in ["amount", "void_id"] {
+            m.as_object_mut().unwrap().remove(k);
+        }
+    };
+    // A void queued by 0.32.0 names no money: it is the sale's.
+    for change in [&(|_: &mut Value| ()) as &dyn Fn(&mut Value), &drop] {
+        let (core, till) = till("http://127.0.0.1:1").await;
+        crate::trust_tests::sign_in(&core, testkit::TELLER, &["orders.create", "orders.void"]);
+        paid(&core, &till, &[("Cash", 10_000)], 0);
+        core.void_order(SALE.into(), "mistake".into(), None, true).await.unwrap();
+        let id = dead(&core, change);
+        assert_eq!(core.decide_discard(id.clone()).outcome, "needs_approval");
+        assert!(core.discard_outbox_item(id.clone(), None).is_err());
+        assert!(queued(&core, "record_discard").is_empty());
+        // Nobody there who may: it stays, and can be sent again as before.
+        assert_eq!(core.store.requeue_dead().unwrap(), 1);
+        assert_eq!(queued(&core, "void_order").len(), 1);
+        dead(&core, &|_| ());
+        assert_eq!(core.till_report().await.unwrap().expected_cash_minor, 50_000);
+        let word = Some(crate::trust_tests::approval("approvals.review"));
+        assert!(core.discard_outbox_item(id, word).unwrap());
+        let told = queued(&core, "record_discard");
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0]["request"]["op_type"], "void_order");
+        assert_eq!(told[0]["request"]["amount_minor"], 10_000);
+        assert!(!told[0]["approval"].is_null());
+        assert_eq!(core.till_report().await.unwrap().expected_cash_minor, 60_000);
+    }
+    // Who may throw money away is not asked; the owner hears of it all the same.
+    let (core, till_id) = till("http://127.0.0.1:1").await;
+    crate::trust_tests::sign_in(&core, testkit::TELLER, &["orders.void", "approvals.review"]);
+    paid(&core, &till_id, &[("Cash", 10_000)], 0);
+    core.void_order(SALE.into(), "mistake".into(), None, true).await.unwrap();
+    let id = dead(&core, &|_| ());
+    assert_eq!(core.decide_discard(id.clone()).outcome, "allow");
+    assert!(core.discard_outbox_item(id, None).unwrap());
+    assert_eq!(queued(&core, "record_discard").len(), 1);
+    // No money in it; and a sale the server never had.
+    for free in [true, false] {
+        let (core, till) = till("http://127.0.0.1:1").await;
+        crate::trust_tests::sign_in(&core, testkit::TELLER, &["orders.create", "orders.void"]);
+        let sale = if free {
+            paid(&core, &till, &[("Cash", 10_000)], 0);
+            SALE.into()
+        } else {
+            ring(&core, 5_000, CASH, 10_000).await.local_order_id
+        };
+        core.void_order(sale, "mistake".into(), None, true).await.unwrap();
+        let id = dead(&core, &|m| {
+            if free {
+                m["amount"] = json!(0);
+            }
+        });
+        assert_eq!(core.decide_discard(id.clone()).outcome, "allow", "{free}");
+        assert!(core.discard_outbox_item(id, None).unwrap());
+        assert!(queued(&core, "record_discard").is_empty());
+    }
+    // A relayed void has its money inside the request.
+    let relayed = json!({ "op": "void_order", "order_id": SALE, "request": { "amount": 10_000 } });
+    let amount = crate::discard_amount("lan_mirror", &relayed.to_string());
+    assert_eq!(amount, Some(10_000));
+}
+
 // ── a refund by several ways ────────────────────────────────────────────────
 
 /// Two ways are one refund; one way is the refund a till always sent.
