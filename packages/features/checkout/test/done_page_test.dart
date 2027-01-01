@@ -101,9 +101,13 @@ class _Fake implements MadarBridge {
   }
 }
 
-ReceiptView _receipt({required bool queued, int? number}) => ReceiptView(
+ReceiptView _receipt({
+  required bool queued,
+  int? number,
+  List<ReceiptPaymentView> payments = const [],
+}) => ReceiptView(
   deals: const [],
-  payments: const [],
+  payments: payments,
   localOrderId: '8f2a4c1e-queued',
   orderNumber: number,
   isVoided: false,
@@ -145,6 +149,28 @@ ChargeOutcome _counter({PrintState print = PrintState.printed}) =>
       loyaltyOffered: true,
       printState: print,
     );
+
+/// A counter sale paid two ways: the receipt is headed by the largest part.
+ChargeOutcome _split() => ChargeOutcome(
+  target: const ChargeTarget.cart(),
+  queued: false,
+  amountMinor: 17500,
+  methodLabel: 'Cash',
+  isCash: false,
+  currency: 'EGP',
+  createdAt: '2026-09-10T19:45:00Z',
+  receipt: _receipt(
+    queued: false,
+    number: 1044,
+    payments: const [
+      ReceiptPaymentView(label: 'Digital Wallet', amountMinor: 7500),
+      ReceiptPaymentView(label: 'Cash', amountMinor: 10000),
+    ],
+  ),
+  orderId: 'o-1044',
+  orderNumber: 1044,
+  printState: PrintState.printed,
+);
 
 const _mona = CustomerView(
   id: 'c-mona',
@@ -415,6 +441,19 @@ void main() {
         expect(await pending, DoneCardResult.notYet);
         expect(_page, findsNothing);
         expect(_menu, findsOneWidget);
+      });
+
+      testWidgets('a sale paid two ways names both', (tester) async {
+        await _mount(tester, bridge: _Fake(rtl: ar));
+        final pending = showDonePage(_hostContext(tester), _split());
+        await _settle(tester);
+        expect(
+          _inPage(find.textContaining('Digital Wallet + Cash')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('done-new-sale')));
+        await _settle(tester);
+        await pending;
       });
 
       testWidgets('a table sale asks "T5 cleared?"; Cleared clears it and '

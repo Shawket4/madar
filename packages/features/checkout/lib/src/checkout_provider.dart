@@ -1800,8 +1800,12 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // a reprint from history, not a failed charge.
       receipt = await _quiet(() => bridge.orderReceiptView(orderId: orderId));
     }
-    // With no receipt to read, the card says the method the sale is booked
-    // against: a split's largest leg, as a receipt does.
+    // With no receipt to read, the card names the ways picked here.
+    final ways = {for (final m in s.paymentMethods) m.id: m.name};
+    final split = [
+      if (s.splitMode)
+        for (final leg in s.splitLegs) ?ways[leg.paymentMethodId],
+    ];
     final booked = s.paymentMethods.where((m) => m.id == method).firstOrNull;
     return ChargeOutcome(
       target: s.target!,
@@ -1809,7 +1813,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       amountMinor: receipt == null
           ? s.chargeTotalMinor
           : receipt.totalMinor + receipt.tipMinor,
-      methodLabel: receipt?.paymentLabel ?? (booked?.name ?? ''),
+      methodLabel:
+          receipt?.paymentLabel ??
+          (split.length > 1 ? split.join(' + ') : booked?.name ?? ''),
       isCash: receipt?.isCash ?? (booked?.isCash ?? false),
       currency: s.currency,
       createdAt: receipt?.createdAt ?? DateTime.now().toUtc().toIso8601String(),

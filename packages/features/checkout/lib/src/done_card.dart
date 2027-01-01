@@ -158,7 +158,7 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
           ),
           const TextSpan(text: ' '),
         ],
-        TextSpan(text: o.methodLabel),
+        TextSpan(text: o.paidBy),
         if (o.isCash && o.changeMinor > 0) ...[
           TextSpan(text: ' · ${tr('charge.change_short')} '),
           WidgetSpan(

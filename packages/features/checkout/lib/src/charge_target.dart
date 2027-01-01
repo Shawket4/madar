@@ -112,6 +112,15 @@ class ChargeOutcome {
   /// What was taken, tip included — the figure on the Done card.
   final int amountMinor;
   final String methodLabel;
+
+  /// How it was paid, in words: every way of a split, never its largest alone.
+  String get paidBy {
+    final parts = receipt?.payments ?? const [];
+    return parts.length > 1
+        ? parts.map((p) => p.label).join(' + ')
+        : methodLabel;
+  }
+
   final bool isCash;
   final String currency;
 

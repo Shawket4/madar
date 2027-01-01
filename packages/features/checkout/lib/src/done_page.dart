@@ -115,7 +115,7 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
     final detail = Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: o.methodLabel),
+          TextSpan(text: o.paidBy),
           if (o.isCash && o.changeMinor > 0) ...[
             TextSpan(text: ' · ${tr('charge.change_short')} '),
             WidgetSpan(

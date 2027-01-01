@@ -896,7 +896,7 @@ void main() {
         done.changeMinor,
         done.isCash,
         done.methodLabel,
-      ), split ? (0, false, 'Card') : (9000, true, 'Cash'));
+      ), split ? (0, false, 'Card + Cash') : (9000, true, 'Cash'));
     });
   }
 
