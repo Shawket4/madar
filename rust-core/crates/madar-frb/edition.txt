@@ -117,6 +117,7 @@ device_config
 device_id
 discard_draft
 discard_outbox_item
+discard_question
 environment
 ffi_surface_version
 fire_ticket
@@ -159,6 +160,7 @@ hub_took_it
 hub_unfinished
 hub_unlock
 hub_unlock_desktop
+hub_void_anyway
 hub_yes_seconds
 is_authenticated
 is_realtime_subscribed
@@ -213,8 +215,10 @@ locale
 login
 logout
 mirror_table_status
+money_ways
 move_booking
 new
+new_act
 no_show_booking
 offline_sign_in_needs_manager
 open_bills_notice
@@ -249,6 +253,7 @@ record_cash_movement
 record_cash_spot_print
 record_drawer_open
 record_pay_out
+record_pay_out_by
 record_refused_payment
 refresh_arrivals
 refresh_catalog
@@ -257,10 +262,12 @@ refresh_floor
 refresh_payout_fixes
 refresh_review_flags
 refresh_till
+refund_by
 refund_method_plan
 refund_order
 refund_order_approved
 refund_order_lines_approved
+refund_way
 refundable_lines
 refused_bill_table
 release_draft
@@ -350,8 +357,11 @@ usb_printer_send
 usb_printers
 validate_item_selections
 version
+void_due
+void_lines
 void_order
 void_order_approved
+void_sheet
 void_ticket
 void_ticket_line
 walk_in_check

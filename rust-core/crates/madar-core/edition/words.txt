@@ -57,6 +57,7 @@ drop err.rider_page_off
 drop err.hand_in_changed
 drop err.phone_orders_off
 drop notif.not_delivered
+drop sync.op_record_staff_drink
 never madar
 never مدار
 never dawam
@@ -73,6 +74,7 @@ never التوصيل
 never combo
 never payroll
 never waste
+never staff drink
 never المكافآت
 never المخزون
 never rider
