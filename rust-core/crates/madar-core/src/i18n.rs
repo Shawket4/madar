@@ -2930,7 +2930,7 @@ fn en(key: &str) -> Option<&'static str> {
         "hub.starting" => "Ready to charge in {seconds} s",
         "hub.free_it" => "Make the bill free again",
         "hub.free_it_hint" => {
-            "The other device is gone and had not started a card payment. If it took cash, count it first."
+            "The other device is gone and may have taken a card payment. Check its card machine, and count any cash it took, before you let the bill go."
         }
         "hub.check_machine" => "Check the card machine",
         "hub.machine_took" => "The machine took the payment",
@@ -6443,7 +6443,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "hub.starting" => "جاهز للقبض بعد {seconds} ث",
         "hub.free_it" => "رجّع الفاتورة متاحة",
         "hub.free_it_hint" => {
-            "الجهاز التاني فصل ومابدأش دفع بالكارت. لو أخد كاش، عدّه الأول."
+            "الجهاز التاني فصل، وممكن يكون أخد دفعة بالكارت. راجع ماكينة الكارت بتاعته، وعدّ أي كاش أخده، قبل ما ترجّع الفاتورة متاحة."
         }
         "hub.check_machine" => "راجع ماكينة الكارت",
         "hub.machine_took" => "الماكينة أخدت الدفعة",

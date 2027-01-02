@@ -583,6 +583,21 @@ fn a_servers_bill_is_read_by_the_shops_own_names() {
     assert!(super::hub_run::brought_from(&paid, BillId::new("key")).is_none());
 }
 
+/// Letting go of a dead till's bill: nobody can know what it took last, so the
+/// question says to look at its card machine and its cash first.
+#[test]
+fn letting_a_bill_go_asks_to_look_at_the_card_machine_first() {
+    for (lang, machine, maybe, cash) in [
+        ("en", "card machine", "may have taken", "cash"),
+        ("ar", "ماكينة الكارت", "ممكن يكون أخد", "كاش"),
+    ] {
+        let words = crate::i18n::tr(lang, "hub.free_it_hint");
+        for part in [machine, maybe, cash] {
+            assert!(words.contains(part), "{lang}: {part} not in {words}");
+        }
+    }
+}
+
 /// What the app shows of its only bill: looked for by the id the bill has on the
 /// floor, or by the shop's own key where that is the id.
 async fn on_the_floor(core: &MadarCore) -> (String, Option<crate::hub_run::HubBillView>) {
