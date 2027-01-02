@@ -84,6 +84,10 @@ say err.activation_code_for_kitchen | This code is for a kitchen screen. Type it
 say kitchen.use_app_desc | Kitchen screens run on the kitchen app. Sign out to use a till account here. | شاشات المطبخ تعمل على تطبيق المطبخ. سجّل الخروج لاستخدام حساب كاشير هنا.
 say login.production_only | This account can't sign in on a till. | هذا الحساب لا يمكنه تسجيل الدخول على نقطة بيع.
 say cash.payout_type.stock_purchase | Buying supplies | شراء مستلزمات
+say err.payout_item_not_stock | Only buying supplies can name an item. Change the type, or take the item off. | شراء المستلزمات بس هو اللي ينفع يتربط بصنف. غيّر النوع أو شيل الصنف.
+say err.payout_item_not_found | That item isn't there any more. Pick another, or leave it out. | الصنف ده مبقاش موجود. اختار غيره أو سيبه فاضي.
+say hub.too_old | The shop's main device has an older version that can't void items one by one. Update it, or void the whole sale. | الجهاز الرئيسي للفرع عليه نسخة قديمة مابتعرفش تلغي صنف لوحده. حدّثه، أو الغي البيعة كلها.
+say history.give_rest_hint | Every item was voided, but this never went back to the guest: the tip, or a fee. | كل الأصناف اتلغت، بس المبلغ ده مرجعش للعميل: البقشيش أو رسوم تانية.
 say tables.booking_seated | Party seated. Take their order. | تم إجلاس المجموعة. خذ طلبهم.
 say waiter.fire | Send | إرسال
 say sell.fire | Send | إرسال

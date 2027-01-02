@@ -497,6 +497,10 @@ mod tests {
             TILL_CLOSED PAYOUT_HAS_METHODS REASON_REQUIRED ADVANCE_NOTE_TOO_LONG ACT_PERSON_MISMATCH";
         let mut missing = Vec::new();
         for code in codes.split_whitespace() {
+            // The edition has no combos and no staff advances, so no words for them.
+            if crate::EDITION && (code.contains("COMBO") || code.starts_with("ADVANCE_")) {
+                continue;
+            }
             let body = serde_json::json!({
                 "error": "Bad request: The server's English", "code": code,
                 "vars": { "amount": 30_000, "left": 20_429, "total": 20_430, "lines": 31_000,

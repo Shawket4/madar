@@ -80,7 +80,7 @@ void main() {
     ]) {
       expect(_said(e, arabic: true), startsWith('err.generic'));
       expect(_said(e, arabic: true), endsWith('\n\u2066$said\u2069'));
-      expect(_said(e, arabic: false), isNot(contains('err.generic')));
+      expect(_said(e), isNot(contains('err.generic')));
     }
   });
 
