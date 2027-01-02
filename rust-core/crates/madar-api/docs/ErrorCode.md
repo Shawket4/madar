@@ -199,6 +199,9 @@
 | FlagCoverConfirmOrReject | FLAG_COVER_CONFIRM_OR_REJECT |
 | FlagHandled | FLAG_HANDLED |
 | GeocodeUnavailable | GEOCODE_UNAVAILABLE |
+| GivebackAmountChanged | GIVEBACK_AMOUNT_CHANGED |
+| GivebackLegsInvalid | GIVEBACK_LEGS_INVALID |
+| GivebackMethodUnknown | GIVEBACK_METHOD_UNKNOWN |
 | HalfDayOneDate | HALF_DAY_ONE_DATE |
 | HalfDayWhichHalf | HALF_DAY_WHICH_HALF |
 | HalfOnlyForHalfDay | HALF_ONLY_FOR_HALF_DAY |
@@ -297,6 +300,7 @@
 | NoTillSession | NO_TILL_SESSION |
 | OpenShiftClosed | OPEN_SHIFT_CLOSED |
 | OpenShiftNotFound | OPEN_SHIFT_NOT_FOUND |
+| OrderAlreadyVoided | ORDER_ALREADY_VOIDED |
 | OrderFullyRefunded | ORDER_FULLY_REFUNDED |
 | OrderRefunded | ORDER_REFUNDED |
 | OrderSentBillClosed | ORDER_SENT_BILL_CLOSED |
@@ -337,6 +341,7 @@
 | PaymentNotDraft | PAYMENT_NOT_DRAFT |
 | PaymentNotPosted | PAYMENT_NOT_POSTED |
 | PayoutFromSupplierPayment | PAYOUT_FROM_SUPPLIER_PAYMENT |
+| PayoutHasMethods | PAYOUT_HAS_METHODS |
 | PayoutNotYours | PAYOUT_NOT_YOURS |
 | PayoutTillClosed | PAYOUT_TILL_CLOSED |
 | PayrollNotApproved | PAYROLL_NOT_APPROVED |
@@ -490,6 +495,7 @@
 | TicketSettled | TICKET_SETTLED |
 | TicketVoided | TICKET_VOIDED |
 | TillBoundToOtherDevice | TILL_BOUND_TO_OTHER_DEVICE |
+| TillClosed | TILL_CLOSED |
 | TillEntityRemoved | TILL_ENTITY_REMOVED |
 | TillFiguresHidden | TILL_FIGURES_HIDDEN |
 | TillHasCashMoves | TILL_HAS_CASH_MOVES |
@@ -519,6 +525,7 @@
 | UnitChangeStaleLines | UNIT_CHANGE_STALE_LINES |
 | UnitChangeTooLarge | UNIT_CHANGE_TOO_LARGE |
 | UnknownSyncType | UNKNOWN_SYNC_TYPE |
+| VoidLineGone | VOID_LINE_GONE |
 | WaiverFinal | WAIVER_FINAL |
 | WarehouseCannotSell | WAREHOUSE_CANNOT_SELL |
 | WarehouseLimit | WAREHOUSE_LIMIT |

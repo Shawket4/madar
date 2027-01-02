@@ -14,7 +14,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
 import 'package:feature_checkout/feature_checkout.dart'
-    show hubCodeOf, openCashDrawer;
+    show MoneyWaysNotifier, hubCodeOf, moneyWaysProvider, openCashDrawer;
 import 'package:feature_till/src/figures_hidden.dart' show figuresHiddenKey;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -175,7 +175,9 @@ class TillNotifier extends Notifier<TillState> {
       // The drawer moved (a pay in/out, a sale, refund, void) without the
       // route or session changing — the shell listener above never fires
       // for it, which left expected cash stale until a screen change.
-      ..listen(drawerTickProvider, (_, _) => unawaited(refresh()));
+      ..listen(drawerTickProvider, (_, _) => unawaited(refresh()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(refresh()));
     unawaited(Future<void>.microtask(refresh));
     return TillState(
       isManager: _bridge.can(cap: Cap.tillReadBranch),
@@ -541,6 +543,7 @@ class OpenTillState {
 /// screen-local copy or polling.
 class OpenTillNotifier extends Notifier<OpenTillState> {
   bool _disposed = false;
+  Future<void>? _learning;
   late MadarBridge _bridge;
 
   @override
@@ -552,7 +555,9 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
       // offline→online edge (the connection state counts every one).
       ..listen(tillConnectionProvider.select((c) => c.reconnects), (_, _) {
         unawaited(_onReconnect());
-      });
+      })
+      // A new till is on this form before the branch's tills have landed.
+      ..listen(syncTickProvider, (_, _) => unawaited(_learnLastClose()));
     // Prime the prefill on entry (reconcile FIRST — it adopts an already-open
     // till so a teller who lands here never opens a SECOND till on top of a
     // live one), plus one forced reachability check (the old code pinged on
@@ -677,6 +682,21 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     }
   }
 
+  /// The last close was not known when the form came up: read it again. Known
+  /// once, it is left alone.
+  Future<void> _learnLastClose() async {
+    if (!state.carryoverUnknown) return;
+    await (_learning ??= _readLastClose().whenComplete(() => _learning = null));
+  }
+
+  Future<void> _readLastClose() async {
+    await _reconcileTill();
+    if (_disposed) return;
+    final suggested = await _readSuggested();
+    final carryover = await _readCarryover();
+    if (!_disposed) _applySuggested(suggested, carryover);
+  }
+
   Future<int> _readSuggested() async {
     try {
       return await _bridge.suggestedOpeningCashMinor();
@@ -710,6 +730,13 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
   /// deviates from the carry-over). A successful open moves `app_route()` —
   /// the shell hand-off happens here.
   Future<void> submit({required String reason}) async {
+    if (state.carryoverUnknown) {
+      if (state.busy) return;
+      state = state.copyWith(busy: true);
+      await _learnLastClose();
+      if (_disposed) return;
+      state = state.copyWith(busy: false);
+    }
     if (state.needsReason && reason.trim().isEmpty) {
       // Guidance next to the action that triggers it — the natives' flagError.
       state = state.copyWith(
@@ -976,13 +1003,21 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
     ref
       ..onDispose(() => _disposed = true)
       // Same drawer signal as the Till, so both read one expected figure.
-      ..listen(drawerTickProvider, (_, _) => unawaited(_load()));
+      ..listen(drawerTickProvider, (_, _) => unawaited(_load()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(_load()));
     unawaited(Future<void>.microtask(_load));
     return const CloseTillState();
   }
 
   /// The teller edited the count — null when they cleared it.
-  void setCounted(int? minor) => state = state.copyWith(countedMinor: minor);
+  void setCounted(int? minor) =>
+      state = state.copyWith(countedMinor: minor, error: null);
+
+  /// What was said of the last press is about what was asked then.
+  void changed() {
+    if (state.error != null) state = state.copyWith(error: null);
+  }
 
   /// The teller ticked Checked on [method].
   void markChecked(String method) => _setCheck(
@@ -1019,8 +1054,10 @@ class CloseTillNotifier extends Notifier<CloseTillState> {
   void setMethodNote(String method, String note) =>
       _setCheck(method, state.checkFor(method).copyWith(note: note));
 
-  void _setCheck(String method, MethodCheck check) =>
-      state = state.copyWith(checks: {...state.checks, method: check});
+  void _setCheck(String method, MethodCheck check) => state = state.copyWith(
+    checks: {...state.checks, method: check},
+    error: null,
+  );
 
   /// Load the report again after a failure.
   Future<void> retry() => _load();
@@ -1318,19 +1355,33 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       ..onDispose(() => _disposed = true)
       // A movement sent, corrected or fixed elsewhere: read again.
       ..listen(drawerTickProvider, (_, _) => unawaited(_reread()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(load()))
       ..listen(
         tillConnectionProvider.select((c) => c.isOnline),
         (_, _) => unawaited(_reread()),
-      );
+      )
+      // How the pay-out is paid lives as long as its form.
+      ..listen(moneyWaysProvider(kPayOutWays), (_, _) {});
     unawaited(Future<void>.microtask(_reread));
+    // It opens on cash: a normal pay-out picks nothing.
+    unawaited(
+      Future<void>.microtask(() {
+        if (!_disposed) _paidBy.startWithCash(state.amountMinor);
+      }),
+    );
     return const CashMovementsState();
   }
+
+  MoneyWaysNotifier get _paidBy =>
+      ref.read(moneyWaysProvider(kPayOutWays).notifier);
 
   /// The person opened the list and the server has not been asked yet what
   /// they may fix on it.
   bool _justOpened = true;
 
   /// The person recorded a pay-out here: asked about once, when it is sent.
+  /// An answer from before it was sent knows nothing of it and is not that one.
   bool _justPaidOut = false;
 
   /// The list from this device, then what the person signed in may fix on it.
@@ -1342,9 +1393,11 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     if (!ref.read(tillConnectionProvider).isOnline) return;
     final opened = _justOpened;
     _justOpened = false;
+    // Unsent, or sent and its id not known here yet.
+    final waits = state.movements.any((m) => m.payout?.movementId == '');
     final again = await askPayoutFixes(_bridge, null, opened: opened);
     if (!again || _disposed) return;
-    if (!opened) _justPaidOut = false;
+    if (!opened && !waits) _justPaidOut = false;
     await load();
   }
 
@@ -1357,6 +1410,7 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     payoutType: isIn ? null : state.payoutType,
     payoutItem: isIn ? null : state.payoutItem,
     payoutItemName: isIn ? null : state.payoutItemName,
+    error: null,
   );
 
   /// What the pay-out was for. Only a stock purchase keeps an item.
@@ -1366,18 +1420,27 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     payoutItemName: !kEdition && type == 'stock_purchase'
         ? state.payoutItemName
         : null,
+    error: null,
   );
 
   /// The stock purchase's inventory item, or none (null).
   void setPayoutItem(String? id, String? name) =>
-      state = state.copyWith(payoutItem: id, payoutItemName: name);
+      state = state.copyWith(payoutItem: id, payoutItemName: name, error: null);
+
+  /// What was said of the last press is about what was asked then.
+  void changed() {
+    if (state.error != null) state = state.copyWith(error: null);
+  }
 
   /// Show an error on the form (a picker that could not load).
   void fail(UiText error) => state = state.copyWith(error: error);
 
   /// Tag the pay-out as someone's expense advance, or untag it (null).
-  void setAdvanceTo(String? employeeId, String? name) =>
-      state = state.copyWith(advanceTo: employeeId, advanceToName: name);
+  void setAdvanceTo(String? employeeId, String? name) => state = state.copyWith(
+    advanceTo: employeeId,
+    advanceToName: name,
+    error: null,
+  );
 
   /// Pick what the movement IS. A safe drop and a correction both take money
   /// out; `corrects` is cleared when the kind is no longer a correction, so a
@@ -1386,13 +1449,20 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     kind: kind,
     isIn: kind == 'pay_in',
     corrects: kind == 'correction' ? corrects : null,
+    error: null,
   );
 
   /// The teller edited the amount.
-  void setAmount(int minor) => state = state.copyWith(amountMinor: minor);
+  void setAmount(int minor) {
+    state = state.copyWith(amountMinor: minor, error: null);
+    if (ref.read(moneyWaysProvider(kPayOutWays)).methods.isEmpty) {
+      return _paidBy.startWithCash(minor);
+    }
+    _paidBy.setAmount(minor);
+  }
 
   /// The teller edited the note.
-  void setNote(String note) => state = state.copyWith(note: note);
+  void setNote(String note) => state = state.copyWith(note: note, error: null);
 
   /// The open till's cash movements — server rows merged with still-queued
   /// ones in the core. A failure keeps what was on screen and says so with a
@@ -1420,6 +1490,16 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
   Future<bool> record() async {
     if (!state.canRecord) return false;
     final shell = ref.read(shellProvider.notifier);
+    final ways = ref.read(moneyWaysProvider(kPayOutWays));
+    final legs = ways.legs;
+    // The shop's ways cannot be read here: it is cash, as it always was.
+    final justCash = ways.methods.isEmpty;
+    if (state.asksPayoutType && legs == null && !justCash) return false;
+    // Only cash leaves the drawer: it opens for cash.
+    final opens =
+        !state.asksPayoutType ||
+        justCash ||
+        ways.methods.any((m) => m.isCash && legs!.any((l) => l.method == m.id));
     state = state.copyWith(busy: true, error: null);
     try {
       // A safe drop and a correction-of-a-pay-in both leave the drawer; the
@@ -1431,13 +1511,28 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
         _justPaidOut = true;
         // What it was for rides the queued pay-out (a label only), with the
         // expense-advance tag when there is one.
-        await _bridge.recordPayOut(
-          amountMinor: state.amountMinor,
-          note: state.note.trim(),
-          payoutType: payoutType,
-          item: state.payoutItem,
-          advanceTo: advanceTo,
-        );
+        if (justCash) {
+          await _bridge.recordPayOut(
+            amountMinor: state.amountMinor,
+            note: state.note.trim(),
+            payoutType: payoutType,
+            item: state.payoutItem,
+            advanceTo: advanceTo,
+          );
+        } else {
+          await _bridge.recordPayOutBy(
+            act: _paidBy.act(
+              '$payoutType|${state.payoutItem}|$advanceTo|${state.note}',
+            ),
+            legs: legs!,
+            note: state.note.trim(),
+            payoutType: payoutType,
+            item: state.payoutItem,
+            advanceTo: advanceTo,
+          );
+        }
+        // An answer that came while it was being recorded is not about it.
+        _justPaidOut = true;
       } else {
         // A pay-in, a safe drop, a correction: never asked what it was for.
         // (Every recordable pay-out takes the branch above: `canRecord`
@@ -1451,6 +1546,8 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       }
       await load();
       if (_disposed) return false;
+      // The next one starts from cash again, as an act of its own.
+      _paidBy.startWithCash(0);
       state = state.copyWith(
         busy: false,
         amountMinor: 0,
@@ -1464,7 +1561,9 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       shell.refresh();
       // The cash moved through the drawer (TILL-4): it opens, as it does for
       // a cash sale. Best-effort and in the background.
-      unawaited(openCashDrawer(_bridge, ref.read(printerServiceProvider)));
+      if (opens) {
+        unawaited(openCashDrawer(_bridge, ref.read(printerServiceProvider)));
+      }
       // The core's report already counts the movement (acked, or still
       // queued in the outbox) — tell every drawer surface to re-read it.
       ref.read(drawerTickProvider.notifier).bump();
@@ -1483,6 +1582,9 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     }
   }
 }
+
+/// The ways the pay-out form pays by (`moneyWaysProvider`).
+const String kPayOutWays = 'pay-out';
 
 /// Cash in/out surface state (auto-disposed with the screen).
 final NotifierProvider<CashMovementsNotifier, CashMovementsState>
@@ -1874,7 +1976,9 @@ class TillReportNotifier extends Notifier<TillReportSheetState> {
     ref
       ..onDispose(() => _disposed = true)
       // A past till's sales and figures arrive after its report was opened.
-      ..listen(drawerTickProvider, (_, _) => unawaited(_reread()));
+      ..listen(drawerTickProvider, (_, _) => unawaited(_reread()))
+      // The core words what it lists: read again in the new language.
+      ..listen(localeGenerationProvider, (_, _) => unawaited(_reread()));
     // Orders are NOT loaded until the teller expands the section (they add a
     // round trip + a lot of rows). Only the summary loads eagerly.
     unawaited(

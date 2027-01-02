@@ -329,6 +329,10 @@ class OrderRefundsView {
 
   /// What may still be given back. The server's arithmetic, not the till's.
   final PlatformInt64 refundableRemainingMinor;
+
+  /// What a voided sale still holds; it goes back as one refund of exactly
+  /// this. Zero on every other sale.
+  final PlatformInt64 stillHeldMinor;
   final List<RefundView> refunds;
 
   const OrderRefundsView({
@@ -338,6 +342,7 @@ class OrderRefundsView {
     required this.refundedMinor,
     required this.refundedCashMinor,
     required this.refundableRemainingMinor,
+    required this.stillHeldMinor,
     required this.refunds,
   });
 
@@ -349,6 +354,7 @@ class OrderRefundsView {
       refundedMinor.hashCode ^
       refundedCashMinor.hashCode ^
       refundableRemainingMinor.hashCode ^
+      stillHeldMinor.hashCode ^
       refunds.hashCode;
 
   @override
@@ -362,6 +368,7 @@ class OrderRefundsView {
           refundedMinor == other.refundedMinor &&
           refundedCashMinor == other.refundedCashMinor &&
           refundableRemainingMinor == other.refundableRemainingMinor &&
+          stillHeldMinor == other.stillHeldMinor &&
           refunds == other.refunds;
 }
 
@@ -442,6 +449,13 @@ class OrderSummaryView {
   final String? orderRef;
   final String displayNumber;
 
+  /// The part of it voided since, tips apart; `None` when none was, or when
+  /// this device does not know.
+  final PlatformInt64? voidedMinor;
+
+  /// The same for what was refunded.
+  final PlatformInt64? refundedMinor;
+
   const OrderSummaryView({
     required this.id,
     this.orderNumber,
@@ -459,6 +473,8 @@ class OrderSummaryView {
     required this.priceFlagged,
     this.orderRef,
     required this.displayNumber,
+    this.voidedMinor,
+    this.refundedMinor,
   });
 
   @override
@@ -478,7 +494,9 @@ class OrderSummaryView {
       customerName.hashCode ^
       priceFlagged.hashCode ^
       orderRef.hashCode ^
-      displayNumber.hashCode;
+      displayNumber.hashCode ^
+      voidedMinor.hashCode ^
+      refundedMinor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -500,7 +518,9 @@ class OrderSummaryView {
           customerName == other.customerName &&
           priceFlagged == other.priceFlagged &&
           orderRef == other.orderRef &&
-          displayNumber == other.displayNumber;
+          displayNumber == other.displayNumber &&
+          voidedMinor == other.voidedMinor &&
+          refundedMinor == other.refundedMinor;
 }
 
 /// How the "Who's serving?" section lays its people out.
@@ -823,6 +843,10 @@ class ReceiptView {
   /// `takeaway` | `dine_in`, printed on the receipt; `None` prints nothing.
   final String? serviceMode;
 
+  /// Items voided on the paid sale, under its total; none when there were
+  /// none.
+  final ReceiptVoidedView? voided;
+
   const ReceiptView({
     required this.localOrderId,
     this.orderNumber,
@@ -864,6 +888,7 @@ class ReceiptView {
     this.staffNotice,
     required this.deals,
     this.serviceMode,
+    this.voided,
   });
 
   @override
@@ -907,7 +932,8 @@ class ReceiptView {
       loyaltyNotice.hashCode ^
       staffNotice.hashCode ^
       deals.hashCode ^
-      serviceMode.hashCode;
+      serviceMode.hashCode ^
+      voided.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -953,7 +979,68 @@ class ReceiptView {
           loyaltyNotice == other.loyaltyNotice &&
           staffNotice == other.staffNotice &&
           deals == other.deals &&
-          serviceMode == other.serviceMode;
+          serviceMode == other.serviceMode &&
+          voided == other.voided;
+}
+
+class ReceiptVoidedLineView {
+  final String name;
+  final PlatformInt64 qty;
+  final PlatformInt64 amountMinor;
+
+  const ReceiptVoidedLineView({
+    required this.name,
+    required this.qty,
+    required this.amountMinor,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ qty.hashCode ^ amountMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReceiptVoidedLineView &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          qty == other.qty &&
+          amountMinor == other.amountMinor;
+}
+
+/// What was voided on a paid sale, on its receipt.
+class ReceiptVoidedView {
+  final List<ReceiptVoidedLineView> lines;
+
+  /// The guest's tip that went back with them.
+  final PlatformInt64 tipMinor;
+
+  /// By way of paying, the tip in it.
+  final List<ReceiptPaymentView> ways;
+  final PlatformInt64 totalLeftMinor;
+
+  const ReceiptVoidedView({
+    required this.lines,
+    required this.tipMinor,
+    required this.ways,
+    required this.totalLeftMinor,
+  });
+
+  @override
+  int get hashCode =>
+      lines.hashCode ^
+      tipMinor.hashCode ^
+      ways.hashCode ^
+      totalLeftMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReceiptVoidedView &&
+          runtimeType == other.runtimeType &&
+          lines == other.lines &&
+          tipMinor == other.tipMinor &&
+          ways == other.ways &&
+          totalLeftMinor == other.totalLeftMinor;
 }
 
 /// A line picked on the refund sheet.
@@ -1032,6 +1119,15 @@ class RefundView {
   /// Still in the outbox: the money went back, the server has not heard.
   final bool queued;
 
+  /// `refund` | `void`: items voided on the paid sale.
+  final String kind;
+
+  /// What the rows of one press share, when it went back several ways.
+  final String? actId;
+
+  /// The guest's tip in the amount.
+  final PlatformInt64 tipMinor;
+
   const RefundView({
     required this.id,
     required this.orderId,
@@ -1044,6 +1140,9 @@ class RefundView {
     required this.issuedByName,
     required this.lines,
     required this.queued,
+    required this.kind,
+    this.actId,
+    required this.tipMinor,
   });
 
   @override
@@ -1058,7 +1157,10 @@ class RefundView {
       issuedAt.hashCode ^
       issuedByName.hashCode ^
       lines.hashCode ^
-      queued.hashCode;
+      queued.hashCode ^
+      kind.hashCode ^
+      actId.hashCode ^
+      tipMinor.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1075,7 +1177,10 @@ class RefundView {
           issuedAt == other.issuedAt &&
           issuedByName == other.issuedByName &&
           lines == other.lines &&
-          queued == other.queued;
+          queued == other.queued &&
+          kind == other.kind &&
+          actId == other.actId &&
+          tipMinor == other.tipMinor;
 }
 
 /// One line of a sale as the refund sheet offers it.

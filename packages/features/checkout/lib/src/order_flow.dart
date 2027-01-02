@@ -628,7 +628,7 @@ class _FlowLineRow extends StatelessWidget {
           child: Text(
             // Left to right in Arabic too: "2×", as the summary and the
             // receipt write it.
-            MadarFormat.ltr('${line.qty}×'),
+            MadarFormat.times(line.qty),
             style: MadarType.bodySm.copyWith(
               fontWeight: FontWeight.w700,
               color: colors.accent,

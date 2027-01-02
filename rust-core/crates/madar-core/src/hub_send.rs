@@ -26,9 +26,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use madar_hub::cloud::{
-    ActAnswer, CollectAnswer, HubMailAnswer, HubMailRequest, HubPush, HubPushAnswer, MailState,
+    ActAnswer, CollectAnswer, HubAct, HubMailAnswer, HubMailRequest, HubPush, HubPushAnswer,
+    MailState,
 };
-use madar_hub::{BillId, Generation, Node, Op};
+use madar_hub::{BillId, Generation, Node, Op, OpId};
 use madar_hub_run::after::After;
 use madar_hub_run::mail::{Collecting, Letters};
 use madar_hub_run::post::{heard, Failed, Fate, Post, Then};
@@ -37,14 +38,20 @@ use madar_outbox::pump::PassReport;
 
 use crate::error::CoreError;
 use crate::hub_hear::K_ACT;
+use crate::i18n;
 use crate::store::OutboxItem;
 use crate::{changes, net, outbox_words, till_review, MadarCore};
 
 /// The answer a refused act already had here (its key, its number in it): the
 /// same row queued again after that is a person's next try.
 pub(crate) const K_ANSWERED: &str = "hub:answered:";
+/// A queued row the server keeps for the owner to look at (its place in the
+/// queue): it may still book it.
+pub(crate) const K_OWNER_HAS: &str = "hub:owner_has:";
+/// After it: the person at the till was told that the owner dealt with it.
+pub(crate) const OWNER_DEALT: &str = ":told";
 /// Since when the hub is off here, until its log is with the server.
-const K_AFTER: &str = "hub:after";
+pub(crate) const K_AFTER: &str = "hub:after";
 /// Kept by the server for the owner to look at: never sent again.
 const KEPT_FOR_REVIEW: &str = "KEPT_FOR_REVIEW";
 /// Posts in one pass, so that a day's work does not hold a punch behind it.
@@ -74,6 +81,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The act an answer is for, as the log names it.
+fn act_note(no: &ActAnswer) -> OpId {
+    OpId::new(format!("note:act:{}", no.act))
+}
+
 #[derive(serde::Deserialize)]
 struct Session {
     token: String,
@@ -91,6 +103,9 @@ enum Leftover {
 struct Since {
     since_ms: i64,
     heard: bool,
+    /// Nobody could tell the time then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unsure: bool,
 }
 
 impl Sending {
@@ -165,6 +180,9 @@ impl MadarCore {
             return Ok(false);
         }
         self.hub_sending().wants.store(false, SeqCst);
+        if let Some(hub) = self.hub_running() {
+            self.hub_mend(&hub);
+        }
         self.hub_post().await;
         self.hub_mail().await;
         let Some(hub) = self.hub_running() else {
@@ -172,6 +190,13 @@ impl MadarCore {
         };
         for row in self.store.pending()? {
             self.hub_end_row(&hub, &row, report)?;
+        }
+        // A copy this queue sent itself while the hub was off, and was told no:
+        // what it shows goes when the log has the answer.
+        for row in self.store.list_active_of_types(&["lan_mirror"])? {
+            if row.status == "dead" && self.hub_copy_of(&row).is_some() {
+                self.hub_end_row(&hub, &row, report)?;
+            }
         }
         Ok(true)
     }
@@ -217,7 +242,7 @@ impl MadarCore {
         }
     }
 
-    fn hub_act_of(&self, row: &OutboxItem) -> Option<String> {
+    pub(crate) fn hub_act_of(&self, row: &OutboxItem) -> Option<String> {
         if !self.hub_takes(row) {
             return None;
         }
@@ -236,7 +261,7 @@ impl MadarCore {
             match hub.with(|r| r.fate(&act)) {
                 Fate::Here | Fate::WithHub => {}
                 Fate::Booked => {
-                    self.store.mark_acked(row.seq, None)?;
+                    self.store.mark_booked(row.seq)?;
                     let _ = self.store.kv_delete(&format!("{K_ACT}{}", row.id));
                     report.acked += 1;
                     self.store
@@ -246,11 +271,11 @@ impl MadarCore {
                         )));
                 }
                 // The device it was done on says so, and who deals with it.
-                Fate::Refused(_) => self.hub_end_copy(row),
+                Fate::Refused(_) => self.hub_undo_copy(row)?,
                 // Gone from the log, so the server has it.
                 Fate::Unknown if cut => self.hub_end_copy(row),
                 Fate::Unknown => {
-                    self.store.mark_acked(row.seq, None)?;
+                    self.store.mark_booked(row.seq)?;
                     let _ = self.store.kv_delete(&format!("{K_ACT}{}", row.id));
                 }
             }
@@ -265,7 +290,7 @@ impl MadarCore {
             // The pull brings the server's row, which the ledger keys onto the
             // one here.
             Fate::Booked => {
-                self.store.mark_acked(row.seq, None)?;
+                self.store.mark_booked(row.seq)?;
                 let _ = self.store.kv_delete(&answered);
                 report.acked += 1;
                 self.store
@@ -274,7 +299,9 @@ impl MadarCore {
             Fate::Refused(no) => {
                 let had = self.store.kv_get(&answered)?;
                 let again = had.as_deref() == Some(no.act.as_str());
-                if again && no.code.as_deref() != Some(KEPT_FOR_REVIEW) {
+                let kept = no.code.as_deref() == Some(KEPT_FOR_REVIEW);
+                // Thrown away, whoever by: this row is what did happen.
+                if hub.with(|r| r.was_thrown_away(&no.act)) || (again && !kept) {
                     // Someone sent it again, perhaps with a manager's word.
                     self.hub_try_again(hub, row, &act);
                     return Ok(());
@@ -300,12 +327,68 @@ impl MadarCore {
         }
     }
 
+    /// The server keeps this refused row for the owner, and may still book it:
+    /// its money is not taken or given back again here.
+    pub(crate) fn owner_has(&self, id: &str) -> Result<bool, CoreError> {
+        let Some(at) = self.store.kv_get(&format!("{K_OWNER_HAS}{id}"))? else {
+            return Ok(false);
+        };
+        let kept = self.store.dead_unanswered()?;
+        let at = at.trim_end_matches(OWNER_DEALT);
+        Ok(kept.iter().any(|r| r.id == id && r.seq.to_string() == at))
+    }
+
+    /// The act of row `row` is in the shop's log on this disk.
+    pub(crate) fn hub_log_has(&self, row: &OutboxItem) -> bool {
+        if !matches!(self.store.kv_get(crate::hub_run::K_BRANCH), Ok(Some(_))) {
+            return false;
+        }
+        let Some(act) = self.hub_act_of(row) else {
+            return false;
+        };
+        let at = |c: &rusqlite::Connection| Ok(sqlite::act_at(c, &act, false).is_some());
+        self.store.with_conn(at).unwrap_or(false)
+    }
+
+    /// The names under which the server keeps this row for the owner: none, for a
+    /// row it does not keep.
+    ///
+    /// One the shop's log has is named too: refused plainly when it went from
+    /// here after a switch-off, it may have got there, or still get there, from
+    /// any device's log, and is kept or booked then.
+    pub(crate) fn kept_names(&self, row: &OutboxItem) -> Result<Vec<String>, CoreError> {
+        if !self.owner_has(&row.id)? && !self.hub_log_has(row) {
+            return Ok(Vec::new());
+        }
+        let act = self.replay_envelope(row).ok();
+        let act = act.and_then(|(said, _)| self.hub_act_id(row, &said));
+        let Some(act) = act else {
+            return Ok(Vec::new());
+        };
+        // The first try, and the last one it answered.
+        let last = self.store.kv_get(&format!("{K_ANSWERED}{act}"))?;
+        let mut names = vec![act.clone()];
+        names.extend(last.filter(|l| *l != act));
+        Ok(names.iter().map(|n| format!("note:act:{n}")).collect())
+    }
+
     /// As a row the server refused when it was sent from here (`drain_pass`).
     fn hub_refused(&self, row: &OutboxItem, no: &ActAnswer) -> Result<(), CoreError> {
         let body = no.body.clone().unwrap_or_else(|| {
             serde_json::json!({ "error": "", "code": no.code.as_deref().unwrap_or("") }).to_string()
         });
-        let words = outbox_words::refusal(&self.current_locale(), &row.op_type, no.status, &body);
+        let locale = self.current_locale();
+        let mut words = outbox_words::refusal(&locale, &row.op_type, no.status, &body);
+        if crate::hub_kept::is_by_hand(row) {
+            words = format!("{words} {}", i18n::tr(&locale, "sync.word_only_here"));
+        }
+        // The server may still book it, by itself or on the owner's word: what it
+        // says happened stands here, as of one that never got an answer.
+        if no.code.as_deref() == Some(KEPT_FOR_REVIEW) {
+            self.store
+                .kv_put(&format!("{K_OWNER_HAS}{}", row.id), &row.seq.to_string())?;
+            self.store.note_failing(row.seq, self.corrected_now_ms())?;
+        }
         let cap = (no.status == 403)
             .then(|| till_review::capability_for_op(&row.op_type, &row.payload))
             .flatten();
@@ -339,8 +422,17 @@ impl MadarCore {
             let Some((generation, mut ops)) = lock(&self.hub_sending().out).take() else {
                 return;
             };
+            // The server's time first: what was done here while nobody could tell
+            // it goes with the right one.
+            if !self.api.clock_is_sure() && self.probe_connectivity().await {
+                self.hub_mend(&hub);
+            }
             let now = self.pump.clock.now_ms();
-            let next = lock(&self.hub_sending().post).next(now, &generation, &ops);
+            let next = {
+                let mut post = lock(&self.hub_sending().post);
+                let ready = hub.with(|r| post.ready(now, r.node().saved(), ops.clone()));
+                post.next(now, &generation, &ready)
+            };
             // Not yet: the rules say it all again.
             let Some(push) = next else {
                 return;
@@ -484,6 +576,7 @@ impl MadarCore {
         let since = Since {
             since_ms: self.corrected_now_ms(),
             heard: false,
+            unsure: !self.api.clock_is_sure(),
         };
         let _ = self
             .store
@@ -536,6 +629,14 @@ impl MadarCore {
         {
             return;
         }
+        // The server's time first, as [`Self::hub_post`] does.
+        let on_lately = self.hub_was_on_lately();
+        if on_lately && !self.api.clock_is_sure() {
+            self.probe_connectivity().await;
+        }
+        if on_lately && self.api.clock_is_sure() {
+            self.hub_off_since_then();
+        }
         for _ in 0..POSTS_A_PASS {
             let now = self.corrected_now_ms();
             let push = {
@@ -554,9 +655,10 @@ impl MadarCore {
                 self.hub_sending().wants.store(true, SeqCst);
                 left.next(now)
             };
-            let Some(push) = push else {
+            let Some(mut push) = push else {
                 return;
             };
+            self.hub_put_right(&mut push);
             let said = self.hub_push(&push).await;
             let now = self.corrected_now_ms();
             let mut after = lock(&self.hub_sending().after);
@@ -568,10 +670,15 @@ impl MadarCore {
                 Ok(answer) => {
                     self.note_connectivity(true);
                     let said = heard(&push, &answer);
+                    // What it refused stays open in the log: with the hub on
+                    // again it is asked once more, and then the log has the
+                    // answer, which only a main device may write there.
+                    let no: Vec<_> = said.refused.iter().map(act_note).collect();
                     let change = Change {
                         confirmed: said
                             .confirmed
                             .iter()
+                            .filter(|id| !no.contains(id))
                             .map(|id| (id.clone(), push.generation.clone()))
                             .collect(),
                         ..Change::default()
@@ -579,6 +686,7 @@ impl MadarCore {
                     let since = Since {
                         since_ms: left.since_ms(),
                         heard: true,
+                        unsure: false,
                     };
                     let _ = self.store.with_tx(|tx| {
                         sqlite::keep(tx, &change).map_err(crate::hub_run::store_error)?;
@@ -598,6 +706,54 @@ impl MadarCore {
             }
         }
         self.wake_pump();
+    }
+
+    /// The time is known now, and was not when the hub was switched off: the
+    /// minutes its acts are left to the devices they were done on start here.
+    fn hub_off_since_then(&self) {
+        let raw = self.store.kv_get(K_AFTER).ok().flatten();
+        let since = raw.and_then(|v| serde_json::from_str::<Since>(&v).ok());
+        let Some(mut since) = since.filter(|s| s.unsure) else {
+            return;
+        };
+        since.unsure = false;
+        since.since_ms = self.corrected_now_ms();
+        let kept = self
+            .store
+            .kv_put(K_AFTER, &serde_json::json!(since).to_string());
+        if kept.is_ok() {
+            *lock(&self.hub_sending().after) = None;
+        }
+    }
+
+    /// This device's own acts that the log has with a time nobody could tell:
+    /// they go as their rows would, now that it is known.
+    fn hub_put_right(&self, push: &mut HubPush) {
+        if !self.api.clock_is_sure() {
+            return;
+        }
+        let me = self.lan_device_id();
+        let mine = |op: &Op| {
+            let act = HubAct::of(&op.body)?;
+            (act.unsure && act.device.as_str().eq_ignore_ascii_case(&me)).then_some(act)
+        };
+        if !push.ops.iter().any(|op| mine(op).is_some()) {
+            return;
+        }
+        let rows = self.store.queued_after(0, -1).unwrap_or_default();
+        let known: Vec<_> = rows.iter().filter_map(|r| self.hub_as_known(r)).collect();
+        for op in &mut push.ops {
+            let Some(mut act) = mine(op) else { continue };
+            let Some((_, envelope, at)) = known.iter().find(|(id, ..)| *id == act.act) else {
+                continue;
+            };
+            if let Some(word) = act.word(0, envelope, *at) {
+                act.mend(&word);
+            }
+            if let Ok(body) = act.noted() {
+                op.body = body;
+            }
+        }
     }
 
     async fn hub_push(&self, push: &HubPush) -> Result<HubPushAnswer, Failed> {

@@ -114,7 +114,8 @@ Future<_Printer> _pump(
         theme: MadarTheme.light(),
         home: Directionality(
           textDirection: bridge.rtl ? TextDirection.rtl : TextDirection.ltr,
-          child: const Material(child: KitchenPapersHost(child: _Screen())),
+          // As the shell places it: over the screens, with no Material above.
+          child: const KitchenPapersHost(child: Material(child: _Screen())),
         ),
       ),
     ),
@@ -169,6 +170,16 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();
     expect(find.text(_table5), findsOneWidget);
+    for (final words in [_table5, 'Print here', 'Not needed']) {
+      final drawn = tester.widget<RichText>(
+        find.descendant(of: find.text(words), matching: find.byType(RichText)),
+      );
+      expect(
+        drawn.text.style?.decoration ?? TextDecoration.none,
+        TextDecoration.none,
+        reason: '"$words" is underlined',
+      );
+    }
 
     await tester.tap(find.text('Print here'));
     await tester.pumpAndSettle();

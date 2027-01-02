@@ -27,6 +27,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart'
     show ChipTone, MadarDigitsFormatter, Money, foldForSearch;
+import 'package:feature_history/src/orders_table.dart' show standingMinor;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -253,8 +254,8 @@ class HistoryNotifier extends Notifier<HistoryState> {
       // A sale, a refund, a void or a settled bill moves this till's list
       // without anybody touching the screen; re-read quietly so the list is
       // never the one from when it was opened.
-      ..listen(drawerTickProvider, (_, _) => _refreshQuietly())
-      ..listen(ticketTickProvider, (_, _) => _refreshQuietly())
+      ..listen(drawerTickProvider, (_, _) => _changed())
+      ..listen(ticketTickProvider, (_, _) => _changed())
       // The reach moved: in All, the offline notice follows the connection
       // state itself, and coming back online re-runs the search so the words
       // and the rows recover together; in This till, re-read quietly.
@@ -314,6 +315,41 @@ class HistoryNotifier extends Notifier<HistoryState> {
       return;
     }
     unawaited(_loadTill());
+  }
+
+  /// Something was sold, given back or voided, here or on another till: the
+  /// list, and the sale open beside it.
+  void _changed() {
+    _refreshQuietly();
+    unawaited(_rereadOpen());
+  }
+
+  bool _rereading = false;
+
+  /// Something changed while the open sale was being read.
+  bool _rereadAgain = false;
+
+  /// The last read of the open sale; an older answer never lands over it.
+  int _detailSeq = 0;
+
+  /// The open sale as the core holds it now: what went back on it and what is
+  /// left. It stays on screen meanwhile, and a read that fails leaves it.
+  Future<void> _rereadOpen() async {
+    if (_rereading || state.detailLoading) {
+      _rereadAgain = true;
+      return;
+    }
+    _rereading = true;
+    try {
+      do {
+        _rereadAgain = false;
+        final id = _alive ? state.selectedId : null;
+        if (id == null || state.detailLoading) return;
+        await _loadDetail(id, quiet: true);
+      } while (_alive && _rereadAgain);
+    } finally {
+      _rereading = false;
+    }
   }
 
   /// Load the active scope from scratch.
@@ -573,7 +609,9 @@ class HistoryNotifier extends Notifier<HistoryState> {
     );
   }
 
-  Future<void> _loadDetail(String id) async {
+  /// [quiet]: read again while it shows; what cannot be read is kept.
+  Future<void> _loadDetail(String id, {bool quiet = false}) async {
+    final seq = ++_detailSeq;
     final detailF = _bridge
         .orderDetail(orderId: id)
         .then<OrderDetailView?>((d) => d)
@@ -591,12 +629,69 @@ class HistoryNotifier extends Notifier<HistoryState> {
     final detail = await detailF;
     final receipt = await receiptF;
     final refunds = await refundsF;
-    if (!_alive || state.selectedId != id) return;
+    if (!_alive || state.selectedId != id || seq != _detailSeq) return;
     state = state.copyWith(
-      detail: detail,
-      receipt: receipt,
-      refunds: refunds,
+      detail: quiet ? detail ?? state.detail : detail,
+      receipt: quiet ? receipt ?? state.receipt : receipt,
+      refunds: quiet ? refunds ?? state.refunds : refunds,
       detailLoading: false,
+    );
+    if (quiet && state.scope == OrdersScope.all) _restate(detail, refunds);
+    if (!quiet && _rereadAgain) unawaited(_rereadOpen());
+  }
+
+  /// Under All the rows are not read again: the open sale's own row takes the
+  /// state it was just read in.
+  void _restate(OrderDetailView? detail, OrderRefundsView? refunds) {
+    final row = state.selected;
+    if (detail == null || row == null || row.status != 'completed') return;
+    final back = refunds?.refunds ?? const <RefundView>[];
+    int? sum(Iterable<RefundView> of) {
+      final minor = of.fold(0, (n, r) => n + r.amountMinor - r.tipMinor);
+      return minor > 0 ? minor : null;
+    }
+
+    final voided = refunds == null
+        ? row.voidedMinor
+        : sum(back.where((r) => r.kind == 'void'));
+    final refunded = refunds == null
+        ? row.refundedMinor
+        : sum(back.where((r) => r.kind != 'void'));
+    if (detail.status == row.status &&
+        voided == row.voidedMinor &&
+        refunded == row.refundedMinor) {
+      return;
+    }
+    final now = OrderSummaryView(
+      id: row.id,
+      orderNumber: row.orderNumber,
+      subtotalMinor: row.subtotalMinor,
+      taxMinor: row.taxMinor,
+      totalMinor: row.totalMinor,
+      paymentLabel: row.paymentLabel,
+      // Emptied by voids alone it reads voided, as in the list.
+      status: back.isNotEmpty && back.every((r) => r.kind == 'void')
+          ? 'voided'
+          : detail.status,
+      createdAt: row.createdAt,
+      queued: row.queued,
+      tellerName: row.tellerName,
+      soldByName: row.soldByName,
+      orderType: row.orderType,
+      customerName: row.customerName,
+      priceFlagged: row.priceFlagged,
+      orderRef: row.orderRef,
+      displayNumber: row.displayNumber,
+      voidedMinor: voided,
+      refundedMinor: refunded,
+    );
+    state = _derive(
+      state.copyWith(
+        rows: [
+          for (final r in state.rows)
+            if (r.id == now.id) now else r,
+        ],
+      ),
     );
   }
 
@@ -666,9 +761,11 @@ class HistoryNotifier extends Notifier<HistoryState> {
           foldForSearch(o.paymentLabel).contains(named) ||
           // An amount, with or without its commas: "196", "1420", "1,420.00".
           (amount.isNotEmpty &&
-              Money.format(
-                o.totalMinor,
-              ).replaceAll(',', '').startsWith(amount));
+              // The paper's total, or what stands after a void.
+              [o.totalMinor, standingMinor(o)].any(
+                (minor) =>
+                    Money.format(minor).replaceAll(',', '').startsWith(amount),
+              ));
     }
 
     // The till mirror and the server both hand rows back newest first;

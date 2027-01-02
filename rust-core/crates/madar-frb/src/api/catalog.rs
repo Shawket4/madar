@@ -358,6 +358,10 @@ pub struct _PaymentMethodView {
     pub is_cash: bool,
     pub icon: String,
     pub color: String,
+    /// The shop's own cash, where money goes back or out (`money_ways`):
+    /// what a sheet starts with. A shop can have another way that is cash, a
+    /// courier's. `None` for any other way, and on the Charge sheet.
+    pub shop_cash: Option<bool>,
 }
 
 #[frb(mirror(DiscountView))]

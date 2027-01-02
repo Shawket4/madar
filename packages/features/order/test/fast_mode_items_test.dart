@@ -1,5 +1,7 @@
 // Fast mode's page of categories: an item whose category is gone is still
 // sold, from a box of its own.
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
@@ -178,6 +180,33 @@ class _Till implements MadarBridge {
   }
 }
 
+/// A new till: no menu yet, and each fetch waits for the test's answer.
+class _NewTill extends _Till {
+  _NewTill({this.arabic = false}) : super([], []);
+
+  final bool arabic;
+  final List<Completer<void>> fetches = [];
+
+  @override
+  dynamic noSuchMethod(Invocation i) {
+    switch (i.memberName) {
+      case #tr || #trChecked:
+        final key = i.namedArguments[#key] ?? i.positionalArguments.first;
+        return coreWord(key as String, arabic: arabic);
+      case #isRtl:
+        return arabic;
+      case #locale:
+        return arabic ? 'ar' : 'en';
+      case #humanMessage:
+        return coreWord('err.needs_connection', arabic: arabic);
+      case #refreshCatalog:
+        fetches.add(Completer<void>());
+        return fetches.last.future;
+    }
+    return super.noSuchMethod(i);
+  }
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 120));
@@ -191,13 +220,27 @@ Future<void> _open(
   List<String> categories,
   Map<String, String?> menu,
 ) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1194, 1600);
-  addTearDown(tester.view.reset);
   final till = _Till(
     [for (final c in categories) _category(c)],
     [for (final e in menu.entries) _item(e.key, e.value)],
   );
+  await _mount(tester, till, layout: layout);
+}
+
+Set<String> _tiles(WidgetTester tester) => {
+  for (final t in tester.widgetList<SellTile>(find.byType(SellTile)))
+    t.item.name,
+};
+
+/// The Sell screen of [till].
+Future<void> _mount(
+  WidgetTester tester,
+  _Till till, {
+  SellLayout layout = SellLayout.standard,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(1194, 1600);
+  addTearDown(tester.view.reset);
   final c = ProviderContainer(
     overrides: [
       bridgeProvider.overrideWithValue(till),
@@ -218,11 +261,6 @@ Future<void> _open(
   );
   await _settle(tester);
 }
-
-Set<String> _tiles(WidgetTester tester) => {
-  for (final t in tester.widgetList<SellTile>(find.byType(SellTile)))
-    t.item.name,
-};
 
 /// Every item a cashier reaches by tapping, without typing a search: what is
 /// on show, then what each category box opens.
@@ -285,4 +323,54 @@ void main() {
     );
     expect(await _reachedByTapping(tester), {'Tea', 'Coffee'});
   });
+
+  for (final (arabic, layout) in [
+    (false, SellLayout.standard),
+    (true, SellLayout.fast),
+  ]) {
+    testWidgets('Sync menu shows it is working, once, and a failure stays '
+        'until the next press (${arabic ? 'ar' : 'en'})', (tester) async {
+      final till = _NewTill(arabic: arabic);
+      String w(String key) => coreWord(key, arabic: arabic);
+      await _mount(tester, till, layout: layout);
+      // The till's own first try fails: it says so without being asked.
+      till.fetches.last.completeError(const MadarError.offline(detail: 'x'));
+      await _settle(tester);
+      expect(find.text(w('err.needs_connection')), findsOneWidget);
+      final before = till.fetches.length;
+      await tester.tap(find.text(w('order.sync_menu')));
+      await _settle(tester);
+      // Working: said on the button, the old message gone, no second fetch.
+      expect(till.fetches, hasLength(before + 1));
+      expect(tester.widget<MadarButton>(_sync(w)).loading, isTrue);
+      expect(find.text(w('err.needs_connection')), findsNothing);
+      await tester.tap(_sync(w), warnIfMissed: false);
+      await _settle(tester);
+      expect(till.fetches, hasLength(before + 1));
+      till.fetches.last.completeError(const MadarError.offline(detail: 'x'));
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 30));
+      expect(
+        find.text(w('err.needs_connection')),
+        findsOneWidget,
+        reason: 'it stays',
+      );
+      // The next press brings the menu.
+      await tester.tap(find.text(w('order.sync_menu')));
+      await _settle(tester);
+      till.categories.add(_category('Hot'));
+      till.items.add(_item('Latte', 'Hot'));
+      till.fetches.last.complete();
+      await _settle(tester);
+      expect(find.text(w('err.needs_connection')), findsNothing);
+      expect(find.text(w('order.empty_desc')), findsNothing);
+      // The "synced" toast leaves on its own clock.
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
 }
+
+/// The empty menu's button, working (its words are a spinner then) or not.
+Finder _sync(String Function(String) w) => find.byWidgetPredicate(
+  (x) => x is MadarButton && x.label == w('order.sync_menu'),
+);

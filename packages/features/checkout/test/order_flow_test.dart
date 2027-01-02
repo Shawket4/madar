@@ -271,7 +271,7 @@ Future<void> _shootSheet(
   // Each piece of the order is on the sheet (the long list scrolls inside it).
   expect(find.byKey(const ValueKey('flow-unit-items')), findsOneWidget);
   expect(find.byKey(const ValueKey('flow-unit-line-0')), findsOneWidget);
-  expect(find.textContaining('1×'), findsWidgets);
+  expect(find.textContaining(MadarFormat.times(1)), findsWidgets);
   expect(find.textContaining('House Classic (Iced)'), findsOneWidget);
   expect(find.textContaining('Sugar: Medium'), findsOneWidget);
   expect(find.textContaining('Extra shot ×2'), findsOneWidget);

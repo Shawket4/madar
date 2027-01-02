@@ -12,9 +12,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
 use super::report::Method;
-use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
+use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_PAYOUT, T_REFUND, T_TILL};
 use crate::checkout::CheckoutCommand;
-use crate::error::CoreResult;
+use crate::error::{CoreError, CoreResult};
 use crate::store::{enqueue_on, NewOutboxOp};
 
 /// The server's `is_cash_of`: the org method of that NAME decides; a name the
@@ -202,6 +202,73 @@ pub(crate) fn queued_receipt(
     Ok(Some(receipt))
 }
 
+/// Queue an act that moved money. The queue keeps the first of two rows with one
+/// id and says nothing, so the same act pressed or written twice is done once;
+/// another act under that id would be lost with its money gone, and is refused
+/// here instead. A copy of a peer's act is the peer's to send.
+fn queue_money(tx: &Connection, op: &NewOutboxOp) -> CoreResult<i64> {
+    if op.op_type != "lan_mirror" {
+        let kept: Option<(String, String)> = tx
+            .query_row(
+                "SELECT op_type, payload FROM outbox WHERE id=?1 AND status<>'dead'",
+                [&op.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((op_type, payload)) = kept {
+            let judged = if op_type == "settle_open_ticket" {
+                // By what the guest handed over, before it comes here
+                // (`refuse_second_payment`); with a main device by its own id.
+                let id = |p: &str| {
+                    serde_json::from_str::<Value>(p)
+                        .map_or(Value::Null, |v| v["payment_id"].clone())
+                };
+                let (first, now) = (id(&payload), id(&op.payload));
+                first == now || first.is_null() || now.is_null()
+            } else {
+                money_of(&op_type, &payload) == money_of(&op_type, &op.payload)
+            };
+            if op_type != op.op_type || !judged {
+                return Err(CoreError::Validation {
+                    field: ACT_DIFFERS.into(),
+                    detail: crate::i18n::tr("en", "giveback.done_otherwise"),
+                });
+            }
+        }
+    }
+    Ok(enqueue_on(tx, op)?)
+}
+
+/// The field of the error [`queue_money`] refuses with; whoever shows it says it
+/// in the person's language (`MadarCore::act_in_words`).
+pub(crate) const ACT_DIFFERS: &str = "act";
+
+/// What makes a queued act the act it is: the money, and what it is for. Not its
+/// time, its note or who approved it, which a second press has anew. Only a void
+/// of a whole sale has its time in it: its row is named after the sale, so two
+/// voids are told apart by nothing else.
+fn money_of(op_type: &str, payload: &str) -> Value {
+    let p: Value = serde_json::from_str(payload).unwrap_or(Value::Null);
+    let r = &p["request"];
+    json!([
+        p["amount"],
+        p["payment_id"],
+        r["amount"],
+        r["method"],
+        r["legs"],
+        r["payment_method"],
+        r["payment_splits"],
+        r["total_amount"],
+        r["tip_amount"],
+        r["corrects_id"],
+        if op_type == "void_order" {
+            r["voided_at"].clone()
+        } else {
+            Value::Null
+        },
+    ])
+}
+
 /// Queue a sale: the outbox op and its local row, one transaction. A bill
 /// charged again after the server refused its payment is the new payment, here
 /// as in the queue ([`enqueue_on`]); a row the server has is left to it.
@@ -211,8 +278,17 @@ pub(crate) fn commit_order(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Co
         [&op.id],
         |r| r.get(0),
     )?;
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     let key = op.entity_id.as_deref().expect("create_order names its row");
+    // A bill by the name its own till gave it, heard of after its sale came by
+    // the server's.
+    if let Some(there) = super::order_key_for(tx, key)?.filter(|k| k != key) {
+        tx.execute(
+            "UPDATE outbox SET entity_id=?1 WHERE seq=?2",
+            params![there, seq],
+        )?;
+        return Ok(seq);
+    }
     if stored(tx, T_ORDER, key)?.is_none_or(|s| again && s.origin == "local" && !s.acked) {
         write_row(tx, T_ORDER, key, row, Origin::Local, None)?;
     }
@@ -390,7 +466,7 @@ pub(crate) fn commit_void(
     reason: &str,
     note: Option<&str>,
 ) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     if let Some(key) = op.entity_id.as_deref() {
         modify(tx, T_ORDER, key, |v| {
             void_fields(v, voided_at, reason, note)
@@ -401,26 +477,424 @@ pub(crate) fn commit_void(
 
 /// Queue a cash movement and its row.
 pub(crate) fn commit_cash(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     let key = op
         .entity_id
         .as_deref()
         .expect("cash_movement names its row");
     if stored(tx, T_CASH, key)?.is_none() {
         write_row(tx, T_CASH, key, row, Origin::Local, None)?;
+        super::refund_took_cashs_place(tx, key)?;
     }
     Ok(seq)
 }
 
+/// Cash movements the server makes of another act, shown at once; by the
+/// server's own keys, so the feed's take their place.
+pub(crate) fn write_moves(tx: &Connection, rows: &[Value]) -> CoreResult<()> {
+    for row in rows {
+        let Some(key) = super::key_of(T_CASH, row) else {
+            continue;
+        };
+        if stored(tx, T_CASH, &key)?.is_none() {
+            write_row(tx, T_CASH, &key, row, Origin::Local, None)?;
+        }
+    }
+    Ok(())
+}
+
+/// The cash of a payment for a bill this till was paid for already (`row`: the
+/// bill's sale as this payment would make it), as the server books it: into the
+/// drawer, by the payment's own id. `None`: no cash.
+pub(crate) fn extra_cash(row: &Value, payment: &str, locale: &str) -> Option<Value> {
+    let legs = row["payment_legs"].as_array()?;
+    let cash = legs.iter().filter(|l| l["is_cash"] == true);
+    let mut amount: i64 = cash.filter_map(|l| l["amount"].as_i64()).sum();
+    if row["tip_is_cash"] == true {
+        amount += row["tip_amount"].as_i64().unwrap_or(0);
+    }
+    let bill = s(row, "order_ref").unwrap_or("-");
+    let note = crate::i18n::tr(locale, "till.paid_twice").replace("{bill}", bill);
+    (amount > 0).then(|| {
+        json!({
+            "id": payment, "client_ref": payment, "till_id": row["till_id"], "amount": amount,
+            "kind": "pay_in", "note": note, "moved_by_name": row["teller_name"],
+            "created_at": row["created_at"],
+        })
+    })
+}
+
+/// That payment will never be sent: its cash goes with it.
+pub(crate) fn extra_cash_gone(tx: &Connection, payload: &str) -> CoreResult<bool> {
+    let payload: Value = serde_json::from_str(payload)?;
+    let Some(payment) = payload["payment_id"].as_str() else {
+        return Ok(false);
+    };
+    let sql = "DELETE FROM ledger_cash WHERE ckey=?1 AND origin='local' AND acked=0";
+    Ok(tx.execute(sql, [payment])? > 0)
+}
+
+/// A void that will never be sent moved no money between drawers: its two rows
+/// go with it. Those the server has stay.
+pub(crate) fn void_moves_gone(tx: &Connection, payload: &str) -> CoreResult<bool> {
+    let payload: Value = serde_json::from_str(payload)?;
+    let void = payload["void_id"].as_str();
+    let Some(void) = void.and_then(|v| uuid::Uuid::parse_str(v).ok()) else {
+        return Ok(false);
+    };
+    void_legs_gone(tx, &void)
+}
+
+/// A void the server took as the second one of its sale, or as the rest of one
+/// some items of which were gone, is booked there by another key than the two
+/// rows it wrote here ([`crate::orders::PaidFrom::moves`]). Once that row is
+/// here they go: the money left one drawer once. Read after every page of the
+/// feed.
+pub(crate) fn void_moves_settled(tx: &Connection) -> CoreResult<bool> {
+    let held: Vec<(String, String)> = tx
+        .prepare_cached(
+            "SELECT DISTINCT json_extract(raw,'$.void_id'), json_extract(raw,'$.void_of')
+               FROM ledger_cash WHERE origin='local' AND acked=0 AND srv_seq=0
+                AND json_extract(raw,'$.void_id') IS NOT NULL AND json_extract(raw,'$.void_of') IS NOT NULL",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut any = false;
+    for (void, okey) in held {
+        let Ok(id) = uuid::Uuid::parse_str(&void) else {
+            continue;
+        };
+        // The server's names (MadarRust `refunds::named::void_gave_back`,
+        // `refunds::giveback::twice_id`).
+        let sale: Option<String> = tx
+            .query_row(
+                "SELECT server_id FROM ledger_orders WHERE okey=?1",
+                [&okey],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let second = sale
+            .and_then(|s| uuid::Uuid::parse_str(&s).ok())
+            .map(|s| uuid::Uuid::new_v5(&s, format!("void:{id}:cash").as_bytes()).to_string());
+        let twice = uuid::Uuid::new_v5(&id, b"given back twice").to_string();
+        let booked: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM ledger_cash WHERE srv_seq>0
+                             AND (ckey=?1 OR json_extract(raw,'$.act_id')=?2))
+                 OR EXISTS (SELECT 1 FROM ledger_refunds WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?3)",
+            params![second, twice, id.to_string()],
+            |r| r.get(0),
+        )?;
+        if booked {
+            any |= void_legs_gone(tx, &id)?;
+        }
+    }
+    Ok(any)
+}
+
+fn void_legs_gone(tx: &Connection, void: &uuid::Uuid) -> CoreResult<bool> {
+    let mut gone = 0;
+    for leg in crate::orders::VOID_LEGS {
+        let key = uuid::Uuid::new_v5(void, leg.as_bytes()).to_string();
+        gone += tx.execute(
+            "DELETE FROM ledger_cash WHERE ckey=?1 AND origin='local' AND acked=0",
+            [key],
+        )?;
+    }
+    Ok(gone > 0)
+}
+
+/// The server's name for money an act gave back twice (MadarRust
+/// `refunds::giveback::twice_id`).
+fn twice_of(act: &str) -> Option<String> {
+    let act = uuid::Uuid::parse_str(act).ok()?;
+    Some(uuid::Uuid::new_v5(&act, b"given back twice").to_string())
+}
+
+/// Has the server's own row of it reached this device?
+fn booked_apart(conn: &Connection, act: &str) -> CoreResult<bool> {
+    let Some(twice) = twice_of(act) else {
+        return Ok(false);
+    };
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM ledger_cash WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?1)
+             OR EXISTS (SELECT 1 FROM ledger_method_payouts WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?1)",
+        [twice],
+        |r| r.get(0),
+    )?)
+}
+
+/// Is a refund the server answered with no refund booked as money given back
+/// twice, by a name of its own? So is the rest of a voided sale, and any by
+/// several ways. Another is booked by its own name, or not at all.
+pub(crate) fn is_apart(
+    conn: &Connection,
+    item: &crate::store::OutboxItem,
+    act: Option<&str>,
+) -> CoreResult<bool> {
+    if item.op_type == crate::giveback::REFUND_SPLIT {
+        return Ok(true);
+    }
+    let row = act.map(|act| stored(conn, T_REFUND, act)).transpose()?;
+    Ok(row.flatten().is_some_and(|r| r.raw["rest"] == true))
+}
+
+/// The refund `act` is no refund of its sale: the money left the drawer, and
+/// that is all. Its rows give way to the pay-out the server booked, or to the
+/// same until the feed brings that. Its sale holds nothing any more.
+pub(crate) fn refund_went_apart(conn: &Connection, act: &str) -> CoreResult<bool> {
+    let mut keys = vec![act.to_string()];
+    keys.extend(
+        super::siblings(conn, T_REFUND, act)?
+            .into_iter()
+            .map(|(_, k)| k),
+    );
+    let mut rows = Vec::new();
+    for key in keys {
+        if let Some(row) = stored(conn, T_REFUND, &key)?.filter(|r| r.srv_seq == 0) {
+            super::delete_row(conn, T_REFUND, &key)?;
+            rows.push(row.raw);
+        }
+    }
+    let (Some(first), Some(twice)) = (rows.first(), twice_of(act)) else {
+        return Ok(false);
+    };
+    if !booked_apart(conn, act)? {
+        let base = json!({
+            "till_id": first["till_id"], "note": first["note"],
+            "moved_by_name": first["issued_by_name"], "created_at": first["issued_at"],
+            "stands_for": act,
+        });
+        let cash = |name: &str| {
+            rows.iter()
+                .any(|r| s(r, "method") == Some(name) && r["is_cash"] == true)
+        };
+        let legs: Vec<_> = rows
+            .iter()
+            .map(|r| crate::giveback::MoneyLeg {
+                method: s(r, "method").unwrap_or("").to_string(),
+                amount_minor: super::i(r, "amount"),
+            })
+            .collect();
+        for (ty, row) in crate::giveback::pay_out_rows(&base, &twice, &legs, &cash) {
+            let key = crate::giveback::row_key(&ty, &twice, &row);
+            write_row(conn, &ty, &key, &row, Origin::Ack, None)?;
+        }
+    }
+    if first["rest"] == true {
+        let sale = super::order_key_for(conn, s(first, "order_id").unwrap_or(""))?;
+        if let Some(okey) = sale {
+            // The server's figure is from before the other till's refund.
+            conn.execute(
+                "UPDATE ledger_orders SET raw=json_remove(raw,'$.still_held') WHERE okey=?1",
+                [okey],
+            )?;
+        }
+    }
+    Ok(true)
+}
+
+/// Money a refund took out of a drawer is in the books once. The feed may bring
+/// its pay-out before the answer, while the refund's own rows are here; and the
+/// server may book it by the other of its two names than this device took from
+/// the answer: it did not know of a void, or of a second one. Read after every
+/// page.
+pub(crate) fn refunds_apart_settled(tx: &Connection) -> CoreResult<bool> {
+    let read = |sql: &str| -> CoreResult<Vec<(String, String)>> {
+        let mut st = tx.prepare_cached(sql)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    };
+    let mut any = false;
+    for (act, _) in
+        read("SELECT rkey, '' FROM ledger_refunds WHERE srv_seq=0 AND instr(rkey,':')=0")?
+    {
+        if booked_apart(tx, &act)? {
+            any |= refund_went_apart(tx, &act)?;
+        }
+    }
+    // Taken for cash by the act's own name, booked by the other.
+    for (act, _) in read("SELECT ckey, '' FROM ledger_cash WHERE srv_seq=0 AND instr(ckey,':')=0")? {
+        if booked_apart(tx, &act)? {
+            any |= super::delete_row(tx, T_CASH, &act)? > 0;
+        }
+    }
+    // And the other way round.
+    for (key, act) in read(
+        "SELECT ckey, json_extract(raw,'$.stands_for') FROM ledger_cash
+          WHERE srv_seq=0 AND json_extract(raw,'$.stands_for') IS NOT NULL",
+    )? {
+        if stored(tx, T_CASH, &act)?.is_some_and(|r| r.srv_seq > 0) {
+            any |= super::delete_row(tx, T_CASH, &key)? > 0;
+        }
+    }
+    Ok(any)
+}
+
 /// Queue a refund and its row.
 pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
-    let seq = enqueue_on(tx, op)?;
+    let seq = queue_money(tx, op)?;
     let key = op.entity_id.as_deref().expect("refund_order names its row");
     // Heard of late, after the server booked it as cash: nothing to add.
+    if booked_apart(tx, key)? {
+        return Ok(seq);
+    }
     if stored(tx, T_REFUND, key)?.is_none() && stored(tx, T_CASH, key)?.is_none() {
         write_row(tx, T_REFUND, key, row, Origin::Local, None)?;
     }
     Ok(seq)
+}
+
+/// Queue an act by several ways of paying and every row of it, `(type, row)`:
+/// all of them or none.
+pub(crate) fn commit_act(
+    tx: &Connection,
+    op: &NewOutboxOp,
+    rows: &[(String, Value)],
+) -> CoreResult<i64> {
+    let seq = queue_money(tx, op)?;
+    write_act(tx, act_of(op), rows)?;
+    Ok(seq)
+}
+
+/// The act an op by several ways is, whoever queued it.
+fn act_of(op: &NewOutboxOp) -> &str {
+    op.entity_id
+        .as_deref()
+        .map_or("", |k| k.split(':').next().unwrap_or(k))
+}
+
+fn write_act(tx: &Connection, act: &str, rows: &[(String, Value)]) -> CoreResult<()> {
+    let apart = booked_apart(tx, act)?;
+    // Heard of after the feed had it: all the server booked of it is here.
+    let told = told_act(tx, act)? && !pull_is_half(tx)?;
+    for (ty, row) in rows {
+        let way = s(row, "method").unwrap_or("");
+        if ((apart || told) && ty == T_REFUND) || told_way(tx, ty, act, way)? {
+            continue;
+        }
+        let key = crate::giveback::row_key(ty, act, row);
+        match stored(tx, ty, &key)? {
+            None => {
+                write_row(tx, ty, &key, row, Origin::Local, None)?;
+            }
+            Some(held) => own_way(tx, ty, act, &held.raw, row)?,
+        }
+    }
+    Ok(())
+}
+
+/// Another way has the act's own name on this device (`held`): `row` is kept
+/// under the act and its way.
+fn own_way(tx: &Connection, ty: &str, act: &str, held: &Value, row: &Value) -> CoreResult<()> {
+    let way = s(row, "method").unwrap_or("");
+    if ty != T_REFUND || s(held, "method") == Some(way) {
+        return Ok(());
+    }
+    let key = super::act_key(ty, act, way);
+    if stored(tx, ty, &key)?.is_none() {
+        let mut row = row.clone();
+        if let Value::Object(m) = &mut row {
+            m.remove("id");
+            m.remove("client_ref");
+            m.insert("lines".into(), json!([]));
+        }
+        write_row(tx, ty, &key, &row, Origin::Local, None)?;
+    }
+    Ok(())
+}
+
+/// Has the server's row of this way of the act reached this device, by the feed
+/// or from another till? A pay-out's cash is one row, whatever it is called.
+pub(super) fn told_way(conn: &Connection, ty: &str, act: &str, way: &str) -> CoreResult<bool> {
+    let (table, _) = super::table_of(ty).expect("ledger type");
+    let same = if ty == T_CASH {
+        "?2 IS NOT NULL AND kind<>'correction'"
+    } else if ty == T_REFUND {
+        "method=?2"
+    } else {
+        "method=?2 AND kind<>'correction'"
+    };
+    Ok(conn
+        .prepare_cached(&format!(
+            "SELECT 1 FROM {table} WHERE (srv_seq>0 OR server_id IS NOT NULL)
+                AND json_extract(raw,'$.act_id')=?1 AND {same} LIMIT 1"
+        ))?
+        .exists(params![act, way])?)
+}
+
+/// Has the feed brought any way of a void or a refund?
+fn told_act(conn: &Connection, act: &str) -> CoreResult<bool> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT 1 FROM ledger_refunds WHERE srv_seq>0 AND json_extract(raw,'$.act_id')=?1 LIMIT 1",
+        )?
+        .exists([act])?)
+}
+
+/// kv: the last page applied was not the last there was.
+const K_HALF: &str = "sync:half";
+
+fn pull_is_half(conn: &Connection) -> CoreResult<bool> {
+    Ok(conn
+        .prepare_cached("SELECT 1 FROM kv WHERE k=?1 AND v='1'")?
+        .exists([K_HALF])?)
+}
+
+/// The server names another way first than this device did: the one that had the
+/// act's own name here goes by the act and its way, until the feed brings it.
+pub(crate) fn head_moved(conn: &Connection, act: &str, v: &Value) -> CoreResult<()> {
+    let Some(p) = stored(conn, T_REFUND, act)? else {
+        return Ok(());
+    };
+    let named = s(&p.raw, "act_id") == Some(act) && s(v, "act_id") == Some(act);
+    if !named || p.srv_seq > 0 || s(&p.raw, "method") == s(v, "method") {
+        return Ok(());
+    }
+    super::delete_row(conn, T_REFUND, act)?;
+    let way = s(&p.raw, "method").unwrap_or("");
+    if !told_way(conn, T_REFUND, act, way)? {
+        own_way(conn, T_REFUND, act, v, &p.raw)?;
+        conn.execute(
+            "UPDATE ledger_refunds SET acked=?1 WHERE rkey=?2",
+            params![p.acked as i64, super::act_key(T_REFUND, act, way)],
+        )?;
+    }
+    Ok(())
+}
+
+/// The rows this device wrote of an act by several ways give way to the
+/// server's, way by way. What the server did not book of it goes too, once
+/// nothing more is on its way (`all`): it books an act in one go, and may book
+/// less of a void than was done here (the units were gone already).
+pub(crate) fn acts_settled(conn: &Connection, all: bool) -> CoreResult<bool> {
+    let mut any = false;
+    for ty in [T_REFUND, T_CASH, T_PAYOUT] {
+        let (table, kcol) = super::table_of(ty).expect("ledger type");
+        let rows = conn
+            .prepare_cached(&format!(
+                "SELECT {kcol}, json_extract(raw,'$.act_id'), COALESCE(json_extract(raw,'$.method'),'') FROM {table}
+                  WHERE server_id IS NULL AND srv_seq=0 AND json_extract(raw,'$.act_id') IS NOT NULL"
+            ))?
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for (key, act, way) in rows {
+            if told_way(conn, ty, &act, &way)? || (all && ty == T_REFUND && told_act(conn, &act)?) {
+                any |= super::delete_row(conn, ty, &key)? > 0;
+            }
+        }
+    }
+    Ok(any)
+}
+
+/// [`acts_settled`] after a page of the feed; `more` of it is still to come.
+pub(crate) fn acts_after_page(conn: &Connection, more: bool, cursor: bool) -> CoreResult<bool> {
+    if cursor {
+        crate::sync_pull::put_kv(conn, K_HALF, if more { "1" } else { "0" })?;
+    }
+    acts_settled(conn, !more && !pull_is_half(conn)?)
 }
 
 /// Queue a till open and the till's row.
@@ -526,6 +1000,10 @@ pub(crate) fn discard(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> 
             write_row(conn, ty, key, server, Origin::Feed(p.srv_seq), None)?;
         }
         (None, "local") if !p.acked && p.srv_seq == 0 => {
+            // The other ways an act went by go with it.
+            for (ty, key) in super::siblings(conn, ty, key)? {
+                super::delete_row(conn, ty, &key)?;
+            }
             super::delete_row(conn, ty, key)?;
         }
         _ => {}

@@ -165,6 +165,24 @@ impl MadarCore {
         item: Option<String>,
         advance_to: Option<String>,
     ) -> Result<till::CashMovementView, CoreError> {
+        let label = self.pay_out_label(payout_type, item)?;
+        self.record_cash_movement_tagged(
+            -amount_minor.abs(),
+            note,
+            Some("pay_out".into()),
+            None,
+            advance_to,
+            label,
+        )
+        .await
+    }
+
+    /// What a pay-out was for, checked.
+    pub(crate) fn pay_out_label(
+        &self,
+        payout_type: String,
+        item: Option<String>,
+    ) -> Result<till::PayOutLabel, CoreError> {
         let locale = self.current_locale();
         let payout_type = payout_type.trim().to_string();
         if !till::PAYOUT_TYPES.contains(&payout_type.as_str()) {
@@ -186,19 +204,11 @@ impl MadarCore {
             // Only a stock purchase names an item; any other type drops it.
             _ => None,
         };
-        let label = till::PayOutLabel {
+        Ok(till::PayOutLabel {
+            named: None,
             payout_type: Some(payout_type),
             item,
-        };
-        self.record_cash_movement_tagged(
-            -amount_minor.abs(),
-            note,
-            Some("pay_out".into()),
-            None,
-            advance_to,
-            label,
-        )
-        .await
+        })
     }
 }
 

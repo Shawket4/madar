@@ -299,6 +299,7 @@ Future<ProviderContainer> mountCharge(
   ChargeFake bridge, {
   PrinterService Function(MadarBridge)? printer,
   Widget Function(Widget child)? wrap,
+  TextDirection direction = TextDirection.ltr,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1194, 834);
@@ -316,6 +317,9 @@ Future<ProviderContainer> mountCharge(
       container: container,
       child: MaterialApp(
         theme: MadarTheme.light(),
+        debugShowCheckedModeBanner: false,
+        builder: (_, app) =>
+            Directionality(textDirection: direction, child: app!),
         home: wrap?.call(const ChargeHost()) ?? const ChargeHost(),
       ),
     ),

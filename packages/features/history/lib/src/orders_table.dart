@@ -11,6 +11,11 @@ import 'package:feature_history/src/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+/// What a sale comes to now: its total less the part voided since. Voided
+/// whole, the figure is the one that was voided.
+int standingMinor(OrderSummaryView o) =>
+    o.status == 'voided' ? o.totalMinor : o.totalMinor - (o.voidedMinor ?? 0);
+
 /// A sale's status as a pill: what the core's status says, never colour
 /// alone. Settled sales read "Paid".
 MadarStatus orderStatus(MadarBridge bridge, OrderSummaryView o) {
@@ -32,6 +37,15 @@ MadarStatus orderStatus(MadarBridge bridge, OrderSummaryView o) {
     null => switch (o.status) {
       'refunded' => MadarStatus(t('history.refunded'), tone: MadarTone.danger),
       'partially_refunded' => MadarStatus(
+        t('history.status_part_refunded'),
+        tone: MadarTone.warning,
+      ),
+      // Settled, and part of it is gone since: not simply paid.
+      _ when o.voidedMinor != null => MadarStatus(
+        t('history.status_part_voided'),
+        tone: MadarTone.warning,
+      ),
+      _ when o.refundedMinor != null => MadarStatus(
         t('history.status_part_refunded'),
         tone: MadarTone.warning,
       ),
@@ -100,7 +114,7 @@ List<MadarColumn<OrderSummaryView>> orderColumns(
     MadarColumn.money(
       id: 'total',
       label: t('order.total'),
-      minor: (o) => o.totalMinor,
+      minor: standingMinor,
       currency: currency,
       width: 140,
     ),

@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Pay-outs that were split over more than one way of paying can be read with all their parts. If the internet drops while you save a cash movement or change a pay-out, the form keeps what you sent, so saving again never records it twice. If someone else changed or cancelled the pay-out meanwhile, it says so. Clearer reasons when something is not accepted.",
+    "ar": "المصروفات المقسّمة على أكتر من طريقة دفع بتظهر بكل أجزائها. لو الإنترنت قطع وانت بتحفظ حركة كاش أو بتعدّل مصروف، الشاشة بتحتفظ باللي بعته، فلو حفظت تاني مش هيتسجل مرتين. ولو حد تاني عدّل المصروف أو ألغاه في نفس الوقت، هتلاقيها مكتوبة. والأسباب بقت أوضح لما حاجة ما تتقبلش."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

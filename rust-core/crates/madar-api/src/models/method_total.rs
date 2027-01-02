@@ -20,6 +20,9 @@ pub struct MethodTotal {
     pub method: String,
     #[serde(rename = "order_count")]
     pub order_count: i64,
+    /// What was paid out of the till by it, inside `system_total` already. Sent only when some was.
+    #[serde(rename = "paid_out", skip_serializing_if = "Option::is_none")]
+    pub paid_out: Option<i64>,
     #[serde(
         rename = "payment_method_id",
         default,
@@ -38,6 +41,7 @@ impl MethodTotal {
             is_cash,
             method,
             order_count,
+            paid_out: None,
             payment_method_id: None,
             system_total,
         }

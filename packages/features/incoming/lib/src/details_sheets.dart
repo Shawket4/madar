@@ -600,7 +600,7 @@ class _OrderLineRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.xs),
           ),
           child: Text(
-            '${line.qty}×',
+            MadarFormat.times(line.qty),
             style: MadarType.bodySm.copyWith(
               fontWeight: FontWeight.w700,
               color: colors.accent,

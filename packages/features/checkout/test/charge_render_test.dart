@@ -411,6 +411,9 @@ class _FakeBridge implements MadarBridge {
   /// the tender screen.
   final bool loyaltyEnabled;
 
+  /// The server's word on every settle, or null when it takes them.
+  MadarError? refuse;
+
   final bool rtl;
   final bool tillOpen;
 
@@ -646,9 +649,13 @@ class _FakeBridge implements MadarBridge {
       ];
     }
     if (name == #canWaiveServiceCharge) return canWaive;
+    if (name == #decideBillDiscount) {
+      return const ActDecisionView(outcome: 'allow', reason: '');
+    }
     if (name == #settleTicket) {
       settled = a;
-      return Future<String?>.value();
+      final why = refuse;
+      return why == null ? Future<String?>.value() : Future<String?>.error(why);
     }
     if (name == #billWithRewards) {
       // Rewards first, then the discount on what is left, as the core does;
@@ -1178,6 +1185,46 @@ Future<void> _capture(WidgetTester tester, String name) async {
 Future<void> _pickCash(WidgetTester tester) async {
   _session0(tester).selectMethod('cash');
   await _settle(tester);
+}
+
+/// The window of [room]: its size, its text and its keyboard.
+void _roomOf(
+  WidgetTester t,
+  ({String name, double width, double height, double keyboard, double text})
+  room,
+) {
+  t.view
+    ..devicePixelRatio = 1
+    ..physicalSize = Size(room.width, room.height)
+    ..viewInsets = FakeViewPadding(bottom: room.keyboard);
+  t.platformDispatcher.textScaleFactorTestValue = room.text;
+  addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+/// Why the last press did nothing.
+final Finder _refusal = find.byWidgetPredicate(
+  (w) => w is NoticeBanner && w.tone == ChipTone.danger,
+);
+
+/// The refusal is read without scrolling: whole on the screen, above the
+/// keyboard, with nothing over it.
+void _saidInView(WidgetTester t, String when) {
+  expect(_refusal, findsOneWidget, reason: when);
+  final at = t.getRect(_refusal);
+  final view = t.view;
+  final bottom =
+      (view.physicalSize.height - view.viewInsets.bottom) /
+      view.devicePixelRatio;
+  expect(at.top, greaterThanOrEqualTo(0), reason: when);
+  expect(at.bottom, lessThanOrEqualTo(bottom), reason: when);
+  for (final y in [-0.9, 0.9]) {
+    expect(
+      _refusal.hitTestable(at: Alignment(0, y)),
+      findsOneWidget,
+      reason: '$when, $at',
+    );
+  }
 }
 
 CheckoutState _state0(WidgetTester tester) => ProviderScope.containerOf(
@@ -2287,6 +2334,75 @@ void main() {
       expect(await charge, isNull);
       debugResetScrim();
     });
+  }
+
+  // A cashier who sees nothing presses again: why Charge did nothing stands
+  // right above the bar, in every room and in one column or two.
+  for (final rtl in [false, true]) {
+    for (final room in [
+      ...kMoneySheetRooms,
+      (name: 'narrow', width: 480.0, height: 720.0, keyboard: 0.0, text: 1.0),
+      (name: 'phone', width: 390.0, height: 844.0, keyboard: 0.0, text: 1.0),
+      (
+        name: 'phone, keyboard',
+        width: 390.0,
+        height: 844.0,
+        keyboard: 336.0,
+        text: 1.0,
+      ),
+      (
+        name: 'phone, large text',
+        width: 390.0,
+        height: 844.0,
+        keyboard: 0.0,
+        text: 1.6,
+      ),
+    ]) {
+      testWidgets('a refused charge is read without scrolling: '
+          '${room.name}, ${rtl ? 'ar' : 'en'}', (t) async {
+        final bridge = _FakeBridge(rtl: rtl)
+          ..refuse = const MadarError.validation(field: 'x', detail: 'no');
+        await _mount(
+          t,
+          size: Size(room.width, room.height),
+          bridge: bridge,
+          rtl: rtl,
+        );
+        unawaited(
+          showCharge(
+            t.element(find.byType(_Host)),
+            ChargeTarget.bill(_ticket, tableLabel: 'T5'),
+            presentDoneCard: false,
+          ),
+        );
+        await _settle(t);
+        _roomOf(t, room);
+        await _settle(t);
+        Future<void> press() async {
+          final bar = find.byType(MadarMoneyBar);
+          await t.ensureVisible(bar);
+          await _settle(t);
+          await t.tap(bar);
+          await _settle(t);
+          expect(t.takeException(), isNull);
+        }
+
+        _session0(t)
+          ..selectMethod('cash')
+          ..setTendered(100000);
+        await _settle(t);
+        await press();
+        _saidInView(t, 'refused');
+        _session0(t).setTip(500);
+        await _settle(t);
+        expect(_refusal, findsNothing, reason: 'the tip changed');
+        await press();
+        _saidInView(t, 'refused again');
+        _session0(t).setTendered(120000);
+        await _settle(t);
+        expect(_refusal, findsNothing, reason: 'the cash changed');
+      });
+    }
   }
 }
 

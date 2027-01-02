@@ -23,7 +23,7 @@ use crate::MadarCore;
 /// Every other act, and every operation, is kept.
 pub(crate) type Refuses = Arc<Mutex<BTreeMap<&'static str, (u16, &'static str)>>>;
 
-fn says(req: &SeenRequest, refuses: &Refuses) -> Option<StubResponse> {
+pub(crate) fn says(req: &SeenRequest, refuses: &Refuses) -> Option<StubResponse> {
     if req.path.starts_with("/devices/me/hub-session") {
         let session = json!({ "token": "hub-token", "expires_at": "2030-01-01T00:00:00Z" });
         return Some(StubResponse::json(200, session));
@@ -88,13 +88,13 @@ fn acts(stub: &Stub) -> Vec<HubAct> {
     seen.into_values().collect()
 }
 
-fn of(stub: &Stub, op: &str) -> Vec<HubAct> {
+pub(crate) fn of(stub: &Stub, op: &str) -> Vec<HubAct> {
     let all = acts(stub).into_iter();
     all.filter(|a| a.envelope["op"] == op).collect()
 }
 
 /// Rows of `core` still in its queue, whatever they wait for.
-fn waiting(core: &MadarCore) -> Vec<String> {
+pub(crate) fn waiting(core: &MadarCore) -> Vec<String> {
     let rows = core.store.pending().unwrap();
     rows.into_iter().map(|r| r.op_type).collect()
 }

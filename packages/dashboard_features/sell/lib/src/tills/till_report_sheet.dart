@@ -17,10 +17,12 @@ import 'package:dashboard_api/dashboard_api.dart'
         ApiException,
         CashMovementSummaryRow,
         DeductionLogRow,
+        MethodPayoutRow,
+        PaidLeg,
         ShiftSummary,
+        TillDrawerOpen,
         TillPersonLine,
         TillReconciliationLine,
-        TillDrawerOpen,
         TillReportResponse,
         TillSpotView;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -201,6 +203,11 @@ class TillReportView extends ConsumerWidget {
           if (data.drawerOpens case final opens? when opens.isNotEmpty)
             TillDrawerOpens(opens: opens, tz: data.till.timezone),
           TillDeductions(tillId: tillId),
+          if (data.payoutsByMethod case final ways?
+              when ways.any((w) => !w.isCash))
+            _WaysPaidOut(ways: ways),
+          if (data.methodPayouts case final paid? when paid.isNotEmpty)
+            _NotCashSection(report: data, paid: paid),
           if (data.cashMovements.isNotEmpty) _MovementsSection(report: data),
         ],
       );
@@ -1260,7 +1267,7 @@ class _MovementsSection extends ConsumerWidget {
               _MovementRow(
                 key: ValueKey('till-movement:${m.id}'),
                 row: m,
-                payout: payoutOf(m, report.till),
+                payout: payoutOf(m, report),
                 meta: movementMeta(t, fmt, m, report.till.timezone),
                 amount: fmt.fmtMoneySigned(m.amount),
                 gone: DashType.mono.copyWith(
@@ -1276,6 +1283,95 @@ class _MovementsSection extends ConsumerWidget {
   }
 }
 
+/// What was paid out, by the way it was paid. Only the cash left the drawer.
+class _WaysPaidOut extends ConsumerWidget {
+  const _WaysPaidOut({required this.ways});
+
+  final List<PaidLeg> ways;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(paymentTProvider);
+    final fmt = ref.watch(formatProvider);
+    return _ReportCard(
+      key: const ValueKey('payouts-by-method'),
+      title: t('tills.payoutsByWay'),
+      children: [
+        for (final w in ways)
+          ReportLine(
+            label: paymentMethodLabel(t, w.isCash ? 'cash' : w.method),
+            value: fmt.fmtMoney(w.amount),
+          ),
+      ],
+    );
+  }
+}
+
+/// The pay-outs no drawer paid, or the part of one that it did not.
+class _NotCashSection extends ConsumerWidget {
+  const _NotCashSection({required this.report, required this.paid});
+
+  final TillReportResponse report;
+  final List<MethodPayoutRow> paid;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(paymentTProvider);
+    final fmt = ref.watch(formatProvider);
+    final c = context.madarColors;
+    return Column(
+      key: const ValueKey('till-payouts-not-cash'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.md,
+      children: [
+        DashSectionHeader(title: t('tills.payoutsNotCash'), count: paid.length),
+        DashListCard(
+          children: [
+            for (final p in paid)
+              _MovementRow(
+                key: ValueKey('till-payout:${p.id}'),
+                row: _asMovement(p),
+                // With a cash part, Fix is on that row: it is one pay-out.
+                payout:
+                    report.cashMovements.any(
+                      (m) =>
+                          m.actId == p.actId &&
+                          canFixPayout(payoutOf(m, report)),
+                    )
+                    ? null
+                    : payoutOfPart(p, report),
+                meta:
+                    '${paymentMethodLabel(t, p.method)} · '
+                    '${movementMeta(t, fmt, _asMovement(p), report.till.timezone)}',
+                amount: fmt.fmtMoneySigned(p.amount),
+                gone: DashType.mono.copyWith(
+                  fontSize: 14,
+                  color: c.textSecondary,
+                  decoration: TextDecoration.lineThrough,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+CashMovementSummaryRow _asMovement(MethodPayoutRow p) => CashMovementSummaryRow(
+  id: p.id,
+  amount: p.amount,
+  kind: p.kind,
+  note: p.note,
+  movedByName: p.movedByName,
+  createdAt: p.createdAt,
+  payoutType: p.payoutType,
+  payoutItemName: p.payoutItemName,
+  cancelled: p.cancelled,
+  cancelReason: p.cancelReason,
+  replaced: p.replaced,
+  actId: p.actId,
+);
+
 class _MovementRow extends ConsumerWidget {
   const _MovementRow({
     required this.row,
@@ -1287,7 +1383,9 @@ class _MovementRow extends ConsumerWidget {
   });
 
   final CashMovementSummaryRow row;
-  final PayoutToFix payout;
+
+  /// Null where another row of it has Fix.
+  final PayoutToFix? payout;
   final String meta;
   final String amount;
   final TextStyle gone;
@@ -1308,7 +1406,8 @@ class _MovementRow extends ConsumerWidget {
       numericValue: true,
       trailing: struck ? Text(dashFigure(amount), style: gone) : null,
     );
-    if (!canFixPayout(payout)) return line;
+    final payout = this.payout;
+    if (payout == null || !canFixPayout(payout)) return line;
     // Under the row: beside the figure it would leave the words no room.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

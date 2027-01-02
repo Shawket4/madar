@@ -1,5 +1,6 @@
 import 'package:design_system/src/clipped_text.dart';
 import 'package:design_system/src/icons.dart';
+import 'package:design_system/src/said.dart';
 import 'package:design_system/src/toast.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
@@ -65,6 +66,7 @@ class NoticeBanner extends StatelessWidget {
     this.icon,
     this.onTap,
     this.trailing,
+    this.maxTextHeight,
     super.key,
   });
 
@@ -85,10 +87,25 @@ class NoticeBanner extends StatelessWidget {
   /// signalling that the banner is tappable.
   final Widget? trailing;
 
+  /// Taller than this, the message scrolls and [trailing] stays in reach. Null
+  /// lets it take the room it needs.
+  final double? maxTextHeight;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
     final fg = tone.resolve(colors);
+
+    Widget message = MadarSaid(
+      text,
+      style: MadarType.bodySm.copyWith(fontWeight: FontWeight.w600, color: fg),
+    );
+    if (maxTextHeight case final max?) {
+      message = ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: max),
+        child: SingleChildScrollView(child: message),
+      );
+    }
 
     final banner = DecoratedBox(
       decoration: BoxDecoration(
@@ -107,15 +124,7 @@ class NoticeBanner extends StatelessWidget {
               MadarIcon(icon, tint: fg),
               const SizedBox(width: _bannerGap),
             ],
-            Expanded(
-              child: Text(
-                text,
-                style: MadarType.bodySm.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                ),
-              ),
-            ),
+            Expanded(child: message),
             if (trailing != null) ...[
               const SizedBox(width: _bannerGap),
               trailing!,

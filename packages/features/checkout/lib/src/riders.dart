@@ -11,9 +11,9 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/src/charge_sheet.dart' show paymentGlyph;
 import 'package:feature_checkout/src/delivery_printing.dart';
 import 'package:feature_checkout/src/order_flow.dart' show flowStripHeight;
+import 'package:feature_checkout/src/payment_ways.dart' show paymentGlyph;
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,10 +73,11 @@ String deliveryTitle(DeliveryOrderView o) =>
 
 /// What went wrong with a live act, for the screen that asked: no answer is
 /// said as what it is, and an expired sign-in raises the app's own request.
-UiText _failure(Ref ref, MadarError e) {
+/// [money]: an act the core sends again as the same act.
+UiText _failure(Ref ref, MadarError e, {bool money = false}) {
   if (isTransportError(e)) {
     ref.read(tillConnectionProvider.notifier).reportError(e);
-    return const UiText.key('err.network');
+    return UiText.key(money ? 'err.money_unsure' : 'err.network');
   }
   if (e is MadarError_Unauthenticated) {
     ref.read(reauthRequestProvider.notifier).request();
@@ -1275,7 +1276,7 @@ class _CountNotifier extends Notifier<_CountState> {
         _say(booked, toast, delivered: true);
         return booked;
       }
-      final error = _failure(ref, e);
+      final error = _failure(ref, e, money: true);
       if (refused) _marks[riderId] = (at: _now(), lines: sent.lines);
       state = _CountState(
         lines: sent.lines,

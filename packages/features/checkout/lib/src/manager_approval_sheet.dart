@@ -9,25 +9,31 @@ import 'package:rust_bridge/rust_bridge.dart';
 /// core, which finds them, checks they may approve this act for this person,
 /// and returns the approval the act then carries. Pops the approval, or null
 /// when dismissed. Shared by every act that can need a manager (void, refund,
-/// discount).
+/// discount). [who] says whose PIN it takes when not every manager's will do.
 Future<ApprovalView?> askManagerWith(
   BuildContext context, {
   required String reason,
   required Future<ApprovalView> Function(String pin) approve,
+  String who = '',
 }) {
   return showMadarSheet<ApprovalView>(
     context,
     size: SheetSize.hug,
     maxWidth: 420,
-    builder: (_) => _ApprovalSheet(reason: reason, approve: approve),
+    builder: (_) => _ApprovalSheet(reason: reason, approve: approve, who: who),
   );
 }
 
 class _ApprovalSheet extends ConsumerStatefulWidget {
-  const _ApprovalSheet({required this.reason, required this.approve});
+  const _ApprovalSheet({
+    required this.reason,
+    required this.approve,
+    required this.who,
+  });
 
   final String reason;
   final Future<ApprovalView> Function(String pin) approve;
+  final String who;
 
   @override
   ConsumerState<_ApprovalSheet> createState() => _ApprovalSheetState();
@@ -80,20 +86,23 @@ class _ApprovalSheetState extends ConsumerState<_ApprovalSheet> {
         spacing: Space.md,
         children: [
           Text(
-            t('approval.title'),
+            widget.who.isEmpty ? t('approval.title') : widget.who,
             style: MadarType.h3.copyWith(color: colors.textPrimary),
           ),
           Text(
             widget.reason,
             style: MadarType.body.copyWith(color: colors.textSecondary),
           ),
-          Text(
-            t('approval.desc'),
-            style: MadarType.bodySm.copyWith(color: colors.textMuted),
-          ),
+          if (widget.who.isEmpty)
+            Text(
+              t('approval.desc'),
+              style: MadarType.bodySm.copyWith(color: colors.textMuted),
+            ),
           MadarField(
             controller: _pin,
-            placeholder: t('approval.pin'),
+            placeholder: t(
+              widget.who.isEmpty ? 'approval.pin' : 'bill.their_pin',
+            ),
             kind: MadarFieldKind.pin,
             maxLength: 6,
             icon: 'lock',

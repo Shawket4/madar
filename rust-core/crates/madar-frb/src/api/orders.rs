@@ -8,7 +8,8 @@ use crate::api::error::MadarError;
 
 pub use madar_core::checkout::{
     CashQuickTenderView, CheckoutInput, CheckoutSplit, ReceiptDealView, ReceiptLineView,
-    ReceiptModifierView, ReceiptPartView, ReceiptPaymentView, ReceiptView, TenderSummaryView,
+    ReceiptModifierView, ReceiptPartView, ReceiptPaymentView, ReceiptView,
+    ReceiptVoidedLineView, ReceiptVoidedView, TenderSummaryView,
 };
 pub use madar_core::orders::{
     OrderDetailLineView, OrderDetailView, OrderRefundsView, OrderSearchPage, OrderSummaryView,
@@ -47,6 +48,9 @@ pub struct _OrderRefundsView {
     pub refunded_cash_minor: i64,
     /// What may still be given back. The server's arithmetic, not the till's.
     pub refundable_remaining_minor: i64,
+    /// What a voided sale still holds; it goes back as one refund of exactly
+    /// this. Zero on every other sale.
+    pub still_held_minor: i64,
     pub refunds: Vec<RefundView>,
 }
 
@@ -79,6 +83,12 @@ pub struct _RefundView {
     pub lines: Vec<RefundLineView>,
     /// Still in the outbox: the money went back, the server has not heard.
     pub queued: bool,
+    /// `refund` | `void`: items voided on the paid sale.
+    pub kind: String,
+    /// What the rows of one press share, when it went back several ways.
+    pub act_id: Option<String>,
+    /// The guest's tip in the amount.
+    pub tip_minor: i64,
 }
 
 #[frb(mirror(RefundLineView))]
@@ -216,6 +226,27 @@ pub struct _ReceiptView {
     pub deals: Vec<ReceiptDealView>,
     /// `takeaway` | `dine_in`, printed on the receipt; `None` prints nothing.
     pub service_mode: Option<String>,
+    /// Items voided on the paid sale, under its total; none when there were
+    /// none.
+    pub voided: Option<ReceiptVoidedView>,
+}
+
+/// What was voided on a paid sale, on its receipt.
+#[frb(mirror(ReceiptVoidedView))]
+pub struct _ReceiptVoidedView {
+    pub lines: Vec<ReceiptVoidedLineView>,
+    /// The guest's tip that went back with them.
+    pub tip_minor: i64,
+    /// By way of paying, the tip in it.
+    pub ways: Vec<ReceiptPaymentView>,
+    pub total_left_minor: i64,
+}
+
+#[frb(mirror(ReceiptVoidedLineView))]
+pub struct _ReceiptVoidedLineView {
+    pub name: String,
+    pub qty: i64,
+    pub amount_minor: i64,
 }
 
 /// One tender on a split receipt.
@@ -494,6 +525,11 @@ pub struct _OrderSummaryView {
     /// Optional human order ref (server-assigned) shown under the order number.
     pub order_ref: Option<String>,
     pub display_number: String,
+    /// The part of it voided since, tips apart; `None` when none was, or when
+    /// this device does not know.
+    pub voided_minor: Option<i64>,
+    /// The same for what was refunded.
+    pub refunded_minor: Option<i64>,
 }
 
 /// One line of a fetched order (item + its chosen modifiers).

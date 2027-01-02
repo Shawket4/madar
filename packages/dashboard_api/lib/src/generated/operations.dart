@@ -5682,6 +5682,20 @@ const List<ApiOperation> apiOperations = [
     'forceCloseTill',
   ),
   ApiOperation(
+    'fix_pay_out_act',
+    'POST',
+    '/tills/{till_id}/pay-outs/{act_id}/fix',
+    'tills',
+    'fixPayOutAct',
+  ),
+  ApiOperation(
+    'pay_out_act_history',
+    'GET',
+    '/tills/{till_id}/pay-outs/{act_id}/history',
+    'tills',
+    'payOutActHistory',
+  ),
+  ApiOperation(
     'get_till_report',
     'GET',
     '/tills/{till_id}/report',

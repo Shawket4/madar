@@ -34,6 +34,7 @@ const STEPS: &[Step] = &[
     step7_spot_views,
     step8_staff_drinks,
     step9_dawam,
+    step10_method_payouts,
 ];
 
 /// The schema version this build writes.
@@ -254,6 +255,33 @@ fn step2_ledger(tx: &Transaction<'_>) -> CoreResult<()> {
          );
          CREATE INDEX IF NOT EXISTS ledger_refunds_till ON ledger_refunds(till_id);
          CREATE INDEX IF NOT EXISTS ledger_refunds_order ON ledger_refunds(order_id);",
+    )?;
+    Ok(())
+}
+
+/// The part of a pay-out that left by another way than cash (`method_payout`):
+/// a table of its own, so no drawer figure can ever take it for cash.
+fn step10_method_payouts(tx: &Transaction<'_>) -> CoreResult<()> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ledger_method_payouts (
+           pkey          TEXT PRIMARY KEY,
+           server_id     TEXT UNIQUE,
+           till_id       TEXT NOT NULL,
+           amount        INTEGER NOT NULL,          -- signed, as a cash movement
+           method        TEXT NOT NULL,
+           kind          TEXT NOT NULL,
+           corrects_id   TEXT,
+           created_at    TEXT NOT NULL,
+           raw           TEXT NOT NULL,
+           srv_raw       TEXT,
+           srv_seq       INTEGER NOT NULL DEFAULT 0,
+           origin        TEXT NOT NULL,
+           acked         INTEGER NOT NULL DEFAULT 0,
+           ack_seq       INTEGER,
+           peer_seq      INTEGER,
+           local_updated_at INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS ledger_method_payouts_till ON ledger_method_payouts(till_id, created_at);",
     )?;
     Ok(())
 }

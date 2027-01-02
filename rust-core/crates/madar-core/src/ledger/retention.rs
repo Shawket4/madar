@@ -37,6 +37,7 @@ pub(super) fn till_is_held(conn: &Connection, till_id: &str, now_ms: i64) -> Cor
          + (SELECT COUNT(*) FROM ledger_orders WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (local_updated_at>=?2 OR ack_seq > ?3))
          + (SELECT COUNT(*) FROM ledger_cash WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (local_updated_at>=?2 OR ack_seq > ?3))
          + (SELECT COUNT(*) FROM ledger_refunds WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (local_updated_at>=?2 OR ack_seq > ?3))
+         + (SELECT COUNT(*) FROM ledger_method_payouts WHERE till_id=?1 AND acked=1 AND srv_seq=0 AND (local_updated_at>=?2 OR ack_seq > ?3))
          + (SELECT COUNT(*) FROM ledger_tills WHERE id=?1 AND acked=1 AND srv_seq=0 AND (local_updated_at>=?2 OR ack_seq > ?3))",
         params![till_id, grace_from, crate::ledger::cursor_of(conn, &conn.query_row("SELECT COALESCE((SELECT branch_id FROM ledger_tills WHERE id=?1), '')", [till_id], |r| r.get::<_, String>(0))?)?],
         |r| r.get(0),
@@ -87,6 +88,7 @@ pub(crate) fn sweep(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
         n += conn.execute("DELETE FROM ledger_orders WHERE till_id=?1", [id])? as u32;
         n += conn.execute("DELETE FROM ledger_cash WHERE till_id=?1", [id])? as u32;
         n += conn.execute("DELETE FROM ledger_refunds WHERE till_id=?1", [id])? as u32;
+        n += conn.execute("DELETE FROM ledger_method_payouts WHERE till_id=?1", [id])? as u32;
         n += conn.execute("DELETE FROM ledger_spot_views WHERE till_id=?1", [id])? as u32;
         n += conn.execute("DELETE FROM ledger_tills WHERE id=?1", [id])? as u32;
         conn.execute("DELETE FROM till_reports WHERE till_id=?1", [id])?;
@@ -97,6 +99,7 @@ pub(crate) fn sweep(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
         ("ledger_orders", "okey", "order", "created_at"),
         ("ledger_cash", "ckey", "cash_movement", "created_at"),
         ("ledger_refunds", "rkey", "refund", "issued_at"),
+        ("ledger_method_payouts", "pkey", "method_payout", "created_at"),
     ] {
         let rows: Vec<(String, String)> = {
             let mut st = conn.prepare(&format!(

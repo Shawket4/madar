@@ -14,9 +14,17 @@ use serde::{Deserialize, Serialize};
 /// PayoutTypeTotal : One pay-out type's total. `payout_type: null` = Unspecified.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PayoutTypeTotal {
-    /// Positive: the cash that left, net of corrections.
+    /// Positive: what was paid out, every way of paying, net of corrections.
     #[serde(rename = "amount")]
     pub amount: i64,
+    /// The part of `amount` that was cash. Sent when some was not.
+    #[serde(
+        rename = "cash_amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cash_amount: Option<Option<i64>>,
     /// Pay-outs not corrected.
     #[serde(rename = "count")]
     pub count: i64,
@@ -34,6 +42,7 @@ impl PayoutTypeTotal {
     pub fn new(amount: i64, count: i64) -> PayoutTypeTotal {
         PayoutTypeTotal {
             amount,
+            cash_amount: None,
             count,
             payout_type: None,
         }

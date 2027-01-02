@@ -1,10 +1,12 @@
 // The Review page's pure rules (`flag-detail.ts`, `REASON_TONE`) and its
 // mock handlers against MadarRust `src/authz/api.rs`.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dashboard_admin/src/review/review_data.dart';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart' show DashTone;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +31,34 @@ Future<int> _status(Future<ApiResponse> call) async {
   }
 }
 
+ReplayFlag flag(
+  String reason,
+  Map<String, Object?> details, {
+  String? approver,
+}) => ReplayFlag(
+  approverName: approver,
+  authorId: 'a',
+  capability: 'c',
+  createdAt: DateTime.utc(2026, 12, 11),
+  details: details,
+  id: 1,
+  occurredAt: DateTime.utc(2026, 12, 11),
+  op: 'RefundOrder',
+  reason: reason,
+);
+
+List<String> lines(ReplayFlag f) => [
+  for (final l in flagDetailLines(f, (m) => 'EGP $m')) '${l.key} ${l.args}',
+];
+
+/// The words the dashboard ships, the web's.
+Strings syncedStrings() => Strings({
+  for (final l in ['en', 'ar'])
+    l: parseStringTable(
+      File('../../dashboard_core/assets/i18n/$l.json').readAsStringSync(),
+    ),
+});
+
 void main() {
   group('ADM-REV-007/008 rules', () {
     test('ADM-REV-007 reason tones; unknown is neutral', () {
@@ -41,30 +71,11 @@ void main() {
       expect(reasonTone('author_not_on_device'), DashTone.danger);
       expect(reasonTone('discarded'), DashTone.danger);
       expect(reasonTone('value_unknown'), DashTone.warning);
+      expect(reasonTone('refund_over_payment'), DashTone.warning);
       expect(reasonTone('something_else'), DashTone.neutral);
     });
 
     test('a flag names the approver, the person, the two bills, the money', () {
-      ReplayFlag flag(
-        String reason,
-        Map<String, Object?> details, {
-        String? approver,
-      }) => ReplayFlag(
-        approverName: approver,
-        authorId: 'a',
-        capability: 'c',
-        createdAt: DateTime.utc(2026, 12, 11),
-        details: details,
-        id: 1,
-        occurredAt: DateTime.utc(2026, 12, 11),
-        op: 'RefundOrder',
-        reason: reason,
-      );
-      String money(num m) => 'EGP $m';
-      List<String> lines(ReplayFlag f) => [
-        for (final l in flagDetailLines(f, money)) '${l.key} ${l.args}',
-      ];
-
       expect(lines(flag('approved_offline', {}, approver: 'Mona')), [
         'access.review.detail.approvedBy {name: Mona}',
       ]);
@@ -94,6 +105,59 @@ void main() {
           'access.review.detail.approvedBy {name: Owner}',
         ],
       );
+      final closed = [
+        {'amount_minor': 2500},
+        {'amount_minor': 2500},
+        {'amount_minor': null},
+      ];
+      const both = [
+        'access.review.detail.discardedOnServer {amount: EGP 2500}',
+        'access.review.detail.noManager {}',
+      ];
+      expect(
+        lines(
+          flag('discarded', {
+            'amount_minor': 1,
+            'closed': closed,
+            'no_valid_approval': true,
+          }),
+        ),
+        ['access.review.detail.discardedAmount {amount: EGP 1}', ...both],
+      );
+      expect(
+        lines(
+          flag('discarded', {
+            'already_booked': true,
+            'booked_minor': 3000,
+            'closed': closed,
+            'no_valid_approval': true,
+          }),
+        ),
+        ['access.review.detail.alreadyBooked {amount: EGP 3000}', ...both],
+      );
+      expect(
+        lines(
+          flag('discarded', {'amount_minor': 3000, 'already_reviewed': true}),
+        ),
+        [
+          'access.review.detail.discardedAmount {amount: EGP 3000}',
+          'access.review.detail.ownerDealtWith {}',
+        ],
+      );
+      expect(
+        lines(
+          flag('discarded', {
+            'amount_minor': 3000,
+            'already_booked': true,
+            'booked_minor': 3000,
+            'again_minor': 2000,
+          }),
+        ),
+        [
+          'access.review.detail.alreadyBooked {amount: EGP 3000}',
+          'access.review.detail.thenRecorded {amount: EGP 2000}',
+        ],
+      );
       expect(
         lines(
           flag('value_unknown', {
@@ -106,10 +170,192 @@ void main() {
           'access.review.detail.approvedBy {name: Mona}',
         ],
       );
+      expect(
+        lines(
+          flag('refund_over_payment', {
+            'why': 'voided_twice',
+            'ticket_ref': 'T-12',
+            'amount_minor': 900,
+            'left_minor': 0,
+          }),
+        ),
+        [
+          'access.review.detail.whyTwice.voided_twice {}',
+          'access.review.detail.bill {bill: T-12}',
+          'access.review.detail.givenBack {amount: EGP 900}',
+          'access.review.detail.leftOfPayment {amount: EGP 0}',
+        ],
+      );
+      final late = flag('kept_for_review', {
+        'op_id': 'note:act:a',
+        'code': 'THROWN_AWAY',
+        'amount_minor': 3000,
+      });
+      expect(lines(late), [
+        'access.review.detail.amount {amount: EGP 3000}',
+        'access.review.detail.doItAgain {}',
+      ]);
+      expect(flagReasonKey(late), 'access.review.reasons.kept_thrown_away');
+      expect(
+        flagReasonKey(flag('refund_over_payment', {})),
+        'access.review.reasons.refund_over_payment',
+      );
+      expect(
+        lines(flag('refund_over_payment', {'why': 'new', 'known': false})),
+        ['access.review.detail.unknownPayment {}'],
+      );
       // Missing figures say nothing; they never fail.
       expect(lines(flag('bill_mismatch', {'server_total': 'x'})), isEmpty);
       expect(lines(flag('author_not_on_device', {})), isEmpty);
       expect(lines(flag('stale_snapshot', {'anything': 1})), isEmpty);
+    });
+
+    group('one act written down on two tills', () {
+      const kinds = <String?, String>{
+        'refund_order': 'refund',
+        'refund_split': 'refund',
+        'void_order': 'void',
+        'void_lines': 'void',
+        'pay_out': 'pay_out',
+        // An older server does not say, a newer one may say something else.
+        null: 'record',
+        'something_new': 'record',
+      };
+      final en = Translator(syncedStrings(), 'en');
+      final ar = Translator(syncedStrings(), 'ar');
+      ReplayFlag twice(String? op, Map<String, Object?> amounts) => flag(
+        'refund_over_payment',
+        {'why': 'written_twice', 'op_type': ?op, ...amounts},
+      );
+      void worded(ReplayFlag f) {
+        for (final key in [
+          flagReasonKey(f),
+          for (final l in flagDetailLines(f, (n) => 'EGP $n')) l.key,
+        ]) {
+          expect(en.exists(key), isTrue, reason: key);
+          expect(ar.exists(key), isTrue, reason: key);
+        }
+      }
+
+      for (final MapEntry(key: op, value: kind) in kinds.entries) {
+        final byHand = [
+          // Of a record of no known kind nobody can say where it goes.
+          if (kind != 'record') 'access.review.detail.secondByHand.$kind {}',
+        ];
+        test('$op: the first is booked, the second is not', () {
+          final f = twice(op, {'first_minor': 3000, 'amount_minor': 2000});
+          expect(lines(f), [
+            'access.review.detail.writtenTwice.$kind {}',
+            'access.review.detail.booked {amount: EGP 3000}',
+            'access.review.detail.notBooked {amount: EGP 2000}',
+            ...byHand,
+          ]);
+          expect(flagReasonKey(f), 'access.review.reasons.${kind}_two_amounts');
+          expect(en(flagReasonKey(f)), endsWith('Only the first is booked'));
+          worded(f);
+        });
+
+        test('$op: with one amount it is said once', () {
+          final f = twice(op, {'first_minor': 3000, 'amount_minor': 3000});
+          expect(lines(f), [
+            'access.review.detail.writtenTwice.$kind {}',
+            'access.review.detail.sameAmount {amount: EGP 3000}',
+            ...byHand,
+          ]);
+          worded(f);
+          for (final amounts in [
+            {'first_minor': 3000, 'amount_minor': 3000},
+            {'first_minor': null, 'amount_minor': 3000},
+            <String, Object?>{},
+          ]) {
+            final key = flagReasonKey(twice(op, amounts));
+            expect(key, 'access.review.reasons.${kind}_came_twice');
+            expect(en(key), isNot(contains('amount')));
+            expect(ar(key), isNot(contains('مبلغ')));
+          }
+        });
+      }
+
+      test('one amount not known: the other still says if it is booked', () {
+        List<String> said(Map<String, Object?> amounts) => [
+          for (final l in flagDetailLines(
+            twice('pay_out', amounts),
+            (n) => '$n',
+          ))
+            l.key.split('.').last,
+        ];
+        expect(said({'first_minor': 3000}), ['pay_out', 'booked', 'pay_out']);
+        expect(said({'amount_minor': 3000}), [
+          'pay_out',
+          'notBooked',
+          'pay_out',
+        ]);
+      });
+
+      test('its bill is named', () {
+        expect(
+          lines(twice('void_order', {'ticket_ref': 'T-12'}))[1],
+          'access.review.detail.bill {bill: T-12}',
+        );
+      });
+    });
+
+    test('given back within what was left: the title does not say more', () {
+      final en = Translator(syncedStrings(), 'en');
+      final ar = Translator(syncedStrings(), 'ar');
+      String title(Map<String, Object?> d) => flagReasonKey(
+        flag('refund_over_payment', {
+          'known': true,
+          'left_minor': 5000,
+          'amount_minor': 5000,
+          ...d,
+        }),
+      ).split('.').last;
+      expect(title({'no_drawer_entry': true}), 'refund_no_drawer');
+      expect(title({'why': 'refunded_after_void'}), 'refund_twice');
+      expect(
+        title({'why': 'refunded_twice', 'no_drawer_entry': true}),
+        'refund_twice',
+      );
+      expect(title({}), 'refund_to_check');
+      // More than was left, or nobody knows what was: as before.
+      expect(
+        title({'amount_minor': 5001, 'no_drawer_entry': true}),
+        'refund_over_payment',
+      );
+      expect(
+        title({'left_minor': null, 'known': false, 'no_drawer_entry': true}),
+        'refund_over_payment',
+      );
+      for (final k in ['refund_no_drawer', 'refund_twice', 'refund_to_check']) {
+        expect(en('access.review.reasons.$k'), isNot(contains('ore')));
+        expect(ar.exists('access.review.reasons.$k'), isTrue);
+      }
+    });
+
+    test('out of a shift that was deleted: no drawer shows it', () {
+      const key = 'access.review.detail.noDrawer';
+      final d = {'amount_minor': 5000, 'left_minor': 0, 'known': true};
+      expect(
+        lines(
+          flag('refund_over_payment', {...d, 'no_drawer_entry': true}),
+        ).last,
+        '$key {}',
+      );
+      expect(lines(flag('refund_over_payment', d)), isNot(contains('$key {}')));
+    });
+
+    test('a flag opens its sale only by a real id', () {
+      const id = '0b7f3c1e-5a52-4a5e-9a51-1c0f7d2f3a10';
+      expect(flagSale({'order_id': id}), id);
+      for (final d in [
+        <String, Object?>{},
+        {'order_id': null},
+        {'order_id': 'x'},
+        {'order_id': 7},
+      ]) {
+        expect(flagSale(d), isNull);
+      }
     });
 
     test('ADM-REV-008 a staff-drink detail has words and a tone', () {

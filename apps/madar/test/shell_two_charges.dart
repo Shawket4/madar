@@ -13,7 +13,7 @@ const int _usualMinor = 8000;
 const int _t5Minor = 64000;
 
 class _TwoChargesBridge extends _CustomersShellBridge {
-  _TwoChargesBridge({this.billTable = 't5'});
+  _TwoChargesBridge({this.billTable = 't5', super.rtl});
 
   /// Every sale taken: `cart` or the bill's id, and the cash each cart took.
   final List<String> taken = [];

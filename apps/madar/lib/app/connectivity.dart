@@ -21,15 +21,15 @@ import 'package:rust_bridge/rust_bridge.dart';
 ///
 /// The ONLY timer runs while the outbox has queued/failed work (a check every
 /// minute) or while the device is OFFLINE (a re-check every 20s, queue or no
-/// queue). Both catch a SILENT recovery — the server returns with the link
+/// queue), also when the core went offline by itself or somebody signed in
+/// offline. Both catch a SILENT recovery — the server returns with the link
 /// never dropping, so no OS event fires. An online, idle fleet makes zero
-/// polling traffic.
+/// polling traffic, and neither does a device with nobody signed in.
 ///
 /// Sending the outbox is NOT this timer's job: the core's outbox pump sends
 /// every op the moment it is queued and retries each at its own time, from
 /// any thread (rust-core `pump.rs`, 2026-12-19). The minute check stays only
-/// as a safety net for the connection state (a till the core flipped offline
-/// by itself, with no check of ours running).
+/// as a safety net for the connection state.
 ///
 /// A reconnect shows at once: the fast `/health` probe flips the pill before
 /// the drain and pull that follow, which can take minutes on a big backlog.
@@ -91,7 +91,7 @@ class ConnectivityService with WidgetsBindingObserver {
 
   /// Begin observing. Fires an immediate probe so the state is fresh at boot.
   void start() {
-    connection.registerChecker(check);
+    connection.registerChecker(check, onCore: _coreSaid);
     WidgetsBinding.instance.addObserver(this);
     _sub = _connectivity.onConnectivityChanged.listen(
       (_) {
@@ -139,6 +139,20 @@ class ConnectivityService with WidgetsBindingObserver {
   /// The connection state's checker: [force] skips the debounce; the future
   /// completes when the check (this one, or the one it joined) is done.
   Future<void> check({required bool force}) => _probe(force: force);
+
+  /// The core went offline by itself (a send got no answer), or a person
+  /// signed in or out. Reads and the live stream may go on working offline, so
+  /// nothing else would start a check, and the queue waits for one. Arms the
+  /// one timer; a check that is due sooner already is left alone, so a core
+  /// that keeps changing cannot put it off. Signed out, there is nothing to
+  /// ask for: the queue goes with whoever signs in next.
+  void _coreSaid({required bool signedIn, required bool online}) {
+    if (_stopped) return;
+    if (!signedIn) return _drainTimer?.cancel();
+    final armed = !_online && (_drainTimer?.isActive ?? false);
+    if (!online) _online = false;
+    if (!armed) _schedule();
+  }
 
   Future<void> _probe({required bool force}) async {
     if (_stopped) return;
@@ -202,9 +216,15 @@ class ConnectivityService with WidgetsBindingObserver {
   /// OFFLINE it re-checks every [_offlinePeriod] even with nothing queued —
   /// otherwise a server that comes back without the OS reporting a network
   /// change (Wi-Fi never dropped) leaves the pill reading offline until the
-  /// app is resumed. Online with an empty queue: no timer, no traffic.
+  /// app is resumed. Online with an empty queue, or signed out: no timer, no
+  /// traffic.
   void _schedule() {
     _drainTimer?.cancel();
+    try {
+      if (core.bridge.currentSession() == null) return;
+    } on Object {
+      // Not known: it goes on asking.
+    }
     var pending = 0;
     var failed = 0;
     try {

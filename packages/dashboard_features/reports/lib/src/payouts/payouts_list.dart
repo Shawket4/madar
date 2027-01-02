@@ -22,6 +22,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../frame/frame.dart';
+import '../shared/report_labels.dart';
 import 'payouts_lib.dart';
 
 /// The list's filters (null = every one).
@@ -117,11 +118,18 @@ String payoutItemText(Translator t, PayoutRow r) =>
     r.payoutItemName ??
     (r.payoutType == payoutStockPurchase ? t('tills.payoutItemNone') : '—');
 
-/// The pay-outs' columns, for the table and the file.
+/// Whether the rows say how each was paid: as on the web, once one of them was
+/// not cash.
+bool showsPaidBy(List<PayoutRow> rows) =>
+    rows.any((r) => r.isCash == false && (r.method ?? '').isNotEmpty);
+
+/// The pay-outs' columns, for the table and the file. [t] has the shop's own
+/// words for its ways of paying ([paymentTProvider]).
 List<ReportColumn<PayoutRow>> payoutColumns(
   Translator t,
   DashFormat f, {
   required bool showBranch,
+  required bool showPaidBy,
 }) {
   String yesNo(bool v) => v ? t('common.yes') : t('common.no');
   return [
@@ -179,6 +187,14 @@ List<ReportColumn<PayoutRow>> payoutColumns(
       minWidth: 160,
       flex: 2,
     ),
+    if (showPaidBy)
+      ReportColumn(
+        'method',
+        t('reports.payouts.col.method'),
+        (r) =>
+            paymentMethodLabel(t, r.isCash == true ? 'cash' : r.method ?? ''),
+        minWidth: 112,
+      ),
     ReportColumn(
       'amount',
       t('reports.payouts.col.amount'),
@@ -206,20 +222,35 @@ List<ReportColumn<PayoutRow>> payoutColumns(
 bool canFixPayout(PayoutRow r) =>
     r.canFixAmount == true || r.canFixLabels == true;
 
-PayoutToFix payoutToFix(PayoutRow r) => PayoutToFix(
-  id: r.id,
-  tillId: r.tillId,
-  branchId: r.branchId,
-  amount: r.amount.abs(),
-  type: r.payoutType,
-  itemId: r.payoutItemId,
-  itemName: r.payoutItemName,
-  note: r.note,
-  canFixAmount: r.canFixAmount == true,
-  canFixLabels: r.canFixLabels == true,
-  edited: r.edited == true,
-  tillOpen: r.tillOpen == true,
-);
+/// Paid several ways, it is a row for each: [rows] holds the others.
+PayoutToFix payoutToFix(PayoutRow r, List<PayoutRow> rows) {
+  final act = r.actId;
+  final parts = <PayoutPart>[
+    if (act != null)
+      for (final p in rows)
+        if (p.actId == act && !p.corrected)
+          (
+            method: p.isCash == true ? 'cash' : p.method ?? 'cash',
+            amount: p.amount,
+          ),
+  ];
+  return PayoutToFix(
+    id: r.id,
+    tillId: r.tillId,
+    branchId: r.branchId,
+    amount: act == null ? r.amount.abs() : payoutWhole(parts),
+    actId: act,
+    parts: parts,
+    type: r.payoutType,
+    itemId: r.payoutItemId,
+    itemName: r.payoutItemName,
+    note: r.note,
+    canFixAmount: r.canFixAmount == true,
+    canFixLabels: r.canFixLabels == true,
+    edited: r.edited == true,
+    tillOpen: r.tillOpen == true,
+  );
+}
 
 /// Every pay-out in the period, newest first, filtered by type, by who
 /// recorded it, by the item a stock purchase names, and by words in the note.
@@ -332,7 +363,12 @@ class PayoutList extends ConsumerWidget {
       toolbar: toolbar,
       columns: tableColumns(
         f,
-        payoutColumns(t, f, showBranch: showBranch),
+        payoutColumns(
+          ref.watch(paymentTProvider),
+          f,
+          showBranch: showBranch,
+          showPaidBy: showsPaidBy(rows),
+        ),
         rowKey: (r) => r.id,
       ),
       rows: shown,
@@ -346,7 +382,8 @@ class PayoutList extends ConsumerWidget {
                     label: t('tills.fix.open'),
                     variant: DashButtonVariant.outline,
                     size: DashButtonSize.compact,
-                    onPressed: () => unawaited(fix(context, payoutToFix(r))),
+                    onPressed: () =>
+                        unawaited(fix(context, payoutToFix(r, rows))),
                   )
                 : const SizedBox.shrink(),
       loading: read.loading,

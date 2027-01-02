@@ -220,26 +220,41 @@ pub(crate) fn local_figures(
 
     // Every refund, by the sale it refunds (`v_order_refund_totals`: all of them,
     // whenever and wherever issued).
-    let refunds: Vec<(String, i64, String, Option<String>)> = {
+    // What was voided by line never sold: it is off the sale itself.
+    let refunds: Vec<(String, String, String, Option<String>, String)> = {
         let mut st = conn.prepare(
-            "SELECT r.order_id, r.amount, r.issued_at,
-                    COALESCE(json_extract(r.raw, '$.branch_id'), t.branch_id)
+            "SELECT r.order_id, r.issued_at, r.rkey,
+                    COALESCE(json_extract(r.raw, '$.branch_id'), t.branch_id), r.raw
                FROM ledger_refunds r LEFT JOIN ledger_tills t ON t.id = r.till_id",
         )?;
         let v = st
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         v
     };
     let mut refunded_by_order: HashMap<String, i64> = HashMap::new();
-    let (mut refunds_issued_count, mut refunds_issued_amount) = (0, 0);
-    for (order_id, amount, issued_at, rbranch) in &refunds {
+    let mut voided_by_order: HashMap<String, Vec<Value>> = HashMap::new();
+    let mut acts = std::collections::HashSet::new();
+    let mut refunds_issued_amount = 0;
+    for (order_id, issued_at, rkey, rbranch, raw) in &refunds {
+        let v: Value = serde_json::from_str(raw).unwrap_or(Value::Null);
+        if s(&v, "kind") == Some("void") {
+            voided_by_order
+                .entry(order_id.clone())
+                .or_default()
+                .push(v);
+            continue;
+        }
+        let amount = i(&v, "amount");
         *refunded_by_order.entry(order_id.clone()).or_default() += amount;
         if rbranch.as_deref() == Some(branch) && inside(issued_at) {
-            refunds_issued_count += 1;
+            acts.insert(s(&v, "act_id").unwrap_or(rkey).to_string());
             refunds_issued_amount += amount;
         }
     }
+    let refunds_issued_count = acts.len() as i64;
 
     let orders: Vec<(String, Option<String>, String, i64, String, String)> = {
         let mut st = conn.prepare(&format!(
@@ -273,7 +288,23 @@ pub(crate) fn local_figures(
         let Some(at) = instant(&created_at).filter(|d| *d >= from && *d < to) else {
             continue;
         };
-        match status.as_str() {
+        let ids = [server_id.as_deref().unwrap_or(&okey), okey.as_str()];
+        let mut voids: Vec<&Value> = Vec::new();
+        for (n, id) in ids.iter().enumerate() {
+            if n == 0 || ids[0] != ids[1] {
+                voids.extend(voided_by_order.get(*id).into_iter().flatten());
+            }
+        }
+        let voided = |v: &Value| i(v, "amount") - i(v, "tip_amount");
+        let mut row: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
+        row["status"] = status.as_str().into();
+        let status = crate::ledger::views::shown_status(conn, &row, ids)?;
+        // Voided altogether, a sale keeps its figure, as any voided one does.
+        let total = match status {
+            "voided" => total,
+            _ => total - voids.iter().map(|v| voided(v)).sum::<i64>(),
+        };
+        match status {
             "voided" => {
                 f.voided_count += 1;
                 f.voided_amount += total;
@@ -303,11 +334,15 @@ pub(crate) fn local_figures(
         f.hourly[hour].0 += 1;
         f.hourly[hour].1 += total - refunded;
 
-        let legs = legs_of
+        let mut legs = legs_of
             .query_map([&okey], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
+        legs.extend(voids.iter().map(|v| {
+            let method = s(v, "method").unwrap_or("").to_string();
+            (method, -voided(v))
+        }));
         let mut seen: Vec<&str> = Vec::new();
         for (method, amount) in &legs {
             let e = tenders.entry(method.clone()).or_default();
@@ -318,10 +353,10 @@ pub(crate) fn local_figures(
             }
         }
 
-        let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-        match sale_lines(conn, &okey, &v, &mut catalog)? {
+        let gone = gone_units(&row, &voids);
+        match sale_lines(conn, &okey, &row, &gone, &mut catalog)? {
             Some(lines) => {
-                for l in lines {
+                for l in lines.into_iter().filter(|l| l.quantity > 0) {
                     let e = items.entry((l.item_id, l.item_name)).or_default();
                     e.0 += l.quantity;
                     e.1 += l.revenue;
@@ -411,6 +446,34 @@ struct Line {
     revenue: i64,
 }
 
+/// Units voided of each of a sale's lines, by the line's id. A combo goes whole,
+/// so each of its items went as often as it did, for its own number of units.
+fn gone_units(row: &Value, voids: &[&Value]) -> HashMap<String, i64> {
+    let mut gone: HashMap<String, i64> = HashMap::new();
+    let lines = voids.iter().filter_map(|v| v["lines"].as_array()).flatten();
+    for l in lines {
+        if let Some(id) = s(l, "order_item_id") {
+            *gone.entry(id.to_string()).or_default() += i(l, "quantity");
+        }
+    }
+    if gone.is_empty() {
+        return gone;
+    }
+    let items = row["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    for part in items {
+        let (Some(id), Some(of)) = (s(part, "id"), s(part, "combo_line_id")) else {
+            continue;
+        };
+        let whole = items.iter().find(|h| s(h, "id") == Some(of));
+        let sold = whole.map_or(0, |h| i(h, "quantity"));
+        if let (Some(n), true) = (gone.get(of).copied(), sold > 0) {
+            gone.entry(id.to_string())
+                .or_insert(i(part, "quantity") * n / sold);
+        }
+    }
+    gone
+}
+
 /// A sale's lines, wherever this device holds them:
 /// 1. the row's own `items` (a synced sale, or one whose ack folded the server's
 ///    answer in);
@@ -429,6 +492,7 @@ fn sale_lines(
     conn: &Connection,
     okey: &str,
     row: &Value,
+    gone: &HashMap<String, i64>,
     catalog: &mut Catalog,
 ) -> CoreResult<Option<Vec<Line>>> {
     if let Some(lines) = row
@@ -442,11 +506,15 @@ fn sale_lines(
                 // A combo's header carries no money of its own (its parts are
                 // its items, C6): the server's top items leave it out too.
                 .filter(|l| s(l, "line_kind") != Some("combo"))
-                .map(|l| Line {
-                    item_id: s(l, "menu_item_id").map(str::to_string),
-                    item_name: s(l, "item_name").unwrap_or("").to_string(),
-                    quantity: i(l, "quantity"),
-                    revenue: i(l, "line_total"),
+                .map(|l| {
+                    let (quantity, revenue) = (i(l, "quantity"), i(l, "line_total"));
+                    let off = s(l, "id").and_then(|id| gone.get(id)).copied().unwrap_or(0);
+                    Line {
+                        item_id: s(l, "menu_item_id").map(str::to_string),
+                        item_name: s(l, "item_name").unwrap_or("").to_string(),
+                        quantity: quantity - off,
+                        revenue: revenue - revenue * off / quantity.max(1),
+                    }
                 })
                 .collect(),
         ));

@@ -15,6 +15,7 @@ import 'package:feature_checkout/src/hub_hold_panel.dart';
 import 'package:feature_checkout/src/loyalty_scan_sheet.dart';
 import 'package:feature_checkout/src/loyalty_words.dart';
 import 'package:feature_checkout/src/manager_approval_sheet.dart';
+import 'package:feature_checkout/src/payment_ways.dart';
 import 'package:feature_checkout/src/refused_bill.dart';
 import 'package:feature_checkout/src/serve_split_panel.dart';
 import 'package:feature_checkout/src/who_serving.dart';
@@ -54,6 +55,9 @@ const double _changeBesideMinWidth = 240;
 const double _chargeScrollsAsOneBelow = 320;
 const double _readoutScrollsBelow = 240;
 
+/// What a refused bill's word and its ways on add to that.
+const double _refusedNoteHeight = 360;
+
 /// Whether Charge lays out as two columns in a box [width] wide: how they
 /// pay on the start side, the figures and the one Charge on the end side.
 ///
@@ -92,13 +96,6 @@ const double _rewardRow = 44;
 const int _exactFlex = 16;
 const int _presetFlex = 10;
 
-/// A method tile's width band inside the [Wrap] — wide enough that "Cash"
-/// doesn't read as a stray chip, capped so one very long or Arabic name
-/// wraps its OWN text with an ellipsis rather than stretching the tile (and
-/// the row) past what should just flow to a second line.
-const double _methodTileMinWidth = 132;
-const double _methodTileMaxWidth = 208;
-
 /// Present Charge for [target] and, once money is taken, the Done card over
 /// whatever the caller is standing on.
 ///
@@ -127,19 +124,56 @@ Future<ChargeOutcome?> showCharge(
     :final ticket,
     :final tableLabel,
   ) when ticket.refused != null && !refusalRead) {
-    final now = await resendBeforeCharge(context, ticket, pickTable: pickTable);
-    if (now == null || !context.mounted) return null;
-    return await showCharge(
+    final core = ProviderScope.containerOf(
       context,
-      ChargeTarget.bill(
-        now,
-        tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
-      ),
-      presentDoneCard: presentDoneCard,
-      onPrinterSettings: onPrinterSettings,
-      onDone: onDone,
-      refusalRead: true,
-    );
+      listen: false,
+    ).read(bridgeProvider);
+    final now = await resendBeforeCharge(context, ticket, pickTable: pickTable);
+    try {
+      if (now == null || !context.mounted) return null;
+      return await showCharge(
+        context,
+        ChargeTarget.bill(
+          now,
+          tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
+        ),
+        presentDoneCard: presentDoneCard,
+        onPrinterSettings: onPrinterSettings,
+        onDone: onDone,
+        refusalRead: true,
+      );
+    } finally {
+      // "Take the payment anyway" was said of this Charge, not of the next.
+      core.chargeOver(ticketId: ticket.id);
+    }
+  }
+  // Sent and never answered: it may be on the list a second time, and paid.
+  if (target case BillChargeTarget(
+    :final ticket,
+    :final tableLabel,
+  ) when ticket.maybeThere && !refusalRead) {
+    final core = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(bridgeProvider);
+    final now = await sureBeforeCharge(context, ticket);
+    try {
+      if (now == null || !context.mounted) return null;
+      return await showCharge(
+        context,
+        ChargeTarget.bill(
+          now,
+          tableLabel: now.tableId == ticket.tableId ? tableLabel : null,
+        ),
+        presentDoneCard: presentDoneCard,
+        onPrinterSettings: onPrinterSettings,
+        onDone: onDone,
+        refusalRead: true,
+      );
+    } finally {
+      // "Charge anyway" was said of this Charge, not of the next one.
+      core.chargeOver(ticketId: ticket.id);
+    }
   }
   final container = ProviderScope.containerOf(context, listen: false);
   // Every way to a bill's payment comes through here, a bill just sent again
@@ -186,6 +220,7 @@ Future<ChargeOutcome?> showCharge(
 
   ChargeOutcome? outcome;
   var letGo = true;
+  var paidAlready = false;
   try {
     // A tablet's centred modal, unless the screen hosts its sheets in a
     // panel (the Sell screen's Fast mode): then Charge replaces the menu
@@ -207,10 +242,27 @@ Future<ChargeOutcome?> showCharge(
     if (outcome == null) {
       letGo = hubLetGoOf(bridge, target);
     }
+    // The screen may have gone with the app's own container.
+    if (context.mounted) {
+      final last = container.read(checkoutProvider);
+      paidAlready = outcome == null && last.paidAlready;
+      // Refused while this was up, and taken anyway on a person's word.
+      if (last.target case BillChargeTarget(
+        :final ticket,
+      ) when ticket.refused != null && !refusalRead) {
+        bridge.chargeOver(ticketId: ticket.id);
+      }
+    } else if (target case BillChargeTarget(:final ticket) when !refusalRead) {
+      bridge.chargeOver(ticketId: ticket.id);
+    }
     bill.close();
     session.putAway(presented);
     open._closed(target);
     hold.close();
+  }
+  if (paidAlready && context.mounted) {
+    await showPaidAlready(context);
+    return null;
   }
   // A card payment had started: what the machine did decides, and closing the
   // sheet does not.
@@ -393,6 +445,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   /// view the moment a figure was typed with the keyboard up; and a sheet
   /// short enough to scroll as one keeps the field being typed in on screen.
   bool _followsFoot = false;
+
+  /// Why the last press did nothing, kept as it moves in and out of what
+  /// scrolls: it comes into view when it is said, not when a keyboard does.
+  final GlobalKey _refusal = GlobalKey();
   final ScrollController _scroll = ScrollController();
 
   /// "Who's serving?" on a branch that asks: who to offer, from the core's
@@ -470,7 +526,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           !s.splitMode &&
           s.takesTender &&
           n <= s.paymentMethods.length) {
-        _pickMethod(notifier, s.paymentMethods[n - 1].id);
+        notifier.selectMethod(s.paymentMethods[n - 1].id);
       }
       return KeyEventResult.handled;
     }
@@ -525,15 +581,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     return KeyEventResult.ignored;
   }
 
-  /// A card picked for a bill this device holds: from here on only the card
-  /// machine's own answer lets the bill go.
-  void _pickMethod(CheckoutNotifier notifier, String id) {
-    notifier.selectMethod(id);
-    if (!ref.read(checkoutProvider).cashOnly) {
-      ref.read(hubHoldProvider.notifier).cardStarted();
-    }
-  }
-
   /// Enter: the bar's own tap, when the bar could be tapped.
   void _chargeFromKey() {
     final s = ref.read(checkoutProvider);
@@ -574,7 +621,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     });
   }
 
-  void _resolve(ChargeOutcome outcome) {
+  void _resolve(ChargeOutcome? outcome) {
     if (_popped || !mounted) return;
     // A landed outcome still counts as "charging" (nothing else may close the
     // sheet), so the PopScope would refuse this close too. Mark it resolved,
@@ -597,6 +644,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       if (outcome != null && outcome.target.sameSale(widget.target)) {
         _resolve(outcome);
       }
+    });
+    // Somebody has the money of this bill already: nothing is left to charge.
+    ref.listen(checkoutProvider.select((s) => s.paidAlready), (_, paid) {
+      if (paid) _resolve(null);
     });
     // Anything that changes what is owed or handed over moves the figure
     // the teller reads next to the foot of the sheet; follow it there.
@@ -636,6 +687,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             billPaidWord(bridge, t.id) != null
                 ? Navigator.of(context).maybePop()
                 : notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
+          ),
+          onTake: (t) => unawaited(
+            notifier.start(BillChargeTarget(t, tableLabel: tableLabel)),
           ),
         ),
       _ => null,
@@ -724,7 +778,13 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // One arrangement for the box Charge is given (see [chargeTwoColumns]).
     Widget arrange(double width, double height) {
       final wide = chargeTwoColumns(width, MediaQuery.textScalerOf(context));
-      _followsFoot = !wide && height >= _chargeScrollsAsOneBelow;
+      // Why the last press did nothing is pinned with the bar: it needs room.
+      final said = s.error == null
+          ? 0.0
+          : (MadarRefusal.maxHeight + Space.lg) *
+                math.max(1, MediaQuery.textScalerOf(context).scale(1));
+      final short = height < _chargeScrollsAsOneBelow + said;
+      _followsFoot = !wide && !short;
       // A narrow box (a phone's sheet, a portrait tablet's panel) keeps the
       // phone's 16 inset: 24 either side of a 355 panel leaves the cash row 307.
       final pad = layout.isPhone || width < Responsive.tablet
@@ -735,15 +795,21 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       final fills = MadarPanelHost.isPanelPage(context);
       final tender = <Widget>[
         if (s.paymentMethods.length >= 2)
-          _MethodsRow(
-            state: s,
+          PaymentWays(
+            methods: s.paymentMethods,
+            selected: s.effectiveMethodId,
+            split: s.splitMode,
+            canSplit: s.canSplit,
             tr: tr,
-            onSelect: (id) => _pickMethod(notifier, id),
+            onSelect: notifier.selectMethod,
             onToggleSplit: notifier.toggleSplit,
           ),
         if (s.splitMode)
-          _SplitAllocator(
-            state: s,
+          SplitAllocator(
+            methods: s.paymentMethods,
+            amounts: s.splitAmounts,
+            remaining: s.splitRemaining,
+            currency: s.currency,
             remainingLabel: bridge.tr(key: 'order.split_remaining'),
             restLabel: tr('charge.rest_here'),
             onAmount: notifier.setSplitAmount,
@@ -841,13 +907,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
               ],
             )
           : null;
-      final error = s.error == null
+      // A refused bill's note says it already, with its ways on.
+      final error = s.error == null || refusedNote != null
           ? null
-          : NoticeBanner(
-              text: s.error!.of(bridge),
-              tone: ChipTone.danger,
-              icon: 'exclamationmark.circle',
-            );
+          : MadarRefusal(s.error!.of(bridge), key: _refusal);
       final bar = MadarKeyHint(
         keys: 'Enter',
         child: MadarMoneyBar(
@@ -938,7 +1001,12 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                             // keyboard up on a 768-tall screen): they scroll
                             // together. Nothing here holds the keyboard's
                             // focus, so the swap costs nothing.
-                            if (column.maxHeight < _readoutScrollsBelow) {
+                            if (column.maxHeight <
+                                _readoutScrollsBelow +
+                                    said +
+                                    (refusedNote == null
+                                        ? 0
+                                        : _refusedNoteHeight)) {
                               return SingleChildScrollView(
                                 child: Column(
                                   crossAxisAlignment:
@@ -995,9 +1063,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
         // What is between them keeps its place in the tree either way: the
         // amount field must keep its focus when the keyboard it raised makes
         // the sheet short.
-        final short = height < _chargeScrollsAsOneBelow;
         const gap = SizedBox(height: Space.lg);
         final foot = <Widget>[
+          if (error != null) ...[gap, error],
           // Pinned with the bar: money is not taken for a bill another till is
           // being paid for, so it must be read without scrolling.
           if (hubNote != null) ...[gap, hubNote],
@@ -1032,7 +1100,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                           if (quiet != null)
                             IgnorePointer(ignoring: paying, child: quiet),
                           if (tender.isNotEmpty) lockedTender(Space.lg),
-                          ?error,
                         ],
                       ),
                       if (short) ...foot,
@@ -2055,353 +2122,6 @@ class _RewardLine extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-// ── Methods ──────────────────────────────────────────────────────────────
-
-/// The branch's methods as self-sizing tiles in a [Wrap] — never a fixed
-/// row of equal-width buttons. That was the old shape (one `Expanded` row
-/// on a tablet, two per row on a phone), and it divided the row by COUNT: a
-/// shop with five or six methods, or one Arabic name that reads wider than
-/// its English counterpart, squeezed every tile under a legible width at
-/// once. A [Wrap] hands each tile only the width its name needs and drops
-/// the rest to a new line instead of shrinking all of them; a horizontal
-/// scroll was the other option and was rejected — a method that only
-/// appears after a swipe a teller doesn't know to try is worse than one
-/// that's merely a row down (the sheet already scrolls vertically). The
-/// Split chip rides in the same [Wrap], at the end, only where the bridge
-/// carries splits.
-class _MethodsRow extends StatelessWidget {
-  const _MethodsRow({
-    required this.state,
-    required this.tr,
-    required this.onSelect,
-    required this.onToggleSplit,
-  });
-
-  final CheckoutState state;
-  final String Function(String) tr;
-  final ValueChanged<String> onSelect;
-  final VoidCallback onToggleSplit;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = state;
-    final selected = s.splitMode ? null : s.effectiveMethodId;
-    return Wrap(
-      spacing: Space.sm + 2,
-      runSpacing: Space.sm + 2,
-      children: [
-        // In a split the allocator below names every method with its own
-        // amount; the tiles above it were the same list twice.
-        if (!s.splitMode)
-          for (final (i, m) in s.paymentMethods.indexed)
-            MadarKeyHint(
-              keys: 'F${i + 1}',
-              child: _MethodTile(
-                method: m,
-                tr: tr,
-                selected: m.id == selected,
-                onTap: () => onSelect(m.id),
-              ),
-            ),
-        if (s.canSplit)
-          SizedBox(
-            width: double.infinity,
-            child: MadarSegmented<bool>(
-              items: [
-                MadarSegmentItem(false, tr('toggle.single_payment')),
-                MadarSegmentItem(
-                  true,
-                  tr('order.split_payment'),
-                  glyph: MadarGlyph.split,
-                ),
-              ],
-              value: s.splitMode,
-              onChanged: (_) => onToggleSplit(),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// One payment method. The org's own colour and icon are SUPPORT for its
-/// NAME, never a replacement for it — a custom method with a generic icon
-/// used to be identifiable only by that icon, indistinguishable from any
-/// other custom method that happened to share it. The muted line under the
-/// name flags what the method actually IS — cash, a card, a wallet, or the
-/// shop's own — so a branded name like "InstaPay" still reads as a wallet
-/// at a glance, not only by its colour (which a washed-out brand colour, or
-/// a colourblind teller, can't be relied on alone to carry).
-class _MethodTile extends StatelessWidget {
-  const _MethodTile({
-    required this.method,
-    required this.tr,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final PaymentMethodView method;
-  final String Function(String) tr;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.madarColors;
-    final brand = hexColor(method.color);
-    final glyph = paymentGlyph(method.icon);
-    final fg = selected ? colors.textOnAccent : colors.textPrimary;
-    final kind = _kindLabel(method, tr);
-    // Skip the caption when the org just named the method after its own
-    // kind — "Cash" over a caption reading "Cash" repeats itself. It earns
-    // its place only when it tells the teller something the name doesn't.
-    final showKind = kind.toLowerCase() != method.name.trim().toLowerCase();
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: TactileScale(
-        onTap: onTap,
-        child: Container(
-          // At least a button's height, not exactly: a name over its kind
-          // ("InstaPay" over "Wallet") is taller than 56 at larger text.
-          constraints: const BoxConstraints(
-            minHeight: Metrics.buttonHeight,
-            minWidth: _methodTileMinWidth,
-            maxWidth: _methodTileMaxWidth,
-          ),
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.md),
-          decoration: BoxDecoration(
-            color: selected ? brand : colors.surface,
-            borderRadius: BorderRadius.circular(Radii.control),
-            border: Border.all(color: selected ? brand : colors.border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: Space.sm,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: (selected ? colors.textOnAccent : brand).withValues(
-                    alpha: Opacities.subtle,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.xs),
-                  child: MadarGlyphIcon(
-                    glyph,
-                    size: IconSize.md,
-                    color: selected ? colors.textOnAccent : brand,
-                  ),
-                ),
-              ),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MadarClippedText(
-                      method.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MadarType.buttonSm.copyWith(color: fg),
-                    ),
-                    if (showKind)
-                      MadarClippedText(
-                        kind,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.labelSm.copyWith(
-                          color: selected
-                              ? colors.textOnAccent.withValues(alpha: 0.8)
-                              : colors.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (selected)
-                MadarGlyphIcon(
-                  MadarGlyph.check,
-                  size: IconSize.md,
-                  color: colors.textOnAccent,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Cash vs card vs wallet vs the shop's own — the four ways a teller reads
-/// a method at a glance. `isCash` is authoritative for cash (it also gates
-/// the cash-tender section below, so the caption must never disagree with
-/// it); everything else follows the same icon family [paymentGlyph]
-/// resolves, so the caption never contradicts the glyph beside it. A token
-/// [paymentGlyph] doesn't recognise — an org's own, invented for a method
-/// it defined itself — falls to "the shop's own" rather than guessing Cash
-/// or Card.
-String _kindLabel(PaymentMethodView m, String Function(String) tr) {
-  if (m.isCash) return tr('charge.kind_cash');
-  return switch (m.icon.toLowerCase()) {
-    'credit_card' ||
-    'card' ||
-    'creditcard' ||
-    'visa' ||
-    'mastercard' ||
-    'debit' => tr('charge.kind_card'),
-    'wallet' ||
-    'ewallet' ||
-    'e_wallet' ||
-    'qr_code' ||
-    'qr' ||
-    'smartphone' ||
-    'phone' ||
-    'mobile' ||
-    'vodafone' ||
-    'instapay' => tr('charge.kind_wallet'),
-    _ => tr('charge.kind_custom'),
-  };
-}
-
-/// Map a backend payment-icon token to a glyph — the natives' payGlyph.
-/// Unknown tokens (an org's own custom method) fall to [MadarGlyph.tag], not
-/// [MadarGlyph.banknote] — the old default made every custom method LOOK
-/// like cash, which is the exact confusion this screen exists to fix.
-MadarGlyph paymentGlyph(String icon) => switch (icon.toLowerCase()) {
-  'money' || 'cash' || 'banknote' => MadarGlyph.banknote,
-  'credit_card' ||
-  'card' ||
-  'creditcard' ||
-  'visa' ||
-  'mastercard' ||
-  'debit' => MadarGlyph.card,
-  'wallet' || 'ewallet' || 'e_wallet' => MadarGlyph.wallet,
-  'qr_code' || 'qr' => MadarGlyph.scan,
-  'smartphone' ||
-  'phone' ||
-  'mobile' ||
-  'vodafone' ||
-  'instapay' => MadarGlyph.phone,
-  'delivery' => MadarGlyph.bike,
-  'gift_card' => MadarGlyph.star,
-  'link' => MadarGlyph.globe,
-  _ => MadarGlyph.tag,
-};
-
-// ── Split ────────────────────────────────────────────────────────────────
-
-/// Per-method amount entry + a live remaining indicator (must reach 0).
-/// The narrowest split column that keeps a method's name, its amount field
-/// and "Rest here" on one line with room for a four-figure amount.
-const double kSplitRowOneLineMinWidth = 460;
-
-class _SplitAllocator extends StatelessWidget {
-  const _SplitAllocator({
-    required this.state,
-    required this.remainingLabel,
-    required this.restLabel,
-    required this.onAmount,
-    required this.onRest,
-  });
-
-  final CheckoutState state;
-  final String remainingLabel;
-
-  /// "Rest here" — the compact action that puts what is left on one method.
-  final String restLabel;
-  final void Function(String id, int minor) onAmount;
-  final ValueChanged<String> onRest;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.madarColors;
-    final s = state;
-    final settled = s.splitRemaining == 0;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.sm,
-      children: [
-        for (final m in s.paymentMethods)
-          LayoutBuilder(
-            builder: (context, box) {
-              final name = MadarClippedText(
-                m.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: MadarType.title.copyWith(color: colors.textPrimary),
-              );
-              final field = Expanded(
-                child: MadarAmountField(
-                  amountMinor: s.splitAmounts[m.id] ?? 0,
-                  onAmountMinor: (minor) => onAmount(m.id, minor),
-                  currencyCode: s.currency,
-                ),
-              );
-              final rest = MadarButton(
-                label: restLabel,
-                variant: MadarButtonVariant.secondary,
-                size: MadarButtonSize.compact,
-                enabled: s.splitRemaining > 0,
-                onTap: () => onRest(m.id),
-              );
-              // Name, field and "Rest here" on one line need room for a
-              // four-figure amount in the field. A narrower column (an iPad
-              // 9th gen in portrait) puts the name above, so the field is
-              // never squeezed to "EGP 0.…".
-              if (box.maxWidth >= kSplitRowOneLineMinWidth) {
-                return Row(
-                  spacing: Space.md,
-                  children: [
-                    SizedBox(width: 96, child: name),
-                    field,
-                    rest,
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: Space.xs,
-                children: [
-                  name,
-                  Row(spacing: Space.md, children: [field, rest]),
-                ],
-              );
-            },
-          ),
-        Container(
-          height: Metrics.chipHeight,
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.lg),
-          decoration: BoxDecoration(
-            color: settled ? colors.successBg : colors.warningBg,
-            borderRadius: BorderRadius.circular(Radii.control),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  remainingLabel,
-                  style: MadarType.label.copyWith(
-                    color: settled ? colors.success : colors.warning,
-                  ),
-                ),
-              ),
-              AnimatedMoneyText(
-                s.splitRemaining,
-                currency: s.currency,
-                style: MadarType.money,
-                color: settled ? colors.success : colors.warning,
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

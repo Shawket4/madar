@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:design_system/src/icons.dart';
 import 'package:design_system/src/playful.dart';
+import 'package:design_system/src/said.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/elevation.dart';
@@ -246,7 +247,7 @@ class _ToastHostState extends State<ToastHost>
                             const SizedBox(width: Space.sm),
                           ],
                           Flexible(
-                            child: Text(
+                            child: MadarSaid(
                               data.text,
                               style: MadarType.bodySm.copyWith(
                                 fontWeight: FontWeight.w600,

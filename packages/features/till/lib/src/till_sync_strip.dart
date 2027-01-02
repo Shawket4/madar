@@ -27,18 +27,22 @@ const Duration tillSyncHeaderLinger = Duration(minutes: 1);
 @immutable
 class TillSyncState {
   /// Creates the strip state.
-  const TillSyncState({this.view, this.retrying = false});
+  const TillSyncState({this.view, this.retrying = false, this.noMenu = false});
 
   /// The core's view; null until first read (or when it could not be read).
   final TillOpenSyncView? view;
 
   /// A manual Retry is running.
   final bool retrying;
+
+  /// The menu is not on this device: nothing to call up to date.
+  final bool noMenu;
 }
 
 /// Reads the sync-on-open status from the core and retries on request.
 class TillSyncNotifier extends Notifier<TillSyncState> {
   bool _disposed = false;
+  bool _menuSeen = false;
   late MadarBridge _bridge;
 
   @override
@@ -47,6 +51,8 @@ class TillSyncNotifier extends Notifier<TillSyncState> {
     ref
       ..onDispose(() => _disposed = true)
       ..listen(syncTickProvider, (_, _) => unawaited(read()))
+      // The menu landing is what ends "no menu yet".
+      ..listen(catalogTickProvider, (_, _) => unawaited(read()))
       // Opening or closing a till moves the route; the sync it started is
       // then the one to show.
       ..listen(shellProvider, (_, _) => unawaited(read()))
@@ -68,21 +74,39 @@ class TillSyncNotifier extends Notifier<TillSyncState> {
     } on Object catch (_) {
       return;
     }
+    final noMenu = await _noMenu();
     if (_disposed) return;
-    state = TillSyncState(view: view, retrying: state.retrying);
+    state = TillSyncState(view: view, retrying: state.retrying, noMenu: noMenu);
+  }
+
+  /// Whether this device holds no menu. Asked only until one is here; when the
+  /// core cannot say, it is not claimed.
+  Future<bool> _noMenu() async {
+    if (_menuSeen) return false;
+    try {
+      final items = await _bridge.listMenuItems();
+      _menuSeen = items.isNotEmpty;
+      return items.isEmpty;
+    } on Object catch (_) {
+      return false;
+    }
   }
 
   /// Retry an incremental sync (the stale line's action).
   Future<void> retry() async {
     if (state.retrying) return;
-    state = TillSyncState(view: state.view, retrying: true);
+    state = TillSyncState(
+      view: state.view,
+      retrying: true,
+      noMenu: state.noMenu,
+    );
     try {
       await _bridge.syncNow();
     } on Object catch (_) {
       // The status the core reports next says what went wrong.
     }
     if (_disposed) return;
-    state = TillSyncState(view: state.view);
+    state = TillSyncState(view: state.view, noMenu: state.noMenu);
     await read();
   }
 }
@@ -133,6 +157,7 @@ class TillSyncStrip extends ConsumerWidget {
     String t(String key) => bridge.tr(key: key);
     final view = ref.watch(tillSyncProvider.select((s) => s.view));
     final retrying = ref.watch(tillSyncProvider.select((s) => s.retrying));
+    final noMenu = ref.watch(tillSyncProvider.select((s) => s.noMenu));
     final pending = ref.watch(tillConnectionProvider.select((c) => c.pending));
     final refused = ref.watch(tillConnectionProvider.select((c) => c.dead));
     if (view == null) {
@@ -175,6 +200,9 @@ class TillSyncStrip extends ConsumerWidget {
         ).replaceAll('{count}', MadarFormat.ltr('$refused')),
         _ => t('sync.stale_error'),
       };
+      tone = MadarTone.warning;
+    } else if (noMenu) {
+      text = t('order.empty_desc');
       tone = MadarTone.warning;
     } else {
       text = t('sync.done');

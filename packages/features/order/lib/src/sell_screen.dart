@@ -1556,13 +1556,7 @@ class _CategoryBoxes extends ConsumerWidget {
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
     final others = otherItems(items, categories);
     if (!loading && row.isEmpty && others.isEmpty) {
-      return EmptyState(
-        icon: 'tray',
-        title: bridge.tr(key: 'order.empty'),
-        message: bridge.tr(key: 'order.empty_desc'),
-        actionLabel: bridge.tr(key: 'order.sync_menu'),
-        onAction: () => unawaited(notifier.refreshServerData()),
-      );
+      return const _NoMenu();
     }
     final dark = Theme.of(context).brightness == Brightness.dark;
     final itemsWord = bridge.tr(key: 'order.items');
@@ -2048,13 +2042,7 @@ class _Catalog extends ConsumerWidget {
           title: bridge.tr(key: 'order.empty_search'),
         );
       }
-      return EmptyState(
-        icon: 'tray',
-        title: bridge.tr(key: 'order.empty'),
-        message: bridge.tr(key: 'order.empty_desc'),
-        actionLabel: bridge.tr(key: 'order.sync_menu'),
-        onAction: () => unawaited(notifier.refreshServerData()),
-      );
+      return const _NoMenu();
     }
     int inCart(String id) =>
         cartLines.where((l) => l.itemId == id).fold(0, (n, l) => n + l.qty);
@@ -2526,6 +2514,26 @@ class SellTileSkeleton extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// No item to show: the menu is not on this till yet, with the way to fetch it.
+class _NoMenu extends ConsumerWidget {
+  const _NoMenu();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    return EmptyState(
+      icon: 'tray',
+      title: bridge.tr(key: 'order.empty'),
+      message: bridge.tr(key: 'order.empty_desc'),
+      error: ref.watch(orderProvider.select((s) => s.menuError))?.of(bridge),
+      busy: ref.watch(orderProvider.select((s) => s.isSyncingData)),
+      actionLabel: bridge.tr(key: 'order.sync_menu'),
+      onAction: () =>
+          unawaited(ref.read(orderProvider.notifier).refreshServerData()),
     );
   }
 }

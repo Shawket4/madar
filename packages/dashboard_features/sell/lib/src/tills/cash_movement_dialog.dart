@@ -25,6 +25,7 @@ import 'open_till_dialog.dart' show parseAmount;
 import 'payout_fields.dart';
 import 'tills_data.dart';
 import '../shared/error_text.dart';
+import '../shared/lost_answer.dart';
 
 Future<void> showCashMovementDialog(
   BuildContext context, {
@@ -63,6 +64,15 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
   /// key it has seen with that movement, so Save after an answer that never
   /// came is the same pay-out, never a second one (FDASH-W2-11).
   final _keys = AttemptKeys();
+
+  /// What was sent and never answered: until it is, the form stays as it was
+  /// and Save sends this again. Another amount under it would be booked beside
+  /// the first.
+  CashMovementRequest? _sent;
+
+  void _change(VoidCallback to) {
+    if (_sent == null && !_pending) setState(to);
+  }
 
   double? get _value {
     final n = parseAmount(_amount);
@@ -103,30 +113,51 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
       'type': ?type,
       'item': ?item,
     };
+    final body =
+        _sent ??
+        CashMovementRequest(
+          amount: amount,
+          note: note,
+          clientRef: _keys.keyFor(act),
+          payoutType: type == null ? null : PayoutType.fromJson(type),
+          payoutItemId: item,
+        );
     setState(() => _pending = true);
     try {
-      await ref
+      final saved = await ref
           .read(apiProvider)
           .tills
-          .addCashMovement(
-            tillId: widget.tillId,
-            body: CashMovementRequest(
-              amount: amount,
-              note: note,
-              clientRef: _keys.keyFor(act),
-              payoutType: type == null ? null : PayoutType.fromJson(type),
-              payoutItemId: item,
-            ),
-          );
+          .addCashMovement(tillId: widget.tillId, body: body);
       _keys.settle(act);
       refresh();
       if (!mounted) return;
-      DashToast.success(context, t('tills.cashRecorded'));
+      if (saved.amount == body.amount &&
+          saved.note.trim() == body.note &&
+          saved.payoutType == body.payoutType?.value &&
+          saved.payoutItemId == body.payoutItemId) {
+        DashToast.success(context, t('tills.cashRecorded'));
+      } else {
+        DashToast.error(
+          context,
+          t(
+            'tills.answerOther',
+            args: {
+              'amount': ref.read(formatProvider).fmtMoney(saved.amount.abs()),
+            },
+          ),
+        );
+      }
       Navigator.of(context).pop();
     } on Object catch (e) {
+      final lost = answerLost(e, before: _sent != null);
+      // It may be in the list already.
+      if (lost) refresh();
       if (!mounted) return;
-      DashToast.error(context, sellErrorText(e, t));
-      setState(() => _pending = false);
+      DashToast.error(context, lostAnswerText(e, t) ?? sellErrorText(e, t));
+      setState(() {
+        _pending = false;
+        _sent = lost ? body : null;
+      });
     }
   }
 
@@ -141,63 +172,71 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
         onSave: _valid ? _submit : null,
       ),
       children: [
-        Semantics(
-          container: true,
-          label: t('tills.cashDialog.direction'),
-          child: Row(
-            spacing: Space.sm,
-            children: [
-              Expanded(
-                child: DirectionButton(
-                  label: t('tills.cashIn'),
-                  icon: 'arrow-down-left',
-                  tone: DashTone.success,
-                  pressed: _direction == CashDirection.cashIn,
-                  onTap: () =>
-                      setState(() => _direction = CashDirection.cashIn),
-                ),
+        DashAsSent(
+          sending: _pending,
+          lost: _sent != null,
+          children: [
+            Semantics(
+              container: true,
+              label: t('tills.cashDialog.direction'),
+              child: Row(
+                spacing: Space.sm,
+                children: [
+                  Expanded(
+                    child: DirectionButton(
+                      label: t('tills.cashIn'),
+                      icon: 'arrow-down-left',
+                      tone: DashTone.success,
+                      pressed: _direction == CashDirection.cashIn,
+                      onTap: () =>
+                          _change(() => _direction = CashDirection.cashIn),
+                    ),
+                  ),
+                  Expanded(
+                    child: DirectionButton(
+                      label: t('tills.cashOut'),
+                      icon: 'arrow-up-right',
+                      tone: DashTone.danger,
+                      pressed: _direction == CashDirection.cashOut,
+                      onTap: () =>
+                          _change(() => _direction = CashDirection.cashOut),
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: DirectionButton(
-                  label: t('tills.cashOut'),
-                  icon: 'arrow-up-right',
-                  tone: DashTone.danger,
-                  pressed: _direction == CashDirection.cashOut,
-                  onTap: () =>
-                      setState(() => _direction = CashDirection.cashOut),
-                ),
-              ),
-            ],
-          ),
-        ),
-        DashTextField(
-          key: const ValueKey('cash-amount'),
-          label: t('common.amount'),
-          value: _amount,
-          onChanged: (v) => setState(() => _amount = v),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textDirection: TextDirection.ltr,
-          mono: true,
-        ),
-        if (_out) ...[
-          PayoutTypeField(
-            key: const ValueKey('payout-type'),
-            value: _payoutType,
-            onChanged: (v) => setState(() => _payoutType = v),
-          ),
-          if (watchAsksPayoutItem(ref, _payoutType))
-            PayoutItemField(
-              key: const ValueKey('payout-item'),
-              value: _itemId,
-              onChanged: (v) => setState(() => _itemId = v),
             ),
-        ],
-        DashTextField(
-          key: const ValueKey('cash-note'),
-          label: t('common.notes'),
-          placeholder: t('tills.cashNotePlaceholder'),
-          value: _note,
-          onChanged: (v) => setState(() => _note = v),
+            DashTextField(
+              key: const ValueKey('cash-amount'),
+              label: t('common.amount'),
+              value: _amount,
+              onChanged: (v) => _change(() => _amount = v),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              textDirection: TextDirection.ltr,
+              mono: true,
+            ),
+            if (_out) ...[
+              PayoutTypeField(
+                key: const ValueKey('payout-type'),
+                value: _payoutType,
+                onChanged: (v) => _change(() => _payoutType = v),
+              ),
+              if (watchAsksPayoutItem(ref, _payoutType))
+                PayoutItemField(
+                  key: const ValueKey('payout-item'),
+                  value: _itemId,
+                  onChanged: (v) => _change(() => _itemId = v),
+                ),
+            ],
+            DashTextField(
+              key: const ValueKey('cash-note'),
+              label: t('common.notes'),
+              placeholder: t('tills.cashNotePlaceholder'),
+              value: _note,
+              onChanged: (v) => _change(() => _note = v),
+            ),
+          ],
         ),
       ],
     );

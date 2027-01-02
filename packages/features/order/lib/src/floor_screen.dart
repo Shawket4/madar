@@ -1170,6 +1170,10 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
         SizedBox(width: 200, child: segment),
     ];
 
+    // Two chips beside the title leave it "Fl..." on a phone: there they get a
+    // line of their own.
+    final chipsBelow = layout.isPhone && headerActions.length > 1;
+
     // ONE row: the sections, then the room's state as filters.
     final statusChips = <Widget>[
       for (final u in const [
@@ -1225,6 +1229,13 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.md,
       children: [
+        if (chipsBelow)
+          Wrap(
+            key: const ValueKey('floor.header_chips'),
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: headerActions,
+          ),
         if (state.floorLayout?.clashes case final c?) ClashBanners(clashes: c),
         if (layout.isPhone && allTables.isNotEmpty) segment,
         if (allTables.isNotEmpty) chipRow,
@@ -1236,7 +1247,7 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       title: _w('floor.title'),
       width: MadarContentWidth.full,
       bodyInset: false,
-      actions: headerActions,
+      actions: chipsBelow ? const [] : headerActions,
       below: headerBelow,
       body: SafeArea(
         top: false,

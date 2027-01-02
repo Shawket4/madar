@@ -776,6 +776,7 @@ const EDITION_TYPES: &[&str] = &[
     "addon_item",
     "customer",
     "kitchen_ticket",
+    "method_payout",
 ];
 #[cfg(test)]
 pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
@@ -784,7 +785,7 @@ pub(crate) const ALL_TYPES: &[&str] = SYNCED_TYPES;
 /// is applied when a server sends it, but a server that predates it still
 /// completes — a till never waits on the customer list to open.
 pub(crate) const REQUIRED_TYPES: &[&str] = if crate::EDITION {
-    EDITION_TYPES.split_at(EDITION_TYPES.len() - 3).0
+    EDITION_TYPES.split_at(EDITION_TYPES.len() - 4).0
 } else {
     madar_sync::REQUIRED_TYPES
 };
@@ -1332,6 +1333,14 @@ pub(crate) fn apply_page_with(
         if touched.contains(&crate::changes::OPEN_TICKETS) {
             crate::customers::feed_settles_ticket_customers(tx, branch)?;
         }
+        let acts = crate::ledger::local::acts_after_page(tx, resp.has_more, move_cursor)?;
+        let apart = crate::ledger::local::refunds_apart_settled(tx)? || acts;
+        if apart {
+            touched.extend([crate::changes::REFUNDS, crate::changes::ORDERS]);
+        }
+        if crate::ledger::local::void_moves_settled(tx)? || apart {
+            touched.push(crate::changes::table_for_sync_type(crate::ledger::T_CASH));
+        }
         Ok(n)
     })
 }
@@ -1671,7 +1680,13 @@ impl MadarCore {
     pub(crate) async fn pull(&self, full: bool) -> Result<u32, CoreError> {
         // The token the pull goes out with (a refusal is judged against it).
         let pulled_with = self.api.bearer();
-        let res = single_flight(&self.scheduler.pull_flight, full, || self.pull_inner(full)).await;
+        // What was out when this read went out: it says nothing of the rest.
+        let mut out = Vec::new();
+        let res = single_flight(&self.scheduler.pull_flight, full, || {
+            out = self.bills_out();
+            self.pull_inner(full)
+        })
+        .await;
         if let Some(branch) = self.sync_branch() {
             record_pull_outcome(
                 &self.store,
@@ -1686,6 +1701,9 @@ impl MadarCore {
         if res.is_ok() {
             self.reconcile_realtime();
             self.maybe_fill_diag_request();
+            self.match_unanswered_bills(&out);
+            let _ = self.drop_sold_bills();
+            let _ = self.tell_of_double_sales();
         }
         if matches!(res, Ok(n) if n > 0) && self.release_waiting_bumps() {
             self.send_in_background(Vec::new());
@@ -1945,6 +1963,7 @@ impl MadarCore {
             // A LAN copy the server accepted the op for and made no ticket
             // (the feed is past its ack): withdrawn (review N10).
             self.settle_kitchen_watches();
+            self.clear_booked()?;
             self.project_pull_mirrors(&branch);
             // A grant change re-emits the person's teller row: keep the live
             // session's capabilities equal to the feed's (no-op when unchanged

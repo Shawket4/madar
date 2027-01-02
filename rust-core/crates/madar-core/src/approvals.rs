@@ -298,6 +298,7 @@ impl MadarCore {
         self.store
             .with_conn(|c| {
                 use rusqlite::OptionalExtension;
+                let order_id = crate::ledger::sale_name(c, order_id)?;
                 Ok(c.query_row(
                     "SELECT server_id FROM ledger_orders WHERE (okey = ?1 OR server_id = ?1) AND server_id IS NOT NULL",
                     [order_id],
@@ -497,7 +498,16 @@ impl MadarCore {
                     }
                     Err(e) => {
                         crate::session::offline_pin_failed(&self.store, &e);
-                        return Err(e);
+                        return Err(match e {
+                            CoreError::Unauthenticated { detail }
+                                if detail == crate::session::PIN_NOT_RECOGNIZED =>
+                            {
+                                CoreError::Unauthenticated {
+                                    detail: crate::session::PIN_NOT_ON_THIS_TILL.into(),
+                                }
+                            }
+                            e => e,
+                        });
                     }
                 }
             }
@@ -863,6 +873,10 @@ mod own_sale_tests {
 
     /// `who` is signed in, and may void only their own sales, within 10 minutes.
     fn sign_in(core: &MadarCore, who: &str) {
+        sign_in_with(core, who, &["orders.void"]);
+    }
+
+    fn sign_in_with(core: &MadarCore, who: &str, caps: &[&str]) {
         core.persist_and_set(SessionState {
             snapshot: SessionSnapshot {
                 user_id: who.into(),
@@ -886,7 +900,7 @@ mod own_sale_tests {
             }],
             token: None,
             authz: Some(AuthzGrants {
-                capabilities: vec!["orders.void".into()],
+                capabilities: caps.iter().map(|c| c.to_string()).collect(),
                 ask_manager: vec![],
                 limits: [(
                     "orders.void".to_string(),
@@ -934,6 +948,10 @@ mod own_sale_tests {
 
     /// A server that answers `POST /auth/approver` with `status` + `body`, and
     /// counts how often it was asked. Anything else gets a 404.
+    const WANTS_THE_ACT: u16 = 0;
+    /// The approver holds `approvals.review` and nothing else.
+    const REVIEWS_ONLY: u16 = 1;
+
     fn fake_server(
         status: u16,
         body: &'static str,
@@ -971,7 +989,19 @@ mod own_sale_tests {
                 let text = String::from_utf8_lossy(&got);
                 let (st, b) = if text.starts_with("POST /auth/approver") {
                     n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    (status, body)
+                    match status {
+                        // As the server does: an approval it signs names its act.
+                        WANTS_THE_ACT if !text.contains(r#""act":"discard:"#) => {
+                            (400, r#"{"error":"Bad request","code":"APPROVAL_ACT_REQUIRED"}"#)
+                        }
+                        WANTS_THE_ACT => (200, body),
+                        REVIEWS_ONLY if !text.contains("approvals.review") => (
+                            403,
+                            r#"{"error":"They may not approve this.","code":"APPROVER_CANNOT"}"#,
+                        ),
+                        REVIEWS_ONLY => (200, body),
+                        _ => (status, body),
+                    }
                 } else {
                     (404, "{}")
                 };
@@ -1161,22 +1191,245 @@ mod own_sale_tests {
         assert!(format!("{e:?}").contains("Try again in 15s"), "{e:?}");
     }
 
-    /// Offline nothing changes: the till's list is all there is, and nobody is called.
+    /// A refused payment; `twice`: one that was taken a second time.
+    fn dead_payment(core: &MadarCore, twice: bool) -> String {
+        let id = uuid::Uuid::new_v4().to_string();
+        let seq = core
+            .store
+            .enqueue(&crate::store::NewOutboxOp {
+                id: id.clone(),
+                op_type: "settle_open_ticket".into(),
+                idempotency_key: id.clone(),
+                payload: r#"{"request":{"total_amount":5000}}"#.into(),
+                event_at: "2026-12-29T10:00:00Z".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        core.store.mark_dead(seq, "refused").unwrap();
+        if twice {
+            core.store.kv_put(&format!("paid_twice:{id}"), "{}").unwrap();
+        }
+        id
+    }
+
+    /// Owner, 2026-12-30: a branch manager settles a double payment too. With
+    /// their own login or their PIN at a cashier's till, offline; never a
+    /// cashier or a waiter; and whoever was given `approvals.review` as before.
+    #[test]
+    fn who_settles_a_double_payment() {
+        const SPOT: &str = "till.cash_spot_check";
+        const REVIEW: &str = "approvals.review";
+        // (role, rights, settles a double payment, throws a refused one away)
+        let people: [(&str, &[&str], bool, bool); 5] = [
+            ("org_admin", &[SPOT, REVIEW], true, true),
+            ("branch_manager", &["orders.void", SPOT], true, false),
+            ("custom", &[REVIEW], true, true),
+            ("teller", &["orders.create", "payments.take"], false, false),
+            ("waiter", &["orders.create"], false, false),
+        ];
+        let who = |n: usize| format!("00000000-0000-0000-0000-0000000000f{n}");
+        let core = core();
+        let bundled: Vec<_> = people
+            .iter()
+            .enumerate()
+            .map(|(n, (role, ..))| {
+                serde_json::json!({ "user_id": who(n), "name": role, "role": "teller",
+                    "is_active": true, "offline_pin_hash": offline_hash(&format!("400{n}")) })
+            })
+            .collect();
+        let bundle = serde_json::json!({ "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z", "lan_secret": "00", "tellers": bundled });
+        core.store
+            .kv_put(crate::session::BUNDLE_KEY, &bundle.to_string())
+            .unwrap();
+        for (n, (role, caps, ..)) in people.iter().enumerate() {
+            let row = serde_json::json!({ "id": who(n), "user_id": who(n), "name": role,
+                "role_kinds": [role], "is_active": true, "capabilities": caps, "is_owner": false });
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                        rusqlite::params![BRANCH, who(n), row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+        }
+        for (n, (role, caps, twice, plain)) in people.into_iter().enumerate() {
+            for (is_twice, may) in [(true, twice), (false, plain)] {
+                let what = format!("{role}, twice {is_twice}");
+                // Their PIN at a cashier's till.
+                sign_in(&core, TELLER);
+                let id = dead_payment(&core, is_twice);
+                assert_eq!(core.decide_discard(id.clone()).outcome, "needs_approval");
+                let given = core.approve_discard(id.clone(), format!("400{n}"));
+                assert_eq!(given.is_ok(), may, "{what}, by PIN: {given:?}");
+                assert_eq!(
+                    core.discard_outbox_item(id, given.ok()).is_ok(),
+                    may,
+                    "{what}, by PIN"
+                );
+                // Their own login.
+                sign_in_with(&core, &who(n), caps);
+                let id = dead_payment(&core, is_twice);
+                let asked = core.decide_discard(id.clone()).outcome;
+                assert_eq!(asked == "allow", may, "{what}, own login");
+                assert_eq!(core.discard_outbox_item(id, None).is_ok(), may, "{what}");
+            }
+        }
+    }
+
+    /// A payment that a manager said another till's card machine took: only who
+    /// may say so takes that back, with no internet, by PIN or own login. Not a
+    /// cashier, not who may throw other records away, and not a wrong PIN.
+    #[test]
+    fn who_takes_a_managers_word_back() {
+        const CLOSE: &str = "till.force_close";
+        const REVIEW: &str = "approvals.review";
+        const SPOT: &str = "till.cash_spot_check";
+        let people: [(&[&str], bool); 4] = [
+            (&[CLOSE], true),
+            (&[REVIEW], false),
+            (&[REVIEW, SPOT, "orders.void"], false),
+            (&["orders.create", "payments.take"], false),
+        ];
+        let who = |n: usize| format!("00000000-0000-0000-0000-0000000000f{n}");
+        for (n, (caps, may)) in people.into_iter().enumerate() {
+            let core = core();
+            let bundle = serde_json::json!({ "org_id": "00000000-0000-0000-0000-0000000000aa",
+                "generated_at": "2026-06-19T10:00:00Z", "lan_secret": "00",
+                "tellers": [{ "user_id": who(n), "name": "Mona", "role": "teller",
+                    "is_active": true, "offline_pin_hash": offline_hash("4711") }] });
+            core.store
+                .kv_put(crate::session::BUNDLE_KEY, &bundle.to_string())
+                .unwrap();
+            let row = serde_json::json!({ "id": who(n), "user_id": who(n), "name": "Mona",
+                "role_kinds": ["custom"], "is_active": true, "capabilities": caps,
+                "is_owner": false });
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                        rusqlite::params![BRANCH, who(n), row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+            sign_in(&core, TELLER);
+            let id = "ticket:settle:claim";
+            let seq = core
+                .store
+                .enqueue(&crate::store::NewOutboxOp {
+                    id: id.into(),
+                    op_type: "settle_open_ticket".into(),
+                    idempotency_key: id.into(),
+                    payload: r#"{"request":{"total_amount":5000},"card_reference":"0042"}"#.into(),
+                    event_at: "2026-12-29T10:00:00Z".into(),
+                    ..Default::default()
+                })
+                .unwrap();
+            core.store.mark_dead(seq, "refused").unwrap();
+            assert_eq!(core.decide_discard(id.into()).outcome, "needs_approval");
+            // The cashier alone, and a PIN nobody has.
+            assert!(core.discard_outbox_item(id.into(), None).is_err());
+            assert!(core.approve_discard(id.into(), "9999".into()).is_err());
+            let given = core.approve_discard(id.into(), "4711".into());
+            assert_eq!(given.is_ok(), may, "{caps:?}, by PIN: {given:?}");
+            if !may {
+                // Their word for another kind of record is none for this one.
+                for cap in [REVIEW, SPOT] {
+                    let other = crate::trust_tests::approval(cap);
+                    assert!(core.discard_outbox_item(id.into(), Some(other)).is_err());
+                }
+            }
+            sign_in_with(&core, &who(n), caps);
+            let asked = core.decide_discard(id.into()).outcome;
+            assert_eq!(asked == "allow", may, "{caps:?}, own login");
+            assert_eq!(core.discard_outbox_item(id.into(), None).is_ok(), may, "{caps:?}");
+        }
+    }
+
+    /// The same online, for somebody whose one right is the old one.
+    #[test]
+    fn online_the_right_it_took_before_still_settles_a_double_payment() {
+        let (url, asked) = fake_server(
+            REVIEWS_ONLY,
+            r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona",
+                "approval_id":"00000000-0000-0000-0000-0000000000d4","approval_token":"signed"}"#,
+        );
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let id = dead_payment(&core, true);
+        let given = core.approve_discard(id.clone(), "482913".into()).unwrap();
+        assert_eq!(given.capability, "approvals.review");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!(core.discard_outbox_item(id, Some(given)).unwrap());
+    }
+
+    /// T8: throwing away a refused record is one act, and the server signs an
+    /// approval only for a named one. Unnamed it answered 400, the till went by
+    /// its own list, and an owner who never used this till was "not recognized".
+    #[test]
+    fn a_manager_new_to_this_till_lets_a_record_be_thrown_away() {
+        let (url, _) = fake_server(
+            WANTS_THE_ACT,
+            r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona",
+                "approval_id":"00000000-0000-0000-0000-0000000000d4","approval_token":"signed"}"#,
+        );
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let id = "00000000-0000-0000-0000-0000000000e5";
+        let seq = core
+            .store
+            .enqueue(&crate::store::NewOutboxOp {
+                id: id.into(),
+                op_type: "cash_movement".into(),
+                payload: r#"{"request":{"amount":5000}}"#.into(),
+                event_at: "2026-12-29T10:00:00Z".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        core.store.mark_dead(seq, "refused").unwrap();
+        let record = core.discard_act(id).unwrap().expect("names the record");
+        let given = core
+            .approve_discard(id.into(), "482913".into())
+            .expect("the server knows the manager");
+        assert_eq!(given.approver_id, MANAGER);
+        assert_eq!(given.token.as_deref(), Some("signed"));
+        assert!(core.discard_outbox_item(id.into(), Some(given)).unwrap());
+        // The owner's record is the one the approval was given for.
+        let rows = core.store.list_active().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].op_type, "record_discard");
+        assert!(rows[0].payload.contains(record.trim_start_matches("discard:")));
+    }
+
+    /// Offline nothing changes: the till's list is all there is, and nobody is
+    /// called. It says that, not that the PIN is wrong.
     #[test]
     fn offline_an_unknown_pin_is_refused_without_calling_anyone() {
         let (url, asked) = fake_server(200, MONA_SAYS);
         let core = core_at(url);
         a_manager_the_till_cannot_check(&core);
         sign_in(&core, TELLER);
-        assert!(core
+        let e = core
             .approve_act(
                 "482913".into(),
                 "orders.void".into(),
                 None,
                 None,
-                Some(false)
+                Some(false),
             )
-            .is_err());
+            .unwrap_err();
+        assert!(
+            matches!(&e, crate::error::CoreError::Unauthenticated { detail }
+                if detail == crate::session::PIN_NOT_ON_THIS_TILL),
+            "{e:?}"
+        );
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 

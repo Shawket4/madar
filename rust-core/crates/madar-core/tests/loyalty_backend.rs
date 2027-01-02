@@ -94,7 +94,6 @@ async fn item(fx: &Fixture, org: Uuid, name: &str, price: i64) -> String {
         .await
         .unwrap()
         .get(0);
-    let price = price as i32;
     let row = fx
         .db
         .query_opt(
@@ -950,4 +949,56 @@ async fn the_gift_refusals_and_the_counter() {
         (409, "LOYALTY_CARD_NOT_FULL".into()),
         "2 of 3: {v}"
     );
+}
+
+/// A bill paid with a reward on it, whose answer was lost and which was sent
+/// again: its own sale, and nothing to give back.
+#[tokio::test]
+#[ignore]
+async fn a_bill_paid_with_points_and_sent_again_says_nothing() {
+    let s = shop().await;
+    let phone = fresh_phone();
+    let member = join(&s, &phone).await;
+    adjust(&s, &member, None, 5).await;
+    let proxy = Proxy::start(&s.fx.base).await;
+    let who = s.fx.tellers[0].1.clone();
+    let core = core_at(&proxy.base, &temp_db("points"), &who, &s.fx.branch).await;
+    let till = core.open_till(0, None).await.unwrap().till.unwrap().id;
+    add(&core, &s.latte, "E2E Latte", LATTE, 2);
+    let fired = core.fire_ticket(None, None, None, None, None, None);
+    fired.await.expect("fire");
+    settle(&core, 60).await;
+    let bill = core.list_open_tickets().await.unwrap();
+    let bill = bill.iter().find(|b| b.subtotal_minor == 2 * LATTE).unwrap();
+    let covered = CheckoutRedemption {
+        item_index: 0,
+        ticket_line_id: Some(bill.lines[0].id.clone()),
+        units: 1,
+        track: None,
+        gift: false,
+    };
+    proxy.lose_answers("\"settle_open_ticket\"", 1);
+    let paid = core.settle_ticket(
+        bill.id.clone(),
+        till,
+        method(&core, true).unwrap(),
+        Some(1_000_000),
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(member.clone()),
+        vec![covered],
+        vec![],
+        false,
+        None,
+        None,
+        None,
+    );
+    paid.await.expect("paid");
+    settle(&core, 60).await;
+    assert_eq!(proxy.lose.lock().unwrap().1, 0, "the answer was lost");
+    assert!(core.paid_twice().unwrap().is_empty());
+    assert_eq!(balances(&s, &member).await.0, 0, "spent once");
 }

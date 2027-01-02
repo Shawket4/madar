@@ -358,6 +358,18 @@ void main() {
     expect(rig.state.server, ServerReach.online);
   });
 
+  // T10: "Online · no live updates" for minutes. Two refreshes at once armed
+  // the stream twice; the second wiped the "connected" the first had heard.
+  test('realtime: armed twice, a live stream stays live', () {
+    final rig = _Rig();
+    rig.core.subscribed = true;
+    rig.notifier
+      ..realtimeArmed()
+      ..realtimeEdge(connected: true)
+      ..realtimeArmed();
+    expect(rig.state.realtime, RealtimeLink.live);
+  });
+
   test('realtime: connecting, live, down; a drop asks for a check', () {
     final rig = _Rig();
     final checker = rig.installChecker();

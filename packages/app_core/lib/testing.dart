@@ -11,6 +11,7 @@
 /// Not for app code: it reads a source file off disk.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -19,6 +20,33 @@ import 'package:app_core/src/connection/till_connection.dart';
 import 'package:app_core/src/generated/capabilities.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:rust_bridge/rust_bridge.dart';
+
+/// The rooms a sheet that moves money must still say its refusal in: the till's
+/// usual window and the smallest it allows, plain and at the largest text, and
+/// two tablets with the keyboard up.
+const List<
+  ({String name, double width, double height, double keyboard, double text})
+>
+kMoneySheetRooms = [
+  (name: 'usual', width: 1280, height: 720, keyboard: 0, text: 1),
+  (name: 'usual, large text', width: 1280, height: 720, keyboard: 0, text: 1.6),
+  (name: 'smallest', width: 720, height: 460, keyboard: 0, text: 1),
+  (
+    name: 'smallest, large text',
+    width: 720,
+    height: 460,
+    keyboard: 0,
+    text: 1.6,
+  ),
+  (name: 'tablet, keyboard', width: 1024, height: 768, keyboard: 380, text: 1),
+  (
+    name: 'small tablet, keyboard',
+    width: 960,
+    height: 600,
+    keyboard: 330,
+    text: 1,
+  ),
+];
 
 final Map<String, Map<String, String>> _tables = {};
 
@@ -234,6 +262,9 @@ Object? fakeNoHubInvocation(Invocation invocation) =>
       #hubStillMine => true,
       #hubUnfinished => const <HubUnfinishedView>[],
       #hubPayments => const <HubPaymentView>[],
+      // No way of paying to offer, unless a test has a [FakeMoneyBack].
+      #moneyWays => const <PaymentMethodView>[],
+      #newAct => 'act',
       _ => null,
     };
 
@@ -392,6 +423,8 @@ Object? fakeTellerPickInvocation(
   #tellerPick => pick,
   // Asked of every bill beside it before Charge opens: not paid yet.
   #billPaidKey => '',
+  // Nor is any money taken twice.
+  #paidTwice => const <PaidTwiceView>[],
   _ => null,
 };
 
@@ -716,3 +749,217 @@ CustomerProfileView customerProfileFromJson(Map<String, dynamic> j) =>
       mayEdit: j['may_edit'] as bool,
       includesLocal: j['includes_local'] as bool,
     );
+
+/// The core's money going back and out by ways of paying, in miniature: one
+/// sale of [lines], paid by [paid]. Every act asked of it is kept.
+class FakeMoneyBack {
+  /// Creates the stand-in.
+  FakeMoneyBack({
+    bool arabic = false,
+    List<PaymentMethodView>? methods,
+    this.lines = const [],
+    this.totalMinor = 0,
+    this.tipMinor = 0,
+    this.paid = const [],
+    this.wholeOnly,
+  }) : methods =
+           methods ?? (arabic ? const [_cashAr, _cardAr] : const [cash, card]);
+
+  /// The shop's cash.
+  static const cash = PaymentMethodView(
+    id: 'cash',
+    name: 'Cash',
+    isCash: true,
+    icon: 'banknote',
+    color: '',
+    shopCash: true,
+  );
+
+  /// The shop's card.
+  static const card = PaymentMethodView(
+    id: 'card',
+    name: 'Card',
+    isCash: false,
+    icon: 'creditcard',
+    color: '',
+  );
+
+  static const _cashAr = PaymentMethodView(
+    id: 'cash',
+    name: 'كاش',
+    isCash: true,
+    icon: 'banknote',
+    color: '',
+    shopCash: true,
+  );
+
+  static const _cardAr = PaymentMethodView(
+    id: 'card',
+    name: 'فيزا',
+    isCash: false,
+    icon: 'creditcard',
+    color: '',
+  );
+
+  /// What [answer] says of a call that is not its own.
+  static const Object unasked = Object();
+
+  /// The ways the shop offers.
+  final List<PaymentMethodView> methods;
+
+  /// The sale's lines with what one unit of each gives back.
+  List<(VoidableLineView, int)> lines;
+
+  /// The sale's total and tip, and how they were paid.
+  int totalMinor;
+  int tipMinor;
+  final List<MoneyLeg> paid;
+
+  /// Why only the whole sale can be voided, or null.
+  String? wholeOnly;
+
+  /// The sale cannot be read on this device.
+  bool unread = false;
+
+  /// The next void, refund or pay-out fails like this.
+  MadarError? refuse;
+
+  /// The next void, refund or pay-out is answered when this completes.
+  Completer<void>? sending;
+
+  /// What a void gives back is answered when this completes, and cannot be
+  /// worked out while [noDue].
+  Completer<void>? dueAnswer;
+  bool noDue = false;
+
+  /// The acts asked for.
+  final List<Map<Symbol, dynamic>> voids = [];
+  final List<Map<Symbol, dynamic>> refunds = [];
+  final List<Map<Symbol, dynamic>> payOuts = [];
+  int _acts = 0;
+
+  List<MoneyLeg> _way(int minor) {
+    var left = minor;
+    final out = <MoneyLeg>[];
+    for (final p in paid) {
+      final take = left < p.amountMinor ? left : p.amountMinor;
+      if (take > 0) out.add(MoneyLeg(method: p.method, amountMinor: take));
+      left -= take;
+    }
+    return out;
+  }
+
+  Future<void> _done(List<Map<Symbol, dynamic>> into, Invocation call) {
+    into.add(call.namedArguments);
+    final why = refuse;
+    refuse = null;
+    final wait = sending;
+    sending = null;
+    if (wait != null) {
+      return wait.future.then((_) => why == null ? null : throw why);
+    }
+    return why == null ? Future<void>.value() : Future<void>.error(why);
+  }
+
+  /// The core's answer to [call], or [unasked].
+  Object? answer(Invocation call) {
+    final a = call.namedArguments;
+    switch (call.memberName) {
+      case #newAct:
+        return 'act-${++_acts}';
+      case #moneyWays:
+        final used = a[#used] as List<String>;
+        return [
+          ...methods,
+          for (final name in used)
+            if (!methods.any((m) => m.id == name))
+              PaymentMethodView(
+                id: name,
+                name: name,
+                isCash: name == 'cash',
+                icon: '',
+                color: '',
+                shopCash: name == 'cash' ? true : null,
+              ),
+        ];
+      case #splitRestHere:
+      case #splitAutoFill:
+        final legs = a[#legs] as List<CheckoutSplit>;
+        final sum = legs.fold(0, (x, l) => x + l.amountMinor);
+        final due = a[#dueMinor] as int;
+        if (call.memberName == #splitRestHere) {
+          final own = legs
+              .where((l) => l.paymentMethodId == a[#target])
+              .fold(0, (x, l) => x + l.amountMinor);
+          final rest = own + due - sum;
+          return rest < 0 ? 0 : rest;
+        }
+        final typed = a[#typed] as List<String>;
+        final open = legs
+            .where((l) => !typed.contains(l.paymentMethodId))
+            .toList();
+        if (open.length != 1) return null;
+        final rest = open.single.amountMinor + due - sum;
+        return CheckoutSplit(
+          paymentMethodId: open.single.paymentMethodId,
+          amountMinor: rest < 0 ? 0 : rest,
+        );
+      case #voidSheet:
+        if (unread) {
+          return Future<VoidSheetView>.error(
+            const MadarError.offline(detail: 'x'),
+          );
+        }
+        return Future.value(
+          VoidSheetView(
+            lines: [for (final (l, _) in lines) l],
+            wholeOnly: wholeOnly,
+            touched: false,
+            nothingLeft:
+                lines.isNotEmpty && lines.every((l) => l.$1.leftQty == 0),
+          ),
+        );
+      case #voidDue:
+        if (noDue) {
+          return Future<VoidDueView>.error(
+            const MadarError.offline(detail: 'x'),
+          );
+        }
+        final picks = a[#lines] as List<RefundLinePick>?;
+        final whole = picks == null;
+        final amount = whole
+            ? totalMinor
+            : picks.fold<int>(
+                0,
+                (sum, p) =>
+                    sum +
+                    p.qty *
+                        lines
+                            .firstWhere(
+                              (l) => l.$1.orderItemId == p.orderItemId,
+                            )
+                            .$2,
+              );
+        final handed = amount + (whole ? tipMinor : 0);
+        final due = VoidDueView(
+          amountMinor: amount,
+          tipMinor: whole ? tipMinor : 0,
+          handedMinor: handed,
+          whole: whole,
+          legs: _way(handed),
+        );
+        final wait = dueAnswer;
+        return wait == null ? Future.value(due) : wait.future.then((_) => due);
+      case #refundWay:
+        return Future.value(_way(a[#amountMinor] as int));
+      case #voidLines:
+        return _done(voids, call);
+      case #refundBy:
+        return _done(refunds, call);
+      case #recordPayOutBy:
+        return _done(payOuts, call);
+      default:
+        return unasked;
+    }
+  }
+}

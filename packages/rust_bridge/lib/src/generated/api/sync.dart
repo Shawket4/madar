@@ -6,6 +6,7 @@
 import '../frb_generated.dart';
 import 'cash_spot.dart';
 import 'delivery.dart';
+import 'giveback.dart';
 import 'kds.dart';
 import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -127,6 +128,12 @@ class OutboxItemView {
   /// root is retried or discarded.
   final bool blocked;
 
+  /// The money it is about, as it was sent: below zero for cash going out.
+  final PlatformInt64? amountMinor;
+
+  /// What it is about: its sale's number, its items, its note.
+  final String? about;
+
   const OutboxItemView({
     required this.id,
     required this.opType,
@@ -135,6 +142,8 @@ class OutboxItemView {
     this.lastError,
     required this.eventAt,
     required this.blocked,
+    this.amountMinor,
+    this.about,
   });
 
   @override
@@ -145,7 +154,9 @@ class OutboxItemView {
       attempts.hashCode ^
       lastError.hashCode ^
       eventAt.hashCode ^
-      blocked.hashCode;
+      blocked.hashCode ^
+      amountMinor.hashCode ^
+      about.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -158,7 +169,9 @@ class OutboxItemView {
           attempts == other.attempts &&
           lastError == other.lastError &&
           eventAt == other.eventAt &&
-          blocked == other.blocked;
+          blocked == other.blocked &&
+          amountMinor == other.amountMinor &&
+          about == other.about;
 }
 
 /// How far a board's rows can be trusted.

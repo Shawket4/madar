@@ -14,9 +14,11 @@ Name | Type | Description | Notes
 **cash_tips** | **i64** |  | 
 **drawer_opens** | Option<[**Vec<models::TillDrawerOpen>**](TillDrawerOpen.md)> | Every press of the till's own \"Open drawer\" button (no sale behind it): who, when, which device. Oldest first. Additive (sweep 2026-12-11). | [optional]
 **expected_cash** | **i64** |  | 
+**method_payouts** | Option<[**Vec<models::MethodPayoutRow>**](MethodPayoutRow.md)> | The pay-outs that were not cash: no part of the drawer or of `cash_movements*`. Sent, with the two below, only when there is one. | [optional]
 **net_payments** | **i64** |  | 
 **non_cash_tips** | **i64** |  | 
 **payment_summary** | [**Vec<models::PaymentSummaryRow>**](PaymentSummaryRow.md) |  | 
+**payouts_by_method** | Option<[**Vec<models::PaidLeg>**](PaidLeg.md)> | Everything paid out by each way, cash first, fixes and cancels taken off. | [optional]
 **printed_at** | **String** |  | 
 **refunds_issued_amount** | Option<**i64**> |  | [optional]
 **refunds_issued_cash** | Option<**i64**> |  | [optional]
@@ -37,6 +39,9 @@ Name | Type | Description | Notes
 **total_tax** | Option<**i64**> | Tax on this till's sales, less the tax their refunds took back (a partial refund takes back its pro-rata share; a voided or fully refunded sale is out altogether). Additive. | [optional]
 **total_tips** | **i64** |  | 
 **voided_amount** | **i64** |  | 
+**voids_issued_amount** | Option<**i64**> |  | [optional]
+**voids_issued_cash** | Option<**i64**> |  | [optional]
+**voids_issued_count** | Option<**i64**> | The part of `refunds_issued_*` that is items voided of a paid sale, not refunded. Sent only when there is one. | [optional]
 **shift** | [**models::Shift**](Shift.md) |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

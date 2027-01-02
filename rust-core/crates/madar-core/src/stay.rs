@@ -391,7 +391,7 @@ impl MadarCore {
         let now = self.corrected_now();
         let mut tables = held::load_tables(&self.store)?;
         let mut orders: std::collections::HashMap<String, String> = Default::default();
-        for bill in self.overlay_bills(&self.bill_source()).unwrap_or_default() {
+        for bill in self.bills_now().unwrap_or_default().1 {
             let Some(at) = bill.table_id.clone() else {
                 continue;
             };

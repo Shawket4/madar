@@ -158,7 +158,7 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
           ),
           const TextSpan(text: ' '),
         ],
-        TextSpan(text: o.methodLabel),
+        TextSpan(text: o.paidBy),
         if (o.isCash && o.changeMinor > 0) ...[
           TextSpan(text: ' · ${tr('charge.change_short')} '),
           WidgetSpan(
@@ -303,6 +303,13 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
                 ),
               ],
             ),
+            if (_paidTooMuch case final words?)
+              NoticeBanner(
+                key: const ValueKey('done.paid_too_much'),
+                text: words,
+                tone: ChipTone.danger,
+                icon: 'exclamationmark.circle',
+              ),
             if (_clearError case final err?)
               NoticeBanner(
                 text: err,

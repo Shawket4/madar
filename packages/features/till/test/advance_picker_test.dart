@@ -3,6 +3,7 @@
 // in a sheet shorter than the list: the rows overflowed and the last people
 // could not be reached. The list scrolls.
 import 'package:app_core/app_core.dart';
+import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,8 @@ class _Bridge implements MadarBridge {
     if (name == #listCashMovements) {
       return Future<List<CashMovementView>>.value(const []);
     }
+    final none = fakeNoHubInvocation(invocation);
+    if (none != null) return none;
     if (name == #tillFiguresVisible) return true;
     if (name == #tillDawamOn) return dawamOn;
     if (name == #formatMoney) return '${args[#minor]}';

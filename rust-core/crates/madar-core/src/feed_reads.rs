@@ -64,6 +64,28 @@ pub(crate) fn delivery_rows(
         .collect()
 }
 
+/// The queue's side of a read of the bills ([`MadarCore::bills_waiting`]).
+pub(crate) struct BillsWaiting {
+    refused: Vec<crate::refused_bill::Refused>,
+    pending: Vec<crate::store::OutboxItem>,
+    line_voids: std::collections::HashSet<String>,
+    unanswered: Vec<crate::store::OutboxItem>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// What a test makes happen between the two reads of [`MadarCore::bills_now`].
+    pub(crate) static BETWEEN: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn between_the_reads() {
+    if let Some(happens) = BETWEEN.with(|b| b.borrow_mut().take()) {
+        happens();
+    }
+}
+
 /// A queued "They're here", among [`MadarCore::queued_booking_answers`].
 const HERE: &str = "here";
 
@@ -94,22 +116,76 @@ impl MadarCore {
     }
 
     /// Apply this device's queued ticket work over a list of bills.
+    #[cfg(test)]
     pub(crate) fn overlay_bills(
         &self,
         server: &[madar_api::models::OpenTicketView],
     ) -> Result<Vec<tickets::TicketView>, CoreError> {
+        self.lay_over(self.bills_waiting()?, server)
+    }
+
+    /// The branch's bills as they are here now, and the synced rows under them.
+    pub(crate) fn bills_now(
+        &self,
+    ) -> Result<
+        (
+            Vec<madar_api::models::OpenTicketView>,
+            Vec<tickets::TicketView>,
+        ),
+        CoreError,
+    > {
+        // The queue first, the rows after. An op leaves the queue in the write
+        // that puts its answer into the rows: read the other way round, a bill
+        // whose answer came in between was in neither, and gone from the floor.
+        // This way it may be in both, and what is in both is shown once.
+        let waiting = self.bills_waiting()?;
+        #[cfg(test)]
+        between_the_reads();
+        let rows = self.bill_source();
+        let bills = self.lay_over(waiting, &rows)?;
+        Ok((rows, bills))
+    }
+
+    /// What this device holds for the branch's bills that the server has not
+    /// answered, read before the rows ([`Self::bills_now`]).
+    pub(crate) fn bills_waiting(&self) -> Result<BillsWaiting, CoreError> {
         // What the server refused is still the shop's (`refused_bill.rs`): it is
         // laid over the read as what waits is, and marked at the end.
         let refused = self.refused_rows()?;
         let mut pending = self.store.pending()?;
-        pending.extend(refused.iter().map(|r| r.row.clone()));
+        // Sent again between the two reads, a refused one is in both.
+        let again: Vec<_> = refused
+            .iter()
+            .filter(|r| !pending.iter().any(|p| p.seq == r.row.seq))
+            .map(|r| r.row.clone())
+            .collect();
+        pending.extend(again);
         pending.sort_by_key(|i| i.seq);
+        Ok(BillsWaiting {
+            refused,
+            pending,
+            line_voids: tickets::pending_line_voids(&self.store)?,
+            unanswered: self.store.dead_unanswered()?,
+        })
+    }
+
+    /// [`Self::bills_waiting`] over a read of the rows.
+    pub(crate) fn lay_over(
+        &self,
+        waiting: BillsWaiting,
+        server: &[madar_api::models::OpenTicketView],
+    ) -> Result<Vec<tickets::TicketView>, CoreError> {
+        let BillsWaiting {
+            refused,
+            pending,
+            mut line_voids,
+            unanswered,
+        } = waiting;
         let refused_fires: Vec<&str> = refused
             .iter()
             .filter(|r| r.whole())
             .map(|r| r.bill.as_str())
             .collect();
-        let mut line_voids = tickets::pending_line_voids(&self.store)?;
         // A peer's queued line voids take the plate off here too.
         for env in pending
             .iter()
@@ -139,7 +215,6 @@ impl MadarCore {
         // A payment the server never answered was still taken, here or on the
         // peer it is backed up for: the bill is not asked for again. One it
         // refused brings the bill back, to be looked at and charged.
-        let unanswered = self.store.dead_unanswered()?;
         let cleared: std::collections::HashSet<String> = pending
             .iter()
             .filter(|i| {
@@ -206,14 +281,24 @@ impl MadarCore {
                 if cleared.contains(&cmd.ticket_id) || out.iter().any(|t| t.id == cmd.ticket_id) {
                     continue;
                 }
-                out.push(crate::queued_ticket_view(
+                // The server's copy is the bill, open or closed by now. While
+                // the answer that says so is being written, this one still is.
+                let landed = self.server_ticket_id(&cmd.ticket_id);
+                if landed != cmd.ticket_id
+                    && (item.status != "inflight" || out.iter().any(|t| t.id == landed))
+                {
+                    continue;
+                }
+                let mut bill = crate::queued_ticket_view(
                     &cmd,
                     &item.event_at,
                     waiter(item.user_id.as_deref()),
                     &names,
                     &option_prices,
                     policy.as_ref(),
-                ));
+                );
+                bill.maybe_there = self.maybe_there(item);
+                out.push(bill);
             }
         }
         for (item, env) in pending
@@ -253,6 +338,11 @@ impl MadarCore {
         self.overlay_late_bills(&pending, &mut out);
         self.overlay_moves(&pending, &mut out);
         self.mark_refused(&refused, &mut out)?;
+        self.mark_sold(server, &mut out)?;
+        let may_be_paid = self.may_be_paid(server)?;
+        for t in out.iter_mut().filter(|t| may_be_paid.contains(&t.id)) {
+            t.maybe_there = true;
+        }
         Ok(self.with_ticket_customers(out))
     }
 
@@ -502,7 +592,8 @@ impl MadarCore {
     /// line voids, settles and voids applied.
     pub async fn list_open_tickets(&self) -> Result<Vec<tickets::TicketView>, CoreError> {
         let branch = self.signed_in_branch()?;
-        self.overlay_bills(&open_ticket_rows(&self.store, &branch))
+        let waiting = self.bills_waiting()?;
+        self.lay_over(waiting, &open_ticket_rows(&self.store, &branch))
     }
 
     /// One bill (the detail screen), as the floor and Charge show it
@@ -1174,7 +1265,7 @@ impl MadarCore {
 
 /// Rounds still on their way, this device's own and the others' copies: the
 /// bill, the round's key, the request and when.
-fn pending_rounds(
+pub(crate) fn pending_rounds(
     pending: &[crate::store::OutboxItem],
 ) -> Vec<(String, String, madar_api::models::AddRoundRequest, String)> {
     let mut rounds: Vec<(String, String, madar_api::models::AddRoundRequest, String)> = Vec::new();

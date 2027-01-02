@@ -16,6 +16,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show MoneyGoesBack, moneyLegsText, moneyWaysProvider;
 import 'package:feature_till/src/payout_fix_sheet.dart';
 import 'package:feature_till/src/till_providers.dart';
 import 'package:flutter/widgets.dart';
@@ -56,15 +58,32 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
   Future<void> _record() async {
     final state = ref.read(cashMovementsProvider);
     if (!state.canRecord) return;
+    final ways = ref.read(moneyWaysProvider(kPayOutWays));
+    if (state.asksPayoutType && ways.methods.isNotEmpty && ways.legs == null) {
+      return;
+    }
+    // The person is done typing: the keyboard makes room for the answer.
+    if (!madarOnDesktop) FocusManager.instance.primaryFocus?.unfocus();
     // Money leaving the drawer is asked once, with the figure: a pay-out
     // mistyped by a zero is a real shortage at the close.
     if (!state.isIn) {
       final bridge = ref.read(bridgeProvider);
       final currency = bridge.currentSession()?.currencyCode ?? '';
+      // Only cash is in the drawer: a card's part is named as a card's.
+      final byWays =
+          state.asksPayoutType && ways.methods.isNotEmpty && !ways.cashOnly;
+      final cash = {
+        for (final m in ways.methods)
+          if (m.isCash) m.id,
+      };
       final ok = await showMadarConfirm(
         context,
         title: bridge
-            .tr(key: 'cash.confirm_pay_out')
+            .tr(
+              key: byWays
+                  ? 'cash.confirm_pay_out_ways'
+                  : 'cash.confirm_pay_out',
+            )
             .replaceAll(
               '{amount}',
               bridge.formatMoney(
@@ -73,7 +92,17 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                 signed: false,
               ),
             ),
-        body: state.note.trim(),
+        body: [
+          if (byWays)
+            for (final leg in ways.legs ?? const <MoneyLeg>[])
+              if (cash.contains(leg.method))
+                bridge
+                    .tr(key: 'cash.from_drawer')
+                    .replaceAll('{way}', moneyLegsText(bridge, [leg], currency))
+              else
+                moneyLegsText(bridge, [leg], currency),
+          state.note.trim(),
+        ].join('\n'),
         confirmLabel: bridge.tr(key: 'cash.record_pay_out'),
         cancelLabel: bridge.tr(key: 'common.cancel'),
       );
@@ -95,13 +124,22 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
       cashMovementsProvider.select((s) => s.amountMinor),
     );
     final busy = ref.watch(cashMovementsProvider.select((s) => s.busy));
-    final canRecord = ref.watch(
-      cashMovementsProvider.select((s) => s.canRecord),
+    // How it is paid: cash until the person says otherwise.
+    final settled = ref.watch(
+      moneyWaysProvider(
+        kPayOutWays,
+      ).select((s) => s.methods.isEmpty || s.legs != null),
+    );
+    final hasWays = ref.watch(
+      moneyWaysProvider(kPayOutWays).select((s) => s.methods.length > 1),
     );
     final error = ref.watch(cashMovementsProvider.select((s) => s.error));
     final asksType = ref.watch(
       cashMovementsProvider.select((s) => s.asksPayoutType),
     );
+    final canRecord =
+        ref.watch(cashMovementsProvider.select((s) => s.canRecord)) &&
+        (!asksType || settled);
     final payoutType = ref.watch(
       cashMovementsProvider.select((s) => s.payoutType),
     );
@@ -140,6 +178,13 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                 currencyCode: currency,
                 autofocus: widget.autofocusAmount,
               ),
+              if (asksType && hasWays)
+                MoneyGoesBack(
+                  sheet: kPayOutWays,
+                  title: t('cash.paid_by'),
+                  enabled: !busy,
+                  onChanged: notifier.changed,
+                ),
               // What it was for comes before the note: the chips say the
               // kind of spend, the note the detail.
               if (asksType)
@@ -166,12 +211,7 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
               ),
               if (!kEdition && !isIn && tillDawamOn(ref.bridge))
                 const _AdvanceToPicker(),
-              if (error != null)
-                NoticeBanner(
-                  text: error.of(bridge),
-                  tone: ChipTone.danger,
-                  icon: 'exclamationmark.circle',
-                ),
+              if (error != null) MadarRefusal(error.of(bridge)),
               MadarButton(
                 label: t(isIn ? 'cash.record_pay_in' : 'cash.record_pay_out'),
                 loading: busy,
@@ -180,6 +220,8 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                     ? null
                     : asksType && payoutType == null
                     ? t('cash.payout_type_required')
+                    : asksType && !settled
+                    ? t('giveback.legs_sum')
                     : t('cash.note_hint'),
                 onTap: () => unawaited(_record()),
               ),
@@ -425,16 +467,28 @@ class _AdvanceToPicker extends ConsumerWidget {
       cashMovementsProvider.select((s) => s.advanceToName),
     );
     return LayoutBuilder(
-      builder: (context, box) => MadarRow(
-        title: bridge.tr(key: 'cash.expense_advance'),
-        subtitle: bridge.tr(key: 'cash.expense_advance_hint'),
-        glyph: MadarGlyph.user,
-        value: _PickedName(
-          name ?? bridge.tr(key: 'cash.expense_advance_none'),
-          rowWidth: box.maxWidth,
-        ),
-        onTap: () => unawaited(_pick(context, ref)),
-      ),
+      builder: (context, box) {
+        final picked = name ?? bridge.tr(key: 'cash.expense_advance_none');
+        // On a phone set to large text the two do not fit side by side.
+        final beside =
+            box.maxWidth >= MediaQuery.textScalerOf(context).scale(300);
+        return MadarRow(
+          title: bridge.tr(key: 'cash.expense_advance'),
+          subtitle: bridge.tr(key: 'cash.expense_advance_hint'),
+          subtitleLines: beside ? 1 : 6,
+          glyph: beside ? MadarGlyph.user : null,
+          value: beside ? _PickedName(picked, rowWidth: box.maxWidth) : null,
+          below: beside
+              ? null
+              : Text(
+                  picked,
+                  style: MadarType.title.copyWith(
+                    color: context.madarColors.textPrimary,
+                  ),
+                ),
+          onTap: () => unawaited(_pick(context, ref)),
+        );
+      },
     );
   }
 }
@@ -497,7 +551,7 @@ class CashLedger extends ConsumerWidget {
     final showNet = bridge.tillFiguresVisible();
     var net = 0;
     for (final m in movements) {
-      net += m.amountMinor;
+      net += m.cashMinor;
     }
     final cap = maxRows;
     final shown = cap == null || movements.length <= cap
@@ -539,13 +593,15 @@ class CashLedger extends ConsumerWidget {
             MadarListRow.ledger(
               title: cashMovementTitle(bridge, m),
               meta: [
+                if (m.legs.isNotEmpty) moneyLegsText(bridge, m.legs, currency),
                 ?m.payout?.status,
                 m.movedByName,
                 MadarFormat.isolate(bridge.formatStamp(rfc3339: m.createdAt)),
               ].join(' · '),
-              // Beside the form the list is narrow: what it was for, whole.
-              titleLines: 3,
-              metaLines: 2,
+              // Beside the form the list is narrow: what it was for
+              // and what became of it, whole, also beside Fix or History.
+              titleLines: 5,
+              metaLines: 6,
               minor: m.amountMinor,
               currency: currency,
               struck: m.payout?.struck ?? false,

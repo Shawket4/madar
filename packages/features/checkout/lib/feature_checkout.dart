@@ -21,7 +21,6 @@ export 'src/charge_sheet.dart'
         chargeTwoColumns,
         discountLabel,
         kChargeTwoColumnMinWidth,
-        paymentGlyph,
         showCartDiscountPicker,
         showCharge;
 export 'src/charge_strings.dart' show chargeTr;
@@ -83,6 +82,13 @@ export 'src/loyalty_award_sheet.dart' show LoyaltyAwardSheet;
 export 'src/loyalty_scan_sheet.dart' show LoyaltyScanSheet;
 export 'src/loyalty_words.dart' show loyaltyTrackProgress, loyaltyUnit;
 export 'src/manager_approval_sheet.dart' show askManagerWith;
+export 'src/money_back.dart'
+    show
+        MoneyGoesBack,
+        MoneyWays,
+        MoneyWaysNotifier,
+        moneyLegsText,
+        moneyWaysProvider;
 export 'src/order_flow.dart'
     show
         FlowCloseAllButton,
@@ -95,6 +101,8 @@ export 'src/order_flow.dart'
         flowWaitLabel,
         kFlowStripHeight,
         showFlowUnitSheet;
+export 'src/payment_ways.dart'
+    show PaymentWays, SplitAllocator, SplitLegs, paymentGlyph;
 export 'src/receipt_paper.dart' show ReceiptPaper;
 export 'src/receipt_printing.dart'
     show
@@ -120,6 +128,7 @@ export 'src/refused_bill.dart'
     show
         PickBillTable,
         RefusedBillNotice,
+        billWordKey,
         refusedBillKey,
         refusedBillWord,
         resendBeforeCharge;

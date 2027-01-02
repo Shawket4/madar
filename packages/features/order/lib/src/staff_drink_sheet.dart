@@ -358,8 +358,7 @@ class _StaffDrinkSheetState extends ConsumerState<StaffDrinkSheet> {
         _busy = false;
         _error = switch (e) {
           MadarError_Forbidden(:final action) => action,
-          MadarError_Validation(:final detail) => detail,
-          _ => e.toString(),
+          _ => ref.read(bridgeProvider).humanMessage(e),
         };
       });
     }
@@ -391,8 +390,7 @@ class _StaffDrinkSheetState extends ConsumerState<StaffDrinkSheet> {
         _busy = false;
         _error = switch (e) {
           MadarError_Forbidden(:final action) => action,
-          MadarError_Validation(:final detail) => detail,
-          _ => e.toString(),
+          _ => ref.read(bridgeProvider).humanMessage(e),
         };
       });
     }

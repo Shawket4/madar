@@ -12,6 +12,7 @@ pub mod diag;
 pub mod drawer;
 pub mod error;
 pub mod floor;
+pub mod giveback;
 pub mod kds;
 pub mod loyalty;
 pub mod metrics;

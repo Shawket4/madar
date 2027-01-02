@@ -607,6 +607,10 @@ impl MadarCore {
             };
             let named = match op {
                 "void_order" => v["order_id"].as_str(),
+                // Nothing is left on it.
+                crate::giveback::VOID_LINES if v["request"]["whole"] == true => {
+                    v["order_id"].as_str()
+                }
                 "void_ticket" | "void_open_ticket" => v["ticket_id"].as_str(),
                 _ => None,
             };
@@ -614,7 +618,7 @@ impl MadarCore {
             let landed = self.server_ticket_id(named);
             for u in units.iter_mut() {
                 let of = match op {
-                    "void_order" => u.order_id.as_deref(),
+                    "void_order" | crate::giveback::VOID_LINES => u.order_id.as_deref(),
                     _ => u.open_ticket_id.as_deref(),
                 };
                 if of.is_some_and(|id| id == named || id == landed) {
@@ -897,7 +901,7 @@ impl MadarCore {
         // The Orders list says what each order holds; the strip does not.
         let (bills, deliveries) = if include_recent {
             let bills = if units.iter().any(|u| u.kind == Kind::Round) {
-                self.overlay_bills(&self.bill_source()).unwrap_or_default()
+                self.bills_now().unwrap_or_default().1
             } else {
                 Vec::new()
             };

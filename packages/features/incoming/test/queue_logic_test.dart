@@ -57,6 +57,7 @@ class _Recorder implements MadarBridge {
     if (can != null) return can;
     final name = invocation.memberName;
     final args = invocation.namedArguments;
+    if (name == #locale) return 'en';
     // Words, not the key echoed back: an echo is how the core says a key is
     // missing, and trChecked would report every one of them.
     if (name == #tr) return 'words:${args[#key]}';

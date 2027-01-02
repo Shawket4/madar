@@ -29,8 +29,9 @@ const int _compactWaitingCap = 5;
 const int _skewBannerMinutes = 5;
 
 /// Localised label for an outbox op type. Every op the core enqueues has a
-/// key; a wire name the till has never heard of is shown humanised rather
-/// than raw, so the row still reads as words.
+/// key (`every_queued_op_has_words` in the core); a wire name the till has
+/// never heard of is shown humanised rather than raw, so the row still reads
+/// as words.
 String outboxOpLabel(MadarBridge bridge, String op) {
   final key = switch (op) {
     'open_till' || 'open_shift' => 'sync.op_open_till',
@@ -50,8 +51,11 @@ String outboxOpLabel(MadarBridge bridge, String op) {
     'record_discard' when !kEdition => 'sync.op_record_discard',
     _ => null,
   };
-  if (key == null) return op.replaceAll('_', ' ');
-  return bridge.tr(key: key);
+  if (key != null) return bridge.tr(key: key);
+  // Named as the op is. Unknown to the core, the key comes back as it went.
+  final named = 'sync.op_$op';
+  final words = bridge.tr(key: named);
+  return words == named ? op.replaceAll('_', ' ') : words;
 }
 
 /// The outbox ops a waiter's work produces — what "rounds waiting to send"
@@ -144,6 +148,12 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
       compact: widget.compact,
     );
     final health = card(saysClear: clear);
+    // A second payment is not sent again: a person clears it.
+    final second = {
+      if (stuckRows.isNotEmpty)
+        for (final p in bridge.paidTwice()) p.id,
+    };
+    final retryable = stuckRows.any((r) => !second.contains(r.id));
     final queue = <Widget>[
       if (stuckRows.isNotEmpty) ...[
         MadarSectionHeader(
@@ -155,14 +165,15 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
             spacing: Space.md,
             children: [
               SyncFigure('${stuckRows.length}'),
-              MadarButton(
-                label: bridge.tr(key: 'sync.retry_all'),
-                variant: MadarButtonVariant.ghost,
-                size: MadarButtonSize.compact,
-                glyph: MadarGlyph.refresh,
-                onTap: () =>
-                    unawaited(ref.read(syncProvider.notifier).retryAll()),
-              ),
+              if (retryable)
+                MadarButton(
+                  label: bridge.tr(key: 'sync.retry_all'),
+                  variant: MadarButtonVariant.ghost,
+                  size: MadarButtonSize.compact,
+                  glyph: MadarGlyph.refresh,
+                  onTap: () =>
+                      unawaited(ref.read(syncProvider.notifier).retryAll()),
+                ),
             ],
           ),
         ),
@@ -539,12 +550,57 @@ class _StuckItem extends ConsumerWidget {
 
   final OutboxItemView item;
 
+  /// Money taken for a bill that was paid already: what became of it is a
+  /// manager's word, as throwing any payment away is.
+  Future<void> _closeSecond(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool inDrawer,
+  }) async {
+    final bridge = ref.read(bridgeProvider);
+    final decision = bridge.decideDiscard(id: item.id);
+    ApprovalView? approval;
+    if (decision.outcome != 'allow') {
+      final second = bridge
+          .paidTwice()
+          .where((p) => p.id == item.id)
+          .firstOrNull;
+      approval = await askManagerWith(
+        context,
+        reason: second?.words ?? decision.reason,
+        who: second?.who ?? '',
+        approve: (pin) =>
+            bridge.approveSecondPayment(id: item.id, approverPin: pin),
+      );
+      if (approval == null) return;
+    }
+    await ref
+        .read(syncProvider.notifier)
+        .closeSecondPayment(item.id, inDrawer: inDrawer, approval: approval);
+  }
+
   Future<void> _confirmDiscard(BuildContext context, WidgetRef ref) async {
     final bridge = ref.read(bridgeProvider);
+    // Nobody throws money away blind: what goes, before the question is
+    // answered.
+    final what = [
+      outboxOpLabel(bridge, item.opType),
+      if (item.amountMinor case final minor?)
+        MadarFormat.isolate(
+          bridge.formatMoney(
+            minor: minor,
+            currency: ref.read(shellProvider).session?.currencyCode ?? '',
+            signed: false,
+          ),
+        ),
+      // Its parts keep their own order already; the line is the till's.
+      ?item.about,
+    ].join(' · ');
     final ok = await showMadarConfirm(
       context,
       title: bridge.tr(key: 'sync.discard_title'),
-      body: bridge.tr(key: 'sync.discard_body'),
+      // The core says what becomes of it: a manager's word has its own.
+      body: '$what\n${bridge.discardQuestion(id: item.id)}',
       confirmLabel: bridge.tr(key: 'sync.discard'),
       cancelLabel: bridge.tr(key: 'common.cancel'),
     );
@@ -557,7 +613,7 @@ class _StuckItem extends ConsumerWidget {
       approval = await askManagerWith(
         context,
         reason: decision.reason,
-        approve: (pin) => bridge.approveDiscard(approverPin: pin),
+        approve: (pin) => bridge.approveDiscard(id: item.id, approverPin: pin),
       );
       if (approval == null) return;
     }
@@ -568,7 +624,18 @@ class _StuckItem extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
-    final sentence = item.lastError?.trim() ?? '';
+    // A bill's payment, or the sale a refused bill became.
+    final second =
+        const {'settle_open_ticket', 'create_order'}.contains(item.opType)
+        ? bridge.paidTwice().where((p) => p.id == item.id).firstOrNull
+        : null;
+    final sentence = second?.words ?? item.lastError?.trim() ?? '';
+    Widget way(String key, {required bool inDrawer}) => MadarButton(
+      key: ValueKey('second.$key'),
+      label: bridge.tr(key: key),
+      variant: MadarButtonVariant.secondary,
+      onTap: () => unawaited(_closeSecond(context, ref, inDrawer: inDrawer)),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -580,18 +647,26 @@ class _StuckItem extends ConsumerWidget {
               '${MadarFormat.ltr('${item.attempts}')} ${bridge.tr(key: 'sync.tries')}',
           ].join(' · '),
           status: MadarStatus(
-            bridge.tr(key: 'sync.stuck'),
+            bridge.tr(key: second == null ? 'sync.stuck' : 'sync.needs_you'),
             tone: MadarTone.danger,
           ),
           rail: MadarTone.danger,
           chevron: false,
-          trailing: MadarButton(
-            label: bridge.tr(key: 'sync.discard'),
-            variant: MadarButtonVariant.danger,
-            size: MadarButtonSize.compact,
-            glyph: MadarGlyph.trash,
-            onTap: () => unawaited(_confirmDiscard(context, ref)),
+          minor: item.amountMinor,
+          currency: ref.watch(
+            shellProvider.select((s) => s.session?.currencyCode ?? ''),
           ),
+          metaLines: 2,
+          detail: item.about,
+          trailing: second != null
+              ? null
+              : MadarButton(
+                  label: bridge.tr(key: 'sync.discard'),
+                  variant: MadarButtonVariant.danger,
+                  size: MadarButtonSize.compact,
+                  glyph: MadarGlyph.trash,
+                  onTap: () => unawaited(_confirmDiscard(context, ref)),
+                ),
         ),
         // The server's own words — a dead item with no detail still gets a
         // sentence.
@@ -602,11 +677,40 @@ class _StuckItem extends ConsumerWidget {
             Space.card,
             Space.lg,
           ),
-          child: Text(
+          child: MadarSaid(
             sentence.isEmpty ? bridge.tr(key: 'sync.refused') : sentence,
             style: MadarType.body.copyWith(color: colors.textPrimary),
           ),
         ),
+        if (second != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.card,
+              0,
+              Space.card,
+              Space.lg,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm,
+              children: [
+                if (second.who.isNotEmpty)
+                  Text(
+                    second.who,
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                if (!second.certain)
+                  way('bill.payment_checked', inDrawer: false)
+                else ...[
+                  way('bill.money_returned', inDrawer: false),
+                  if (second.cashMinor > 0)
+                    way('bill.guest_left', inDrawer: true),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }

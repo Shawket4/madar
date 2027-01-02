@@ -17,7 +17,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
-import 'package:feature_checkout/feature_checkout.dart' show ReceiptSheet;
+import 'package:feature_checkout/feature_checkout.dart'
+    show ReceiptSheet, moneyLegsText;
 import 'package:feature_history/feature_history.dart' show OrdersTable;
 import 'package:feature_till/src/figures_hidden.dart';
 import 'package:feature_till/src/payout_fix_sheet.dart';
@@ -321,6 +322,16 @@ class _Report extends ConsumerWidget {
           minor: -r.cashOutMinor,
           currency: currency,
         ),
+      // Paid out by ways that never touched this drawer.
+      for (final p in r.payoutsOther)
+        MadarSummaryLine(
+          label: t(
+            'till.paid_out_by',
+          ).replaceAll('{method}', bridge.paymentMethodLabel(code: p.method)),
+          minor: p.amountMinor,
+          currency: currency,
+          muted: true,
+        ),
       // Money given back from this drawer — its own line, with the cash slice
       // broken out because that is the only part the count can see.
       if (r.refundsIssuedMinor > 0)
@@ -335,6 +346,23 @@ class _Report extends ConsumerWidget {
         MadarSummaryLine(
           label: t('till.refunds_cash'),
           minor: -r.refundsIssuedCashMinor,
+          currency: currency,
+          muted: true,
+        ),
+      // Items voided on paid sales, the same way.
+      if (r.voidsIssuedMinor > 0)
+        MadarSummaryLine(
+          key: const ValueKey('report.voids'),
+          label:
+              '${t('till.voids_by_line')} · ${MadarFormat.ltr('${r.voidsIssuedCount}')}',
+          minor: -r.voidsIssuedMinor,
+          currency: currency,
+        ),
+      if (r.voidsIssuedMinor > 0 &&
+          r.voidsIssuedCashMinor != r.voidsIssuedMinor)
+        MadarSummaryLine(
+          label: t('till.voids_by_line_cash'),
+          minor: -r.voidsIssuedCashMinor,
           currency: currency,
           muted: true,
         ),
@@ -620,7 +648,12 @@ class _Report extends ConsumerWidget {
                 id: 'who',
                 label: t('till.teller'),
                 // Why it is struck through leads, as the ledger says it.
-                text: (m) => [?m.payout?.status, m.movedByName].join(' · '),
+                text: (m) => [
+                  ?m.payout?.status,
+                  if (m.legs.isNotEmpty)
+                    moneyLegsText(bridge, m.legs, currency),
+                  m.movedByName,
+                ].join(' · '),
                 flex: 2,
                 muted: true,
                 priority: 2,

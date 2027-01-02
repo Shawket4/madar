@@ -92802,6 +92802,233 @@
         ]
       }
     },
+    "/tills/{till_id}/pay-outs/{act_id}/fix": {
+      "post": {
+        "tags": [
+          "tills"
+        ],
+        "operationId": "fix_pay_out_act",
+        "parameters": [
+          {
+            "name": "till_id",
+            "in": "path",
+            "description": "Till ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "act_id",
+            "in": "path",
+            "description": "The pay-out's act",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayOutActFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The pay-out as it now stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayOutAct"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/tills/{till_id}/pay-outs/{act_id}/history": {
+      "get": {
+        "tags": [
+          "tills"
+        ],
+        "operationId": "pay_out_act_history",
+        "parameters": [
+          {
+            "name": "till_id",
+            "in": "path",
+            "description": "Till ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "act_id",
+            "in": "path",
+            "description": "The pay-out's act",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every fix and cancel, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayOutActEdit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/tills/{till_id}/refunds": {
       "get": {
         "tags": [
@@ -102006,6 +102233,14 @@
           "created_at"
         ],
         "properties": {
+          "act_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The cash part of a pay-out by several ways (`…/pay-outs`), which this\nis the act of. Sent only then."
+          },
           "amount": {
             "type": "integer",
             "format": "int64"
@@ -102235,6 +102470,14 @@
           "created_at"
         ],
         "properties": {
+          "act_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The cash part of a pay-out by several ways (`…/pay-outs`), which this\nis the act of. Sent only then."
+          },
           "amount": {
             "type": "integer",
             "format": "int64"
@@ -122721,6 +122964,118 @@
           }
         }
       },
+      "MethodPayoutRow": {
+        "type": "object",
+        "description": "A part of a pay-out that was not cash, as the till's report lists it: shaped\nas its cash movements are, and signed as they are.",
+        "required": [
+          "id",
+          "act_id",
+          "method",
+          "amount",
+          "kind",
+          "note",
+          "moved_by",
+          "moved_by_name",
+          "created_at"
+        ],
+        "properties": {
+          "act_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "can_fix_amount": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "can_fix_labels": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "corrects_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "edited": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`pay_out` | `correction`"
+          },
+          "method": {
+            "type": "string"
+          },
+          "moved_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "moved_by_name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replaced": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "MethodTotal": {
         "type": "object",
         "description": "What the system says one method took on a till.",
@@ -123084,6 +123439,24 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "MoneyLeg": {
+        "type": "object",
+        "description": "One way of paying, and how much. Positive.",
+        "required": [
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "method": {
+            "type": "string",
+            "description": "A name of the business's payment methods."
           }
         }
       },
@@ -127489,6 +127862,27 @@
           }
         }
       },
+      "PaidLeg": {
+        "type": "object",
+        "description": "A leg and whether it was cash.",
+        "required": [
+          "method",
+          "is_cash",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_cash": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          }
+        }
+      },
       "PassLinks": {
         "type": "object",
         "description": "What signup hands the customer. Either side may be absent: a tenant with only\nGoogle credentials configured shows one button, not a broken one.",
@@ -127944,6 +128338,233 @@
               {
                 "$ref": "#/components/schemas/ComputedPayslip",
                 "description": "So far this period, from the same engine payroll uses (PAY-9). Null\nfor someone not on payroll."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PayOutAct": {
+        "type": "object",
+        "description": "A pay-out as it stands.",
+        "required": [
+          "id",
+          "till_id",
+          "amount",
+          "cash_amount",
+          "legs",
+          "note",
+          "moved_by",
+          "moved_by_name",
+          "created_at",
+          "cancelled",
+          "fixed"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All of it, positive. As it was, when it was cancelled."
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "cash_amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What left the drawer."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "It has a history."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The act. Of a cash pay-out with none of its own: its first movement."
+          },
+          "legs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidLeg"
+            }
+          },
+          "moved_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "moved_by_name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "till_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PayOutActEdit": {
+        "type": "object",
+        "description": "One fix or cancel of a pay-out.",
+        "required": [
+          "id",
+          "action",
+          "edited_by",
+          "edited_by_name",
+          "edited_at",
+          "old_legs",
+          "new_legs",
+          "old_note",
+          "new_note"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`fix` | `cancel`"
+          },
+          "edited_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "edited_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "edited_by_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "new_legs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidLeg"
+            },
+            "description": "Empty when cancelled."
+          },
+          "new_note": {
+            "type": "string"
+          },
+          "new_payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "new_payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "old_legs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidLeg"
+            }
+          },
+          "old_note": {
+            "type": "string"
+          },
+          "old_payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "old_payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PayOutActFix": {
+        "type": "object",
+        "description": "Send only what changes. `cancel_reason` stands alone.",
+        "properties": {
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "legs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MoneyLeg"
+            },
+            "description": "What really left, by each way: the amount and the ways together."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payout_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PayoutType"
               },
               {
                 "type": "null"
@@ -128531,10 +129152,18 @@
           "expense_advance"
         ],
         "properties": {
+          "act_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`POST /tills/{id}/pay-outs/{act_id}/fix` changes it, where present."
+          },
           "amount": {
             "type": "integer",
             "format": "int64",
-            "description": "Positive: the cash that left."
+            "description": "Positive: what left, by `method`."
           },
           "branch_code": {
             "type": "string"
@@ -128596,6 +129225,13 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_cash": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string",
+            "description": "The way it was paid. A pay-out by several ways is a row for each, with\nthe same `act_id`. Additive, as `is_cash` and `act_id`."
           },
           "note": {
             "type": "string"
@@ -150506,6 +151142,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "method_payouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodPayoutRow"
+            },
+            "description": "The pay-outs that were not cash: no part of the drawer or of\n`cash_movements*`. Sent, with the two below, only when there is one."
+          },
           "net_payments": {
             "type": "integer",
             "format": "int64"
@@ -150519,6 +151162,13 @@
             "items": {
               "$ref": "#/components/schemas/PaymentSummaryRow"
             }
+          },
+          "payouts_by_method": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidLeg"
+            },
+            "description": "Everything paid out by each way, cash first, fixes and cancels taken off."
           },
           "printed_at": {
             "type": "string",
@@ -150616,6 +151266,19 @@
           "voided_amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "voids_issued_amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voids_issued_cash": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voids_issued_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `refunds_issued_*` that is items voided of a paid sale, not\nrefunded. Sent only when there is one."
           }
         }
       },

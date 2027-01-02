@@ -180,6 +180,7 @@
    "visible_in_integrations": true
   },
   "add_cash_movement": {
+   "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 7,
    "can_fix_amount": true,
    "can_fix_labels": true,
@@ -912,6 +913,7 @@
   ],
   "branch_payout_rows": [
    {
+    "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "amount": 7,
     "branch_code": "text",
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -927,6 +929,8 @@
     "expense_advance": true,
     "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "is_cash": true,
+    "method": "text",
     "note": "text",
     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "payout_item_name": "text",
@@ -6570,6 +6574,29 @@
    "total_items": 7,
    "variance_threshold_pct": 1.5
   },
+  "fix_pay_out_act": {
+   "amount": 7,
+   "cancel_reason": "text",
+   "cancelled": true,
+   "cash_amount": 7,
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "fixed": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "legs": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
+    }
+   ],
+   "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "moved_by_name": "text",
+   "note": "text",
+   "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "payout_item_name": "text",
+   "payout_type": "text",
+   "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "fix_payout": {
    "edit": {
     "action": "text",
@@ -6592,6 +6619,7 @@
     "to_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    },
    "movement": {
+    "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "amount": 7,
     "can_fix_amount": true,
     "can_fix_labels": true,
@@ -6616,6 +6644,7 @@
     "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    },
    "reversal": {
+    "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "amount": 7,
     "can_fix_amount": true,
     "can_fix_labels": true,
@@ -9729,6 +9758,7 @@
    "cash_in_refunded_sales": 7,
    "cash_movements": [
     {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 7,
      "can_fix_amount": true,
      "can_fix_labels": true,
@@ -9764,6 +9794,29 @@
     }
    ],
    "expected_cash": 7,
+   "method_payouts": [
+    {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
+     "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "method": "text",
+     "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "moved_by_name": "text",
+     "note": "text",
+     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "payout_item_name": "text",
+     "payout_type": "text",
+     "replaced": true
+    }
+   ],
    "net_payments": 7,
    "non_cash_tips": 7,
    "payment_summary": [
@@ -9772,6 +9825,13 @@
      "order_count": 7,
      "payment_method": "text",
      "total": 7
+    }
+   ],
+   "payouts_by_method": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
     }
    ],
    "printed_at": "2026-10-08T07:00:00.000Z",
@@ -9847,7 +9907,10 @@
    "total_service_charge": 7,
    "total_tax": 7,
    "total_tips": 7,
-   "voided_amount": 7
+   "voided_amount": 7,
+   "voids_issued_amount": 7,
+   "voids_issued_cash": 7,
+   "voids_issued_count": 7
   },
   "get_staff_pool_settings": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -10234,6 +10297,7 @@
    "cash_in_refunded_sales": 7,
    "cash_movements": [
     {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 7,
      "can_fix_amount": true,
      "can_fix_labels": true,
@@ -10271,6 +10335,29 @@
    "expected_cash": 7,
    "held_orders_left_open": 7,
    "held_orders_left_open_total": 7,
+   "method_payouts": [
+    {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
+     "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "method": "text",
+     "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "moved_by_name": "text",
+     "note": "text",
+     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "payout_item_name": "text",
+     "payout_type": "text",
+     "replaced": true
+    }
+   ],
    "net_payments": 7,
    "non_cash_tips": 7,
    "old_bills_at_close": 7,
@@ -10286,6 +10373,13 @@
      "order_count": 7,
      "payment_method": "text",
      "total": 7
+    }
+   ],
+   "payouts_by_method": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
     }
    ],
    "printed_at": "2026-10-08T07:00:00.000Z",
@@ -10375,7 +10469,10 @@
    "total_service_charge": 7,
    "total_tax": 7,
    "total_tips": 7,
-   "voided_amount": 7
+   "voided_amount": 7,
+   "voids_issued_amount": 7,
+   "voids_issued_cash": 7,
+   "voids_issued_count": 7
   },
   "get_transfer": {
    "accepted": {
@@ -10746,6 +10843,7 @@
    }
   ],
   "legacy_add_shift_cash_movement": {
+   "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 7,
    "can_fix_amount": true,
    "can_fix_labels": true,
@@ -11269,6 +11367,7 @@
   ],
   "list_cash_movements": [
    {
+    "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "amount": 7,
     "can_fix_amount": true,
     "can_fix_labels": true,
@@ -16581,6 +16680,36 @@
    "sort": 7,
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
+  "pay_out_act_history": [
+   {
+    "action": "text",
+    "edited_at": "2026-10-08T07:00:00.000Z",
+    "edited_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "edited_by_name": "text",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "new_legs": [
+     {
+      "amount": 7,
+      "is_cash": true,
+      "method": "text"
+     }
+    ],
+    "new_note": "text",
+    "new_payout_item_name": "text",
+    "new_payout_type": "text",
+    "old_legs": [
+     {
+      "amount": 7,
+      "is_cash": true,
+      "method": "text"
+     }
+    ],
+    "old_note": "text",
+    "old_payout_item_name": "text",
+    "old_payout_type": "text",
+    "reason": "text"
+   }
+  ],
   "payout_history": [
    {
     "action": "text",
@@ -27435,6 +27564,7 @@
    "kitchen_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CashMovement": {
+   "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 7,
    "can_fix_amount": true,
    "can_fix_labels": true,
@@ -27472,6 +27602,7 @@
    "payout_type": "expense"
   },
   "CashMovementSummaryRow": {
+   "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 7,
    "can_fix_amount": true,
    "can_fix_labels": true,
@@ -34593,6 +34724,27 @@
    "ar": "text",
    "en": "text"
   },
+  "MethodPayoutRow": {
+   "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "amount": 7,
+   "can_fix_amount": true,
+   "can_fix_labels": true,
+   "cancel_reason": "text",
+   "cancelled": true,
+   "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "edited": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "text",
+   "method": "text",
+   "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "moved_by_name": "text",
+   "note": "text",
+   "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "payout_item_name": "text",
+   "payout_type": "text",
+   "replaced": true
+  },
   "MethodTotal": {
    "is_cash": true,
    "method": "text",
@@ -34749,6 +34901,10 @@
    ],
    "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "MoneyLeg": {
+   "amount": 7,
+   "method": "text"
   },
   "MoveShiftRequest": {
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -36900,6 +37056,11 @@
    "total": 7,
    "total_pages": 7
   },
+  "PaidLeg": {
+   "amount": 7,
+   "is_cash": true,
+   "method": "text"
+  },
   "PassLinks": {
    "any": true,
    "apple_url": "text",
@@ -37035,6 +37196,70 @@
     "salary_missing": true,
     "worked_days": 1.5
    }
+  },
+  "PayOutAct": {
+   "amount": 7,
+   "cancel_reason": "text",
+   "cancelled": true,
+   "cash_amount": 7,
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "fixed": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "legs": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
+    }
+   ],
+   "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "moved_by_name": "text",
+   "note": "text",
+   "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "payout_item_name": "text",
+   "payout_type": "text",
+   "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "PayOutActEdit": {
+   "action": "text",
+   "edited_at": "2026-10-08T07:00:00.000Z",
+   "edited_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "edited_by_name": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "new_legs": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
+    }
+   ],
+   "new_note": "text",
+   "new_payout_item_name": "text",
+   "new_payout_type": "text",
+   "old_legs": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
+    }
+   ],
+   "old_note": "text",
+   "old_payout_item_name": "text",
+   "old_payout_type": "text",
+   "reason": "text"
+  },
+  "PayOutActFix": {
+   "cancel_reason": "text",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "legs": [
+    {
+     "amount": 7,
+     "method": "text"
+    }
+   ],
+   "note": "text",
+   "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "payout_type": "expense"
   },
   "PayState": "not_paid",
   "PaymentLeg": {
@@ -37187,6 +37412,7 @@
     "to_movement_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    },
    "movement": {
+    "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "amount": 7,
     "can_fix_amount": true,
     "can_fix_labels": true,
@@ -37211,6 +37437,7 @@
     "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    },
    "reversal": {
+    "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "amount": 7,
     "can_fix_amount": true,
     "can_fix_labels": true,
@@ -37242,6 +37469,7 @@
    "item_name": "text"
   },
   "PayoutRow": {
+   "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 7,
    "branch_code": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -37257,6 +37485,8 @@
    "expense_advance": true,
    "fixes_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "is_cash": true,
+   "method": "text",
    "note": "text",
    "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "payout_item_name": "text",
@@ -42681,6 +42911,7 @@
    "cash_in_refunded_sales": 7,
    "cash_movements": [
     {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 7,
      "can_fix_amount": true,
      "can_fix_labels": true,
@@ -42716,6 +42947,29 @@
     }
    ],
    "expected_cash": 7,
+   "method_payouts": [
+    {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
+     "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "method": "text",
+     "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "moved_by_name": "text",
+     "note": "text",
+     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "payout_item_name": "text",
+     "payout_type": "text",
+     "replaced": true
+    }
+   ],
    "net_payments": 7,
    "non_cash_tips": 7,
    "payment_summary": [
@@ -42724,6 +42978,13 @@
      "order_count": 7,
      "payment_method": "text",
      "total": 7
+    }
+   ],
+   "payouts_by_method": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
     }
    ],
    "printed_at": "2026-10-08T07:00:00.000Z",
@@ -42799,7 +43060,10 @@
    "total_service_charge": 7,
    "total_tax": 7,
    "total_tips": 7,
-   "voided_amount": 7
+   "voided_amount": 7,
+   "voids_issued_amount": 7,
+   "voids_issued_cash": 7,
+   "voids_issued_count": 7
   },
   "ShiftSummary": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -44900,6 +45164,7 @@
    "cash_in_refunded_sales": 7,
    "cash_movements": [
     {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 7,
      "can_fix_amount": true,
      "can_fix_labels": true,
@@ -44935,6 +45200,29 @@
     }
    ],
    "expected_cash": 7,
+   "method_payouts": [
+    {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
+     "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "method": "text",
+     "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "moved_by_name": "text",
+     "note": "text",
+     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "payout_item_name": "text",
+     "payout_type": "text",
+     "replaced": true
+    }
+   ],
    "net_payments": 7,
    "non_cash_tips": 7,
    "payment_summary": [
@@ -44943,6 +45231,13 @@
      "order_count": 7,
      "payment_method": "text",
      "total": 7
+    }
+   ],
+   "payouts_by_method": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
     }
    ],
    "printed_at": "2026-10-08T07:00:00.000Z",
@@ -44980,7 +45275,10 @@
    "total_service_charge": 7,
    "total_tax": 7,
    "total_tips": 7,
-   "voided_amount": 7
+   "voided_amount": 7,
+   "voids_issued_amount": 7,
+   "voids_issued_cash": 7,
+   "voids_issued_count": 7
   },
   "TillReportResponse": {
    "as_of_seq": 7,
@@ -44997,6 +45295,7 @@
    "cash_in_refunded_sales": 7,
    "cash_movements": [
     {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 7,
      "can_fix_amount": true,
      "can_fix_labels": true,
@@ -45034,6 +45333,29 @@
    "expected_cash": 7,
    "held_orders_left_open": 7,
    "held_orders_left_open_total": 7,
+   "method_payouts": [
+    {
+     "act_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "amount": 7,
+     "can_fix_amount": true,
+     "can_fix_labels": true,
+     "cancel_reason": "text",
+     "cancelled": true,
+     "corrects_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "edited": true,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "method": "text",
+     "moved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "moved_by_name": "text",
+     "note": "text",
+     "payout_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "payout_item_name": "text",
+     "payout_type": "text",
+     "replaced": true
+    }
+   ],
    "net_payments": 7,
    "non_cash_tips": 7,
    "old_bills_at_close": 7,
@@ -45049,6 +45371,13 @@
      "order_count": 7,
      "payment_method": "text",
      "total": 7
+    }
+   ],
+   "payouts_by_method": [
+    {
+     "amount": 7,
+     "is_cash": true,
+     "method": "text"
     }
    ],
    "printed_at": "2026-10-08T07:00:00.000Z",
@@ -45138,7 +45467,10 @@
    "total_service_charge": 7,
    "total_tax": 7,
    "total_tips": 7,
-   "voided_amount": 7
+   "voided_amount": 7,
+   "voids_issued_amount": 7,
+   "voids_issued_cash": 7,
+   "voids_issued_count": 7
   },
   "TillSessionRow": {
    "branch_code": "text",

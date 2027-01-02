@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Refund {
+    /// What went back at one time, by several ways or as a void: the rows of it share this. Sent only then.
+    #[serde(
+        rename = "act_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub act_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "amount")]
     pub amount: i64,
     #[serde(rename = "branch_id")]
@@ -37,6 +45,14 @@ pub struct Refund {
     pub issued_by: uuid::Uuid,
     #[serde(rename = "issued_by_name")]
     pub issued_by_name: String,
+    /// `void`: items of the sale were voided, not refunded. Sent only then.
+    #[serde(
+        rename = "kind",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kind: Option<Option<String>>,
     #[serde(rename = "method")]
     pub method: String,
     #[serde(
@@ -66,6 +82,14 @@ pub struct Refund {
     /// The shift the refund was ISSUED in — the drawer the money left. Not necessarily the till the order was sold in.
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
+    /// The guest's tip in `amount`. Sent only when some went back.
+    #[serde(
+        rename = "tip_amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tip_amount: Option<Option<i64>>,
 }
 
 impl Refund {
@@ -85,6 +109,7 @@ impl Refund {
         till_id: uuid::Uuid,
     ) -> Refund {
         Refund {
+            act_id: None,
             amount,
             branch_id,
             client_ref: None,
@@ -94,6 +119,7 @@ impl Refund {
             issued_at,
             issued_by,
             issued_by_name,
+            kind: None,
             method,
             note: None,
             order_id,
@@ -102,6 +128,7 @@ impl Refund {
             shift_id,
             tax_amount: None,
             till_id,
+            tip_amount: None,
         }
     }
 }

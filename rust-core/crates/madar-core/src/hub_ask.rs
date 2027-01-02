@@ -62,9 +62,18 @@ pub(crate) enum What {
         at: String,
         reason: String,
         note: Option<String>,
+        /// The money came from another drawer than the sale's: what that does
+        /// to the two of them.
+        #[serde(default)]
+        moved: Vec<Value>,
     },
     Refund {
         row: Value,
+    },
+    /// Items voided on a paid sale, or a refund, by any ways of paying: every row
+    /// of it, `(type, row)`.
+    GiveBack {
+        rows: Vec<(String, Value)>,
     },
     /// Money of a second payment of one bill, given back: no refund of the
     /// sale. `row`: what left the drawer, when it was cash.
@@ -94,6 +103,20 @@ pub(crate) enum Before {
     Asked(AskAct),
     /// Allowed, and queued since. Whoever pressed never heard of it.
     Done,
+}
+
+/// A question that outlived the hub, by the intent's key: a refund or a void
+/// was allowed, the answer was lost, and the hub was switched off.
+pub(crate) const K_ASKING: &str = "hub:asking:";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StillAsked {
+    intent: Intent,
+    amount: i64,
+    /// Whoever said that the money never went back. The shop's log hears it
+    /// when it runs again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    not_given_by: Option<String>,
 }
 
 /// What to do with an act now.
@@ -243,7 +266,7 @@ impl MadarCore {
             if let Some(going) = &going {
                 lock(&self.hub.running.asking.unheard).insert(going.key().to_string(), None);
             }
-            return Err(e);
+            return Err(self.act_in_words(e));
         }
         if let Some(going) = going {
             going.done();
@@ -277,12 +300,20 @@ impl MadarCore {
                     }
                 }
                 What::VoidSale {
-                    at, reason, note, ..
+                    at,
+                    reason,
+                    note,
+                    moved,
+                    ..
                 } => {
                     ledger::local::commit_void(tx, op, at, reason, note.as_deref())?;
+                    ledger::local::write_moves(tx, moved)?;
                 }
                 What::Refund { row } => {
                     ledger::local::commit_refund(tx, op, row)?;
+                }
+                What::GiveBack { rows } => {
+                    ledger::local::commit_act(tx, op, rows)?;
                 }
                 What::PaymentBack { row, .. } => match row {
                     Some(row) => {
@@ -308,6 +339,7 @@ impl MadarCore {
             }
             if let Some(key) = intent {
                 sqlite::drop_intent(tx, key).map_err(store_error)?;
+                tx.execute("DELETE FROM kv WHERE k = ?1", [format!("{K_ASKING}{key}")])?;
             }
             touched.extend(changes::tables_for_op(&op.op_type));
             Ok(())
@@ -371,29 +403,30 @@ impl MadarCore {
     /// Money the main device allowed to go back and nobody here heard of: only
     /// the person knows whether they gave it.
     pub(crate) fn hub_questions(&self) -> Vec<HubUnfinishedView> {
-        let Some(hub) = self.hub_running() else {
-            return Vec::new();
-        };
-        let left = hub.with(|r| {
-            let state = r.node().state();
-            let total = |i: &Intent| match &i.act {
-                AskAct::Refund { amount, .. } | AskAct::RefundSale { amount, .. } => *amount,
-                AskAct::VoidSale { sale, .. } => {
-                    state.kitchen.sales.get(sale).map_or(0, |s| s.total)
-                }
-                _ => 0,
-            };
-            let all = r.unfinished();
-            all.into_iter()
-                .map(|i| (total(&i), i))
-                .collect::<Vec<(i64, Intent)>>()
-        });
+        let still = self.hub_still_asked().into_iter();
+        let still = still.filter(|s| s.not_given_by.is_none());
+        let mut left: Vec<(i64, Intent)> = still.map(|s| (s.amount, s.intent)).collect();
+        for now in self.hub_unfinished_now() {
+            // One that could be written down beside one that could not: once.
+            if left.iter().all(|(_, i)| i.key != now.1.key) {
+                left.push(now);
+            }
+        }
         left.into_iter()
             .filter_map(|(amount, intent)| {
                 let asked: Asked = serde_json::from_value(intent.keep).ok()?;
                 let (order_id, words) = match &asked.what {
                     What::Refund { row } => {
                         (row["order_id"].as_str()?.to_string(), "hub.refund_given")
+                    }
+                    What::GiveBack { rows } => {
+                        let row = &rows.first()?.1;
+                        let words = if row["kind"] == "void" {
+                            "hub.void_given"
+                        } else {
+                            "hub.refund_given"
+                        };
+                        (row["order_id"].as_str()?.to_string(), words)
                     }
                     What::PaymentBack { order_id, .. } => (order_id.clone(), "hub.refund_given"),
                     What::VoidSale { order_id, .. } => (order_id.clone(), "hub.void_given"),
@@ -409,21 +442,101 @@ impl MadarCore {
             .collect()
     }
 
+    /// The running hub's own, with the money of each.
+    fn hub_unfinished_now(&self) -> Vec<(i64, Intent)> {
+        let Some(hub) = self.hub_running() else {
+            return Vec::new();
+        };
+        hub.with(|r| {
+            let state = r.node().state();
+            let total = |i: &Intent| match &i.act {
+                AskAct::Refund { amount, .. }
+                | AskAct::RefundSale { amount, .. }
+                | AskAct::VoidLines { amount, .. } => *amount,
+                AskAct::VoidSale { sale, .. } => {
+                    state.kitchen.sales.get(sale).map_or(0, |s| s.total)
+                }
+                _ => 0,
+            };
+            let all = r.unfinished();
+            all.into_iter().map(|i| (total(&i), i)).collect()
+        })
+    }
+
+    fn hub_still_asked(&self) -> Vec<StillAsked> {
+        let rows = self.store.kv_list_prefix(K_ASKING).unwrap_or_default();
+        // Of the branch this device was in before: a yes would book it here.
+        if !rows.is_empty() && self.hub_left_its_branch() {
+            for (key, _) in rows {
+                let _ = self.store.kv_delete(&key);
+            }
+            return Vec::new();
+        }
+        let read = |(_, v): (String, String)| serde_json::from_str(&v).ok();
+        rows.into_iter().filter_map(read).collect()
+    }
+
+    /// The hub is being switched off: its open questions go on being asked.
+    /// `false`: one could not be written down.
+    pub(crate) fn hub_keep_questions(&self) -> bool {
+        self.hub_unfinished_now()
+            .into_iter()
+            .all(|(amount, intent)| {
+                self.hub_write_question(&StillAsked {
+                    intent,
+                    amount,
+                    not_given_by: None,
+                })
+                .is_ok()
+            })
+    }
+
+    fn hub_write_question(&self, still: &StillAsked) -> CoreResult<()> {
+        let key = format!("{K_ASKING}{}", still.intent.key);
+        self.store.kv_put(&key, &serde_json::to_string(still)?)
+    }
+
+    /// The hub runs again: its log hears which money never went back while it
+    /// was off.
+    pub(crate) fn hub_tell_not_given(&self) {
+        let Some(hub) = self.hub_running() else {
+            return;
+        };
+        for still in self.hub_still_asked() {
+            let Some(by) = still.not_given_by else {
+                continue;
+            };
+            let key = still.intent.key.clone();
+            let told = hub.with(|r| {
+                r.intend(still.intent)?;
+                r.intent_left(&key);
+                r.not_done(&key, &PersonId::new(by))
+            });
+            if told.is_ok() {
+                let _ = self.store.kv_delete(&format!("{K_ASKING}{key}"));
+            }
+        }
+    }
+
     /// Another refund or void of a sale waits for the answer about the first.
     pub(crate) fn hub_question_first(&self, okey: &str) -> Result<(), CoreError> {
-        let Some(hub) = self.hub_running() else {
+        let still = self.hub_still_asked().into_iter();
+        let still = still.filter(|s| s.not_given_by.is_none());
+        let mut all: Vec<Intent> = still.map(|s| s.intent).collect();
+        if let Some(hub) = self.hub_running() {
+            all.extend(hub.with(|r| r.unfinished()));
+        }
+        if all.is_empty() {
             return Ok(());
-        };
+        }
         let sale = okey.to_lowercase();
         let bill = self.hub_bill_of_sale(okey);
-        let waits = hub.with(|r| {
-            r.unfinished().iter().any(|i| match &i.act {
-                AskAct::Refund { bill: of, .. } => *of == bill,
-                AskAct::RefundSale { sale: of, .. } | AskAct::VoidSale { sale: of, .. } => {
-                    of.as_str() == sale
-                }
-                _ => false,
-            })
+        let waits = all.iter().any(|i| match &i.act {
+            AskAct::Refund { bill: of, .. } => *of == bill,
+            AskAct::RefundSale { sale: of, .. }
+            | AskAct::VoidSale { sale: of, .. }
+            | AskAct::VoidLines { sale: of, .. } => of.as_str() == sale,
+            _ => false,
         });
         if waits {
             return Err(self.hub_error("FINISH_FIRST", "hub.finish_first", ""));
@@ -433,8 +546,32 @@ impl MadarCore {
 
     /// See [`MadarCore::hub_finish`]. Answered already: nothing.
     pub(crate) fn hub_answer_question(&self, key: &str, gave: bool) -> Result<(), CoreError> {
+        let mut still = self.hub_still_asked().into_iter();
+        if let Some(still) = still.find(|s| s.intent.key == key) {
+            return self.hub_answer_still(still, gave);
+        }
         let Some(hub) = self.hub_or_wait()? else {
-            return Ok(());
+            // Asked while the hub ran, and there was no room to write that down
+            // when it was switched off: what was asked is still on the disk.
+            // A shop that never had a hub has no such table.
+            let kept = self.store.with_conn(|c| {
+                if c.table_exists(None, "hub_intent")? {
+                    sqlite::intents(c).map_err(store_error)
+                } else {
+                    Ok(Vec::new())
+                }
+            })?;
+            return match kept.into_iter().find(|i| i.key == key) {
+                Some(intent) => {
+                    let still = StillAsked {
+                        intent,
+                        amount: 0,
+                        not_given_by: None,
+                    };
+                    self.hub_answer_still(still, gave)
+                }
+                None => Ok(()),
+            };
         };
         let _one = lock(&self.hub.running.asking.one);
         let all = hub.with(|r| r.unfinished());
@@ -454,6 +591,31 @@ impl MadarCore {
         self.hub_finished(&asked, None)
     }
 
+    /// The answer to a question that outlived the hub. What was given is queued
+    /// as any refund or void is, hub or none.
+    fn hub_answer_still(&self, still: StillAsked, gave: bool) -> Result<(), CoreError> {
+        let _one = lock(&self.hub.running.asking.one);
+        if still.not_given_by.is_some() {
+            return Ok(());
+        }
+        if !gave {
+            self.hub_write_question(&StillAsked {
+                not_given_by: Some(self.session_parts()?.user_id.to_lowercase()),
+                ..still
+            })?;
+            self.hub_tell_not_given();
+            self.store.emit_changes([changes::ORDERS, changes::REFUNDS]);
+            return Ok(());
+        }
+        let key = still.intent.key;
+        let asked: Asked = serde_json::from_value(still.intent.keep)?;
+        self.hub_write(&asked, Some(&key))?;
+        if let Some(hub) = self.hub_running() {
+            hub.with(|r| r.intent_done(&key));
+        }
+        self.hub_finished(&asked, None)
+    }
+
     /// What the screens and the kitchen do after an act, when nobody was
     /// waiting for it any more.
     fn hub_finished(
@@ -469,7 +631,10 @@ impl MadarCore {
             What::VoidLine { ticket_id, item_id } => {
                 self.line_voided_here(ticket_id, item_id, bill);
             }
-            What::Refund { .. } | What::PaymentBack { .. } | What::MarkedPayment => {}
+            What::Refund { .. }
+            | What::GiveBack { .. }
+            | What::PaymentBack { .. }
+            | What::MarkedPayment => {}
         }
         self.wake_pump();
         Ok(())

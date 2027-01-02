@@ -318,6 +318,67 @@ pub struct ReceiptView {
     /// receipt; `None` on a stash from before it was recorded (nothing
     /// prints), and never printed on a delivery.
     pub service_mode: Option<String>,
+    /// Items voided on the paid sale, printed under its total; `None` when
+    /// there were none.
+    pub voided: Option<ReceiptVoidedView>,
+}
+
+/// What was voided on a paid sale: the items, how the money went back, and
+/// what the sale comes to after it.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ReceiptVoidedView {
+    pub lines: Vec<ReceiptVoidedLineView>,
+    /// The guest's tip that went back with them.
+    pub tip_minor: i64,
+    /// By way of paying, the tip in it.
+    pub ways: Vec<ReceiptPaymentView>,
+    pub total_left_minor: i64,
+}
+
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ReceiptVoidedLineView {
+    pub name: String,
+    pub qty: i64,
+    pub amount_minor: i64,
+}
+
+impl ReceiptVoidedView {
+    /// From what went back on a sale of `total_minor`; refunds are not in it.
+    pub(crate) fn of(
+        refunds: &[crate::orders::RefundView],
+        total_minor: i64,
+    ) -> Option<ReceiptVoidedView> {
+        let mut out = ReceiptVoidedView {
+            total_left_minor: total_minor,
+            ..Default::default()
+        };
+        let mut any = false;
+        for r in refunds.iter().filter(|r| r.kind == "void") {
+            any = true;
+            out.tip_minor += r.tip_minor;
+            out.total_left_minor -= r.amount_minor - r.tip_minor;
+            for l in &r.lines {
+                out.lines.push(ReceiptVoidedLineView {
+                    name: l.item_name.clone(),
+                    qty: i64::from(l.qty),
+                    amount_minor: l.amount_minor,
+                });
+            }
+            match out.ways.iter_mut().find(|w| w.label == r.method) {
+                Some(w) => w.amount_minor += r.amount_minor,
+                None if r.amount_minor != 0 => out.ways.push(ReceiptPaymentView {
+                    label: r.method.clone(),
+                    amount_minor: r.amount_minor,
+                }),
+                None => {}
+            }
+        }
+        any.then_some(out)
+    }
 }
 
 impl ReceiptView {
@@ -600,12 +661,13 @@ pub(crate) fn mint_order_ref(
 pub(crate) fn wire_i32(v: i64, field: &str) -> CoreResult<i32> {
     madar_money::caps::stored("amount", v).map_err(|_| CoreError::Validation {
         field: field.into(),
-        detail: format!("{v} is too large to record"),
+        detail: format!("a count of {v} is too large to record"),
     })
 }
 
 /// A money figure for the (now 64-bit) wire: the same 32-bit range check as
 /// [`wire_i32`] — an older till in the branch reads it in 32 bits — kept wide.
+/// The detail is minor units; the app says it as money (`failure.dart`).
 pub(crate) fn wire_money(v: i64, field: &str) -> CoreResult<i64> {
     madar_money::caps::till_range("amount", v).map_err(|_| CoreError::Validation {
         field: field.into(),
@@ -820,7 +882,7 @@ pub(crate) fn prepare(
     {
         return Err(CoreError::Validation {
             field: "total".into(),
-            detail: "This order works out to less than nothing, so it can't be rung up.                      Check the prices and the extras."
+            detail: "This order works out to less than nothing, so it can't be rung up. Check the prices and the extras."
                 .into(),
         });
     }
@@ -1032,6 +1094,7 @@ pub(crate) fn prepare(
         Vec::new()
     };
     let receipt = ReceiptView {
+        voided: None,
         local_order_id: order_id.to_string(),
         order_number: mint_number,
         display_number: mint_number
@@ -1583,7 +1646,14 @@ pub(crate) fn queued_cash_total_for(store: &Store, till_id: &str) -> CoreResult<
         .map(|p| p.name.clone())
         .collect();
     let mut total = 0i64;
-    for item in store.list_active_of_types(&["create_order", "cash_movement"])? {
+    let types = [
+        "create_order",
+        "cash_movement",
+        crate::giveback::VOID_LINES,
+        crate::giveback::REFUND_SPLIT,
+        crate::giveback::PAY_OUT,
+    ];
+    for item in store.list_active_of_types(&types)? {
         if item.till_id.as_deref() != Some(till_id) {
             continue;
         }
@@ -1604,6 +1674,10 @@ pub(crate) fn queued_cash_total_for(store: &Store, till_id: &str) -> CoreResult<
                 {
                     total += cmd.request.amount;
                 }
+            }
+            op if crate::giveback::NEW_ACTS.contains(&op) => {
+                let payload = serde_json::from_str(&item.payload).unwrap_or_default();
+                total -= crate::giveback::handed_by(&payload, |m| cash_names.contains(m));
             }
             _ => {}
         }
@@ -1772,12 +1846,16 @@ pub fn split_auto_fill(
     })
 }
 
+/// A way switched off while it was being charged keeps its name: the sale was
+/// paid by it all the same.
 fn display_label(store: &Store, locale: &str, id: &str) -> Option<String> {
-    menu::payment_methods(store, locale)
-        .ok()?
-        .into_iter()
-        .find(|p| p.id.as_str() == id)
-        .map(|p| p.name)
+    let methods = menu::cached_payment_methods(store).ok()?;
+    let used = methods.iter().find(|p| p.id.to_string() == id)?;
+    Some(crate::till_views::method_label(
+        std::slice::from_ref(used),
+        &used.name,
+        locale,
+    ))
 }
 
 #[cfg(test)]
@@ -1802,7 +1880,7 @@ mod tests {
         for field in ["total_amount", "splits"] {
             let err = wire_i32(i64::from(i32::MAX) + 1, field).unwrap_err();
             assert!(matches!(&err, CoreError::Validation { field: f, detail }
-                if f == field && detail == "2147483648 is too large to record"));
+                if f == field && detail == "a count of 2147483648 is too large to record"));
         }
         // A split payment leg (`lib.rs`) narrows through the same fn.
         assert!(wire_i32(i64::MAX, "splits").is_err());
@@ -2090,6 +2168,44 @@ mod tests {
         .unwrap();
         assert_eq!(p.command.request.payment_method, "Cash"); // raw name on the wire
         assert_eq!(p.receipt.payment_label, "نقدي"); // localized on the receipt
+    }
+
+    /// The way was switched off while the sale was being charged: the sale is
+    /// booked, and still says how it was paid, alone or as part of a split.
+    #[test]
+    fn a_way_switched_off_during_the_charge_keeps_its_name() {
+        let store = Store::open("").unwrap();
+        seed_methods(&store);
+        let was = store.kv_get(menu::K_PAYMENT_METHODS).unwrap().unwrap();
+        let off = was
+            .replace(r#""is_active":true"#, r#""is_active":false"#)
+            .replace(r#""name":"Cash""#, r#""name":"cash_drawer""#);
+        store.kv_put(menu::K_PAYMENT_METHODS, &off).unwrap();
+        cart::add(&store, None, ITEM, "Latte", 1000).unwrap();
+        let mut split = mk_input(CASH, 0);
+        split.splits = vec![CheckoutSplit {
+            payment_method_id: CASH.into(),
+            amount_minor: 1000,
+        }];
+        for (input, locale, name) in [
+            (mk_input(CASH, 1000), "ar", "نقدي"),
+            (split, "ar", "نقدي"),
+            (mk_input(CARD, 0), "en", "Card"),
+        ] {
+            let p = prepare(
+                &store,
+                None,
+                locale,
+                BRANCH,
+                SHIFT,
+                &input,
+                &tax_policy_at(0.0),
+                "2026-06-20T12:00:00+00:00".into(),
+            )
+            .unwrap();
+            assert_eq!(p.receipt.payment_label, name);
+            assert!(p.receipt.payments.iter().all(|l| l.label == name));
+        }
     }
 
     // ── Nothing negative reaches the outbox (owner, 2026-09-18) ────────

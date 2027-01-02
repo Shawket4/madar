@@ -113,6 +113,9 @@ class _FakeBridge implements MadarBridge {
   /// Every drink actually recorded.
   final List<StaffDrinkInput> recorded = [];
 
+  /// The next marking fails like this.
+  MadarError? refuse;
+
   /// Every (line key, note) MARKED, every note edit, every mark removed.
   final List<(String, String)> marked = [];
   final List<(String, String)> edited = [];
@@ -168,6 +171,9 @@ class _FakeBridge implements MadarBridge {
     if (name == #canRecordStaffDrink) return offered;
     final args = invocation.namedArguments;
     if (name == #markStaffDrink) {
+      if (refuse case final why?) {
+        return Future<List<CartLineView>>.error(why);
+      }
       contexts.add(args[#tableId] as String?);
       marked.add((args[#lineKey]! as String, args[#note]! as String));
       return Future<List<CartLineView>>.value([_marked()]);
@@ -411,6 +417,40 @@ void main() {
     expect(bridge.marked, [('k-latte', 'for Sara')]);
     expect(bridge.contexts, [null], reason: "the counter's cart");
     expect(bridge.recorded, isEmpty, reason: 'nothing is spent at tap time');
+  });
+
+  testWidgets('a refusal reads as words, never as the core wrote it', (
+    tester,
+  ) async {
+    final bridge = _FakeBridge();
+    await _mount(
+      tester,
+      size: _ipad,
+      bridge: bridge,
+      child: StaffDrinkSheet(line: _line()),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('staff-drink-note')),
+      'for Sara',
+    );
+    await tester.pump();
+    for (final (why, words) in const [
+      (
+        MadarError.validation(
+          field: 'line',
+          detail: 'that line is no longer in the cart',
+        ),
+        'err.line_gone',
+      ),
+      (MadarError.transient(detail: 'timeout'), 'err.network'),
+      (MadarError.internal(detail: 'db: locked'), 'err.generic'),
+    ]) {
+      bridge.refuse = why;
+      await tester.tap(find.byKey(const ValueKey('staff-drink-save')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(coreWord(words)), findsOneWidget, reason: '$why');
+    }
   });
 
   testWidgets('a marked line wears the badge and loses the tile', (

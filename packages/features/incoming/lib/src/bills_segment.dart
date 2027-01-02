@@ -80,14 +80,16 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
       maxWidth: Responsive.listMaxWidth,
       builder: (sheetContext) => TicketDetailsSheet(
         ticket: ticket,
-        footer: MadarMoneyBar(
-          label: bridge.trOr(QueueKeys.chargeBill),
-          amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
-          currency: bridge.currentSession()?.currencyCode ?? '',
-          enabled: tillOpen,
-          reason: bridge.trOr(QueueKeys.needTill),
-          onTap: () => Navigator.of(sheetContext).maybePop(true),
-        ),
+        footer: ticket.alreadyPaid
+            ? null
+            : MadarMoneyBar(
+                label: bridge.trOr(QueueKeys.chargeBill),
+                amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
+                currency: bridge.currentSession()?.currencyCode ?? '',
+                enabled: tillOpen,
+                reason: bridge.trOr(QueueKeys.needTill),
+                onTap: () => Navigator.of(sheetContext).maybePop(true),
+              ),
       ),
     );
     if (!mounted || charge != true) return;
@@ -147,8 +149,12 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     // device's name in it, so it gets its own room, and only while there is one.
     final paying = ref.watch(hubBillsProvider);
     final somePaying = bills.any((b) => paying.containsKey(b.id));
+    // What stands in the way of charging a bill is a sentence too: the status
+    // makes room for it, and on a phone it has its own line.
+    final phone = layout.isPhone;
+    final someWord = bills.any((b) => refusedBillWord(bridge, b) != null);
     MadarStatus statusOf(TicketView b) {
-      if (refusedBillWord(bridge, b) case final word?) {
+      if (refusedBillWord(bridge, b) case final word? when !phone) {
         return MadarStatus(
           word,
           tone: MadarTone.danger,
@@ -177,15 +183,18 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     }
 
     final chargeReady = tillOpen;
-    Widget chargeFor(TicketView b) => MadarButton(
-      label: bridge.trOr(QueueKeys.chargeBill),
-      size: MadarButtonSize.compact,
-      // A bill opened offline is charged here as on its own screen: the
-      // payment waits in the queue behind the bill.
-      enabled: chargeReady,
-      tooltip: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
-      onTap: () => unawaited(_guarded(() => _charge(b))),
-    );
+    // Its guest has paid: the row says so, and there is nothing to charge.
+    Widget? chargeFor(TicketView b) => b.alreadyPaid
+        ? null
+        : MadarButton(
+            label: bridge.trOr(QueueKeys.chargeBill),
+            size: MadarButtonSize.compact,
+            // A bill opened offline is charged here as on its own screen: the
+            // payment waits in the queue behind the bill.
+            enabled: chargeReady,
+            tooltip: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
+            onTap: () => unawaited(_guarded(() => _charge(b))),
+          );
 
     final MadarTableState<TicketView> tableState;
     if (!loaded) {
@@ -235,8 +244,15 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
           id: 'status',
           label: t('queue.col_status'),
           status: statusOf,
-          width: 150,
+          width: someWord && !phone ? 232 : 150,
         ),
+        if (someWord && phone)
+          MadarColumn(
+            id: 'word',
+            label: '',
+            text: (b) => refusedBillWord(bridge, b) ?? '',
+            phone: MadarPhoneRole.detail,
+          ),
         if (somePaying)
           MadarColumn(
             id: 'paying',
@@ -286,13 +302,13 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
         MadarColumn(
           id: 'charge',
           label: '',
-          cell: (context, b) => chargeFor(b),
+          cell: (context, b) => chargeFor(b) ?? const SizedBox.shrink(),
           width: 116,
           align: MadarColumnAlign.end,
           phone: MadarPhoneRole.hidden,
         ),
       ],
-      rail: (b) => b.refused != null
+      rail: (b) => refusedBillWord(bridge, b) != null
           ? MadarTone.danger
           : b.queuedOffline
           ? MadarTone.warning
@@ -408,14 +424,15 @@ class _PaneFooter extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.sm,
       children: [
-        MadarMoneyBar(
-          label: bridge.trOr(QueueKeys.chargeBill),
-          amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
-          currency: currency,
-          enabled: chargeReady,
-          reason: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
-          onTap: onCharge,
-        ),
+        if (!ticket.alreadyPaid)
+          MadarMoneyBar(
+            label: bridge.trOr(QueueKeys.chargeBill),
+            amountMinor: ticket.bill?.totalMinor ?? ticket.subtotalMinor,
+            currency: currency,
+            enabled: chargeReady,
+            reason: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
+            onTap: onCharge,
+          ),
         if (onOpenBill != null)
           MadarButton(
             label: bridge.tr(key: 'queue.open_bill'),

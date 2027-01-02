@@ -306,6 +306,24 @@ void main() {
     expect(_barOn(tester), isTrue);
   });
 
+  _test('"check first" goes by itself once the other device answered', (
+    tester,
+  ) async {
+    final hub = _Hub()
+      ..bills = [_bill('check_first')]
+      ..no.add(_no('HUB_CHECK_FIRST', 'EGP 200 was allowed to go back'));
+    final (_, container) = await _open(tester, hub);
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(hub.asked, ['charge']);
+    expect(_barOn(tester), isFalse);
+    hub.bills = const [];
+    container.read(ticketTickProvider.notifier).bump();
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'charge']);
+    expect(_barOn(tester), isTrue);
+  });
+
   _test('no main device yet: the seconds, then Charge by itself', (
     tester,
   ) async {
@@ -343,6 +361,35 @@ void main() {
     await settleCharge(tester);
     expect(await pending, isNull);
     expect(hub.asked.last, 'declined');
+  });
+
+  _test('a card picked before the yes is told once the yes comes', (
+    tester,
+  ) async {
+    final hub = _Hub()..answer = Completer();
+    final (_, container) = await _open(tester, hub);
+    container.read(checkoutProvider.notifier).selectMethod('card');
+    await settleCharge(tester);
+    expect(hub.asked, ['charge'], reason: "not this one's yet");
+    hub.answer!.complete(null);
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'card']);
+    // Once is enough.
+    await tester.pump(const Duration(seconds: 3));
+    expect(hub.asked, ['charge', 'card']);
+  });
+
+  _test('a card part of a split counts, as soon as it is there', (
+    tester,
+  ) async {
+    final hub = _Hub();
+    final (_, container) = await _open(tester, hub);
+    final sheet = container.read(checkoutProvider.notifier)..toggleSplit();
+    await settleCharge(tester);
+    expect(hub.asked, ['charge'], reason: 'no part of it is a card yet');
+    sheet.setSplitAmount('card', 4000);
+    await settleCharge(tester);
+    expect(hub.asked, ['charge', 'card']);
   });
 
   /// Why, then the manager's PIN.

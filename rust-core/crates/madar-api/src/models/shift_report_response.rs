@@ -38,12 +38,18 @@ pub struct ShiftReportResponse {
     pub drawer_opens: Option<Vec<models::TillDrawerOpen>>,
     #[serde(rename = "expected_cash")]
     pub expected_cash: i64,
+    /// The pay-outs that were not cash: no part of the drawer or of `cash_movements*`. Sent, with the two below, only when there is one.
+    #[serde(rename = "method_payouts", skip_serializing_if = "Option::is_none")]
+    pub method_payouts: Option<Vec<models::MethodPayoutRow>>,
     #[serde(rename = "net_payments")]
     pub net_payments: i64,
     #[serde(rename = "non_cash_tips")]
     pub non_cash_tips: i64,
     #[serde(rename = "payment_summary")]
     pub payment_summary: Vec<models::PaymentSummaryRow>,
+    /// Everything paid out by each way, cash first, fixes and cancels taken off.
+    #[serde(rename = "payouts_by_method", skip_serializing_if = "Option::is_none")]
+    pub payouts_by_method: Option<Vec<models::PaidLeg>>,
     #[serde(rename = "printed_at")]
     pub printed_at: String,
     #[serde(
@@ -130,6 +136,16 @@ pub struct ShiftReportResponse {
     pub total_tips: i64,
     #[serde(rename = "voided_amount")]
     pub voided_amount: i64,
+    #[serde(
+        rename = "voids_issued_amount",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voids_issued_amount: Option<i64>,
+    #[serde(rename = "voids_issued_cash", skip_serializing_if = "Option::is_none")]
+    pub voids_issued_cash: Option<i64>,
+    /// The part of `refunds_issued_*` that is items voided of a paid sale, not refunded. Sent only when there is one.
+    #[serde(rename = "voids_issued_count", skip_serializing_if = "Option::is_none")]
+    pub voids_issued_count: Option<i64>,
     #[serde(rename = "shift")]
     pub shift: Box<models::Shift>,
 }
@@ -164,9 +180,11 @@ impl ShiftReportResponse {
             cash_tips,
             drawer_opens: None,
             expected_cash,
+            method_payouts: None,
             net_payments,
             non_cash_tips,
             payment_summary,
+            payouts_by_method: None,
             printed_at,
             refunds_issued_amount: None,
             refunds_issued_cash: None,
@@ -187,6 +205,9 @@ impl ShiftReportResponse {
             total_tax: None,
             total_tips,
             voided_amount,
+            voids_issued_amount: None,
+            voids_issued_cash: None,
+            voids_issued_count: None,
             shift: Box::new(shift),
         }
     }

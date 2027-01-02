@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**all_voided_at** | Option<**String**> | Everything on it was voided, item by item: `status` stays `refunded`, and it reads as voided. Sent only then. Additive. | [optional]
 **amount_tendered** | Option<**i64**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **change_given** | Option<**i64**> |  | [optional]
@@ -72,6 +73,7 @@ Name | Type | Description | Notes
 **verification** | Option<**String**> | `server` | `lan` | `unverified` — the till's verification as the ringing device knew it; `null` when not recorded. | [optional]
 **void_note** | Option<**String**> |  | [optional]
 **void_reason** | Option<**String**> |  | [optional]
+**voided_amount** | Option<**i64**> | What the items voided of it came to; its own figures and lines stay as sold. Sent only when some were. Additive. | [optional]
 **voided_at** | Option<**String**> |  | [optional]
 **voided_by** | Option<**uuid::Uuid**> |  | [optional]
 **waiter_id** | Option<**uuid::Uuid**> | The WAITER who opened this order's ticket (`open_tickets.opened_by`), stamped server-side at settle time. `null` for direct teller sales and delivery orders (they never pass through a waiter's ticket). | [optional]

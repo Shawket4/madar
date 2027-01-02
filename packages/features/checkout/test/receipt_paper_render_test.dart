@@ -206,7 +206,9 @@ ReceiptView _r({
   String? waivedBy,
   double rate = 0.14,
   String? servedBy,
+  ReceiptVoidedView? gone,
 }) => ReceiptView(
+  voided: gone,
   deals: deals,
   payments: payments,
   localOrderId: '8f2a4c1e-x',
@@ -236,6 +238,20 @@ ReceiptView _r({
   taxInclusive: inclusive,
   taxRate: rate,
   note: note,
+);
+
+ReceiptView _voidedItems({required bool arabic}) => _r(
+  gone: ReceiptVoidedView(
+    lines: const [
+      ReceiptVoidedLineView(name: 'Latte', qty: 1, amountMinor: 4500),
+    ],
+    tipMinor: 0,
+    ways: [
+      ReceiptPaymentView(label: arabic ? 'كاش' : 'Cash', amountMinor: 2500),
+      ReceiptPaymentView(label: arabic ? 'فيزا' : 'Card', amountMinor: 2000),
+    ],
+    totalLeftMinor: 11000,
+  ),
 );
 
 final _cases = <String, ReceiptView>{
@@ -274,6 +290,9 @@ final _cases = <String, ReceiptView>{
     waivedBy: 'Mona',
   ),
   'void': _r(voided: true),
+  // One latte voided after it was paid, back by two ways: the sale as it was,
+  // then what went and what stands.
+  'items-voided': _voidedItems(arabic: false),
   // Notes were on the kitchen chit only: the line's under it, the order's
   // once under the items.
   'notes': _r(lines: _notedLines, note: 'Birthday, cake last'),
@@ -351,6 +370,8 @@ void main() {
                                       tendered: 5000,
                                       change: 500,
                                     )
+                                  : name == 'items-voided'
+                                  ? _voidedItems(arabic: rtl)
                                   : receipt,
                               storeName: 'Zamalek St.',
                               currency: 'EGP',
@@ -399,6 +420,12 @@ void main() {
               expect(find.text(w('order.service_charge')), findsNothing);
             case 'void':
               expect(find.textContaining(w('receipt.voided')), findsOneWidget);
+            case 'items-voided':
+              expect(find.textContaining(w('receipt.voided')), findsNothing);
+              expect(find.text(w('history.voided_items')), findsOneWidget);
+              expect(find.text('−EGP 45.00'), findsOneWidget);
+              expect(find.text(w('receipt.total_left')), findsOneWidget);
+              expect(find.text('EGP 110.00'), findsOneWidget);
             case 'notes':
               expect(
                 find.text(

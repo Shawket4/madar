@@ -30,6 +30,8 @@ class EmptyState extends StatelessWidget {
     this.lottieSize = 140,
     this.actionLabel,
     this.onAction,
+    this.busy = false,
+    this.error,
     super.key,
   });
 
@@ -57,6 +59,12 @@ class EmptyState extends StatelessWidget {
 
   /// Invoked when [actionLabel] is tapped.
   final VoidCallback? onAction;
+
+  /// [onAction] is under way: the button shows it, and takes no second tap.
+  final bool busy;
+
+  /// Why the last [onAction] failed; stays for as long as the caller says it.
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
@@ -94,9 +102,24 @@ class EmptyState extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
+        if (error case final error?) ...[
+          const SizedBox(height: Space.md),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error,
+              style: MadarType.bodySm.copyWith(color: colors.danger),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
         if (actionLabel case final label?) ...[
           const SizedBox(height: Space.xl),
-          MadarButton(label: label, onTap: () => onAction?.call()),
+          MadarButton(
+            label: label,
+            loading: busy,
+            onTap: () => onAction?.call(),
+          ),
         ],
       ],
     );

@@ -6,6 +6,7 @@ part of '../models.dart';
 @immutable
 class PayoutRow {
   const PayoutRow({
+    this.actId,
     required this.amount,
     required this.branchCode,
     required this.branchId,
@@ -21,6 +22,8 @@ class PayoutRow {
     required this.expenseAdvance,
     this.fixesId,
     required this.id,
+    this.isCash,
+    this.method,
     required this.note,
     this.payoutItemId,
     this.payoutItemName,
@@ -34,6 +37,7 @@ class PayoutRow {
   });
 
   factory PayoutRow.fromJson(Map<String, Object?> json) => PayoutRow(
+    actId: decStringN(json['act_id'], 'PayoutRow.act_id'),
     amount: decInt(json['amount'], 'PayoutRow.amount'),
     branchCode: decString(json['branch_code'], 'PayoutRow.branch_code'),
     branchId: decString(json['branch_id'], 'PayoutRow.branch_id'),
@@ -52,6 +56,8 @@ class PayoutRow {
     ),
     fixesId: decStringN(json['fixes_id'], 'PayoutRow.fixes_id'),
     id: decString(json['id'], 'PayoutRow.id'),
+    isCash: decBoolN(json['is_cash'], 'PayoutRow.is_cash'),
+    method: decStringN(json['method'], 'PayoutRow.method'),
     note: decString(json['note'], 'PayoutRow.note'),
     payoutItemId: decStringN(
       json['payout_item_id'],
@@ -69,7 +75,10 @@ class PayoutRow {
     tillOpen: decBoolN(json['till_open'], 'PayoutRow.till_open'),
   );
 
-  /// Positive: the cash that left.
+  /// `POST /tills/{id}/pay-outs/{act_id}/fix` changes it, where present.
+  final String? actId;
+
+  /// Positive: what left, by `method`.
   final int amount;
 
   final String branchCode;
@@ -108,6 +117,12 @@ class PayoutRow {
 
   final String id;
 
+  final bool? isCash;
+
+  /// The way it was paid. A pay-out by several ways is a row for each, with
+  /// the same `act_id`. Additive, as `is_cash` and `act_id`.
+  final String? method;
+
   final String note;
 
   final String? payoutItemId;
@@ -134,6 +149,7 @@ class PayoutRow {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (actId != null || explicitNulls.contains('act_id')) 'act_id': actId,
     'amount': amount,
     'branch_code': branchCode,
     'branch_id': branchId,
@@ -154,6 +170,8 @@ class PayoutRow {
     if (fixesId != null || explicitNulls.contains('fixes_id'))
       'fixes_id': fixesId,
     'id': id,
+    if (isCash != null || explicitNulls.contains('is_cash')) 'is_cash': isCash,
+    if (method != null || explicitNulls.contains('method')) 'method': method,
     'note': note,
     if (payoutItemId != null || explicitNulls.contains('payout_item_id'))
       'payout_item_id': payoutItemId,

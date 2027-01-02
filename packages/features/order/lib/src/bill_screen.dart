@@ -343,8 +343,10 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (_) =>
-          WaiterVoidSheet(ticket: t, lineLabel: '${line.qty}× ${line.name}'),
+      builder: (_) => WaiterVoidSheet(
+        ticket: t,
+        lineLabel: '${MadarFormat.times(line.qty)} ${line.name}',
+      ),
     );
     if (result == null || !mounted) return;
     await _notifier.voidTicketLine(
@@ -601,9 +603,10 @@ class _BillScreenState extends ConsumerState<BillScreen> {
         : RefusedBillNotice(
             ticket: ticket,
             pickTable: _otherTable(ticket),
+            canCharge: canCharge,
             onChanged: (_) => unawaited(_notifier.loadOpenTickets()),
           );
-    final charge = canCharge && !(ticket.refused?.paid ?? false)
+    final charge = canCharge && !ticket.alreadyPaid
         ? MadarMoneyBar(
             label: orderWord(bridge, 'sell.charge'),
             // What the drawer will actually take — the total, not the lines.
@@ -831,7 +834,7 @@ class _RoundCard extends StatelessWidget {
                 MadarRow(
                   // A voided line is history: nothing to tap.
                   onTap: line.voided ? null : () => onVoidLine(line),
-                  title: '${line.qty}× ${line.name}',
+                  title: '${MadarFormat.times(line.qty)} ${line.name}',
                   titleStyle: line.voided
                       ? MadarType.title.copyWith(
                           color: colors.textMuted,

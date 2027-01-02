@@ -526,6 +526,117 @@ void main() {
       expect(find.byType(CashMovementDialog), findsOneWidget);
     });
 
+    testWidgets('a movement whose answer is lost can only be sent again as it '
+        'was: another amount would be a second booking', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final movements = s.db[TillTables.movements].rows.length;
+      const road = '/tills/{tillId}/cash-movements';
+      s.server.loseAnswer('POST', road);
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '100');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Ice');
+      await h.tap(inSurface(find.text('Expense')));
+      await h.tap(inSurface(find.text('Save')));
+      // Whatever still reaches the form, the amount it sends is the one it sent.
+      tester
+          .widget<DashTextField>(find.byKey(const ValueKey('cash-amount')))
+          .onChanged('150');
+      await h.settle();
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast('Cash movement recorded');
+      final posts = h.server.callsTo(road, method: 'POST');
+      expect(posts.map((c) => c.body), everyElement(posts.first.body));
+      expect(s.db[TillTables.movements].rows.length, movements + 1);
+    });
+
+    testWidgets(
+      'nothing changes in the form while the movement is on its way',
+      (tester) async {
+        final s = tillsServer();
+        ownHelioMorning(s.db);
+        final gate = s.server.hold('POST', '/tills/{tillId}/cash-movements');
+        final h = await pumpTills(tester, server: s.server, db: s.db);
+        await openRowMenu(h, TillIds.helioMorning);
+        await pickMenu(h, 'Cash Movement');
+        await h.enterText(find.byKey(const ValueKey('cash-amount')), '100');
+        await h.enterText(find.byKey(const ValueKey('cash-note')), 'Change');
+        await tester.tap(inSurface(find.text('Save')));
+        await tester.pump();
+        DashTextField amount() =>
+            tester.widget(find.byKey(const ValueKey('cash-amount')));
+        amount().onChanged('150');
+        await tester.pump();
+        expect(amount().value, '100');
+        gate.release();
+        s.server.clearFailures();
+        await h.settle();
+        await h.expectToast('Cash movement recorded');
+      },
+    );
+
+    testWidgets('recorded is not said when the type came back another', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      const road = '/tills/{tillId}/cash-movements';
+      s.server.on('POST', road, (req) {
+        final movement = {
+          ...s.db[TillTables.movements].rows.first,
+          ...req.body! as Map<String, Object?>,
+          'payout_type': 'owner_withdrawal',
+        };
+        return MockResponse.created(movement);
+      });
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '100');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Ice');
+      await h.tap(inSurface(find.text('Expense')));
+      await h.tap(inSurface(find.text('Save')));
+      expect(find.text('Cash movement recorded'), findsNothing);
+      expect(find.textContaining("isn't what you entered"), findsOneWidget);
+      await h.flushTimers();
+    });
+
+    testWidgets('a lost answer says what to do; a refusal lets the form be '
+        'changed again', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      const road = '/tills/{tillId}/cash-movements';
+      s.server.loseAnswer('POST', road);
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '100');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Change');
+      await h.tap(inSurface(find.text('Save')));
+      final said = find.byKey(const ValueKey('answer-lost'));
+      expect(
+        textsOf(tester, said).toString(),
+        contains(h.t('tills.answerLost')),
+      );
+      await h.shot('tills/answer-lost');
+      // A 403 does not say whether the first one was booked.
+      s.server.fail('POST', road, MockResponse.denied('till.operate'));
+      await h.tap(inSurface(find.text('Save')));
+      expect(said, findsOneWidget);
+      s.server.fail(
+        'POST',
+        road,
+        MockResponse.error(400, 'Not open', code: 'TILL_NOT_OPEN'),
+      );
+      await h.tap(inSurface(find.text('Save')));
+      expect(said, findsNothing);
+      await h.flushTimers();
+    });
+
     testWidgets('FDASH-W2-11 a movement whose answer is lost: not called '
         'unsaved, the page read again, and Save again is the same movement', (
       tester,
@@ -564,14 +675,16 @@ void main() {
       expect(s.db[TillTables.movements].rows.length, movements + 1);
     });
 
-    testWidgets('FDASH-W2-11 another amount after a failure is another '
+    testWidgets('FDASH-W2-11 another amount after a refusal is another '
         'movement: a new key', (tester) async {
       final s = tillsServer();
       ownHelioMorning(s.db);
+      // A refusal: nothing was booked. After a 500 or no answer it may have
+      // been, and the form stays as it was sent (the test above).
       s.server.fail(
         'POST',
         '/tills/{tillId}/cash-movements',
-        MockResponse.error(500, 'Database error: down'),
+        MockResponse.error(400, 'Bad request: The amount is too big'),
       );
       final h = await pumpTills(tester, server: s.server, db: s.db);
       await openRowMenu(h, TillIds.helioMorning);

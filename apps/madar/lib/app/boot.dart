@@ -289,6 +289,7 @@ class RealtimeArmer {
   final Ref _ref;
 
   RealtimeSession? _realtime;
+  bool _starting = false;
   StreamSubscription<RealtimeMessage>? _events;
   StreamSubscription<AlertCommand>? _alerts;
 
@@ -346,7 +347,10 @@ class RealtimeArmer {
     // Every arm (sign-in, shell refresh, network reconnect, app resume)
     // retries the LAN at once if it is not running yet.
     _lan.kick();
-    if (_realtime != null) return;
+    // One start at a time: a second one, asked for while the first was on its
+    // way, got a stream that never hears anything.
+    if (_realtime != null || _starting) return;
+    _starting = true;
     try {
       final rt = _realtime = await _core.startRealtime();
       _connection.realtimeArmed();
@@ -358,6 +362,8 @@ class RealtimeArmer {
       // Offline or already-subscribed — the connectivity heartbeat and the
       // next shell refresh retry naturally.
       _realtime = null;
+    } finally {
+      _starting = false;
     }
   }
 

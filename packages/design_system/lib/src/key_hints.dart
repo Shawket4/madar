@@ -498,7 +498,6 @@ class _MadarKeyHintState extends State<MadarKeyHint> {
       child: widget.child,
       builder: (context, child) {
         if (!MadarKeyLegend.visible || keys.isEmpty) return child!;
-        final colors = context.madarColors;
         return Stack(
           clipBehavior: Clip.none,
           children: [
@@ -508,35 +507,80 @@ class _MadarKeyHintState extends State<MadarKeyHint> {
               bottom: alignment.y > 0 ? -Space.xs : null,
               start: alignment.start <= 0 ? -Space.xs : null,
               end: alignment.start > 0 ? -Space.xs : null,
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.textPrimary,
-                      borderRadius: BorderRadius.circular(Radii.xs),
-                      border: Border.all(color: colors.surface),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: Space.xs + 2,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        keys,
-                        textDirection: TextDirection.ltr,
-                        style: MadarType.num.copyWith(
-                          fontSize: 12,
-                          color: colors.surface,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              child: _KeyCap(keys),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// The key alone, with room of its own beside a control's words, for a control
+/// whose words reach the corner [MadarKeyHint] sits on. Nothing where no keys
+/// show.
+class MadarInlineKey extends StatefulWidget {
+  /// Creates the key.
+  const MadarInlineKey(this.keys, {super.key});
+
+  /// What is printed on the key.
+  final String keys;
+
+  @override
+  State<MadarInlineKey> createState() => _MadarInlineKeyState();
+}
+
+class _MadarInlineKeyState extends State<MadarInlineKey> {
+  @override
+  void initState() {
+    super.initState();
+    if (madarOnDesktop) MadarKeyLegend.ensureListening();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!madarOnDesktop) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: MadarKeyLegend.changes,
+      builder: (context, _) => MadarKeyLegend.visible
+          ? _KeyCap(widget.keys)
+          : const SizedBox.shrink(),
+    );
+  }
+}
+
+class _KeyCap extends StatelessWidget {
+  const _KeyCap(this.keys);
+
+  final String keys;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.textPrimary,
+            borderRadius: BorderRadius.circular(Radii.xs),
+            border: Border.all(color: colors.surface),
+          ),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(
+              horizontal: Space.xs + 2,
+              vertical: 2,
+            ),
+            child: Text(
+              keys,
+              textDirection: TextDirection.ltr,
+              style: MadarType.num.copyWith(
+                fontSize: 12,
+                color: colors.surface,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

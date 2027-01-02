@@ -791,6 +791,37 @@ impl Renderer {
             );
             self.row(&lab.change, &m(r.change_minor), RS_BODY, Weight::BOLD);
         }
+        // Items voided after it was paid: what, how it went back, and what
+        // the sale comes to now.
+        if let Some(v) = &r.voided {
+            self.rule();
+            self.center(&lab.voided_items, RS_BODY, Weight::BOLD);
+            for l in &v.lines {
+                self.row(
+                    &format!("{}× {}", l.qty, l.name),
+                    &format!("−{}", m(l.amount_minor)),
+                    RS_BODY,
+                    Weight::BOLD,
+                );
+            }
+            if v.tip_minor > 0 {
+                self.row(
+                    &lab.tip,
+                    &format!("−{}", m(v.tip_minor)),
+                    RS_BODY,
+                    Weight::BOLD,
+                );
+            }
+            for w in &v.ways {
+                self.row(&w.label, &m(w.amount_minor), RS_SMALL, Weight::NORMAL);
+            }
+            self.row(
+                &lab.total_left,
+                &m(v.total_left_minor),
+                RS_TOTAL,
+                Weight::BOLD,
+            );
+        }
         self.rule();
 
         // ── footer ── the payment method, then ONLY the org's own footer
@@ -940,6 +971,11 @@ impl Renderer {
             RS_BODY,
             Weight::NORMAL,
         );
+        // What went out by other ways was never in this drawer.
+        for p in &r.payouts_other {
+            let what = t("till.paid_out_by").replace("{method}", &p.method);
+            self.row(&what, &m(p.amount_minor), RS_BODY, Weight::NORMAL);
+        }
         for mv in &r.cash_movements {
             let label = crate::pay_out::cash_line_label(
                 &lab.locale,
@@ -964,6 +1000,10 @@ impl Renderer {
                 RS_SMALL,
                 Weight::NORMAL,
             );
+            for l in &mv.legs {
+                let what = format!("{} {}", l.method, m(l.amount_minor));
+                self.indented(&what, RS_SMALL, 16);
+            }
         }
         self.rule();
 
@@ -1108,9 +1148,28 @@ impl Renderer {
         }
         // What else is inside Expected cash, as the screen names it: a drawer
         // light by the day's refunds that says nothing reads as a shortage.
-        if r.refunds_issued_minor > 0 || r.cash_in_refunded_sales_minor > 0 || r.cash_tips_minor > 0
+        if r.refunds_issued_minor > 0
+            || r.voids_issued_count > 0
+            || r.cash_in_refunded_sales_minor > 0
+            || r.cash_tips_minor > 0
         {
             self.rule();
+        }
+        if r.voids_issued_count > 0 {
+            self.row(
+                &format!("{} ({})", t("till.voids_by_line"), r.voids_issued_count),
+                &m(-r.voids_issued_minor),
+                RS_BODY,
+                Weight::NORMAL,
+            );
+            if r.voids_issued_cash_minor != r.voids_issued_minor {
+                self.row(
+                    &t("till.voids_by_line_cash"),
+                    &m(-r.voids_issued_cash_minor),
+                    RS_BODY,
+                    Weight::NORMAL,
+                );
+            }
         }
         if r.refunds_issued_minor > 0 {
             self.row(
@@ -1541,6 +1600,8 @@ mod tests {
                 order: "Order".into(),
                 reference: "Ref".into(),
                 voided: "VOIDED".into(),
+                voided_items: "Items voided".into(),
+                total_left: "Total now".into(),
                 delivery: "Delivery".into(),
                 channel_in_mall: "In-Mall".into(),
                 channel_outside: "Outside".into(),
@@ -1594,6 +1655,7 @@ mod tests {
 
     fn receipt() -> ReceiptView {
         ReceiptView {
+            voided: None,
             service_mode: None,
             local_order_id: "abcdef12-0000-0000-0000-000000000000".into(),
             order_number: Some(42),
@@ -1847,6 +1909,10 @@ mod tests {
             refunds_issued_minor: 0,
             refunds_issued_cash_minor: 0,
             refunds_issued_count: 0,
+            voids_issued_minor: 0,
+            voids_issued_cash_minor: 0,
+            voids_issued_count: 0,
+            payouts_other: vec![],
             cash_in_refunded_sales_minor: 0,
             cash_tips_minor: 0,
             total_tax_minor: 0,
@@ -1874,6 +1940,8 @@ mod tests {
                 id: String::new(),
                 payout: None,
                 amount_minor: -2000,
+                cash_minor: -2000,
+                legs: vec![],
                 note: "مصروف".into(), // Arabic note — exercises shaping in the report too
                 moved_by_name: "Mona".into(),
                 created_at: "2026-06-24T19:00:00+03:00".into(),
@@ -2266,6 +2334,8 @@ mod tests {
             price_flagged: false,
             order_ref: None,
             display_number: String::new(),
+            voided_minor: None,
+            refunded_minor: None,
         };
         let mut labels = till_labels();
         labels.tz = tz;

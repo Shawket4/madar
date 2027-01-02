@@ -1084,6 +1084,107 @@ fn an_ack_without_a_body_and_a_list_read_count_the_sale_once() {
     }
 }
 
+/// A bill paid under this till's own id before the server's was known here. With
+/// a main device in the shop no answer to its fire names the two: the sale says
+/// itself which bill it was. It counted twice in the drawer, for good.
+#[test]
+fn a_bill_paid_before_it_had_the_servers_id_is_one_sale() {
+    for feed_first in [false, true] {
+        let store = Store::open("").unwrap();
+        open_till(&store, 0);
+        sell(&store, "mine", 700);
+        let mut theirs = server_order("srv-1", Some("bill"), 700);
+        theirs["open_ticket_id"] = json!("bill");
+        theirs["open_ticket_key"] = json!("mine");
+        let feed = || feed_full(&store, &[(T_ORDER, theirs.clone(), 80)]).unwrap();
+        if feed_first {
+            feed();
+            ack(&store, "mine", None);
+        } else {
+            ack(&store, "mine", None);
+            feed();
+        }
+        assert_eq!(order_rows(&store), 1, "feed first: {feed_first}");
+        assert_eq!(expected(&store), 700, "feed first: {feed_first}");
+        // Another bill of the same money stays its own sale.
+        let mut other = server_order("srv-2", Some("bill-2"), 700);
+        other["open_ticket_id"] = json!("bill-2");
+        other["open_ticket_key"] = json!("not here");
+        feed_full(&store, &[(T_ORDER, other, 81)]).unwrap();
+        assert_eq!(order_rows(&store), 2);
+    }
+}
+
+/// Money of a bill paid twice, given back: this till took its payment for the
+/// second one, whose cash only leaves the drawer, and the server booked it as
+/// the bill's sale, so this is a refund of it. One name, one row, whichever is
+/// heard first, and on a till that kept both.
+#[test]
+fn a_payment_given_back_that_is_a_refund_after_all_is_counted_once() {
+    let f = false;
+    for (feed_first, kept_both, answered) in
+        [(f, f, f), (f, f, true), (true, f, f), (true, true, f)]
+    {
+        let what = format!("feed first {feed_first}, kept both {kept_both}, {answered}");
+        let store = Store::open("").unwrap();
+        open_till(&store, 0);
+        let sale = server_order("srv-1", Some("bill"), 700);
+        feed_full(&store, &[(T_ORDER, sale.clone(), 80)]).unwrap();
+        let back = || {
+            let op = NewOutboxOp {
+                id: "back".into(),
+                op_type: "refund_order".into(),
+                idempotency_key: "back".into(),
+                payload: "{}".into(),
+                event_at: "2026-09-14T10:00:00Z".into(),
+                till_id: Some(TILL.into()),
+                entity_type: Some(T_CASH.into()),
+                entity_id: Some("back".into()),
+                ..Default::default()
+            };
+            let row = json!({"id": "back", "client_ref": "back", "till_id": TILL, "amount": -700,
+                             "kind": "pay_out", "created_at": "2026-09-14T10:00:00Z"});
+            store
+                .with_tx(|tx| {
+                    local::commit_cash(tx, &op, &row)?;
+                    if kept_both {
+                        write_row(tx, T_CASH, "back", &row, Origin::Local, None)?;
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        };
+        let refund = json!({"id": "srv-r", "client_ref": "back", "act_id": "back", "order_id": "srv-1",
+                            "till_id": TILL, "amount": 700, "method": "Cash", "is_cash": true,
+                            "issued_at": "2026-09-14T10:00:00Z"});
+        let feed = || {
+            let rows = [(T_ORDER, sale.clone(), 80), (T_REFUND, refund.clone(), 81)];
+            feed_full(&store, &rows).unwrap();
+        };
+        if feed_first {
+            feed();
+            back();
+        } else {
+            back();
+            assert_eq!(expected(&store), 0, "{what}: given back");
+            if answered {
+                ack(&store, "back", Some(refund.clone()));
+                assert_eq!(expected(&store), 0, "{what}: answered first");
+            }
+            feed();
+        }
+        if kept_both {
+            store.with_tx(|tx| fold::settle_told(tx)).unwrap();
+        }
+        assert_eq!(expected(&store), 0, "{what}");
+        if !answered {
+            ack(&store, "back", None);
+        }
+        feed();
+        assert_eq!(expected(&store), 0, "{what}: answered");
+    }
+}
+
 /// A past till's list brings its sales without their refunds: what went back
 /// on one is then not known here (the server is asked), never "nothing". A
 /// sale the feed brought, or one rung here, is known.
@@ -1681,4 +1782,172 @@ fn a_refund_booked_as_cash_leaves_the_drawer_once() {
     ack(&store, &format!("{SALE}:refund:{R}"), Some(row));
     assert!(rows(&store, T_REFUND) && !rows(&store, T_CASH));
     assert_eq!(expected(&store), 500);
+}
+
+/// A till of 0.32.0 kept the server's version aside when the feed was first and
+/// the queue row settled without a row in its answer (another till's act it
+/// backed up). It starts with this version: the rows are put in place, and a
+/// sale that stands otherwise here waits for the feed.
+#[test]
+fn what_an_older_till_left_aside_is_put_in_place_when_it_starts() {
+    let dir = std::env::temp_dir().join(format!("madar-aside-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("till.db");
+    let open = || Store::open(path.to_str().unwrap()).unwrap();
+    let cash = json!({
+        "client_ref": "pay-1", "till_id": TILL, "amount": -5000, "kind": "pay_out", "note": "ice",
+        "created_at": "2026-12-30T10:00:00Z",
+    });
+    let refund = json!({
+        "client_ref": "ref-1", "till_id": TILL, "order_id": "sale-1", "amount": 1000,
+        "method": "cash", "is_cash": true, "issued_at": "2026-12-30T10:00:00Z",
+    });
+    let voided = |status: &str| {
+        let mut v = cash_sale("sale-2", 2000);
+        v["status"] = json!(status);
+        v
+    };
+    let rows = [
+        (T_ORDER, "sale-1", cash_sale("sale-1", 3000), cash_sale("sale-1", 3000)),
+        (T_ORDER, "sale-2", voided("voided"), voided("completed")),
+        (T_CASH, "pay-1", cash.clone(), cash.clone()),
+        (T_CASH, "pay-2", cash.clone(), cash),
+        (T_REFUND, "ref-1", refund.clone(), refund),
+    ];
+    let store = open();
+    store
+        .with_tx(|tx| {
+            for (n, (ty, key, here, there)) in rows.iter().enumerate() {
+                let (mut here, mut there) = (here.clone(), there.clone());
+                if *key == "pay-2" {
+                    here["client_ref"] = json!(key);
+                    there["client_ref"] = json!(key);
+                }
+                here.as_object_mut().unwrap().remove("id");
+                there["id"] = json!(format!("server-{key}"));
+                write_row(tx, ty, key, &here, Origin::Local, None)?;
+                shadow(tx, ty, key, &there, 10 + n as i64)?;
+            }
+            // Still on its way: the person's own act is not touched.
+            tx.execute(
+                "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at, status, entity_type, entity_id)
+                 VALUES('pay-2', 'cash_movement', 'pay-2', '{}', '', '', 'dead', ?1, 'pay-2')",
+                [T_CASH],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    drop(store);
+    for start in 1..=2 {
+        let store = open();
+        for (ty, key, _, _) in &rows {
+            let named: Option<String> = store
+                .with_conn(|c| {
+                    let (table, kcol) = table_of(ty).unwrap();
+                    let sql = format!("SELECT server_id FROM {table} WHERE {kcol}=?1");
+                    Ok(c.query_row(&sql, [key], |r| r.get(0))?)
+                })
+                .unwrap();
+            let held = ["sale-2", "pay-2"].contains(key);
+            let want = (!held).then(|| format!("server-{key}"));
+            assert_eq!(named, want, "{key}, start {start}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Months of sales, all told by the server, and one left aside: the start reads
+/// the unnamed rows alone, by the index the table always had.
+#[test]
+fn the_repair_at_start_does_not_read_the_months_of_sales() {
+    const SALES: i64 = 30_000;
+    let store = Store::open("").unwrap();
+    let (took, again) = store
+        .with_tx(|tx| {
+            let raw = json!({ "id": "x", "lines": "x".repeat(2_000) }).to_string();
+            {
+                let mut put = tx.prepare(
+                    "INSERT INTO ledger_orders(okey, server_id, branch_id, till_id, status, payment_method, \
+                         created_at, raw, srv_seq, origin, local_updated_at) \
+                     VALUES('k' || ?1, 's' || ?1, 'b', 't', 'completed', 'cash', '', ?2, ?1, ?3, 0)",
+                )?;
+                for n in 1..=SALES {
+                    // Half rung here, half brought by the feed.
+                    put.execute(rusqlite::params![n, raw, if n % 2 == 0 { "local" } else { "server" }])?;
+                }
+            }
+            write_row(tx, T_ORDER, "mine", &cash_sale("mine", 3000), Origin::Local, None)?;
+            shadow(tx, T_ORDER, "mine", &cash_sale("mine", 3000), 7)?;
+            tx.execute("UPDATE ledger_orders SET server_id=NULL WHERE okey='mine'", [])?;
+            let t = std::time::Instant::now();
+            assert_eq!(fold::settle_told(tx)?, (1, 0));
+            let took = t.elapsed();
+            let t = std::time::Instant::now();
+            assert_eq!(fold::settle_told(tx)?, (0, 0));
+            Ok((took, t.elapsed()))
+        })
+        .unwrap();
+    println!("settle_told over {SALES} sales: {took:?}, again {again:?}");
+    store
+        .with_conn(|c| {
+            for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
+                let plan: String = c.query_row(
+                    &format!("EXPLAIN QUERY PLAN {}", fold::told_first_rows(ty)),
+                    [],
+                    |r| r.get(3),
+                )?;
+                assert!(plan.contains("(server_id=?)"), "{ty}: {plan}");
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert!(took.as_millis() < 250, "{took:?}");
+}
+
+/// One row that will not be put in place keeps none of the others waiting, and
+/// the diagnostics say how many.
+#[test]
+fn the_repair_at_start_goes_on_past_a_row_that_fails() {
+    let dir = std::env::temp_dir().join(format!("madar-aside-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("till.db").to_str().unwrap().to_string();
+    let row = |key: &str| {
+        json!({ "client_ref": key, "till_id": TILL, "amount": -5000, "kind": "pay_out",
+                "note": "ice", "created_at": "2026-12-30T10:00:00Z" })
+    };
+    let store = Store::open(&path).unwrap();
+    store
+        .with_tx(|tx| {
+            for (n, key) in ["pay-1", "pay-2", "pay-3"].into_iter().enumerate() {
+                let mut there = row(key);
+                there["id"] = json!(format!("server-{key}"));
+                write_row(tx, T_CASH, key, &row(key), Origin::Local, None)?;
+                shadow(tx, T_CASH, key, &there, 10 + n as i64)?;
+            }
+            tx.execute_batch(
+                "CREATE TRIGGER broken BEFORE UPDATE ON ledger_cash WHEN OLD.ckey='pay-2'
+                 BEGIN SELECT RAISE(ABORT, 'broken'); END;",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    drop(store);
+    let core = crate::MadarCore::new(crate::MadarConfig {
+        db_path: path,
+        ..crate::MadarConfig::from_env()
+    })
+    .unwrap();
+    let named: Vec<Option<String>> = core
+        .store
+        .with_conn(|c| {
+            let mut q = c.prepare("SELECT server_id FROM ledger_cash ORDER BY ckey")?;
+            let rows = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok(rows)
+        })
+        .unwrap();
+    assert_eq!(named, [Some("server-pay-1".into()), None, Some("server-pay-3".into())]);
+    let said: Vec<String> = core.recent_logs().into_iter().map(|l| l.message).collect();
+    assert!(said.iter().any(|m| m.contains("2 put in place, 1 left")), "{said:?}");
+    drop(core);
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -119,6 +119,27 @@ const _config = DeviceConfigView(
 
 /// A teller's queue: two sales waiting, a cash-out mid-send, a charge the
 /// server refused, and one sale stranded behind a dead till opening.
+/// A refused void as the core hands it over: on an Arabic till each Latin part
+/// keeps its own order.
+OutboxItemView _refused({required bool arabic}) {
+  String typed(String s) => arabic ? '\u2068$s\u2069' : s;
+  final items = [
+    '\u20662\u2069× ${typed('Latte')}',
+    typed('Cheesecake'),
+  ].join(arabic ? '، ' : ', ');
+  return OutboxItemView(
+    id: 'refused',
+    opType: 'void_lines',
+    status: 'dead',
+    blocked: false,
+    attempts: 3,
+    lastError: 'Ticket T-0410 is already settled',
+    eventAt: '2026-09-11T19:12:00Z',
+    amountMinor: 18500,
+    about: '\u2066#36B-12\u2069 · $items · ${typed('table by the door')}',
+  );
+}
+
 const _tellerOutbox = [
   OutboxItemView(
     blocked: false,
@@ -144,6 +165,8 @@ const _tellerOutbox = [
     attempts: 3,
     lastError: 'Ticket T-0410 is already settled',
     eventAt: '2026-09-11T19:12:00Z',
+    amountMinor: 18500,
+    about: '#36B-12 · 2× Latte, Cheesecake · table by the door',
   ),
 ];
 
@@ -292,6 +315,17 @@ SyncStatusView _status() => SyncStatusView(
   ),
 );
 
+PaidTwiceView _second(String words, String who) => PaidTwiceView(
+  id: 'o3',
+  tillId: 's1',
+  certain: true,
+  amountMinor: 17100,
+  cashMinor: 17100,
+  words: words,
+  short: words,
+  who: who,
+);
+
 class _FakeBridge implements MadarBridge {
   _FakeBridge({
     this.lang = 'en',
@@ -310,6 +344,16 @@ class _FakeBridge implements MadarBridge {
 
   /// The core refuses the discard with this (N1), when set.
   MadarError? discardError;
+
+  /// The core's words for what becomes of a row thrown away.
+  String discardKey = 'sync.discard_body';
+
+  /// Money taken for a bill that was paid already, and what was said of it.
+  List<PaidTwiceView> twice = const [];
+  final List<String> closed = [];
+
+  /// The core finds nothing to clear under that id.
+  bool gone = false;
 
   /// What the core says about throwing a refused op away (CORE-W2-3).
   ActDecisionView discardDecision = const ActDecisionView(
@@ -475,7 +519,16 @@ class _FakeBridge implements MadarBridge {
       return at.length >= 16 ? at.substring(11, 16) : at;
     }
     if (name == #isRealtimeSubscribed) return true;
+    if (name == #paidTwice) return twice;
+    if (name == #closeSecondPayment) {
+      final a = invocation.namedArguments;
+      closed.add('${a[#id]} kept=${a[#inDrawer]}');
+      return Future<bool>.value(!gone);
+    }
     if (name == #decideDiscard) return discardDecision;
+    if (name == #discardQuestion) {
+      return (lang == 'ar' ? _ar : _en)[discardKey];
+    }
     if (name == #discardOutboxItem && discardError != null) {
       return Future<bool>.error(discardError!);
     }
@@ -1221,6 +1274,285 @@ void main() {
     await _save(tester, 'sync-discard');
   });
 
+  // Nobody throws money away blind: the row, and the question after it, say
+  // how much it is, which sale, and its note.
+  for (final arabic in [false, true]) {
+    for (final size in [_phone, const Size(1280, 720)]) {
+      testWidgets('a refused row says its money and what it was for, '
+          '${size.width}, arabic $arabic', (tester) async {
+        await _shoot(
+          tester,
+          size: size,
+          theme: MadarTheme.light(),
+          home: const SyncScreen(),
+          bridge: _FakeBridge(
+            lang: arabic ? 'ar' : 'en',
+            outbox: [_refused(arabic: arabic)],
+          ),
+          rtl: arabic,
+          name: 'sync-about-${size.width.round()}-$arabic',
+        );
+        final row = find.byWidgetPredicate(
+          (w) => w is MadarListRow && w.minor == 18500,
+        );
+        final what = find.textContaining('table by the door');
+        expect(find.descendant(of: row, matching: what), findsOneWidget);
+        expect(find.textContaining('185'), findsOneWidget);
+        final words = arabic ? _ar : _en;
+        await tester.tap(find.text(words['sync.discard']!));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull);
+        expect(what, findsNWidgets(2));
+        expect(find.textContaining('185'), findsNWidgets(2));
+        // Read in the till's direction: the money, the sale, its items, the
+        // note, whatever script each of them is in.
+        final ask = find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().contains('185'),
+        );
+        final said = tester.renderObject<RenderParagraph>(ask.last);
+        final text = said.text.toPlainText();
+        final at = [
+          for (final part in ['185', '36B', 'Latte', 'Cheesecake', 'table'])
+            said
+                .getBoxesForSelection(
+                  TextSelection(
+                    baseOffset: text.indexOf(part),
+                    extentOffset: text.indexOf(part) + 1,
+                  ),
+                )
+                .single,
+        ];
+        for (final (i, next) in at.skip(1).indexed) {
+          if (next.top > at[i].top + 4) continue; // the next line
+          expect(
+            arabic ? next.left < at[i].left : next.left > at[i].left,
+            isTrue,
+            reason: '$at',
+          );
+        }
+        await _save(tester, 'sync-about-ask-${size.width.round()}-$arabic');
+      });
+    }
+  }
+
+  // One question for every kind of row: what goes, then what becomes of it,
+  // with both answers on the screen, a long note included.
+  for (final (kind, op, key) in [
+    ('ordinary', 'open_ticket', 'sync.discard_body'),
+    ('money', 'refund_order', 'sync.discard_kept_body'),
+    ('vouched', 'settle_open_ticket', 'sync.discard_word_body'),
+  ]) {
+    for (final lang in ['en', 'ar']) {
+      for (final size in [_phone, const Size(1280, 720)]) {
+        for (final long in [false, true]) {
+          final shot = 'sync-ask-$kind-${size.width.round()}-$lang';
+          testWidgets('$shot, long note $long', (tester) async {
+            final ar = lang == 'ar';
+            final words = ar ? _ar : _en;
+            String typed(String s) => ar ? '\u2068$s\u2069' : s;
+            final note = long
+                ? 'table by the door ' * 200
+                : 'table by the door';
+            final way = typed(ar ? 'بطاقة' : 'Card');
+            final about = switch (kind) {
+              'ordinary' => null,
+              'money' =>
+                '\u2066#36B-12\u2069 · ${typed('Latte')} · $way · ${typed(note)}',
+              _ =>
+                '\u2066T-BR-260625-0001\u2069 · $way${long ? ' · $note' : ''}',
+            };
+            final only = words['sync.word_only_here']!;
+            final why = kind == 'ordinary'
+                ? words['sync.err_bill_not_open']!
+                : words['sync.err_kept_money']!;
+            await _shoot(
+              tester,
+              size: size,
+              theme: MadarTheme.light(),
+              home: const SyncScreen(),
+              bridge: _FakeBridge(
+                lang: lang,
+                outbox: [
+                  OutboxItemView(
+                    id: 'refused',
+                    opType: op,
+                    status: 'dead',
+                    blocked: false,
+                    attempts: 1,
+                    lastError: kind == 'vouched' ? '$why $only' : why,
+                    eventAt: '2026-09-11T19:12:00Z',
+                    amountMinor: kind == 'ordinary' ? null : 18500,
+                    about: about,
+                  ),
+                ],
+              )..discardKey = key,
+              rtl: ar,
+              name: '$shot-row',
+            );
+            expect(
+              find.textContaining(only),
+              kind == 'vouched' ? findsOneWidget : findsNothing,
+            );
+            await tester.tap(find.text(words['sync.discard']!));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            expect(tester.takeException(), isNull);
+            final body = find.descendant(
+              of: find.byType(MadarModalBody),
+              matching: find.textContaining(words[key]!),
+            );
+            expect(body, findsOneWidget);
+            final said = tester.widget<Text>(body).data!;
+            final what = said.split('\n').first;
+            expect(what, contains(words['sync.op_$op']));
+            expect(said, endsWith('\n${words[key]}'));
+            if (about != null) {
+              expect(what, allOf(contains('185'), contains(about)));
+            }
+            for (final answer in ['common.cancel', 'sync.discard']) {
+              final button = find.descendant(
+                of: find.byType(MadarModalBody),
+                matching: find.text(words[answer]!),
+              );
+              final at = tester.getRect(button);
+              expect((Offset.zero & size).contains(at.topLeft), isTrue);
+              expect((Offset.zero & size).contains(at.bottomRight), isTrue);
+              expect(button.hitTestable(), findsOneWidget);
+            }
+            // With a note of a usual length nothing is out of sight.
+            final scroll = tester.state<ScrollableState>(
+              find.descendant(
+                of: find.byType(MadarModalBody),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            expect(scroll.position.maxScrollExtent > 0, long && about != null);
+            if (!long) await _save(tester, shot);
+          });
+        }
+      }
+    }
+  }
+
+  // Money taken twice: the two ways to settle it, whose PIN it takes, and no
+  // plain Discard.
+  for (final lang in ['en', 'ar']) {
+    testWidgets('a bill paid twice, in $lang', (tester) async {
+      final words = lang == 'ar' ? _ar : _en;
+      final said = words['bill.paid_twice']!
+          .replaceAll('{amount}', 'EGP 171.00')
+          .replaceAll('{method}', words['pay.cash'] ?? 'Cash');
+      final bridge = _FakeBridge(
+        lang: lang,
+        outbox: [
+          const OutboxItemView(
+            blocked: false,
+            id: 'o3',
+            opType: 'settle_open_ticket',
+            status: 'dead',
+            attempts: 1,
+            // Written when it was found, in the language of then.
+            lastError: 'stored',
+            eventAt: '2026-09-11T19:12:00Z',
+          ),
+        ],
+      )..twice = [_second(said, words['bill.manager_clears']!)];
+      await _shoot(
+        tester,
+        size: _phone,
+        theme: MadarTheme.light(),
+        home: const SyncScreen(),
+        bridge: bridge,
+        name: 'sync-paid-twice-$lang',
+      );
+      expect(find.text(said), findsOneWidget);
+      expect(find.text(words['bill.manager_clears']!), findsOneWidget);
+      expect(find.text(words['sync.discard']!), findsNothing);
+      expect(
+        find.text(words['sync.retry_all']!),
+        findsNothing,
+        reason: 'there is nothing to send again',
+      );
+      await tester.tap(find.text(words['bill.guest_left']!));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(bridge.closed, ['o3 kept=true']);
+      await tester.tap(find.text(words['bill.money_returned']!));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(bridge.closed.last, 'o3 kept=false');
+      final toast = ProviderScope.containerOf(
+        tester.element(find.byType(SyncScreen)),
+      );
+      expect(toast.read(appToastProvider), isNull);
+      bridge.gone = true;
+      await tester.tap(find.text(words['bill.money_returned']!));
+      await tester.pump();
+      expect(toast.read(appToastProvider)?.text, words['bill.second_gone']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  // Nobody types a PIN in vain: the sheet says whose it takes.
+  for (final (lang, device, size) in const [
+    ('en', 'phone', _phone),
+    ('ar', 'phone', _phone),
+    ('en', 'tablet', Size(1194, 834)),
+    ('ar', 'tablet', Size(1194, 834)),
+  ]) {
+    testWidgets('settling it asks for the right PIN, $lang $device', (
+      tester,
+    ) async {
+      final words = lang == 'ar' ? _ar : _en;
+      final said = words['bill.paid_twice']!
+          .replaceAll('{amount}', 'EGP 171.00')
+          .replaceAll('{method}', words['pay.cash'] ?? 'Cash');
+      final who = words['bill.manager_clears']!;
+      final bridge =
+          _FakeBridge(
+              lang: lang,
+              outbox: [
+                OutboxItemView(
+                  blocked: false,
+                  id: 'o3',
+                  opType: 'settle_open_ticket',
+                  status: 'dead',
+                  attempts: 1,
+                  lastError: said,
+                  eventAt: '2026-09-11T19:12:00Z',
+                ),
+              ],
+            )
+            ..twice = [_second(said, who)]
+            ..discardDecision = const ActDecisionView(
+              outcome: 'needs_approval',
+              reason: 'A manager has to approve this',
+            );
+      await _shoot(
+        tester,
+        size: size,
+        rtl: lang == 'ar',
+        theme: MadarTheme.light(),
+        home: const SyncScreen(),
+        bridge: bridge,
+        name: 'sync-paid-twice-pin-base-$device-$lang',
+      );
+      await tester.tap(find.text(words['bill.money_returned']!));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text(who), findsNWidgets(2));
+      expect(find.text(said), findsNWidgets(2));
+      expect(find.text('A manager has to approve this'), findsNothing);
+      expect(
+        find.text(words['approval.title'] ?? 'Ask a manager'),
+        findsNothing,
+      );
+      await _save(tester, 'sync-paid-twice-pin-$device-$lang');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   // CORE-W2-3: a refused sale is money the server never booked — after the
   // confirm, a manager's PIN is asked for before it is thrown away.
   testWidgets('throwing a refused sale away asks a manager', (tester) async {
@@ -1263,6 +1595,23 @@ void main() {
       c.read(appToastProvider)?.text,
       'Throwing away a refused sale needs a manager.',
     );
+  });
+
+  // The server booked it meanwhile: the till says so, and nothing is recorded.
+  testWidgets('money that is booked already is said so', (tester) async {
+    const words =
+        "The server has booked this already, at EGP 105.00. Don't record it again.";
+    final bridge = _FakeBridge()
+      ..discardError = const MadarError.validation(
+        field: 'already_booked',
+        detail: words,
+      );
+    final c = ProviderContainer(
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+    );
+    addTearDown(c.dispose);
+    await c.read(syncProvider.notifier).discard('dead-1');
+    expect(c.read(appToastProvider)?.text, words);
   });
 
   testWidgets('a tablet that needs a manager for offline sign-in says so', (

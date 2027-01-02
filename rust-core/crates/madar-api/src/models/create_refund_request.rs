@@ -40,6 +40,14 @@ pub struct CreateRefundRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub issued_at: Option<Option<String>>,
+    /// The ways it goes back, when they are several: one act, together `amount`. `method` is then the first of them. Its `client_ref` is the act.
+    #[serde(
+        rename = "legs",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub legs: Option<Option<Vec<models::MoneyLeg>>>,
     #[serde(rename = "lines", skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<models::RefundLineInput>>,
     /// A manager's on-the-spot unlock for a refund over the issuer's own `max_amount` (the teller default is 0, so every refund asks). Additive.
@@ -96,6 +104,7 @@ impl CreateRefundRequest {
             client_ref: None,
             device_id: None,
             issued_at: None,
+            legs: None,
             lines: None,
             live_approval: None,
             method,

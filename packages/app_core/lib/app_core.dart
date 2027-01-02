@@ -16,6 +16,7 @@ export 'src/generated/plans.dart';
 export 'src/hub_bills.dart';
 export 'src/order_flow.dart';
 export 'src/orientation.dart';
+export 'src/paid_twice_notice.dart';
 export 'src/plan.dart';
 export 'src/printing/printer_service.dart';
 export 'src/printing/printer_transport.dart';

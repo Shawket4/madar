@@ -53,6 +53,9 @@ pub(crate) struct CachedFlag {
     pub capability: String,
     pub reason: String,
     pub occurred_at: String,
+    /// The figures the server tells it with. None in a flag an older app pulled.
+    #[serde(default)]
+    pub details: Option<Value>,
 }
 
 /// One thing at this till that needs a manager.
@@ -117,11 +120,11 @@ pub struct BatchAuthorizeView {
 /// problem and does not belong in this list.
 pub(crate) fn capability_for_op(op_type: &str, payload: &str) -> Option<&'static str> {
     Some(match op_type {
-        "void_order" => "orders.void",
+        "void_order" | crate::giveback::VOID_LINES => "orders.void",
         // A bill's void is the ticket's own capability (`tickets.void`, the
         // server's `open_tickets:delete`), never the sale's (TILL-6).
         "void_ticket" | "void_ticket_line" => "tickets.void",
-        "refund_order" => "refunds.create",
+        "refund_order" | crate::giveback::REFUND_SPLIT => "refunds.create",
         "record_waste" => "inventory.waste.record",
         "record_staff_drink" => "orders.staff_drink.record",
         "spot_report_view" => "till.cash_spot_check",
@@ -253,6 +256,24 @@ fn why_key(kind: &str, reason: &str) -> &'static str {
     }
 }
 
+/// [`why_key`] of a pulled flag. Money given back is flagged for more than one
+/// cause, and not all of it was more than was left.
+fn flag_why_key(f: &CachedFlag) -> &'static str {
+    if f.reason != "refund_over_payment" {
+        return why_key("flagged", &f.reason);
+    }
+    let Some(d) = &f.details else {
+        return "review.why_refund_to_check";
+    };
+    if d["why"] == "written_twice" {
+        return "review.why_written_twice";
+    }
+    match (d["amount_minor"].as_i64(), d["left_minor"].as_i64()) {
+        (Some(amount), Some(left)) if amount <= left => "review.why_refund_to_check",
+        _ => "review.why_refund_over_payment",
+    }
+}
+
 impl MadarCore {
     fn cached_flags(&self) -> Vec<CachedFlag> {
         self.store
@@ -304,7 +325,7 @@ impl MadarCore {
                 id: format!("{P_FLAG}{}", f.id),
                 kind: if dashboard { KIND_DASHBOARD } else { "flagged" }.into(),
                 what: tr(what_key(&f.capability, &f.op)),
-                why: tr(why_key("flagged", &f.reason)),
+                why: tr(flag_why_key(&f)),
                 capability: f.capability,
                 person_name: f.author_name.unwrap_or_default(),
                 person_id: f.author_id.unwrap_or_default(),

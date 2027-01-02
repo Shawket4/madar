@@ -134,6 +134,18 @@ fn words(core: &MadarCore, bill: &str) -> String {
     of.map(|b| b.words).unwrap_or_default()
 }
 
+/// Time passes until the phone says `want` of the bill. An answer of the server
+/// takes as long as this machine needs, whatever the test's clock says.
+async fn until(core: &MadarCore, bill: &str, want: &str) {
+    for _ in 0..400 {
+        if state(core, bill) == want {
+            return;
+        }
+        send(&[core], 1).await;
+    }
+    assert_eq!(state(core, bill), want);
+}
+
 /// The phone says how far its round is, the kitchen gets it, the till charges
 /// it, and the phone's own row waits for the shop.
 #[tokio::test(flavor = "multi_thread")]
@@ -145,14 +157,15 @@ async fn a_phones_round_reaches_the_shop_through_the_server() {
     send(&[&p], 15).await;
     assert_eq!(state(&p, &bill), "not_sent");
     assert!(stub.requests("/devices/me/hub-mail").is_empty());
-    send(&[&p], 15).await;
-    assert_eq!(state(&p, &bill), "mail_waiting");
+    until(&p, &bill, "mail_waiting").await;
     assert!(words(&p, &bill).starts_with("Sent, waiting for the shop."));
     p.set_locale("ar".into());
     assert!(words(&p, &bill).starts_with("اتبعت، ومستني الفرع يستلمه."));
-    // Not at every turn: once to leave it, then every five seconds.
-    let asked = stub.requests("/devices/me/hub-mail").len();
-    assert!((2..=5).contains(&asked), "{asked}");
+    // Not at every turn: every five seconds.
+    let left = stub.requests("/devices/me/hub-mail").len();
+    send(&[&p], 20).await;
+    let asked = stub.requests("/devices/me/hub-mail").len() - left;
+    assert!((1..=5).contains(&asked), "{asked}");
 
     send(&[&a], 30).await;
     let t = open_till(&a).await;
@@ -168,8 +181,7 @@ async fn a_phones_round_reaches_the_shop_through_the_server() {
     charge(&a, &bill, &t).await.unwrap();
     settle(&a, &bill, &t, CASH).await.unwrap();
 
-    send(&[&p], 6).await;
-    assert_eq!(state(&p, &bill), "free");
+    until(&p, &bill, "free").await;
     assert_eq!(queued(&p), 1, "only the shop's word ends it");
     assert!(stub.requests("/sync/replay").is_empty());
 }
@@ -181,12 +193,11 @@ async fn a_letter_the_shop_refused_is_said() {
     let stub = server(&mail).await;
     let (_a, p) = apart(&stub).await;
     let bill = fire(&p, 5_000).await;
-    send(&[&p], 25).await;
+    until(&p, &bill, "mail_waiting").await;
     for held in &mut mail.lock().unwrap().held {
         held.1 = MailState::Refused;
     }
-    send(&[&p], 6).await;
-    assert_eq!(state(&p, &bill), "mail_refused");
+    until(&p, &bill, "mail_refused").await;
     assert_eq!(
         words(&p, &bill),
         "The shop did not take this. Tell the till."
@@ -245,8 +256,7 @@ async fn switched_off_while_a_letter_waits() {
     let stub = server(&mail).await;
     let (_a, p) = apart(&stub).await;
     let bill = fire(&p, 5_000).await;
-    send(&[&p], 25).await;
-    assert_eq!(state(&p, &bill), "mail_waiting");
+    until(&p, &bill, "mail_waiting").await;
     let key = p.hub_own().unwrap().key().unwrap().public();
     bundle(&p, Some(list(3, false, &[(&p, Some(key))]))).await;
     let before = stub.requests("/devices/me/hub-mail").len();

@@ -133,6 +133,9 @@ pub struct Store {
     /// The file was written by a newer build: the connection is `query_only`
     /// (every write fails), and the sync applier does not run.
     future_schema: bool,
+    /// Acts the server had and this till still called waiting, when the file
+    /// was opened: put in place, and left. `None`: that could not be done.
+    told_at_start: Option<(usize, usize)>,
     /// Injected SQLite faults (the simulation harness and fault tests).
     faults: Mutex<FaultState>,
     /// The writes a [`Store::kv_atomic`] is holding back, by the thread that
@@ -223,6 +226,7 @@ impl Store {
                 changes: crate::changes::TableChanges::new(),
                 outbox_wake,
                 future_schema: true,
+                told_at_start: Some((0, 0)),
                 faults: Mutex::new(FaultState::default()),
                 batches: Mutex::new(HashMap::new()),
             });
@@ -250,6 +254,13 @@ impl Store {
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;
+        // Nothing here is worth not opening for.
+        let mut told_at_start = None;
+        if let Ok(tx) = conn.transaction() {
+            if let Ok(n) = crate::ledger::fold::settle_told(&tx) {
+                told_at_start = tx.commit().is_ok().then_some(n);
+            }
+        }
         // After the migrations: only the outbox writes of a running till wake
         // the pump, never the ones a schema upgrade makes.
         let outbox_wake = install_outbox_hooks(&mut conn)?;
@@ -258,6 +269,7 @@ impl Store {
             changes: crate::changes::TableChanges::new(),
             outbox_wake,
             future_schema: migrated.future_schema,
+            told_at_start,
             faults: Mutex::new(FaultState::default()),
             batches: Mutex::new(HashMap::new()),
         })
@@ -302,6 +314,11 @@ impl Store {
     /// Whether an injected fault has armed.
     pub fn fault_armed(&self) -> bool {
         self.faults.lock().unwrap_or_else(|e| e.into_inner()).armed
+    }
+
+    /// What opening the file put in place (see the field).
+    pub(crate) fn told_at_start(&self) -> Option<(usize, usize)> {
+        self.told_at_start
     }
 
     /// The store was written by a newer build than this one.
@@ -870,6 +887,15 @@ impl Store {
     pub fn mark_acked(&self, seq: i64, server_id: Option<&str>) -> CoreResult<()> {
         self.outbox().mark_acked(seq, server_id)?;
         self.changes.emit([crate::changes::OUTBOX]);
+        Ok(())
+    }
+
+    /// [`Self::mark_acked`] of a row the shop's main device says is booked: no
+    /// answer comes here, and the feed may have brought the server's row already.
+    pub(crate) fn mark_booked(&self, seq: i64) -> CoreResult<()> {
+        self.mark_acked(seq, None)?;
+        // It is booked whatever becomes of this: the next start does it again.
+        let _ = self.with_tx(|tx| crate::ledger::fold::booked(tx, seq));
         Ok(())
     }
 

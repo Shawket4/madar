@@ -6,6 +6,7 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 use madar_core::approvals::ApprovalView;
 
+pub use madar_core::one_bill::PaidTwiceView;
 pub use madar_core::refused_bill::RefusedBillView;
 pub use madar_core::tickets::{TicketBillView, TicketFiredView, TicketLineView, TicketView};
 
@@ -61,6 +62,36 @@ pub struct _TicketView {
     pub added_after_void: Option<bool>,
     /// The server refused this bill, or a round of it.
     pub refused: Option<RefusedBillView>,
+    /// Sent, never answered, and the server was read since: it may be on the
+    /// list a second time, as the server's copy.
+    #[frb(default = false)]
+    pub maybe_there: bool,
+    /// Its guest has paid: no money is taken for it.
+    #[frb(default = false)]
+    pub already_paid: bool,
+}
+
+/// A payment answered with a sale that is not its own, or may not be. It waits
+/// in the list of what needs a person until somebody says what became of it.
+#[frb(mirror(PaidTwiceView))]
+pub struct _PaidTwiceView {
+    /// Its row in the outbox.
+    pub id: String,
+    pub till_id: String,
+    /// `true`: taken twice, `amount_minor` goes back to the guest. `false`: the
+    /// sale only reads differently from what was taken here, to be looked at.
+    pub certain: bool,
+    /// What the guest handed over with it, the tip included.
+    pub amount_minor: i64,
+    /// The part of it that is in the drawer.
+    pub cash_minor: i64,
+    /// What to say, in the till's language.
+    pub words: String,
+    /// The same in a few words, for the close of the till.
+    pub short: String,
+    /// Who can clear it, in the till's language; empty when the person signed
+    /// in can.
+    pub who: String,
 }
 
 /// Why a bill the server refused is still on the floor, and what may be done
@@ -281,6 +312,83 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn bill_paid_key(&self, ticket_id: String) -> String {
         self.inner.bill_paid_key(ticket_id)
+    }
+
+    /// Asked before Charge opens for a bill that may be on the list already: it
+    /// is sent once more, for a moment. The key of the words that stop the
+    /// payment (`bill.unsure`: a person decides), empty when it can be charged.
+    pub async fn before_charge_key(&self, ticket_id: String) -> Result<String, MadarError> {
+        self.inner
+            .before_charge_key(ticket_id)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// A person looked at the list and charges this bill all the same: this
+    /// once, until [`Self::charge_over`].
+    #[frb(sync)]
+    pub fn charge_anyway(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner
+            .charge_anyway(ticket_id)
+            .map_err(MadarError::from)
+    }
+
+    /// Charge was put away, paid or not: the next one asks again.
+    #[frb(sync)]
+    pub fn charge_over(&self, ticket_id: String) {
+        self.inner.charge_over(ticket_id);
+    }
+
+    /// The payments taken a second time, or booked differently, oldest first.
+    #[frb(sync)]
+    pub fn paid_twice(&self) -> Result<Vec<PaidTwiceView>, MadarError> {
+        self.inner.paid_twice().map_err(MadarError::from)
+    }
+
+    /// The PIN of somebody who may say what became of the payment `id`.
+    pub fn approve_second_payment(
+        &self,
+        id: String,
+        approver_pin: String,
+    ) -> Result<ApprovalView, MadarError> {
+        self.inner
+            .approve_second_payment(id, approver_pin)
+            .map_err(MadarError::from)
+    }
+
+    /// A manager says what became of such a payment: given back, or
+    /// (`in_drawer`) the guest has left and the money stays in the drawer.
+    pub async fn close_second_payment(
+        &self,
+        id: String,
+        in_drawer: bool,
+        approval: Option<ApprovalView>,
+    ) -> Result<bool, MadarError> {
+        self.inner
+            .close_second_payment(id, in_drawer, approval)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The guest pays though the server refused the bill, or a round of it: said
+    /// at this Charge, until [`Self::charge_over`].
+    #[frb(sync)]
+    pub fn take_refused_anyway(&self, ticket_id: String) -> Result<(), MadarError> {
+        self.inner
+            .take_refused_anyway(ticket_id)
+            .map_err(MadarError::from)
+    }
+
+    /// The guest has paid and the server refused the bill: record that payment
+    /// as a sale. Answers the order once the server has it.
+    pub async fn record_refused_payment(
+        &self,
+        ticket_id: String,
+    ) -> Result<Option<String>, MadarError> {
+        self.inner
+            .record_refused_payment(ticket_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Send a bill the server refused again, or its refused rounds, under the

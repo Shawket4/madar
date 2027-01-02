@@ -224,7 +224,7 @@ class _SplitLine extends StatelessWidget {
               spacing: Space.md,
               children: [
                 Text(
-                  '${line.qty}×',
+                  MadarFormat.times(line.qty),
                   style: MadarType.moneyMd.copyWith(color: colors.textPrimary),
                 ),
                 Expanded(

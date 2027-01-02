@@ -120,7 +120,16 @@ class _PayoutsTabState extends ConsumerState<PayoutsTab> {
                 payoutTypeColumns(t, withPrevious: hasPreviousPeriod(r)),
                 payoutExportTypeRows(r),
               ),
-              sheetOf(listTitle, payoutColumns(t, f, showBranch: true), every),
+              sheetOf(
+                listTitle,
+                payoutColumns(
+                  ref.read(paymentTProvider),
+                  f,
+                  showBranch: true,
+                  showPaidBy: showsPaidBy(every),
+                ),
+                every,
+              ),
             ];
           },
         ),

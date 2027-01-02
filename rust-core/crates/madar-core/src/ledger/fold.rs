@@ -15,7 +15,7 @@ use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 
 use super::report::Method;
-use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
+use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_PAYOUT, T_REFUND, T_TILL};
 use crate::error::CoreResult;
 use crate::store::OutboxItem;
 
@@ -26,7 +26,268 @@ fn mark_acked(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> {
         &format!("UPDATE {table} SET acked=1, local_updated_at=?1 WHERE {kcol}=?2 AND srv_seq=0"),
         params![super::now_ms(), key],
     )?;
+    let parts = super::siblings(conn, ty, key)?;
+    for (ty, key) in &parts {
+        let (table, kcol) = super::table_of(ty).unwrap();
+        conn.execute(
+            &format!("UPDATE {table} SET acked=1, local_updated_at=?1 WHERE {kcol}=?2 AND srv_seq=0"),
+            params![super::now_ms(), key],
+        )?;
+    }
+    told_first(conn, ty, key)?;
+    for (ty, key) in &parts {
+        told_first(conn, ty, key)?;
+    }
     Ok(())
+}
+
+/// The feed brought this row before the op that made it was answered (the first
+/// answer was lost): the server's version was kept aside while the op was live
+/// ([`super::shadow`]), and nothing brings it again. It is the row from now on;
+/// left aside, the row had no id of the server's and said "waiting to be sent"
+/// for good. Only a row the server has not named before, so what was kept aside
+/// is never older than the act; a sale that stands otherwise here (voided
+/// since) waits for the feed, which has that still to say.
+fn told_first(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> {
+    let (table, kcol) = super::table_of(ty).unwrap();
+    if ty == T_TILL || super::is_protected(conn, ty, key)? {
+        return Ok(());
+    }
+    let unnamed = format!(
+        "SELECT 1 FROM {table} WHERE {kcol}=?1 AND origin='local' AND srv_seq>0 AND server_id IS NULL"
+    );
+    if !conn.prepare_cached(&unnamed)?.exists([key])? {
+        return Ok(());
+    }
+    let Some((server, p)) = stored(conn, ty, key)?.and_then(|p| Some((p.srv_raw.clone()?, p))) else {
+        return Ok(());
+    };
+    if ty != T_ORDER || s(&server, "status") == s(&p.raw, "status") {
+        write_row(conn, ty, key, &server, Origin::Feed(p.srv_seq), None)?;
+    }
+    Ok(())
+}
+
+/// Queue row `seq` is booked and nobody answers it here: what the feed kept
+/// aside of its rows is them from now on.
+pub(crate) fn booked(conn: &Connection, seq: i64) -> CoreResult<()> {
+    let (ty, key): (Option<String>, Option<String>) = conn
+        .prepare_cached("SELECT entity_type, entity_id FROM outbox WHERE seq=?1")?
+        .query_row([seq], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let (Some(ty), Some(key)) = (ty, key) else {
+        return Ok(());
+    };
+    if super::table_of(&ty).is_none() {
+        return Ok(());
+    }
+    told_first(conn, &ty, &key)?;
+    for (ty, key) in super::siblings(conn, &ty, &key)? {
+        told_first(conn, ty, &key)?;
+    }
+    Ok(())
+}
+
+/// By `server_id`, which every table has an index of: the sales the server has
+/// named, all but today's, are not read.
+pub(crate) fn told_first_rows(ty: &str) -> String {
+    let (table, kcol) = super::table_of(ty).unwrap();
+    format!(
+        "SELECT {kcol} FROM {table} WHERE server_id IS NULL AND origin='local' AND srv_seq>0 AND srv_raw IS NOT NULL"
+    )
+}
+
+/// [`told_first`] for every row, when the app starts: an older till settled the
+/// queue row and left the server's version aside. Each row by itself: one that
+/// fails stays as it was and the others go on. Returns how many were put in
+/// place and how many were left.
+pub(crate) fn settle_told(conn: &Connection) -> CoreResult<(usize, usize)> {
+    let (mut done, mut left) = (0, 0);
+    conn.execute_batch("SAVEPOINT bills")?;
+    if join_bills(conn).is_err() {
+        conn.execute_batch("ROLLBACK TO bills")?;
+    }
+    conn.execute_batch("RELEASE bills")?;
+    // A part of an act by several ways that an older till counted twice.
+    conn.execute_batch("SAVEPOINT acts")?;
+    if super::local::acts_settled(conn, false).is_err() {
+        conn.execute_batch("ROLLBACK TO acts")?;
+    }
+    conn.execute_batch("RELEASE acts")?;
+    // Money given back that an older till counted as cash and as a refund.
+    let _ = conn.execute(
+        "DELETE FROM ledger_cash WHERE srv_seq=0 AND server_id IS NULL
+            AND EXISTS (SELECT 1 FROM ledger_refunds r WHERE r.rkey=ledger_cash.ckey
+                         AND (r.srv_seq>0 OR r.server_id IS NOT NULL))",
+        [],
+    );
+    for ty in [T_ORDER, T_CASH, T_REFUND, T_PAYOUT] {
+        let keys = conn
+            .prepare(&told_first_rows(ty))?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for key in &keys {
+            conn.execute_batch("SAVEPOINT told")?;
+            let named = told_first(conn, ty, key).and_then(|()| {
+                let (table, kcol) = super::table_of(ty).unwrap();
+                Ok(conn.query_row(
+                    &format!("SELECT server_id IS NOT NULL FROM {table} WHERE {kcol}=?1"),
+                    [key],
+                    |r| r.get::<_, bool>(0),
+                )?)
+            });
+            if matches!(named, Ok(true)) {
+                done += 1;
+            } else {
+                left += 1;
+                conn.execute_batch("ROLLBACK TO told")?;
+            }
+            conn.execute_batch("RELEASE told")?;
+        }
+    }
+    Ok((done, left))
+}
+
+/// A bill paid with a main device in the shop was kept twice by the version
+/// before: under this device's id of it, and as the server's sale beside it.
+fn join_bills(conn: &Connection) -> CoreResult<()> {
+    let twice = conn
+        .prepare(
+            "SELECT theirs.raw, theirs.okey FROM ledger_orders mine CROSS JOIN ledger_orders theirs
+              WHERE mine.server_id IS NULL AND mine.origin='local' AND theirs.till_id=mine.till_id
+                AND theirs.server_id IS NOT NULL AND json_extract(theirs.raw,'$.open_ticket_key')=mine.okey",
+        )?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (raw, okey) in twice {
+        let key = super::resolve_key(conn, T_ORDER, &serde_json::from_str(&raw)?, &okey)?;
+        super::local::reapply_pending(conn, T_ORDER, &key)?;
+    }
+    Ok(())
+}
+
+/// The sale `order_id` as the server says it stands now, unless an act on it
+/// still waits here.
+fn put_order_status(
+    conn: &Connection,
+    order_id: &str,
+    f: impl FnOnce(&mut Value),
+) -> CoreResult<()> {
+    let Some(okey) = super::order_key_for(conn, order_id)? else {
+        return Ok(());
+    };
+    if super::is_protected(conn, T_ORDER, &okey)? {
+        return Ok(());
+    }
+    if let Some(p) = stored(conn, T_ORDER, &okey)? {
+        let mut raw = p.raw.clone();
+        f(&mut raw);
+        write_row(conn, T_ORDER, &okey, &raw, Origin::Ack, None)?;
+    }
+    Ok(())
+}
+
+/// What the server booked of a void by line. It is not always what this device
+/// did: a plain one is an ordinary void, with no rows; units another till had
+/// taken already are not on it, and the money of those is a pay-out that the
+/// feed brings.
+fn fold_void_lines(
+    conn: &Connection,
+    act: &str,
+    payload: &str,
+    b: &Value,
+    methods: &[Method],
+) -> CoreResult<()> {
+    let head = stored(conn, T_REFUND, act)?;
+    // Told by the feed already.
+    if head.as_ref().is_some_and(|h| h.srv_seq > 0) {
+        return mark_acked(conn, T_REFUND, act);
+    }
+    for (ty, key) in super::siblings(conn, T_REFUND, act)? {
+        // One the feed has named already stays: nothing brings it again.
+        if super::stored_meta(conn, ty, &key)?.is_some_and(|m| m.srv_seq > 0) {
+            told_first(conn, ty, &key)?;
+            continue;
+        }
+        super::delete_row(conn, ty, &key)?;
+    }
+    let order_id = s(b, "order_id").unwrap_or("");
+    let status = s(b, "order_status").unwrap_or("completed");
+    let legs = b.get("legs").and_then(Value::as_array).cloned();
+    let legs = legs.unwrap_or_default();
+    let none = |k: &str| b.get(k).and_then(Value::as_array).is_none_or(Vec::is_empty);
+    if status == "voided" || (none("legs") && none("lines")) {
+        super::delete_row(conn, T_REFUND, act)?;
+    } else if let Some(head) = &head {
+        let mut base = head.raw.clone();
+        if let Value::Object(m) = &mut base {
+            for k in ["id", "client_ref", "tip_amount", "lines"] {
+                m.remove(k);
+            }
+        }
+        let okey = super::order_key_for(conn, order_id)?;
+        let sale = match okey {
+            Some(okey) => stored(conn, T_ORDER, &okey)?.map(|p| p.raw),
+            None => None,
+        }
+        .unwrap_or_default();
+        let own = s(&sale, "payment_method").unwrap_or("");
+        let went: Vec<crate::giveback::MoneyLeg> = legs
+            .iter()
+            .map(|l| crate::giveback::MoneyLeg {
+                method: s(l, "method").unwrap_or("").to_string(),
+                amount_minor: super::i(l, "amount"),
+            })
+            .collect();
+        let cash = |name: &str| {
+            legs.iter()
+                .find(|l| s(l, "method") == Some(name))
+                .and_then(|l| super::b(l, "is_cash"))
+                .unwrap_or_else(|| is_cash_named(methods, name))
+        };
+        let rows = crate::giveback::act_rows(
+            &crate::giveback::ActRow {
+                base,
+                act,
+                legs: &went,
+                tip: (
+                    super::i(b, "tip_amount"),
+                    s(&sale, "tip_payment_method").unwrap_or(own),
+                ),
+                lines: b.get("lines").cloned().unwrap_or_else(|| json!([])),
+            },
+            &cash,
+            s(&head.raw, "method").unwrap_or(own),
+        );
+        for mut row in rows {
+            let key = crate::giveback::row_key(T_REFUND, act, &row);
+            // The act's name is no id of a row of the server's.
+            if let Value::Object(m) = &mut row {
+                m.remove("id");
+            }
+            if !super::local::told_way(conn, T_REFUND, act, s(&row, "method").unwrap_or(""))? {
+                write_row(conn, T_REFUND, &key, &row, Origin::Ack, None)?;
+            }
+        }
+    }
+    let request: Value = serde_json::from_str::<Value>(payload)
+        .ok()
+        .and_then(|p| p.get("request").cloned())
+        .unwrap_or_default();
+    let all = super::b(b, "all_voided") == Some(true);
+    put_order_status(conn, order_id, |raw| {
+        raw["status"] = json!(status);
+        if status == "voided" {
+            for (to, from) in [
+                ("voided_at", "voided_at"),
+                ("void_reason", "reason"),
+                ("void_note", "note"),
+            ] {
+                raw[to] = request.get(from).cloned().unwrap_or_default();
+            }
+        } else if all {
+            raw["all_voided_at"] = request.get("voided_at").cloned().unwrap_or_default();
+        }
+    })
 }
 
 fn is_cash_named(methods: &[Method], name: &str) -> bool {
@@ -196,6 +457,17 @@ pub(crate) fn fold(
     let ty = item.entity_type.as_deref().unwrap_or("");
     let key = item.entity_id.clone();
     let mut touched = vec![c::OUTBOX];
+    // A void by line relayed for another till is answered as this one's own.
+    let mirrored = item.op_type == "lan_mirror" && ty == T_REFUND;
+    if item.op_type == crate::giveback::VOID_LINES
+        || (mirrored && crate::giveback::op_of(&item.payload) == crate::giveback::VOID_LINES)
+    {
+        if let (Some(act), Some(b)) = (&key, body.filter(|b| s(b, "act_id").is_some())) {
+            fold_void_lines(conn, act, &item.payload, b, methods)?;
+            touched.extend([c::REFUNDS, c::ORDERS, c::TILLS, c::CUSTOMERS]);
+            return Ok(touched);
+        }
+    }
     match (item.op_type.as_str(), body) {
         ("create_order", Some(b)) if s(b, "id").is_some() => {
             let key = key.unwrap_or_else(|| item.id.clone());
@@ -221,34 +493,39 @@ pub(crate) fn fold(
             }
             touched.extend([c::ORDERS, c::TILLS]);
         }
-        ("refund_order", Some(b)) if s(b, "id").is_some() => {
+        ("refund_order" | crate::giveback::REFUND_SPLIT, Some(b)) if s(b, "id").is_some() => {
             let key = key
                 .or_else(|| super::key_of(T_REFUND, b))
                 .unwrap_or_default();
             let prev = stored(conn, T_REFUND, &key)?;
             let row = merged(prev.as_ref().map(|p| &p.raw), b);
             write_row(conn, T_REFUND, &key, &row, Origin::Ack, None)?;
+            if super::refund_took_cashs_place(conn, &key)? {
+                touched.push(c::CASH_MOVEMENTS);
+            }
+            // The other ways it went by are booked with it.
+            mark_acked(conn, T_REFUND, &key)?;
             // Where the sale now stands (`refunded` once fully returned).
             if let (Some(status), Some(order_id)) = (s(b, "order_status"), s(b, "order_id")) {
-                if let Some(okey) = super::order_key_for(conn, order_id)? {
-                    if !super::is_protected(conn, T_ORDER, &okey)? {
-                        if let Some(p) = stored(conn, T_ORDER, &okey)? {
-                            let mut raw = p.raw.clone();
-                            raw["status"] = json!(status);
-                            write_row(conn, T_ORDER, &okey, &raw, Origin::Ack, None)?;
-                        }
-                    }
-                }
+                put_order_status(conn, order_id, |raw| raw["status"] = json!(status))?;
             }
             touched.extend([c::REFUNDS, c::ORDERS, c::TILLS]);
         }
-        // Not a refund of the sale: it named a payment and was more than the
-        // sale had left. Cash given is a cash movement, which the feed brings.
-        ("refund_order", Some(b))
+        // No refund of the sale: what a voided sale still held, that another till
+        // gave back first, or one by several ways that was more than was left.
+        // It is a pay-out by a name of its own, which the feed brings.
+        ("refund_order" | crate::giveback::REFUND_SPLIT, Some(b))
             if b["ok"] == true
                 && ty == T_REFUND
-                && crate::hub_run::payment_of(&item.payload).is_some() =>
+                && super::local::is_apart(conn, item, key.as_deref())? =>
         {
+            super::local::refund_went_apart(conn, key.as_deref().unwrap_or_default())?;
+            touched.extend([c::REFUNDS, c::CASH_MOVEMENTS, c::ORDERS, c::TILLS]);
+        }
+        // Not a refund of the sale: it was more than the sale had left. Cash
+        // given is a cash movement, which the feed brings; of another way the
+        // server keeps a record and no row.
+        ("refund_order", Some(b)) if b["ok"] == true && ty == T_REFUND => {
             let key = key.unwrap_or_default();
             if let Some(refund) = stored(conn, T_REFUND, &key)? {
                 if refund.raw["is_cash"] == true && stored(conn, T_CASH, &key)?.is_none() {

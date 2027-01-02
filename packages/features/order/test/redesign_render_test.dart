@@ -1212,7 +1212,7 @@ void main() {
         screen: const BillScreen(ticketId: 'tk-1'),
         size: _ipad,
       );
-      expect(find.text('2× Latte'), findsOneWidget);
+      expect(find.text('${MadarFormat.times(2)} Latte'), findsOneWidget);
       // The bill's own breakdown, with the TOTAL as the hero — the figure the
       // drawer collects. The screen used to show the subtotal as though it
       // were the total, and Charge to say the same wrong number.
@@ -1233,17 +1233,20 @@ void main() {
       );
       // A voided line is history — nothing to tap.
       final voided = find.ancestor(
-        of: find.text('1× Cake'),
+        of: find.text('${MadarFormat.times(1)} Cake'),
         matching: find.byType(MadarRow),
       );
       expect(tester.widget<MadarRow>(voided).onTap, isNull);
 
-      await tester.tap(find.text('2× Latte'));
+      await tester.tap(find.text('${MadarFormat.times(2)} Latte'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       // The bill's own void sheet, saying which plate is coming off.
-      expect(find.text('2× Latte'), findsWidgets);
-      expect(find.textContaining('T-0412 · 2× Latte'), findsOneWidget);
+      expect(find.text('${MadarFormat.times(2)} Latte'), findsWidgets);
+      expect(
+        find.textContaining('T-0412 · ${MadarFormat.times(2)} Latte'),
+        findsOneWidget,
+      );
     });
 
     // TILL-6: a void the person may not make alone asks a manager first —
@@ -1262,12 +1265,12 @@ void main() {
         size: _ipad,
         bridge: bridge,
       );
-      await tester.tap(find.text('2× Latte'));
+      await tester.tap(find.text('${MadarFormat.times(2)} Latte'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('A manager has to approve this void'), findsOneWidget);
       expect(
-        find.textContaining('T-0412 · 2× Latte'),
+        find.textContaining('T-0412 · ${MadarFormat.times(2)} Latte'),
         findsNothing,
         reason: 'the void sheet waits for the manager',
       );
@@ -1295,7 +1298,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
       }
 
-      await tester.tap(find.text('2× Latte'));
+      await tester.tap(find.text('${MadarFormat.times(2)} Latte'));
       await settle();
       final line = bridge.voidAsked.single;
       expect(line.$1, 'tk-1');
@@ -1332,10 +1335,13 @@ void main() {
         size: _ipad,
         bridge: bridge,
       );
-      await tester.tap(find.text('2× Latte'));
+      await tester.tap(find.text('${MadarFormat.times(2)} Latte'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.textContaining('T-0412 · 2× Latte'), findsNothing);
+      expect(
+        find.textContaining('T-0412 · ${MadarFormat.times(2)} Latte'),
+        findsNothing,
+      );
     });
 
     testWidgets('the width on a phone', (tester) async {

@@ -112,6 +112,8 @@ class SyncNotifier extends Notifier<SyncState> {
         unawaited(load());
       },
     );
+    // The core words a row, and why it was refused, as it reads it out.
+    ref.listen(localeGenerationProvider, (_, _) => unawaited(load()));
     return SyncState(
       connectionBlocked: ref.read(tillConnectionProvider).blocked,
     );
@@ -204,6 +206,42 @@ class SyncNotifier extends Notifier<SyncState> {
           );
     } on Exception catch (e) {
       ref.read(tillConnectionProvider.notifier).reportError(e);
+    }
+    await load();
+    ref.read(shellProvider.notifier).refresh();
+  }
+
+  /// Say what became of money taken for a bill that was paid already: given
+  /// back, or ([inDrawer]) the guest has left and it stays in the drawer.
+  Future<void> closeSecondPayment(
+    String id, {
+    required bool inDrawer,
+    ApprovalView? approval,
+  }) async {
+    try {
+      final done = await _bridge.closeSecondPayment(
+        id: id,
+        inDrawer: inDrawer,
+        approval: approval,
+      );
+      // Cleared meanwhile, or on its way again: never a tap without a word.
+      if (!done) {
+        ref
+            .read(appToastProvider.notifier)
+            .show(
+              _bridge.tr(key: 'bill.second_gone'),
+              tone: ChipTone.warning,
+              icon: 'exclamationmark.circle',
+            );
+      }
+    } on MadarError catch (e) {
+      ref
+          .read(appToastProvider.notifier)
+          .show(
+            _bridge.humanMessage(e),
+            tone: ChipTone.danger,
+            icon: 'xmark.circle',
+          );
     }
     await load();
     ref.read(shellProvider.notifier).refresh();

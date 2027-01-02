@@ -115,7 +115,7 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
     final detail = Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: o.methodLabel),
+          TextSpan(text: o.paidBy),
           if (o.isCash && o.changeMinor > 0) ...[
             TextSpan(text: ' · ${tr('charge.change_short')} '),
             WidgetSpan(
@@ -339,6 +339,13 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
                 spacing: Space.xl,
                 children: [
                   status,
+                  if (_paidTooMuch case final words?)
+                    NoticeBanner(
+                      key: const ValueKey('done.paid_too_much'),
+                      text: words,
+                      tone: ChipTone.danger,
+                      icon: 'exclamationmark.circle',
+                    ),
                   if (_clearError case final err?)
                     NoticeBanner(
                       text: err,

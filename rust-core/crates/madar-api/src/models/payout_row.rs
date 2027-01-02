@@ -14,7 +14,15 @@ use serde::{Deserialize, Serialize};
 /// PayoutRow : One pay-out, for the page's list and its export.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PayoutRow {
-    /// Positive: the cash that left.
+    /// `POST /tills/{id}/pay-outs/{act_id}/fix` changes it, where present.
+    #[serde(
+        rename = "act_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub act_id: Option<Option<uuid::Uuid>>,
+    /// Positive: what left, by `method`.
     #[serde(rename = "amount")]
     pub amount: i64,
     #[serde(rename = "branch_code")]
@@ -63,6 +71,11 @@ pub struct PayoutRow {
     pub fixes_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
+    #[serde(rename = "is_cash", skip_serializing_if = "Option::is_none")]
+    pub is_cash: Option<bool>,
+    /// The way it was paid. A pay-out by several ways is a row for each, with the same `act_id`. Additive, as `is_cash` and `act_id`.
+    #[serde(rename = "method", skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
     #[serde(rename = "note")]
     pub note: String,
     #[serde(
@@ -119,6 +132,7 @@ impl PayoutRow {
         till_id: uuid::Uuid,
     ) -> PayoutRow {
         PayoutRow {
+            act_id: None,
             amount,
             branch_code,
             branch_id,
@@ -134,6 +148,8 @@ impl PayoutRow {
             expense_advance,
             fixes_id: None,
             id,
+            is_cash: None,
+            method: None,
             note,
             payout_item_id: None,
             payout_item_name: None,

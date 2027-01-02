@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'cash_spot.dart';
+import 'giveback.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'types.dart';
 
@@ -98,6 +99,12 @@ class CashMovementView {
   /// other movement.
   final PayoutStateView? payout;
 
+  /// The cash of it.
+  final PlatformInt64 cashMinor;
+
+  /// The ways it went when it was not cash alone; empty when it was.
+  final List<MoneyLeg> legs;
+
   const CashMovementView({
     required this.id,
     required this.kind,
@@ -108,6 +115,8 @@ class CashMovementView {
     this.payoutType,
     this.payoutItemName,
     this.payout,
+    required this.cashMinor,
+    required this.legs,
   });
 
   @override
@@ -120,7 +129,9 @@ class CashMovementView {
       createdAt.hashCode ^
       payoutType.hashCode ^
       payoutItemName.hashCode ^
-      payout.hashCode;
+      payout.hashCode ^
+      cashMinor.hashCode ^
+      legs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -135,7 +146,9 @@ class CashMovementView {
           createdAt == other.createdAt &&
           payoutType == other.payoutType &&
           payoutItemName == other.payoutItemName &&
-          payout == other.payout;
+          payout == other.payout &&
+          cashMinor == other.cashMinor &&
+          legs == other.legs;
 }
 
 /// What a till close warns about before it counts anything.
@@ -488,12 +501,16 @@ class PayoutFields {
   final String? payoutItemName;
   final String note;
 
+  /// The ways it went when it was not cash alone; empty when it was.
+  final List<MoneyLeg> legs;
+
   const PayoutFields({
     required this.amountMinor,
     this.payoutType,
     this.payoutItemId,
     this.payoutItemName,
     required this.note,
+    required this.legs,
   });
 
   @override
@@ -502,7 +519,8 @@ class PayoutFields {
       payoutType.hashCode ^
       payoutItemId.hashCode ^
       payoutItemName.hashCode ^
-      note.hashCode;
+      note.hashCode ^
+      legs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -513,7 +531,8 @@ class PayoutFields {
           payoutType == other.payoutType &&
           payoutItemId == other.payoutItemId &&
           payoutItemName == other.payoutItemName &&
-          note == other.note;
+          note == other.note &&
+          legs == other.legs;
 }
 
 /// How a fix or cancel ended. Not `done`: what was on screen is old; the
@@ -890,6 +909,12 @@ class TillReportCashLine {
   /// How a pay-out stands and whether it may be fixed here.
   final PayoutStateView? payout;
 
+  /// The cash of it.
+  final PlatformInt64 cashMinor;
+
+  /// The ways it went when it was not cash alone; empty when it was.
+  final List<MoneyLeg> legs;
+
   const TillReportCashLine({
     required this.id,
     required this.amountMinor,
@@ -899,6 +924,8 @@ class TillReportCashLine {
     this.payoutType,
     this.payoutItemName,
     this.payout,
+    required this.cashMinor,
+    required this.legs,
   });
 
   @override
@@ -910,7 +937,9 @@ class TillReportCashLine {
       createdAt.hashCode ^
       payoutType.hashCode ^
       payoutItemName.hashCode ^
-      payout.hashCode;
+      payout.hashCode ^
+      cashMinor.hashCode ^
+      legs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -924,7 +953,9 @@ class TillReportCashLine {
           createdAt == other.createdAt &&
           payoutType == other.payoutType &&
           payoutItemName == other.payoutItemName &&
-          payout == other.payout;
+          payout == other.payout &&
+          cashMinor == other.cashMinor &&
+          legs == other.legs;
 }
 
 class TillReportPaymentLine {
@@ -977,6 +1008,14 @@ class TillReportView {
   final PlatformInt64 refundsIssuedMinor;
   final PlatformInt64 refundsIssuedCashMinor;
   final PlatformInt64 refundsIssuedCount;
+
+  /// Items voided on paid sales, out of this drawer; not in the refunds.
+  final PlatformInt64 voidsIssuedMinor;
+  final PlatformInt64 voidsIssuedCashMinor;
+  final PlatformInt64 voidsIssuedCount;
+
+  /// Paid out of this till by ways that are not cash, by way.
+  final List<MoneyLeg> payoutsOther;
   final PlatformInt64 cashInRefundedSalesMinor;
 
   /// Cash tips: in expected cash, never in the payment lines.
@@ -1029,6 +1068,10 @@ class TillReportView {
     required this.refundsIssuedMinor,
     required this.refundsIssuedCashMinor,
     required this.refundsIssuedCount,
+    required this.voidsIssuedMinor,
+    required this.voidsIssuedCashMinor,
+    required this.voidsIssuedCount,
+    required this.payoutsOther,
     required this.cashInRefundedSalesMinor,
     required this.cashTipsMinor,
     required this.totalTaxMinor,
@@ -1074,6 +1117,10 @@ class TillReportView {
       refundsIssuedMinor.hashCode ^
       refundsIssuedCashMinor.hashCode ^
       refundsIssuedCount.hashCode ^
+      voidsIssuedMinor.hashCode ^
+      voidsIssuedCashMinor.hashCode ^
+      voidsIssuedCount.hashCode ^
+      payoutsOther.hashCode ^
       cashInRefundedSalesMinor.hashCode ^
       cashTipsMinor.hashCode ^
       totalTaxMinor.hashCode ^
@@ -1121,6 +1168,10 @@ class TillReportView {
           refundsIssuedMinor == other.refundsIssuedMinor &&
           refundsIssuedCashMinor == other.refundsIssuedCashMinor &&
           refundsIssuedCount == other.refundsIssuedCount &&
+          voidsIssuedMinor == other.voidsIssuedMinor &&
+          voidsIssuedCashMinor == other.voidsIssuedCashMinor &&
+          voidsIssuedCount == other.voidsIssuedCount &&
+          payoutsOther == other.payoutsOther &&
           cashInRefundedSalesMinor == other.cashInRefundedSalesMinor &&
           cashTipsMinor == other.cashTipsMinor &&
           totalTaxMinor == other.totalTaxMinor &&

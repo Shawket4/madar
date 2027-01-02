@@ -4,6 +4,7 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_target.dart';
 import 'package:feature_checkout/src/kitchen_auto_print.dart';
+import 'package:feature_checkout/src/payment_ways.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:feature_checkout/src/tap_award.dart';
 import 'package:feature_checkout/src/who_serving_provider.dart';
@@ -105,6 +106,7 @@ class CheckoutState {
     this.receipt,
     this.outcome,
     this.isPlacingOrder = false,
+    this.paidAlready = false,
     this.printState = PrintState.idle,
     this.error,
     this.selectedMethodId,
@@ -203,6 +205,9 @@ class CheckoutState {
 
   /// Set the moment money is taken. The sheet resolves with it.
   final ChargeOutcome? outcome;
+
+  /// The bill turned out to be paid when this payment was written: none was.
+  final bool paidAlready;
   final bool isPlacingOrder;
   final PrintState printState;
   final UiText? error;
@@ -444,6 +449,11 @@ class CheckoutState {
         )
       : isCash;
 
+  /// A card, or anything else that is not cash, is what pays now, or a part of
+  /// it: the machine may be used any moment. `false` while nothing is picked.
+  bool get mayUseMachine =>
+      splitMode ? !cashOnly : effectiveMethod != null && !isCash;
+
   /// Exact cash is the lit primary: it needs only a till and cash to be
   /// the method.
   bool get canChargeExact =>
@@ -478,6 +488,7 @@ class CheckoutState {
     TenderSummaryView? tender,
     Object? receipt = _unset,
     Object? outcome = _unset,
+    bool? paidAlready,
     bool? isPlacingOrder,
     PrintState? printState,
     Object? error = _unset,
@@ -536,6 +547,7 @@ class CheckoutState {
       tender: tender ?? this.tender,
       receipt: receipt == _unset ? this.receipt : receipt as ReceiptView?,
       outcome: outcome == _unset ? this.outcome : outcome as ChargeOutcome?,
+      paidAlready: paidAlready ?? this.paidAlready,
       isPlacingOrder: isPlacingOrder ?? this.isPlacingOrder,
       printState: printState ?? this.printState,
       error: error == _unset ? this.error : error as UiText?,
@@ -582,8 +594,7 @@ class _Aside {
     required this.session,
     required this.state,
     required this.inFlight,
-    required this.typedLegs,
-    required this.restLeg,
+    required this.legs,
     required this.customerTouched,
     required this.serving,
   });
@@ -591,8 +602,7 @@ class _Aside {
   final int session;
   CheckoutState state;
   final Future<void>? inFlight;
-  final Set<String> typedLegs;
-  final String? restLeg;
+  final SplitLegs legs;
   final bool customerTouched;
   final WhoServingState serving;
 }
@@ -826,8 +836,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         session: _session,
         state: state,
         inFlight: _inFlight,
-        typedLegs: {..._typedLegs},
-        restLeg: _restLeg,
+        legs: _legs,
         customerTouched: _customerTouched,
         serving: ref.read(whoServingProvider),
       );
@@ -847,10 +856,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     final a = _aside.remove(_presented.last)!;
     _session = a.session;
     _inFlight = a.state.isPlacingOrder ? a.inFlight : null;
-    _typedLegs
-      ..clear()
-      ..addAll(a.typedLegs);
-    _restLeg = a.restLeg;
+    _legs = a.legs;
     _customerTouched = a.customerTouched;
     state = _priced(a.state.copyWith(tillId: ref.read(shellProvider).till?.id));
     ref.read(whoServingProvider.notifier).putBack(a.serving);
@@ -863,7 +869,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   Future<void> start(ChargeTarget target) {
     _session = ++_started;
     _inFlight = null;
-    _typedLegs.clear();
+    _legs = SplitLegs(() => _bridge);
     _customerTouched = false;
     if (_live) {
       state = _priced(
@@ -1305,18 +1311,20 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   void openTip() => _update((s) => s.copyWith(tipOpen: true));
 
   void closeTip() => _update(
-    (s) => s.copyWith(tipOpen: false, tipMinor: 0, tipMethodId: null),
+    (s) =>
+        s.copyWith(tipOpen: false, tipMinor: 0, tipMethodId: null, error: null),
   );
 
-  void setTip(int minor) => _update((s) => s.copyWith(tipMinor: minor));
+  void setTip(int minor) =>
+      _update((s) => s.copyWith(tipMinor: minor, error: null));
 
-  void setTipMethod(String id) => _update((s) => s.copyWith(tipMethodId: id));
+  void setTipMethod(String id) =>
+      _update((s) => s.copyWith(tipMethodId: id, error: null));
 
   /// Split on or off. Turning it OFF drops every leg: the amounts typed for a
   /// split must never ride along with the single payment that replaced it.
   void toggleSplit() {
-    _typedLegs.clear();
-    _restLeg = null;
+    _legs.clear();
     _update(
       (s) => s.copyWith(
         splitMode: !s.splitMode,
@@ -1326,64 +1334,33 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     );
   }
 
-  /// The legs a person has typed into; every other leg is the core's to
-  /// fill while it is the only one left open.
-  final Set<String> _typedLegs = {};
+  late SplitLegs _legs = SplitLegs(() => _bridge);
 
-  /// The leg that holds "the rest" — filled by the core, by auto-fill or
-  /// "Rest here". When the due moves (a discount, a reward, the service
-  /// charge) it is the one re-filled, so the legs keep adding up to what the
-  /// settle books.
-  String? _restLeg;
+  List<String> get _methodIds => [for (final m in state.paymentMethods) m.id];
 
-  List<CheckoutSplit> get _allLegs => [
-    for (final m in state.paymentMethods)
-      CheckoutSplit(
-        paymentMethodId: m.id,
-        amountMinor: state.splitAmounts[m.id] ?? 0,
-      ),
-  ];
-
-  /// A typed leg. The core names the one open leg (if any) that takes what
-  /// remains, so a two-way split is one amount typed instead of two.
-  void setSplitAmount(String id, int minor) {
-    _typedLegs.add(id);
-    // A person typed over the leg that held the rest: it is theirs now, and a
-    // later due change must not overwrite what they typed.
-    if (_restLeg == id) _restLeg = null;
-    _update(
-      (s) =>
-          s.copyWith(splitAmounts: {...s.splitAmounts, id: minor}, error: null),
-    );
-    final fill = _bridge.splitAutoFill(
-      dueMinor: state.dueMinor,
-      legs: _allLegs,
-      typed: _typedLegs.toList(),
-      typedId: id,
-    );
-    if (fill == null) return;
-    _restLeg = fill.paymentMethodId;
-    _setLeg(fill.paymentMethodId, fill.amountMinor);
-  }
+  /// A typed leg; the core fills the one still open.
+  void setSplitAmount(String id, int minor) => _setLegs(
+    _legs.typed(
+      id,
+      minor,
+      ids: _methodIds,
+      amounts: state.splitAmounts,
+      due: state.dueMinor,
+    ),
+  );
 
   /// "Rest here": the core's rest for [id]'s leg.
-  void fillSplitRest(String id) {
-    _typedLegs.add(id);
-    _restLeg = id;
-    _setLeg(
+  void fillSplitRest(String id) => _setLegs(
+    _legs.restHere(
       id,
-      _bridge.splitRestHere(
-        dueMinor: state.dueMinor,
-        legs: _allLegs,
-        target: id,
-      ),
-    );
-  }
-
-  void _setLeg(String id, int minor) => _update(
-    (st) =>
-        st.copyWith(splitAmounts: {...st.splitAmounts, id: minor}, error: null),
+      ids: _methodIds,
+      amounts: state.splitAmounts,
+      due: state.dueMinor,
+    ),
   );
+
+  void _setLegs(Map<String, int> amounts) =>
+      _update((s) => s.copyWith(splitAmounts: amounts, error: null));
 
   /// Surface (or clear) a failure inside the drawer.
   void setError(UiText? message) => _update((s) => s.copyWith(error: message));
@@ -1393,6 +1370,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// Apply or clear the CART discount, then re-read the applied id and the
   /// totals so the hero updates live (natives' setDiscount).
   Future<void> setDiscount(String? id) async {
+    setError(null);
     final bridge = _bridge;
     final session = _session;
     await _quiet(() async {
@@ -1408,7 +1386,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 
   /// Re-read the cart's discount and totals after the discount sheet changed
   /// them (a preset, a typed amount or percent, an approval).
-  Future<void> reloadCartDiscount() => _reloadCartDiscount(_session);
+  Future<void> reloadCartDiscount() {
+    setError(null);
+    return _reloadCartDiscount(_session);
+  }
 
   Future<void> _reloadCartDiscount(int session) async {
     final bridge = _bridge;
@@ -1451,6 +1432,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         // A different discount is a different act: the manager approved the
         // OLD one, and an approval must never stretch to a figure nobody saw.
         billDiscountApproval: null,
+        error: null,
       ),
     );
     _refillSplit();
@@ -1502,21 +1484,19 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// signed-in user holds `orders:waive_service`; the server checks it again.
   void setWaiveService({required bool waive}) {
     if (waive && !state.canWaiveService) return;
-    _update((s) => s.copyWith(waiveService: waive && s.isBill));
+    _update((s) => s.copyWith(waiveService: waive && s.isBill, error: null));
     _refillSplit();
   }
 
   /// The due just moved: the leg the core fills from the rest follows it, so
   /// a split never stays on the old figure.
   void _refillSplit() {
-    final rest = _restLeg;
-    if (!state.splitMode || rest == null) return;
-    _setLeg(
-      rest,
-      _bridge.splitRestHere(
-        dueMinor: state.dueMinor,
-        legs: _allLegs,
-        target: rest,
+    if (!state.splitMode || !_legs.hasRest) return;
+    _setLegs(
+      _legs.refill(
+        ids: _methodIds,
+        amounts: state.splitAmounts,
+        due: state.dueMinor,
       ),
     );
   }
@@ -1697,6 +1677,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         await _reopenBill(bridge, session, s.target! as BillChargeTarget, e);
         return;
       }
+      // A second payment that slipped past the question Charge opens with: the
+      // sheet goes, and whoever holds the money hears what to do with it.
+      if (e is MadarError_Validation &&
+          e.field == 'bill_paid' &&
+          s.target is BillChargeTarget) {
+        _updateFor(session, (st) => st.copyWith(paidAlready: true));
+        return;
+      }
       // A refused cart may cost something else now (a drink that stopped being
       // a staff drink): the next press takes what the sale is booked at.
       if (_live && s.isCart) await _reloadCartDiscount(session);
@@ -1812,8 +1800,12 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // a reprint from history, not a failed charge.
       receipt = await _quiet(() => bridge.orderReceiptView(orderId: orderId));
     }
-    // With no receipt to read, the card says the method the sale is booked
-    // against: a split's largest leg, as a receipt does.
+    // With no receipt to read, the card names the ways picked here.
+    final ways = {for (final m in s.paymentMethods) m.id: m.name};
+    final split = [
+      if (s.splitMode)
+        for (final leg in s.splitLegs) ?ways[leg.paymentMethodId],
+    ];
     final booked = s.paymentMethods.where((m) => m.id == method).firstOrNull;
     return ChargeOutcome(
       target: s.target!,
@@ -1821,7 +1813,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       amountMinor: receipt == null
           ? s.chargeTotalMinor
           : receipt.totalMinor + receipt.tipMinor,
-      methodLabel: receipt?.paymentLabel ?? (booked?.name ?? ''),
+      methodLabel:
+          receipt?.paymentLabel ??
+          (split.length > 1 ? split.join(' + ') : booked?.name ?? ''),
       isCash: receipt?.isCash ?? (booked?.isCash ?? false),
       currency: s.currency,
       createdAt: receipt?.createdAt ?? DateTime.now().toUtc().toIso8601String(),

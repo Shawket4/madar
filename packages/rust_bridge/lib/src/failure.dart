@@ -15,15 +15,18 @@ extension MadarErrorMessage on MadarBridge {
         _or(detail),
       MadarError_Offline() => tr(key: 'err.needs_connection'),
       MadarError_Unauthenticated(:final detail) => _or(detail),
-      // Keep the FIELD in the message: bare details read as "is required"
-      // with no subject. The natives show the raw Display ("invalid:
-      // password: is required"); we prettify instead ("password is
-      // required" — underscores spaced).
-      MadarError_Validation(:final field, :final detail) => _or(
-        field.trim().isEmpty || coreDetailKeys.containsKey(detail)
-            ? detail
-            : '${field.replaceAll('_', ' ')} $detail',
-      ),
+      // Keep the FIELD in the message: a bare detail can have no subject.
+      // The natives show the raw Display ("invalid: pin: must be 6 digits");
+      // we prettify instead ("pin must be 6 digits", underscores spaced).
+      MadarError_Validation(:final field, :final detail) =>
+        _worded(detail) ??
+            _raw(
+              // A whole sentence (the core's own words, the server's) needs
+              // no subject; "is out of range" does.
+              field.trim().isEmpty || !_clause.hasMatch(detail)
+                  ? detail
+                  : '${field.replaceAll('_', ' ')} $detail',
+            ),
       // The growing delay after wrong PINs: `detail` is the wait in seconds.
       MadarError_Server(code: 'PIN_THROTTLED', :final detail) => tr(
         key: 'login.pin_wait',
@@ -63,7 +66,9 @@ extension MadarErrorMessage on MadarBridge {
           when _coded.hasMatch(resource) && action.trim().isNotEmpty =>
         action,
       MadarError_Forbidden() => tr(key: 'err.not_allowed'),
-      MadarError_Internal(:final detail) => _or(detail),
+      // The core's own fault ("db: …"): nothing a cashier can read or act on.
+      MadarError_Internal(:final detail) =>
+        _worded(detail) ?? tr(key: 'err.generic'),
     };
   }
 
@@ -71,20 +76,81 @@ extension MadarErrorMessage on MadarBridge {
   /// (`orders`) whose `action` is a verb, not a sentence.
   static final _coded = RegExp(r'^[A-Z][A-Z0-9_]+$');
 
-  String _or(String detail) {
-    if (detail.trim().isEmpty) return tr(key: 'err.generic');
+  static final _clause = RegExp('^[a-z]');
+  static final _arabic = RegExp('[\u0600-\u06FF]');
+
+  String _or(String detail) => _worded(detail) ?? _raw(detail);
+
+  /// [detail] in the app's language, or null when nothing here words it.
+  String? _worded(String detail) {
+    if (detail.trim().isEmpty || coreInnerDetails.contains(detail)) {
+      return tr(key: 'err.generic');
+    }
     final key = coreDetailKeys[detail] ?? _sentenceKey(detail);
-    return key == null ? detail : tr(key: key);
+    if (key != null) return tr(key: key);
+    for (final (pattern, holes, key) in _patterns) {
+      final found = pattern.firstMatch(detail);
+      if (found == null) continue;
+      var said = tr(key: key);
+      for (final (i, hole) in holes.indexed) {
+        said = said.replaceAll('{$hole}', _filled(hole, found.group(i + 1)!));
+      }
+      return said;
+    }
+    return null;
   }
+
+  /// Nothing words it: as written. An Arabic till reads an Arabic line first
+  /// and the English under it, left to right ([saidUnder]): "something went
+  /// wrong" alone told a cashier neither why nor what to read out to whoever
+  /// helps them (the core's own rule for a queued refusal, `outbox_words.rs`).
+  String _raw(String detail) =>
+      locale().startsWith('ar') && !_arabic.hasMatch(detail)
+      ? '${tr(key: 'err.generic')}$saidUnder${_kindless(detail)}\u2069'
+      : detail;
+
+  /// The core writes money in its detail as minor units.
+  String _filled(String hole, String value) {
+    if (!_money.contains(hole)) return value;
+    final minor = int.tryParse(value);
+    if (minor == null) return value;
+    return formatMoney(
+      minor: minor,
+      currency: currentSession()?.currencyCode ?? '',
+      signed: false,
+    );
+  }
+
+  static const _money = {'amount', 'legs', 'total'};
+
+  /// [coreDetailPatterns], as they are matched.
+  static final List<(RegExp, List<String>, String)> _patterns = [
+    for (final MapEntry(:key, :value) in coreDetailPatterns.entries)
+      (
+        RegExp(
+          '^${key.splitMapJoin(_hole, onMatch: (_) => '(.+?)', onNonMatch: RegExp.escape)}\$',
+        ),
+        [for (final m in _hole.allMatches(key)) m.group(1)!],
+        value,
+      ),
+  ];
+  static final _hole = RegExp(r'\{(\w+)\}');
 
   /// The key for a server sentence in [coreCodeSentences], whatever kind
   /// prefix (`Conflict: `…) the server put in front of it.
   static String? _sentenceKey(String text) =>
-      coreCodeSentences[text.trim().replaceFirst(
-        RegExp('^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
-        '',
-      )];
+      coreCodeSentences[_kindless(text)];
+
+  static String _kindless(String text) => text.trim().replaceFirst(
+    RegExp('^(?:Unauthorized|Forbidden|Not found|Bad request|Conflict): '),
+    '',
+  );
 }
+
+/// What stands between a refusal in the till's language and the server's own
+/// English under it: a line of its own that starts a left-to-right isolate.
+/// The screens show what follows it as secondary (`MadarSaid`).
+const String saidUnder = '\n\u2066';
 
 /// The edition has none of the staff app's words.
 const String _needsConnection = kEdition
@@ -121,6 +187,7 @@ const Map<String, String> coreDetailKeys = {
   'This PIN belongs to more than one person. Ask a manager for a new PIN.':
       'err.pin_not_unique',
   'PIN not recognized.': 'err.wrong_pin',
+  'PIN not recognized on this till.': 'err.pin_not_on_this_till',
   // `net::BLOCKED_UPSTREAM`: a 403 that did not come from the Madar server.
   'blocked before reaching the Madar server (403 without a Madar answer)':
       'err.blocked_upstream',
@@ -184,6 +251,95 @@ const Map<String, String> coreDetailKeys = {
       'err.refund_queued',
   'required — an override with no reason is indistinguishable from a mistake':
       'till.opening_reason_required',
+  "the drawer's last close is not known on this device yet":
+      'till.opening_reason_required',
+  'is required': 'err.required',
+  'enter your PIN': 'err.enter_pin',
+  'sign in first': 'err.not_signed_in',
+  'no till': 'err.no_shift',
+  'no open till': 'err.no_shift',
+  'the open shift has no server id': 'err.no_shift',
+  'cart line not found': 'err.line_gone',
+  'unknown item': 'err.item_gone',
+  'unknown discount': 'err.discount_gone',
+  'this bill carries no discount': 'err.no_discount',
+  'say why: a note is required when the reason is other': 'err.note_for_other',
+  'say why the till was closed for someone else': 'err.force_close_reason',
+  'pick who took the cash': 'err.who_took',
+  'held orders are still open': 'err.held_open',
+  'the floor changed — nothing was moved': 'err.floor_changed',
+  'table is not in this branch': 'err.table_not_here',
+  'transfer not found': 'err.transfer_gone',
+  'the party asked for a different table': 'err.transfer_other_table',
+  'table is not in the section the party asked for':
+      'err.transfer_other_section',
+  'that item is not on this sale': 'err.not_on_sale',
+  "the sale's line has no server id": 'err.refund_queued',
+  'removing the service charge needs the waive service charge permission':
+      'err.waive_service',
+  'no longer refused': 'err.review_gone',
+  'no further status': 'err.last_status',
+  'activate this screen with a code first': 'err.screen_not_set_up',
+  'this screen was removed from the branch; set it up again':
+      'err.screen_not_set_up',
+};
+
+/// The core's refusals with a value in them, as they are raised → the key that
+/// says it. `{amount}`, `{legs}` and `{total}` are money: minor units there,
+/// said with the shop's currency here.
+const Map<String, String> coreDetailPatterns = {
+  'a count of {count} is too large to record': 'err.count_too_large',
+  '{amount} is too large to record': 'err.amount_too_large',
+  'split payments ({legs}) must sum to the total ({total})': 'err.split_sum',
+  'a payment of {amount} is less than nothing — check the split':
+      'err.split_negative',
+  'held order is already {status}': 'err.parked_done',
+  'transfer is already {status}': 'err.transfer_gone',
+  'table is taken by {name}': 'err.table_taken_by',
+  'only {left} of {item} can still be refunded': 'giveback.line_gone',
+  if (!kEdition)
+    'points can only be added within {hours} hours of a sale':
+        'err.points_late',
+  '{refused} “{name}” on this device. Check the name, or sign in online once to refresh.':
+      'err.no_such_name',
+  '“{name}” hasn’t signed in online on this device yet — connect once to enable offline unlock.':
+      'err.name_not_yet',
+  "invalid id '{id}'": 'err.generic',
+  'unknown status {status}': 'err.generic',
+};
+
+/// Refusals of a call made wrongly, or before the device was set up: nothing
+/// a person did, and nothing they can put right by reading it.
+const Set<String> coreInnerDetails = {
+  'a correction names the movement it reverses',
+  'a transfer needs a target section or table',
+  'an act is named by a uuid',
+  'bad branch id',
+  'bad shift id',
+  'empty push token',
+  'mode must be kds, till, both, or off',
+  'must be follow, always or never',
+  'no LAN secret',
+  'no LAN secret — sign in online once to fetch the bundle',
+  'no bill to attach to',
+  'no branch bound',
+  'no order to attach to',
+  'no organization selected',
+  'no such spot view',
+  'not a uuid',
+  'resuming a held order needs no approval',
+  'session branch is not a uuid',
+  'session has no branch',
+  'session has no org',
+  'sign in before starting realtime',
+  'sign in before starting the LAN relay',
+  'the device was wiped meanwhile',
+  'unexpected shape',
+  'unknown capability',
+  'unknown discount kind',
+  'unknown queue act',
+  'unknown table status',
+  'who asked, and for what, must be named',
 };
 
 /// Coded refusals a till can receive → the key that words them in the app's

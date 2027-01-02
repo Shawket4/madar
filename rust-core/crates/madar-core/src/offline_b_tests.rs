@@ -1356,6 +1356,128 @@ async fn a_deleted_group_never_comes_back_as_required_from_a_stale_legacy_slot()
         .is_empty());
 }
 
+/// A till with nothing waiting is confirmed when someone looks at it, not at the
+/// next ten-minute check: a "not confirmed yet" that stays is no longer read.
+/// The screen never waits for it, ten looks are one request, one that failed is
+/// made again by itself, and none is made offline or while something waits.
+#[tokio::test]
+async fn an_open_till_is_confirmed_when_it_is_looked_at() {
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    let till_id = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let tid = till_id.clone();
+    let asked = std::sync::Arc::new(AtomicUsize::new(0));
+    let times = asked.clone();
+    // The first ask fails; after it the server is well.
+    let stub = Stub::start(move |r| {
+        if !r.path.contains("/report") {
+            return None;
+        }
+        if times.fetch_add(1, SeqCst) == 0 {
+            return Some(StubResponse::json(503, serde_json::json!({})));
+        }
+        let mut rep =
+            serde_json::to_value(madar_api::models::TillReportResponse::default()).unwrap();
+        rep["till"]["id"] = serde_json::json!(tid.lock().unwrap().clone());
+        rep["till"]["branch_id"] = serde_json::json!(testkit::BRANCH);
+        rep["till"]["status"] = serde_json::json!("open");
+        rep["till"]["opening_cash"] = serde_json::json!(1_000);
+        rep["expected_cash"] = serde_json::json!(1_000);
+        rep["as_of_seq"] = serde_json::json!(40);
+        Some(StubResponse::json(200, rep))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    seed_methods(&core);
+    let till = core.open_till(1_000, None).await.unwrap().till.unwrap();
+    *till_id.lock().unwrap() = till.id.clone();
+    let count = || asked.load(SeqCst);
+    let later = |ms| tokio::time::sleep(Duration::from_millis(ms));
+
+    // Its open is still queued: there is nothing to confirm.
+    core.till_report().await.unwrap();
+    later(300).await;
+    assert_eq!(count(), 0);
+
+    core.store
+        .with_conn(|c| {
+            c.execute("UPDATE outbox SET status='acked'", [])?;
+            c.execute("UPDATE ledger_tills SET acked=0", [])?;
+            Ok(())
+        })
+        .unwrap();
+    core.store
+        .kv_put(
+            &format!("{}{}", crate::sync_pull::K_NEXT, testkit::BRANCH),
+            "40",
+        )
+        .unwrap();
+    // The ten-minute check has just been: it is not what answers.
+    let now = madar_time::OffsetDateTime::now_utc().unix_millis();
+    core.store
+        .kv_put("ledger:parity_checked_at", &now.to_string())
+        .unwrap();
+
+    core.set_online(false);
+    core.till_report().await.unwrap();
+    later(300).await;
+    assert_eq!(count(), 0, "offline: nothing is asked");
+
+    core.set_online(true);
+    for _ in 0..10 {
+        assert!(!core.till_report().await.unwrap().from_server);
+        core.close_till_preview().await.unwrap();
+    }
+    later(20).await;
+    assert_eq!(count(), 1, "ten looks, one request");
+    // It failed, and is made again with nobody looking.
+    let mut waited = 0;
+    while count() < 2 && waited < 5_000 {
+        later(50).await;
+        waited += 50;
+    }
+    later(100).await;
+    let seen = core.till_report().await.unwrap();
+    assert!(seen.from_server, "confirmed");
+    assert_eq!(seen.expected_cash_minor, 1_000);
+    for _ in 0..10 {
+        core.till_report().await.unwrap();
+    }
+    later(300).await;
+    assert_eq!(count(), 2, "nothing more to ask");
+}
+
+/// A server that keeps failing is asked a few times and left alone, until
+/// somebody looks again.
+#[tokio::test]
+async fn a_till_that_cannot_be_confirmed_is_not_asked_for_ever() {
+    let stub = Stub::start(|r| {
+        r.path
+            .contains("/report")
+            .then(|| StubResponse::json(503, serde_json::json!({})))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    seed_methods(&core);
+    core.open_till(1_000, None).await.unwrap().till.unwrap();
+    core.store
+        .with_conn(|c| {
+            c.execute("UPDATE outbox SET status='acked'", [])?;
+            c.execute("UPDATE ledger_tills SET acked=0", [])?;
+            Ok(())
+        })
+        .unwrap();
+    core.set_online(true);
+    let asked = || {
+        let seen = stub.requests("/tills/");
+        seen.iter().filter(|r| r.path.contains("/report")).count()
+    };
+    for round in 1..=2 {
+        assert!(!core.till_report().await.unwrap().from_server);
+        tokio::time::sleep(Duration::from_millis(3_000)).await;
+        assert_eq!(asked(), round * 4, "look {round}");
+    }
+}
+
 /// The production parity guard: a quiescent, complete till whose figures differ
 /// from the server's report is logged.
 #[tokio::test]
@@ -1454,6 +1576,10 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
         refunds_issued_minor: 0,
         refunds_issued_cash_minor: 0,
         refunds_issued_count: 0,
+        voids_issued_minor: 0,
+        voids_issued_cash_minor: 0,
+        voids_issued_count: 0,
+        payouts_other: vec![],
         cash_in_refunded_sales_minor: 0,
         cash_tips_minor: 0,
         total_tax_minor: 0,
@@ -1501,6 +1627,8 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
                 id: String::new(),
                 payout: None,
                 amount_minor: 5,
+                cash_minor: 5,
+                legs: vec![],
                 note: "n".into(),
                 moved_by_name: "m".into(),
                 created_at: "2026-09-14T09:00:00Z".into(),

@@ -11140,6 +11140,31 @@ final List<OperationCall> operationCalls = [
     ),
   ),
   OperationCall(
+    'fix_pay_out_act',
+    'POST',
+    '/tills/{till_id}/pay-outs/{act_id}/fix',
+    '/tills/p-till-id/pay-outs/p-act-id/fix',
+    [],
+    [],
+    'json',
+    (api, s) => api.tills.fixPayOutAct(
+      tillId: 'p-till-id',
+      actId: 'p-act-id',
+      body: PayOutActFix.fromJson(s('PayOutActFix')),
+    ),
+  ),
+  OperationCall(
+    'pay_out_act_history',
+    'GET',
+    '/tills/{till_id}/pay-outs/{act_id}/history',
+    '/tills/p-till-id/pay-outs/p-act-id/history',
+    [],
+    [],
+    'json',
+    (api, s) =>
+        api.tills.payOutActHistory(tillId: 'p-till-id', actId: 'p-act-id'),
+  ),
+  OperationCall(
     'get_till_report',
     'GET',
     '/tills/{till_id}/report',

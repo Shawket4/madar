@@ -15,7 +15,8 @@ use rusqlite::{params, Connection};
 use serde_json::Value;
 
 use super::{
-    is_protected, key_of, stored_meta, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL,
+    is_protected, key_of, stored_meta, write_row, Origin, T_CASH, T_ORDER, T_PAYOUT, T_REFUND,
+    T_TILL,
 };
 use crate::error::CoreResult;
 
@@ -57,6 +58,9 @@ pub(crate) fn upsert(
     };
     // The row it IS, under whatever key it was first stored (§7).
     let key = super::resolve_key(conn, ty, v, &key)?;
+    if ty == T_REFUND {
+        super::local::head_moved(conn, &key, v)?;
+    }
     let prev = stored_meta(conn, ty, &key)?;
     if let Some(p) = &prev {
         if seq < p.srv_seq {
@@ -89,6 +93,9 @@ pub(crate) fn upsert(
             // never held): put the teller's intent back over the server row.
             super::local::reapply_pending(conn, ty, &key)?;
         }
+    }
+    if ty == T_REFUND {
+        super::refund_took_cashs_place(conn, &key)?;
     }
     if ty == T_TILL {
         mark_till_complete(conn, &key, v, prev.is_none(), ctx)?;
@@ -206,7 +213,7 @@ pub(crate) fn sweep_absent(
     let time_cols = match ty {
         T_TILL => "COALESCE(closed_at, opened_at)",
         T_ORDER => "created_at",
-        T_CASH => "created_at",
+        T_CASH | T_PAYOUT => "created_at",
         T_REFUND => "issued_at",
         _ => return Ok(0),
     };
@@ -214,7 +221,7 @@ pub(crate) fn sweep_absent(
         T_TILL => "branch_id=?1",
         T_ORDER => "branch_id=?1",
         // Movements and refunds belong to the branch through their till.
-        T_CASH | T_REFUND => "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        T_CASH | T_REFUND | T_PAYOUT => "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
         _ => unreachable!(),
     };
     let rows: Vec<(String, String, Option<String>)> = {

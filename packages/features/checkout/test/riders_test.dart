@@ -707,7 +707,7 @@ void main() {
       await _settle(tester);
       await _tap(tester, find.text(coreWord('riders.pay')));
       await _tap(tester, _key('take-cash'));
-      expect(find.text(coreWord('err.network')), findsOneWidget);
+      expect(find.text(coreWord('err.money_unsure')), findsOneWidget);
 
       core
         ..orders = [_out('D43')]
@@ -726,7 +726,7 @@ void main() {
       expect(_toast(tester), 'EGP 300.00 from Ahmed');
       expect(core.sent.last, 'drawer');
       expect(find.textContaining('Give back'), findsNothing);
-      expect(find.text(coreWord('err.network')), findsNothing);
+      expect(find.text(coreWord('err.money_unsure')), findsNothing);
       expect(find.textContaining('EGP 320.00'), findsWidgets);
     });
 
@@ -874,7 +874,7 @@ void main() {
       await _tap(tester, _key('count-row:D43'));
       await _tap(tester, _key('count-outcome:back'));
       await _tap(tester, _key('take-cash'));
-      expect(find.text(coreWord('err.network')), findsOneWidget);
+      expect(find.text(coreWord('err.money_unsure')), findsOneWidget);
       await _tap(tester, _key('take-cash'));
       final takes = core.sent.where((s) => s.startsWith('take')).toList();
       expect(takes, hasLength(2));

@@ -53,6 +53,10 @@ TillReportView _report(int expected) => TillReportView(
   serviceChargeWaivedMinor: 0,
   totalServiceChargeMinor: 0,
   totalTaxMinor: 0,
+  voidsIssuedMinor: 0,
+  voidsIssuedCashMinor: 0,
+  voidsIssuedCount: 0,
+  payoutsOther: const [],
 );
 
 const _offline = MadarError.offline(detail: 'offline');
@@ -80,6 +84,10 @@ class _Bridge implements MadarBridge {
 
   /// The till is closed here, and the shop's main device says this to a new one.
   MadarError? hubSaysNo;
+
+  /// The drawer's last close, as the core answers it; an error while this
+  /// device has not looked at the branch's tills yet.
+  Future<int?> Function() lastClose = () async => null;
   final List<String> reportsFor = [];
   final List<Symbol> statsReads = [];
 
@@ -205,7 +213,7 @@ class _Bridge implements MadarBridge {
     }
     // What the open-till form reads while it primes.
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(0);
-    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
+    if (name == #openingCashCarryoverMinor) return lastClose();
     if (name == #checkTillElsewhere) {
       return Future<TillElsewhereView?>.value();
     }
@@ -273,6 +281,62 @@ void main() {
       await container.read(openTillProvider.notifier).submit(reason: '');
       expect(bridge.opens, 0, reason: 'nothing to open over an open till');
       expect(said, 1, reason: 'the chrome words "already open"');
+    });
+  });
+
+  // A brand-new till: the form is on screen before the branch's tills are.
+  group('the last close is read again once this device knows it', () {
+    const noTill = MadarError.offline(detail: 'x');
+    Future<int?> unknown() => Future.error(
+      const MadarError.validation(field: 'opening_carryover', detail: 'x'),
+    );
+
+    test('a till that never closed is asked for no reason', () async {
+      bridge
+        ..hubSaysNo = noTill
+        ..lastClose = unknown;
+      container.listen(openTillProvider, (_, _) {});
+      await _settle();
+      final form = container.read(openTillProvider.notifier)..setAmount(50000);
+      expect(container.read(openTillProvider).needsReason, isTrue);
+      bridge.lastClose = () async => null;
+      container.read(syncTickProvider.notifier).bump();
+      await _settle();
+      expect(container.read(openTillProvider).needsReason, isFalse);
+      expect(container.read(openTillProvider).openingMinor, 50000);
+      await form.submit(reason: '');
+      expect(bridge.opens, 1);
+    });
+
+    test('Open looks too, when nothing told the form', () async {
+      bridge
+        ..hubSaysNo = noTill
+        ..lastClose = unknown;
+      container.listen(openTillProvider, (_, _) {});
+      await _settle();
+      bridge.lastClose = () async => null;
+      await container.read(openTillProvider.notifier).submit(reason: '');
+      expect(bridge.opens, 1);
+    });
+
+    test('a till with a last close is asked as before', () async {
+      bridge
+        ..hubSaysNo = noTill
+        ..lastClose = unknown;
+      container.listen(openTillProvider, (_, _) {});
+      await _settle();
+      final form = container.read(openTillProvider.notifier)..setAmount(50000);
+      // Still not known: asked, as before.
+      await form.submit(reason: '');
+      expect(bridge.opens, 0);
+      bridge.lastClose = () async => 48000;
+      container.read(syncTickProvider.notifier).bump();
+      await _settle();
+      expect(container.read(openTillProvider).needsReason, isTrue);
+      await form.submit(reason: '');
+      expect(bridge.opens, 0);
+      await form.submit(reason: 'why');
+      expect(bridge.opens, 1);
     });
   });
 
@@ -387,6 +451,24 @@ void main() {
       expect(await notifier.close(note: 'change for the bakery'), isTrue);
       expect(bridge.closes, [90000]);
       expect(container.read(closeTillProvider).closedTillId, 'sh-1');
+    });
+
+    test('what was said of a press goes once the answer changes', () async {
+      container.listen(closeTillProvider, (_, _) {});
+      await _settle();
+      final notifier = container.read(closeTillProvider.notifier)
+        ..setCounted(90000);
+      UiText? said() => container.read(closeTillProvider).error;
+      for (final (what, change) in [
+        ('the count', () => notifier.setCounted(90100)),
+        ('the reason', notifier.changed),
+        ('a method', () => notifier.markChecked('card')),
+      ]) {
+        await notifier.close(note: '');
+        expect(said(), isNotNull, reason: what);
+        change();
+        expect(said(), isNull, reason: what);
+      }
     });
 
     test('a report that cannot be read is an error with a retry', () async {

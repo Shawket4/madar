@@ -48,6 +48,13 @@ class TillReportOpener {
   final void Function(WidgetRef ref, String tillId) warm;
 }
 
+/// What left by one way of paying, in piastres.
+typedef PayoutPart = ({String method, int amount});
+
+/// The whole of a pay-out's [parts].
+int payoutWhole(Iterable<PayoutPart> parts) =>
+    parts.fold(0, (sum, p) => sum + p.amount);
+
 /// One pay-out as the Fix dialog takes it, whichever list it is on. What the
 /// person may do is the server's answer on the row.
 class PayoutToFix {
@@ -57,21 +64,30 @@ class PayoutToFix {
     required this.branchId,
     required this.amount,
     required this.note,
-    required this.canFixAmount,
+    required bool canFixAmount,
     required this.canFixLabels,
     this.type,
     this.itemId,
     this.itemName,
     this.edited = false,
     this.tillOpen = false,
-  });
+    this.actId,
+    this.parts = const [],
+  }) : canFixAmount = canFixAmount && actId == null;
 
   final String id;
   final String tillId;
   final String branchId;
 
-  /// Piastres, positive.
+  /// Piastres, positive: all of it, however many ways it was paid.
   final int amount;
+
+  /// Set when it was not all cash. Its amount and its ways are changed
+  /// together, on a till: never here, whatever the row says.
+  final String? actId;
+
+  /// What left by each way, when [actId] is set.
+  final List<PayoutPart> parts;
   final String? type;
   final String? itemId;
   final String? itemName;

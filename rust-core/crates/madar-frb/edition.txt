@@ -12,6 +12,7 @@ approve_discard
 approve_discount
 approve_draft_act
 approve_order_act
+approve_second_payment
 approve_ticket_void
 assign_draft_table
 attach_customer
@@ -19,6 +20,7 @@ authorize_manager_actions
 auto_kitchen_chits
 available_payment_methods
 base_url
+before_charge_key
 bill_discount
 bill_paid_key
 bill_with_rewards
@@ -73,6 +75,8 @@ cash_spot_view
 category_art
 category_row
 category_style
+charge_anyway
+charge_over
 check_till_elsewhere
 checkout
 clash_wait
@@ -83,6 +87,7 @@ clock_skew_minutes
 close_count_check
 close_figures
 close_preflight
+close_second_payment
 close_till
 close_till_preview
 complete_draft
@@ -112,6 +117,7 @@ device_config
 device_id
 discard_draft
 discard_outbox_item
+discard_question
 environment
 ffi_surface_version
 fire_ticket
@@ -154,6 +160,7 @@ hub_took_it
 hub_unfinished
 hub_unlock
 hub_unlock_desktop
+hub_void_anyway
 hub_yes_seconds
 is_authenticated
 is_realtime_subscribed
@@ -208,8 +215,10 @@ locale
 login
 logout
 mirror_table_status
+money_ways
 move_booking
 new
+new_act
 no_show_booking
 offline_sign_in_needs_manager
 open_bills_notice
@@ -221,6 +230,7 @@ order_receipt_view
 org_logo_local_path
 org_logo_url
 own_open_till
+paid_twice
 payment_method_label
 payout_fix_ready
 payout_history
@@ -243,6 +253,8 @@ record_cash_movement
 record_cash_spot_print
 record_drawer_open
 record_pay_out
+record_pay_out_by
+record_refused_payment
 refresh_arrivals
 refresh_catalog
 refresh_connectivity
@@ -250,10 +262,12 @@ refresh_floor
 refresh_payout_fixes
 refresh_review_flags
 refresh_till
+refund_by
 refund_method_plan
 refund_order
 refund_order_approved
 refund_order_lines_approved
+refund_way
 refundable_lines
 refused_bill_table
 release_draft
@@ -319,6 +333,7 @@ sync_on_till_open_status
 sync_status
 table_history
 take_pay_out_notices
+take_refused_anyway
 teller_pick
 tender_summary
 till_cash_sales_minor
@@ -342,8 +357,11 @@ usb_printer_send
 usb_printers
 validate_item_selections
 version
+void_due
+void_lines
 void_order
 void_order_approved
+void_sheet
 void_ticket
 void_ticket_line
 walk_in_check

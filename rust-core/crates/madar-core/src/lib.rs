@@ -97,12 +97,15 @@ pub mod error;
 #[cfg(test)]
 mod feed_catch_up_tests;
 mod feed_reads;
+pub mod giveback;
 mod filestore;
 /// Static UI-string localization — one source of truth for both hosts.
 /// Server-backed held orders (parked carts that own floor tables), the
 /// floor-layout mirror, and the transfer waitlist — all offline-first.
 pub mod held;
 mod hub_ask;
+#[cfg(test)]
+mod giveback_tests;
 #[cfg(test)]
 mod hub_ask_tests;
 mod hub_far;
@@ -111,8 +114,13 @@ mod hub_far_tests;
 mod hub_hear;
 #[cfg(test)]
 mod hub_hear_tests;
+mod hub_kept;
+#[cfg(test)]
+mod hub_kept_tests;
 #[cfg(test)]
 mod hub_mail_tests;
+#[cfg(test)]
+mod hub_pilot_tests;
 pub mod hub_run;
 #[cfg(test)]
 mod hub_run_tests;
@@ -120,6 +128,10 @@ mod hub_secret;
 mod hub_send;
 #[cfg(test)]
 mod hub_send_tests;
+#[cfg(test)]
+mod void_resend_tests;
+#[cfg(test)]
+mod hub_theirs_tests;
 #[cfg(not(feature = "edition"))]
 pub mod i18n;
 /// Tayar's words: the edition has no riders' app.
@@ -176,6 +188,7 @@ pub mod obs;
 #[cfg(test)]
 mod offline_b_tests;
 mod offline_pin;
+pub mod one_bill;
 #[cfg(test)]
 mod open_bill_tests;
 /// The order flow: paid, preparing, ready, handed over (rules: madar-flow).
@@ -183,6 +196,7 @@ pub mod order_flow;
 /// Order history reads — synced + still-queued orders for the shift.
 pub mod orders;
 /// A queued op the server refused, worded in the till's language (B-POS-6).
+mod outbox_shown;
 pub(crate) mod outbox_words;
 pub(crate) mod parity;
 #[cfg(test)]
@@ -213,6 +227,7 @@ pub mod reconfigure;
 /// Receipt → 1-bit raster bitmap (logo + Arabic via the embedded Cairo font),
 /// for the raster-only TSP143III. Mirrors the on-screen ReceiptPaper preview.
 pub mod refused_bill;
+mod refused_sale;
 pub mod render;
 /// Dashboard analytics reads — projected KPI DTOs for the management app.
 pub mod reports;
@@ -450,6 +465,9 @@ fn discard_is_money(op_type: &str, payload: &str) -> bool {
         "create_order",
         "refund_order",
         "cash_movement",
+        giveback::VOID_LINES,
+        giveback::REFUND_SPLIT,
+        giveback::PAY_OUT,
         "settle_open_ticket",
         "record_waste",
         "record_staff_drink",
@@ -489,8 +507,14 @@ fn discard_amount(op_type: &str, payload: &str) -> Option<i64> {
     let path: &[&str] = match op.as_str() {
         "create_order" | "settle_open_ticket" => &["request", "total_amount"],
         "refund_order" | "cash_movement" => &["request", "amount"],
+        // Queued beside the request; a relayed copy has it inside.
+        "void_order" => {
+            let inside = || v["request"]["amount"].as_i64();
+            return v["amount"].as_i64().or_else(inside);
+        }
         "open_till" | "open_shift" => &["request", "opening_cash"],
         "close_till" | "close_shift" => &["request", "closing_cash_declared"],
+        op if giveback::NEW_ACTS.contains(&op) => return giveback::handed_of(&v),
         _ => return None,
     };
     path.iter().try_fold(&v, |at, k| at.get(*k))?.as_i64()
@@ -526,6 +550,9 @@ pub struct MadarCore {
     /// The live session (`None` = signed out). Set by login / offline unlock /
     /// cold-start restore; cleared on logout.
     session: RwLock<Option<session::SessionState>>,
+    /// The bills charged without the server's answer, while their Charge is open
+    /// (`one_bill.rs`).
+    charged_anyway: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The host's secure-bytes vault for the session blob (Keychain/Keystore).
     /// Server-vs-device clock skew in SECONDS — SHARED with the `ApiClient`, which
     /// refreshes it from the `Date` header of EVERY response (not just the ping), so
@@ -763,6 +790,7 @@ impl MadarCore {
             locale,
             api,
             session: RwLock::new(None),
+            charged_anyway: Default::default(),
             clock_skew_secs,
             images,
             animations,
@@ -806,6 +834,14 @@ impl MadarCore {
         // whose cart is gone (see `heal_queue`). Local, idempotent, and before
         // anything reads the strip or a close preflight.
         core.heal_queue();
+        match core.store.told_at_start() {
+            Some((0, 0)) => {}
+            Some((done, left)) => core.push_diag(
+                if left == 0 { "info" } else { "warn" },
+                format!("acts the server already had: {done} put in place, {left} left"),
+            ),
+            None => core.push_diag("warn", "acts the server already had: not checked"),
+        }
         Ok(core)
     }
 
@@ -1191,6 +1227,14 @@ impl MadarCore {
     /// offline (or proves the server back) used to change this flag in silence,
     /// and the till's chrome kept the old answer until something else moved.
     /// A notification only; no sync behaviour depends on it.
+    /// The live stream tries again now instead of after its wait.
+    fn wake_stream(&self) {
+        let slot = self.realtime.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(stream) = slot.as_ref() {
+            stream.wake();
+        }
+    }
+
     fn set_online(&self, online: bool) {
         // The first connectivity check of a boot is an async call: the
         // outbox pump starts here if nothing started it yet.
@@ -1213,6 +1257,9 @@ impl MadarCore {
                 .store(0, std::sync::atomic::Ordering::Relaxed);
         }
         if flipped {
+            if online {
+                self.wake_stream();
+            }
             self.store.emit_changes([changes::SYNC]);
             // Back online: the backlog goes now (`pump.rs`). A pass that
             // flipped it itself goes round again on its own.
@@ -1445,12 +1492,20 @@ impl MadarCore {
             return Ok(report);
         }
 
+        self.retry_newer_acts(false)?;
+        // A bill whose sale is booked is not opened any more.
+        self.drop_sold_bills()?;
+
         // Flush the ENTIRE device backlog regardless of which teller is signed in:
         // /sync/replay attributes each op to its own EMBEDDED teller, so any teller
         // (or a device principal) drains everyone's queued work. The old
         // teller-scoped drain stranded a prior teller's ops on a shared till — the
         // "must be the same teller to sync" bug.
-        for item in self.store.due_for_sync(due_at, None)? {
+        let due = self.store.due_for_sync(due_at, None)?;
+        if !due.is_empty() {
+            self.hear_the_time().await;
+        }
+        for item in due {
             if hub_on && self.hub_sends(&item)
                 || self.hub_copy_of(&item).is_some_and(|(_, cut)| cut)
             {
@@ -1542,6 +1597,13 @@ impl MadarCore {
             match outcome {
                 // Applied server-side (or idempotently already-applied).
                 SendOutcome::Acked(server_id) => {
+                    // Money for a sale another payment made: it waits for a
+                    // person instead of leaving the queue in silence.
+                    self.hub_booked_after_all(&item, body.as_ref());
+                    if self.keep_second_payment(&item, body.as_ref())? {
+                        report.dead += 1;
+                        continue;
+                    }
                     // The ack and the server's answer land in ONE transaction:
                     // the op leaves the queue and its row becomes the server's
                     // version together, so an acked sale never disappears.
@@ -1610,6 +1672,8 @@ impl MadarCore {
                             format!("{}: {e}", item.op_type),
                         );
                     }
+                    self.remember_round(&item);
+                    self.say_landed(&item);
                     // A projected fire / sale: watch the feed for its ticket (review N10).
                     self.watch_ack(&item, sync_seq);
                     report.acked += 1;
@@ -1636,11 +1700,16 @@ impl MadarCore {
                 SendOutcome::Dead(err) => {
                     // Answered: it is not failing any more (`dead_unanswered`).
                     self.store.clear_failing(item.seq)?;
+                    self.payment_was_refused(&item);
                     self.store.mark_dead(item.seq, &said(&err))?;
                     report.dead += 1;
                     self.store
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} rejected: {err}", item.op_type));
+                    // Paid for as a sale: its food stays with the kitchen.
+                    if self.sold_already(&item, refusal.as_ref()) {
+                        continue;
+                    }
                     // The server refused it outright: its kitchen ticket will
                     // never exist, and every board that heard it over the LAN
                     // lets it go (sweep CORE-W2-6). Only a definitive refusal
@@ -1664,6 +1733,7 @@ impl MadarCore {
                 // gates falls back to a plain dead-letter.
                 SendOutcome::Refused(err) => {
                     self.store.clear_failing(item.seq)?;
+                    self.payment_was_refused(&item);
                     match till_review::capability_for_op(&item.op_type, &item.payload) {
                         Some(cap) => self.store.mark_dead_refused(item.seq, &said(&err), cap)?,
                         None => self.store.mark_dead(item.seq, &said(&err))?,
@@ -2244,13 +2314,15 @@ impl MadarCore {
                     .ok()
                     .flatten()
                     .and_then(|row| {
+                        let at = |v: &serde_json::Value| {
+                            let at = v.get("opened_at").and_then(|x| x.as_str());
+                            at.and_then(madar_time::wire::parse_rfc3339)
+                        };
                         // The local row, and the server's copy a queued op keeps beside it.
-                        [Some(&row.raw), row.srv_raw.as_ref()]
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|v| v.get("opened_at").and_then(|x| x.as_str()))
-                            .filter_map(madar_time::wire::parse_rfc3339)
-                            .max()
+                        let here = self
+                            .hub_till_opened(&cmd.till_id)
+                            .or_else(|| at(&row.raw));
+                        here.max(row.srv_raw.as_ref().and_then(at))
                     });
                 let closed = cmd
                     .request
@@ -2334,6 +2406,7 @@ impl MadarCore {
                     .map(|dt| dt > self.corrected_now() + madar_time::Duration::minutes(4))
                     .unwrap_or(false);
                 if !original_is_future
+                    && !self.hub_day_is_wrong(delta)
                     && self.crosses_branch_day(&original, &cmd.request.created_at)
                 {
                     cmd.request.created_at = original;
@@ -2352,25 +2425,23 @@ impl MadarCore {
                 // sale by its client key; once that sale's create has acked, its row
                 // knows the server id — which is what the server looks the void up by.
                 // (Before the ledger this dead-lettered with "order not found".)
-                if let Ok(Some(sid)) = self.store.with_conn(|c| {
-                    use rusqlite::OptionalExtension;
-                    Ok(c.query_row(
-                        "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL AND server_id<>okey",
-                        [&cmd.order_id],
-                        |r| r.get::<_, String>(0),
-                    )
-                    .optional()?)
-                }) {
+                if let Some(sid) = self.server_order_id(&cmd.order_id) {
                     cmd.order_id = sid;
                 }
                 rebase_dopt(&mut cmd.request.voided_at, delta);
-                (
-                    with_approval(
-                        serde_json::json!({ "op": "void_order", "teller_id": teller_id, "order_id": cmd.order_id, "request": cmd.request }),
-                        cmd.approval,
-                    ),
-                    Idem::Void,
-                )
+                let mut envelope = serde_json::json!({ "op": "void_order", "teller_id": teller_id, "order_id": cmd.order_id, "request": cmd.request });
+                if let Some(amount) = cmd.amount {
+                    envelope["request"]["amount"] = amount.into();
+                }
+                if let Some(id) = cmd.void_id {
+                    envelope["void_id"] = id.into();
+                    // The drawer the money was handed over from.
+                    let from = item.till_id.as_deref();
+                    if let Some(till) = from.and_then(|t| uuid::Uuid::parse_str(t).ok()) {
+                        envelope["till_id"] = till.to_string().into();
+                    }
+                }
+                (with_approval(envelope, cmd.approval), Idem::Void)
             }
             "create_customer" => {
                 let request: serde_json::Value = match serde_json::from_str(&item.payload) {
@@ -2419,20 +2490,7 @@ impl MadarCore {
                     .and_then(|v| v.as_str())
                     .unwrap_or_default()
                     .to_string();
-                let order_id = self
-                    .store
-                    .with_conn(|c| {
-                        use rusqlite::OptionalExtension;
-                        Ok(c.query_row(
-                            "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL",
-                            [&key],
-                            |r| r.get::<_, String>(0),
-                        )
-                        .optional()?)
-                    })
-                    .ok()
-                    .flatten()
-                    .unwrap_or(key);
+                let order_id = self.order_server_id(&key).unwrap_or(key);
                 (
                     // The attach is a plain overwrite server-side, so a re-flush is safe.
                     serde_json::json!({ "op": "attach_customer", "teller_id": teller_id, "order_id": order_id, "customer_id": cmd.get("customer_id") }),
@@ -2489,18 +2547,7 @@ impl MadarCore {
                 if cmd.request.order_id.flatten().is_none() {
                     if let Some(key) = cmd.request.order_key.flatten().map(|k| k.to_string()) {
                         let server_id = self
-                            .store
-                            .with_conn(|c| {
-                                use rusqlite::OptionalExtension;
-                                Ok(c.query_row(
-                                    "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL",
-                                    [&key],
-                                    |r| r.get::<_, String>(0),
-                                )
-                                .optional()?)
-                            })
-                            .ok()
-                            .flatten()
+                            .order_server_id(&key)
                             .and_then(|id| uuid::Uuid::parse_str(&id).ok());
                         // The row may have been re-keyed to the server's key
                         // when it folded; the bill's server ticket id IS the
@@ -2542,13 +2589,41 @@ impl MadarCore {
                 // that was not, so a refund stamped under a stale skew landed
                 // at the wrong time or was refused as from the future.
                 rebase_dopt(&mut cmd.request.issued_at, delta);
+                // Refunded here before the sale was sent, or before this till's
+                // own pull brought it: named as the server knows it.
+                let id = self.server_order_id(&cmd.request.order_id.to_string());
+                if let Some(id) = id.and_then(|id| uuid::Uuid::parse_str(&id).ok()) {
+                    cmd.request.order_id = id;
+                }
+                let mut request = serde_json::json!(cmd.request);
+                if let Some(named) = &cmd.named {
+                    let id = cmd.request.order_id.to_string();
+                    giveback::servers_lines(&self.store, &id, &mut request, named);
+                }
                 (
                     with_approval(
-                        serde_json::json!({ "op": "refund_order", "teller_id": teller_id, "request": cmd.request }),
+                        serde_json::json!({ "op": "refund_order", "teller_id": teller_id, "request": request }),
                         cmd.approval,
                     ),
                     Idem::Yes(&[]),
                 )
+            }
+            op @ (giveback::VOID_LINES | giveback::REFUND_SPLIT | giveback::PAY_OUT) => {
+                let device = item
+                    .device_id
+                    .clone()
+                    .unwrap_or_else(|| self.lan_device_id());
+                let envelope = giveback::envelope(
+                    &self.store,
+                    op,
+                    &item.payload,
+                    &teller_id,
+                    &device,
+                    |id| self.server_order_id(id),
+                    |at| time_compat::rebase_text(at, delta),
+                )
+                .map_err(SendOutcome::Dead)?;
+                (envelope, Idem::Yes(&[]))
             }
             "spot_report_view" => {
                 let mut cmd: cash_spot::SpotViewCommand = match serde_json::from_str(&item.payload)
@@ -2659,6 +2734,7 @@ impl MadarCore {
                 rebase_dopt(&mut cmd.request.settled_at, delta);
                 let original_is_future = in_servers_future(&original);
                 if !original_is_future
+                    && !self.hub_day_is_wrong(delta)
                     && self.crosses_branch_day(&original, &cmd.request.settled_at)
                 {
                     cmd.request.settled_at = original;
@@ -2972,10 +3048,11 @@ impl MadarCore {
                 )
             }
             "lan_mirror" => {
-                let envelope: serde_json::Value = match serde_json::from_str(&item.payload) {
+                let mut envelope: serde_json::Value = match serde_json::from_str(&item.payload) {
                     Ok(v) => v,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                giveback::servers_sale(&mut envelope, |id| self.server_order_id(id));
                 let idem = mirror_idem(&envelope);
                 (envelope, idem)
             }
@@ -3024,7 +3101,10 @@ impl MadarCore {
         }
         // The money of a settle by its own id, the same.
         // And what a refund gives back.
-        if matches!(item.op_type.as_str(), "settle_open_ticket" | "refund_order") {
+        if matches!(
+            item.op_type.as_str(),
+            "settle_open_ticket" | "refund_order" | giveback::REFUND_SPLIT
+        ) {
             if let Some(payment) = hub_run::payment_of(&item.payload) {
                 envelope["payment_id"] = payment.into();
             }
@@ -3151,6 +3231,9 @@ impl MadarCore {
         let customer_edit = customer_sync::is_edit(&item.op_type, &item.payload);
         if customer_edit && !self.server_takes(customer_sync::EDIT_OP) {
             return SendOutcome::Held("waits for the server to take customer edits".into());
+        }
+        if !self.learn_servers_lines(&item.op_type, &item.payload).await {
+            return SendOutcome::Offline;
         }
         let (mut envelope, idem) = match self.replay_envelope(item) {
             Ok(e) => e,
@@ -3397,6 +3480,12 @@ impl MadarCore {
                             };
                         }
                     }
+                    if raw
+                        .as_ref()
+                        .is_some_and(|(_, t)| giveback::from_before(&item.op_type, t))
+                    {
+                        self.wait_for_newer_server(&item.id);
+                    }
                     *refusal_out = raw;
                     classify_send(e, idem, code.as_deref())
                 }
@@ -3452,16 +3541,61 @@ impl MadarCore {
         }
     }
 
+    /// The server's id of the sale this till calls `okey`, once it knows one.
+    fn server_order_id(&self, okey: &str) -> Option<String> {
+        self.store
+            .with_conn(|c| {
+                use rusqlite::OptionalExtension;
+                let okey = ledger::sale_name(c, okey)?;
+                Ok(c.query_row(
+                    "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL AND server_id<>okey",
+                    [okey],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+    }
+
     /// Milliseconds to add to a queued timestamp to re-base it from the skew the
     /// device had at enqueue to the fresh skew we hold now (correct-at-sync),
     /// corrected for the wall clock having been CHANGED in between (see
-    /// [`rebase_delta`]).
+    /// [`rebase_in`]).
     fn rebase_delta_ms(&self, item: &store::OutboxItem) -> i64 {
         let now_skew_ms = self
             .clock_skew_secs
             .load(std::sync::atomic::Ordering::Relaxed)
             .saturating_mul(1000);
-        rebase_delta(now_skew_ms, item, now_ms(), dawam::boot_ms())
+        let one_boot = self.hub_same_boot(item);
+        rebase_in(now_skew_ms, item, now_ms(), dawam::boot_ms(), one_boot)
+    }
+
+    /// When this device opened `till`, as its open goes to the server: the row
+    /// shows what the clock said then. Only where the branch has a hub, or had
+    /// one, whose log goes on sending what was done under a wrong clock before
+    /// anything was answered.
+    fn hub_till_opened(&self, till: &str) -> Option<madar_time::OffsetDateTime> {
+        let had_one = || matches!(self.store.kv_get(hub_run::K_BRANCH), Ok(Some(_)));
+        if !self.hub_on() && !had_one() {
+            return None;
+        }
+        let rows = self.store.queued_after(0, i64::MAX).ok()?;
+        let open = rows
+            .iter()
+            .rev()
+            .find(|r| r.op_type == "open_till" && r.till_id.as_deref() == Some(till))?;
+        let mut at = self.translate_open_till(open).ok()?.request.opened_at;
+        rebase_dopt(&mut at, self.rebase_delta_ms(open));
+        time_compat::api_instant(&at??)
+    }
+
+    /// The day a queued sale carries is not the day it was: the clock was wrong
+    /// by most of one. Said only where the shop has a hub, whose tills tell each
+    /// other the time: a till whose battery was empty sells on the right day,
+    /// whatever its receipts say. Elsewhere the receipt's day stands.
+    fn hub_day_is_wrong(&self, delta_ms: i64) -> bool {
+        delta_ms.saturating_abs() > K_WRONG_DAY_MS && self.hub_on()
     }
 
     /// True if two timestamps fall on DIFFERENT branch-local calendar days — used
@@ -4081,6 +4215,8 @@ pub(crate) fn queued_ticket_view(
         added_after_payment: None,
         added_after_void: None,
         refused: None,
+        maybe_there: false,
+        already_paid: false,
     }
 }
 
@@ -4155,6 +4291,23 @@ const K_WALL_JUMP_NOISE_MS: i64 = 2_000;
 /// skew is known to the second; the server allows five minutes).
 const K_STAMP_SLACK_MS: i64 = 60_000;
 
+/// How long the queue waits for the server's time before its first row.
+const K_TIME_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A clock this far off carries the wrong day, not a sale rung near midnight.
+const K_WRONG_DAY_MS: i64 = 6 * 60 * 60 * 1000;
+
+/// [`rebase_in`] where nobody knows of a restart.
+#[cfg(test)]
+pub(crate) fn rebase_delta(
+    now_skew_ms: i64,
+    item: &store::OutboxItem,
+    wall_now: i64,
+    boot_now: i64,
+) -> i64 {
+    rebase_in(now_skew_ms, item, wall_now, boot_now, false)
+}
+
 /// The re-base for a queued op, sent when the wall clock reads `wall_now` and
 /// the boot clock `boot_now` under the fresh skew `now_skew_ms` (SYNC-U1).
 ///
@@ -4173,17 +4326,21 @@ const K_STAMP_SLACK_MS: i64 = 60_000;
 /// Whatever the clocks did, the op is never stamped more than
 /// [`K_STAMP_SLACK_MS`] after the moment it is sent: it happened before.
 /// Rows from older builds carry no clocks: the skew part and that cap only.
-pub(crate) fn rebase_delta(
+///
+/// `one_boot`: the device was not restarted since `item` was queued, so a move
+/// of the clock is one, however far it went.
+fn rebase_in(
     now_skew_ms: i64,
     item: &store::OutboxItem,
     wall_now: i64,
     boot_now: i64,
+    one_boot: bool,
 ) -> i64 {
     let skew = match item.clock_offset_ms {
         Some(then) => now_skew_ms.saturating_sub(then),
         None => 0,
     };
-    let mut delta = skew.saturating_add(wall_jump_ms(item, wall_now, boot_now));
+    let mut delta = skew.saturating_add(wall_jump_ms(item, wall_now, boot_now, one_boot));
     let stamped = time_compat::api_instant(&item.event_at).map(|t| t.unix_millis());
     if let Some(at) = stamped {
         let sent = wall_now.saturating_add(now_skew_ms);
@@ -4196,7 +4353,7 @@ pub(crate) fn rebase_delta(
 
 /// How far the wall clock was moved between `item`'s enqueue and now, when
 /// that can be told from a reboot (see [`rebase_delta`]); 0 otherwise.
-fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64) -> i64 {
+fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64, one_boot: bool) -> i64 {
     let (Some(wall_then), Some(boot_then)) = (item.enq_wall_ms, item.enq_boot_ms) else {
         return 0;
     };
@@ -4208,7 +4365,7 @@ fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64) -> i64 {
         .saturating_sub(wall_then.saturating_sub(boot_then));
     if jump.abs() < K_WALL_JUMP_NOISE_MS {
         0
-    } else if jump < 0 || jump < boot_then {
+    } else if jump < 0 || one_boot || jump < boot_then {
         jump
     } else {
         0
@@ -4975,6 +5132,22 @@ impl LanBridge {
                     lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
             }
+            // A bill refused here got in from another till.
+            refused_bill::LANDED => {
+                if let Some(core) = self.core.upgrade() {
+                    let _ = core.hear_landed(&e.data);
+                }
+            }
+            // A refused bill was thrown away on the till that kept it.
+            refused_bill::REFUSED_GONE => {
+                if let Some(core) = self.core.upgrade() {
+                    let _ = core.hear_refused_gone(&e.data);
+                }
+            }
+            // Rounds the server refused were charged for on another till.
+            refused_sale::ROUNDS_CHARGED => {
+                refused_sale::hear_rounds_charged(&self.store, &e.data);
+            }
             // The server refused a void: the food is still to be made.
             "kitchen.restored" => {
                 if let Some(id) = e.key.strip_prefix(RESTORE_KEY) {
@@ -5699,6 +5872,10 @@ fn lan_kds_note_tap(store: &store::Store, branch: &str, line: &str) {
 /// op but a kitchen tap is distinct (its own idempotency key), and the first
 /// copy is kept.
 fn mirror_handle<'a>(env: &'a serde_json::Value, op: &'a str) -> &'a str {
+    // Two tills' voids of one sale are two acts: a copy of each is kept.
+    if let (Some(void), "void_order") = (env.get("void_id").and_then(|v| v.as_str()), op) {
+        return void;
+    }
     env.get("request")
         .and_then(|r| {
             r.get("idempotency_key")
@@ -5753,6 +5930,11 @@ fn called_off_by(store: &store::Store, branch: &str, envelope: &str) -> Vec<Stri
         Some("void_order") => (s(&env, "order_id"), None),
         Some("void_open_ticket") => (s(&env, "ticket_id"), None),
         Some("void_ticket_line") => (None, s(&env, "item_id")),
+        // Only a sale with nothing left on it: what is off one with items left
+        // is the server's to say.
+        Some(giveback::VOID_LINES) if env["request"]["whole"] == true => {
+            (s(&env, "order_id"), None)
+        }
         _ => return Vec::new(),
     };
     // A sale is also known by the key it was rung under, which names its ticket.
@@ -5977,6 +6159,9 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
         .or_else(|| str_of(&env, "branch_id").or_else(|| str_of(&request, "branch_id")))
         .unwrap_or_default();
     let _ = store.with_tx_touch(|tx, touched| {
+        if refused_sale::paid_for_already(tx, op, &env)? {
+            return Ok(());
+        }
         match op {
             "create_order" => {
                 let Ok(cmd) = serde_json::from_value::<checkout::CheckoutCommand>(serde_json::json!({ "request": request })) else {
@@ -6045,6 +6230,16 @@ fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option
                 backup.entity_id = Some(key);
                 backup.till_id = str_of(&request, "till_id");
                 ledger::local::commit_refund(tx, &backup, &row)?;
+            }
+            op if giveback::NEW_ACTS.contains(&op) => {
+                let heard =
+                    giveback::heard(tx, &env, &teller_name, &event_at, &methods, payout_item_name)?;
+                let Some((rows, till)) = heard else { return enqueue_plain(tx, &backup) };
+                let held = giveback::held_by(handle, &rows);
+                backup.entity_type = held.as_ref().map(|(ty, _)| ty.clone());
+                backup.entity_id = held.map(|(_, key)| key);
+                backup.till_id = Some(till);
+                ledger::local::commit_act(tx, &backup, &rows)?;
             }
             "cash_movement" => {
                 let Some(key) = str_of(&request, "client_ref") else { return enqueue_plain(tx, &backup) };
@@ -6204,8 +6399,9 @@ impl MadarCore {
         let event = match item.op_type.as_str() {
             "create_order" => "order.created",
             "void_order" => "order.voided",
-            "refund_order" => "order.refunded",
-            "cash_movement" => "till.cash_movement",
+            giveback::VOID_LINES => "order.voided",
+            "refund_order" | giveback::REFUND_SPLIT => "order.refunded",
+            "cash_movement" | giveback::PAY_OUT => "till.cash_movement",
             "settle_open_ticket" => "ticket.settled",
             "void_ticket" => "ticket.voided",
             "void_ticket_line" => "ticket.line_voided",
@@ -6334,8 +6530,9 @@ impl MadarCore {
                 "void_ticket_line" => ("tickets", "ticket.line_voided"),
                 "create_order" => ("orders", "order.created"),
                 "void_order" => ("orders", "order.voided"),
-                "refund_order" => ("orders", "order.refunded"),
-                "cash_movement" => ("orders", "till.cash_movement"),
+                giveback::VOID_LINES => ("orders", "order.voided"),
+                "refund_order" | giveback::REFUND_SPLIT => ("orders", "order.refunded"),
+                "cash_movement" | giveback::PAY_OUT => ("orders", "till.cash_movement"),
                 "record_staff_drink" => ("orders", "staff_drink.recorded"),
                 order_flow::OP => ("orders", order_flow::EVENT),
                 "create_customer" => ("customers", "customer.created"),
@@ -7498,6 +7695,8 @@ impl MadarCore {
                 order: tr("receipt.order"),
                 reference: tr("receipt.ref"),
                 voided: tr("receipt.voided"),
+                voided_items: tr("history.voided_items"),
+                total_left: tr("receipt.total_left"),
                 delivery: tr("receipt.delivery"),
                 channel_in_mall: tr("delivery.in_mall"),
                 channel_outside: tr("delivery.outside"),
@@ -7589,6 +7788,10 @@ impl MadarCore {
             o.payment_label = self.payment_method_label(std::mem::take(&mut o.payment_label));
         }
         for l in &mut report.payment_lines {
+            l.method = self.payment_method_label(std::mem::take(&mut l.method));
+        }
+        let went = report.cash_movements.iter_mut().flat_map(|m| &mut m.legs);
+        for l in went.chain(&mut report.payouts_other) {
             l.method = self.payment_method_label(std::mem::take(&mut l.method));
         }
         // `report.printed_at` came from whenever this report was fetched or
@@ -9138,9 +9341,9 @@ impl MadarCore {
                 cart::swap_tables(&self.store, &table_a, &table_b)
             })?;
         }
-        // The bills follow their parties ([`Self::overlay_bills`]) for as long as
+        // The bills follow their parties ([`Self::lay_over`]) for as long as
         // the move is on its way.
-        let open_bills = self.overlay_bills(&self.bill_source())?;
+        let open_bills = self.bills_now()?.1;
         // Who sat at a table when this was asked: a move sent late moves them,
         // never the party that has the table by then.
         let on = |table: &str, occupied: bool| {
@@ -9234,7 +9437,7 @@ impl MadarCore {
             .ok()
             .and_then(|ts| ts.into_iter().find(|t| t.id == table_id))
             .is_some_and(|t| t.status == "seated");
-        let bill = self.overlay_bills(&self.bill_source()).is_ok_and(|bills| {
+        let bill = self.bills_now().is_ok_and(|(_, bills)| {
             bills
                 .iter()
                 .any(|t| t.table_id.as_deref() == Some(table_id))
@@ -9706,12 +9909,13 @@ impl MadarCore {
         Option<madar_api::models::OpenTicketView>,
         tickets::TicketView,
     )> {
-        let source = self.bill_source();
+        let (source, bills) = match self.bills_now() {
+            Ok((rows, bills)) => (rows, Some(bills)),
+            Err(_) => (self.bill_source(), None),
+        };
         let landed = self.server_ticket_id(ticket_id);
         let raw = source.iter().find(|v| v.id.to_string() == landed).cloned();
-        let view = self
-            .overlay_bills(&source)
-            .ok()
+        let view = bills
             .and_then(|bills| {
                 bills
                     .into_iter()
@@ -9924,6 +10128,10 @@ pub struct OutboxItemView {
     /// way — the section must not show it as merely "waiting", because nothing
     /// will move it until the root is retried or discarded.
     pub blocked: bool,
+    /// The money it is about, as it was sent: below zero for cash going out.
+    pub amount_minor: Option<i64>,
+    /// What it is about: its sale's number, its items, its note.
+    pub about: Option<String>,
 }
 
 // ── sync center (outbox visibility + retry/discard) ──────────────────────────
@@ -9938,125 +10146,71 @@ impl MadarCore {
             .into_iter()
             .map(|(id, _)| id)
             .collect();
+        let locale = self.current_locale();
         Ok(self
             .store
             .list_active()?
             .into_iter()
-            .map(|i| OutboxItemView {
-                blocked: blocked.contains(&i.id),
-                id: i.id,
-                op_type: i.op_type,
-                status: i.status,
-                attempts: i.attempts,
-                last_error: i.last_error,
-                event_at: i.event_at,
+            .map(|i| {
+                let (amount_minor, about) = self.outbox_about(&locale, &i);
+                OutboxItemView {
+                    blocked: blocked.contains(&i.id),
+                    id: i.id,
+                    op_type: i.op_type,
+                    status: i.status,
+                    attempts: i.attempts,
+                    last_error: i.last_error.map(|e| outbox_shown::refusal_now(&locale, &e)),
+                    event_at: i.event_at,
+                    amount_minor,
+                    about,
+                }
             })
             .collect())
     }
 
-    /// The owner's record of a discarded dead money op (`record_discard`).
-    fn discard_record(
-        &self,
-        dead: &store::OutboxItem,
-        approval: Option<&approvals::ApprovalView>,
-    ) -> Result<store::NewOutboxOp, CoreError> {
-        let branch_id = self
-            .current_session()
-            .and_then(|s| s.branch_id)
-            .or_else(|| device::load(&self.store).branch_id)
-            .unwrap_or_default();
-        // What it was, as it would have been sent (capped: this is a notice,
-        // not a second copy of the sale).
-        let envelope = match self.replay_envelope(dead) {
-            Ok((env, _)) if env.to_string().len() <= 8 * 1024 => env,
-            Ok(_) => serde_json::json!({ "truncated": true, "op_type": dead.op_type }),
-            Err(_) => serde_json::Value::Null,
+    /// The money a queued op is about, and what it is about in words.
+    fn outbox_about(&self, locale: &str, i: &store::OutboxItem) -> (Option<i64>, Option<String>) {
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(&i.payload) else {
+            return (None, None);
         };
-        let id = uuid::Uuid::new_v4().to_string();
-        let subject = dead
-            .entity_type
-            .as_deref()
-            .filter(|t| *t == ledger::T_ORDER)
-            .and(dead.server_id.clone().or_else(|| dead.entity_id.clone()))
-            .filter(|s| uuid::Uuid::parse_str(s).is_ok());
-        let cmd = serde_json::json!({
-            "branch_id": branch_id,
-            "approval": approval.map(approvals::approval_wire),
-            "request": {
-                "id": id,
-                "op_type": dead.op_type,
-                "capability": till_review::capability_for_op(&dead.op_type, &dead.payload),
-                "amount_minor": discard_amount(&dead.op_type, &dead.payload),
-                "last_error": dead.last_error,
-                "envelope": envelope,
-                "till_id": dead.till_id.clone().filter(|t| uuid::Uuid::parse_str(t).is_ok()),
-                "subject_id": subject,
-                "discarded_at": self.corrected_now().rfc3339(),
-            }
+        let op = discard_op_of(&i.op_type, &i.payload);
+        let amount = match op.as_str() {
+            // Cash out is below zero, whichever act took it.
+            giveback::PAY_OUT => discard_amount(&i.op_type, &i.payload).map(|minor| -minor),
+            _ => discard_amount(&i.op_type, &i.payload),
+        };
+        let sale = match op.as_str() {
+            "create_order" | "settle_open_ticket" => i.entity_id.as_deref(),
+            _ => ledger::s(&payload, "order_id")
+                .or_else(|| ledger::s(&payload["request"], "order_id")),
+        };
+        let number = sale.and_then(|id| ledger::views::number_of(&self.store, id).ok().flatten());
+        // A payment that made no sale here is of a bill.
+        let number = number.map(|n| format!("#{n}")).or_else(|| {
+            let bill = self.hub_ticket_row(ledger::s(&payload, "ticket_id")?)?;
+            ledger::s(&bill, "ticket_ref").map(str::to_string)
         });
-        let (user_id, clock_offset_ms) = self.outbox_meta();
-        Ok(store::NewOutboxOp {
-            id: id.clone(),
-            op_type: "record_discard".into(),
-            idempotency_key: id,
-            payload: cmd.to_string(),
-            event_at: self.corrected_now().rfc3339(),
-            user_id,
-            clock_offset_ms,
-            device_id: Some(self.lan_device_id()),
-            ..Default::default()
-        })
+        let catalog = self.catalog().ok();
+        let name_of = |id: &str| {
+            let items = &catalog.as_ref()?.items;
+            items.iter().find(|m| m.id == id).map(|m| m.name.clone())
+        };
+        let way_of = |name: &str| self.payment_method_label(name.into());
+        let about = outbox_shown::about(locale, &payload, number.as_deref(), name_of, way_of);
+        (amount, about)
     }
 
-    /// Allowed / needs a manager / refused: may the signed-in person throw
-    /// away the dead op `id`? A refused sale, refund or cash record is money
-    /// the server never booked, so throwing it away is a manager's act
-    /// (`approvals.review`, CORE-W2-3); anything else is not gated.
-    pub fn decide_discard(&self, id: String) -> approvals::ActDecisionView {
-        let money = self
-            .store
-            .list_active()
-            .ok()
-            .and_then(|items| items.into_iter().find(|i| i.id == id && i.status == "dead"))
-            .is_some_and(|i| discard_is_money(&i.op_type, &i.payload));
-        if !money {
-            return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
-        }
-        match self.decide_act(DISCARD_CAP.to_string(), None, None, None) {
-            d if d.outcome == "allow" => d,
-            // Not askable in the spec, but a manager's PIN is exactly what
-            // this needs: the sheet asks for one either way.
-            _ => approvals::ActDecisionView {
-                outcome: "needs_approval".into(),
-                reason: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
-            },
-        }
-    }
-
-    /// A manager approves throwing away a dead money op with their PIN.
-    pub fn approve_discard(
-        &self,
-        approver_pin: String,
-    ) -> Result<approvals::ApprovalView, CoreError> {
-        self.approve_act(approver_pin, DISCARD_CAP.to_string(), None, None, None)
-    }
-
-    /// Discard a single DEAD command (the teller gives up on it). Returns true
-    /// if a dead command with that id was removed.
-    ///
-    /// A dead MONEY op (a sale, a settle, a refund, a cash movement, a till's
-    /// open or close, a waste, a staff drink, points, a drawer opening) is
-    /// money the server never booked: it needs `approvals.review` or a
-    /// manager's approval for it, and the discard is reported to the owner (a
-    /// `record_discard` op queued in the same transaction: what, the amount,
-    /// who, whose approval). It used to vanish with no gate and no trace
-    /// (sweep 2026-12-11, CORE-W2-3).
-    pub fn discard_outbox_item(
+    /// [`Self::discard_outbox_item`], with what the owner reads as its reason
+    /// (`said`) and the pay-in that keeps its money in the drawer (`kept`): all
+    /// of it is written, or nothing.
+    pub(crate) fn discard_with(
         &self,
         id: String,
         approval: Option<approvals::ApprovalView>,
+        said: Option<String>,
+        kept: Option<(store::NewOutboxOp, serde_json::Value)>,
     ) -> Result<bool, CoreError> {
-        let Some(dead) = self
+        let Some(mut dead) = self
             .store
             .list_active()?
             .into_iter()
@@ -10064,26 +10218,18 @@ impl MadarCore {
         else {
             return Ok(false);
         };
+        if said.is_some() {
+            dead.last_error = said;
+        }
         let (with_it, paid) = self.goes_with_the_bill(&dead)?;
-        let money = paid || discard_is_money(&dead.op_type, &dead.payload);
+        let money = paid || self.is_money(&dead);
         // Throwing away the owner's notice of a discard (it could not be
         // delivered) queues no notice of THAT: one would die the same way and
         // the list would never empty (review round 1, N6). It is still a
         // manager's act.
         let is_notice = discard_op_of(&dead.op_type, &dead.payload) == "record_discard";
         let record = if money {
-            let held = self
-                .decide_act(DISCARD_CAP.to_string(), None, None, None)
-                .outcome
-                == "allow";
-            let approved = approval.as_ref().filter(|a| a.capability == DISCARD_CAP);
-            if !held && approved.is_none() {
-                // Coded, so the host shows these words, not "not allowed".
-                return Err(CoreError::Forbidden {
-                    resource: "DISCARD_NEEDS_MANAGER".into(),
-                    action: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
-                });
-            }
+            let approved = self.may_discard(&dead.id, approval.as_ref())?;
             (!is_notice)
                 .then(|| self.discard_record(&dead, approved))
                 .transpose()?
@@ -10093,6 +10239,7 @@ impl MadarCore {
         // The op and the row it held go together: a rejected sale that never
         // reached the server leaves the till, a rejected void puts the sale back
         // as the server has it (offline plan B §5 "Dead letters").
+        let never = self.hub_never(&dead);
         let removed = self.store.with_tx_touch(|tx, touched| {
             use rusqlite::OptionalExtension;
             let op: Option<(String, Option<String>, Option<String>, String)> = tx
@@ -10104,11 +10251,18 @@ impl MadarCore {
                 .optional()?;
             let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
             tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
+            if let Some((key, never)) = &never {
+                lan_sync::kv_set(tx, key, never)?;
+            }
             refused_bill::drop_rows(tx, with_it.iter().map(|i| &i.id))?;
             // The owner's record goes with it, in the same transaction.
             if let Some(rec) = &record {
                 store::enqueue_on(tx, rec)?;
                 touched.extend(changes::tables_for_op("record_discard"));
+            }
+            if let Some((op, row)) = &kept {
+                ledger::local::commit_cash(tx, op, row)?;
+                touched.extend(changes::tables_for_op("cash_movement"));
             }
             if let (Some(ty), Some(key)) = (ty, key) {
                 if ledger::is_ledger_type(&ty) {
@@ -10138,13 +10292,24 @@ impl MadarCore {
                     touched.push(changes::CUSTOMERS);
                 }
             }
+            let moves_gone = match op_type.as_str() {
+                "void_order" => ledger::local::void_moves_gone(tx, &payload)?,
+                "settle_open_ticket" => ledger::local::extra_cash_gone(tx, &payload)?,
+                _ => false,
+            };
+            if moves_gone {
+                touched.extend(changes::tables_for_op("cash_movement"));
+            }
             touched.extend(changes::tables_for_op(&op_type));
             Ok(true)
         })?;
-        if let (true, Some(rec)) = (removed, &record) {
-            self.send_in_background(vec![rec.id.clone()]);
-        }
         if removed {
+            self.hub_tell_never();
+            let of = [record.as_ref(), kept.as_ref().map(|k| &k.0)];
+            let ids = of.into_iter().flatten().map(|o| o.id.clone());
+            self.send_in_background(ids.collect());
+            self.forget_second_payment(&dead.id);
+            self.say_refused_gone(&dead);
             self.retract_kitchen_projection(&dead);
             for i in &with_it {
                 self.retract_kitchen_projection(i);
@@ -10154,6 +10319,209 @@ impl MadarCore {
             self.restore_to_kitchen(&dead);
         }
         Ok(removed)
+    }
+
+    /// Whether throwing `dead` away is a manager's act the owner hears of. What
+    /// the server keeps always is, a void too: it may still book it.
+    fn is_money(&self, dead: &store::OutboxItem) -> bool {
+        discard_is_money(&dead.op_type, &dead.payload)
+            || self.owner_has(&dead.id).unwrap_or(true)
+            || dead.op_type == "void_order" && self.hub_log_has(dead)
+            || self.voids_money(dead)
+    }
+
+    /// `dead` voids all of a paid sale: the guest may have the money already. Not
+    /// when there is none in it, nor while the sale itself never left this till.
+    fn voids_money(&self, dead: &store::OutboxItem) -> bool {
+        if discard_op_of(&dead.op_type, &dead.payload) != "void_order" {
+            return false;
+        }
+        let unsent = self.voided_sale(dead).map(|sale| self.sale_unsent(&sale));
+        self.thrown_amount(dead) != Some(0) && !matches!(unsent, Some(Ok(Some(_))))
+    }
+
+    /// The sale a void is of, by the key its row has here.
+    fn voided_sale(&self, dead: &store::OutboxItem) -> Option<String> {
+        let payload: serde_json::Value = serde_json::from_str(&dead.payload).ok()?;
+        ledger::s(&payload, "order_id").map(|id| self.sale_key(id))
+    }
+
+    /// [`discard_amount`]; a void that names none (queued by 0.32.0) is of all
+    /// the sale's money.
+    fn thrown_amount(&self, dead: &store::OutboxItem) -> Option<i64> {
+        discard_amount(&dead.op_type, &dead.payload).or_else(|| {
+            let void = discard_op_of(&dead.op_type, &dead.payload) == "void_order";
+            let sale = void.then(|| self.voided_sale(dead)).flatten()?;
+            self.whole_void_amount(&sale).ok().flatten()
+        })
+    }
+
+    /// Whoever is signed in may throw away the money of row `id`, or `approval` is
+    /// a manager's word for it: that one, when it is for this.
+    pub(crate) fn may_discard<'a>(
+        &self,
+        id: &str,
+        approval: Option<&'a approvals::ApprovalView>,
+    ) -> Result<Option<&'a approvals::ApprovalView>, CoreError> {
+        let caps = self.discard_caps(id);
+        let approved = approval.filter(|a| caps.contains(&a.capability.as_str()));
+        if approved.is_none() && !self.holds_any(caps) {
+            // Coded, so the host shows these words, not "not allowed".
+            return Err(CoreError::Forbidden {
+                resource: "DISCARD_NEEDS_MANAGER".into(),
+                action: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
+            });
+        }
+        Ok(approved)
+    }
+
+    /// The id of the record that says `dead` was thrown away. Known before it
+    /// is written, so that a manager's PIN can be asked for this very act. By
+    /// the row's place in the queue too: a payment may be refused and thrown
+    /// away, taken again under the same name, and thrown away once more.
+    fn discard_record_id(&self, dead: &store::OutboxItem) -> String {
+        let of = format!("discard:{}:{}:{}", self.lan_device_id(), dead.seq, dead.id);
+        uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, of.as_bytes()).to_string()
+    }
+
+    /// The act a PIN for throwing away row `id` is asked for: the server looks
+    /// at no PIN for this right unless it is told what for, and an owner this
+    /// till has never seen would be a stranger here.
+    pub(crate) fn discard_act(&self, id: &str) -> Result<Option<String>, CoreError> {
+        let rows = self.store.list_active()?;
+        let dead = rows.iter().find(|i| i.id == id && i.status == "dead");
+        Ok(dead.map(|d| format!("discard:{}", self.discard_record_id(d))))
+    }
+
+    /// The owner's record of a discarded dead money op (`record_discard`).
+    pub(crate) fn discard_record(
+        &self,
+        dead: &store::OutboxItem,
+        approval: Option<&approvals::ApprovalView>,
+    ) -> Result<store::NewOutboxOp, CoreError> {
+        let branch_id = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .or_else(|| device::load(&self.store).branch_id)
+            .unwrap_or_default();
+        // What it was, as it would have been sent (capped: this is a notice,
+        // not a second copy of the sale).
+        let envelope = match self.replay_envelope(dead) {
+            Ok((env, _)) if env.to_string().len() <= 8 * 1024 => env,
+            Ok(_) => serde_json::json!({ "truncated": true, "op_type": dead.op_type }),
+            Err(_) => serde_json::Value::Null,
+        };
+        let id = self.discard_record_id(dead);
+        // Kept by the server for the owner: it must not book it by itself now.
+        let hub_ops = self.kept_names(dead)?;
+        let subject = dead
+            .entity_type
+            .as_deref()
+            .filter(|t| *t == ledger::T_ORDER)
+            .and(dead.server_id.clone().or_else(|| dead.entity_id.clone()))
+            .filter(|s| uuid::Uuid::parse_str(s).is_ok());
+        let mut cmd = serde_json::json!({
+            "branch_id": branch_id,
+            "approval": approval.map(approvals::approval_wire),
+            "request": {
+                "id": id,
+                "op_type": dead.op_type,
+                "capability": till_review::capability_for_op(&dead.op_type, &dead.payload),
+                "amount_minor": self.thrown_amount(dead),
+                "last_error": dead.last_error,
+                "envelope": envelope,
+                "till_id": dead.till_id.clone().filter(|t| uuid::Uuid::parse_str(t).is_ok()),
+                "subject_id": subject,
+                "discarded_at": self.corrected_now().rfc3339(),
+            }
+        });
+        if !hub_ops.is_empty() {
+            cmd["request"]["hub_ops"] = serde_json::json!(hub_ops);
+        }
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        Ok(store::NewOutboxOp {
+            id: id.clone(),
+            op_type: "record_discard".into(),
+            idempotency_key: id,
+            payload: cmd.to_string(),
+            event_at: self.corrected_now().rfc3339(),
+            user_id,
+            clock_offset_ms,
+            device_id: Some(self.lan_device_id()),
+            ..Default::default()
+        })
+    }
+
+    /// Allowed / needs a manager / refused: may the signed-in person throw
+    /// away the dead op `id`? A refused sale, refund or cash record is money
+    /// the server never booked, so throwing it away is a manager's act
+    /// (`approvals.review`, CORE-W2-3); anything else is not gated.
+    pub fn decide_discard(&self, id: String) -> approvals::ActDecisionView {
+        let money = self
+            .store
+            .list_active()
+            .ok()
+            .and_then(|items| items.into_iter().find(|i| i.id == id && i.status == "dead"))
+            .is_some_and(|i| self.is_money(&i));
+        if !money {
+            return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
+        }
+        if self.holds_any(self.discard_caps(&id)) {
+            return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
+        }
+        // Not askable in the spec, but a manager's PIN is exactly what this
+        // needs: the sheet asks for one either way.
+        approvals::ActDecisionView {
+            outcome: "needs_approval".into(),
+            reason: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
+        }
+    }
+
+    /// Does whoever is signed in hold one of these rights?
+    pub(crate) fn holds_any(&self, caps: &[&str]) -> bool {
+        caps.iter()
+            .any(|c| self.decide_act(c.to_string(), None, None, None).outcome == "allow")
+    }
+
+    /// A manager approves throwing away the dead money op `id` with their PIN.
+    pub fn approve_discard(
+        &self,
+        id: String,
+        approver_pin: String,
+    ) -> Result<approvals::ApprovalView, CoreError> {
+        let act = self.discard_act(&id)?;
+        let mut said = Err(CoreError::Validation {
+            field: "capability".into(),
+            detail: "unknown capability".into(),
+        });
+        let caps = self.discard_caps(&id).iter();
+        for cap in caps.filter_map(|c| madar_authz::Cap::from_key(c)) {
+            let ask = approvals::request(cap, None, None, None);
+            said = self.approve_request_on(approver_pin.clone(), &ask, None, act.clone());
+            // The right PIN of somebody without this right: the next one.
+            if !matches!(said, Err(CoreError::Forbidden { .. })) {
+                break;
+            }
+        }
+        said
+    }
+
+    /// Discard a single DEAD command (the teller gives up on it). Returns true
+    /// if a dead command with that id was removed.
+    ///
+    /// A dead MONEY op (a sale, a settle, a refund, a cash movement, a till's
+    /// open or close, a waste, a staff drink, points, a drawer opening) is
+    /// money the server never booked: it needs `approvals.review` or a
+    /// manager's approval for it, and the discard is reported to the owner (a
+    /// `record_discard` op queued in the same transaction: what, the amount,
+    /// who, whose approval). It used to vanish with no gate and no trace
+    /// (sweep 2026-12-11, CORE-W2-3).
+    pub fn discard_outbox_item(
+        &self,
+        id: String,
+        approval: Option<approvals::ApprovalView>,
+    ) -> Result<bool, CoreError> {
+        self.discard_with(id, approval, None, None)
     }
 
     /// A counter sale reaches the kitchen screens over the LAN at once (sweep
@@ -10368,7 +10736,7 @@ impl MadarCore {
     pub(crate) fn restore_to_kitchen(&self, item: &store::OutboxItem) {
         if !matches!(
             item.op_type.as_str(),
-            "void_order" | "void_ticket" | "void_ticket_line"
+            "void_order" | "void_ticket" | "void_ticket_line" | giveback::VOID_LINES
         ) {
             return;
         }
@@ -12263,7 +12631,8 @@ impl MadarCore {
                 touched.extend(changes::tables_for_op(ledger::staff_drinks::T_STAFF_DRINK));
             }
             Ok(())
-        })?;
+        })
+        .map_err(|e| self.act_in_words(e))?;
         // The sale is committed locally and its cart is spent: from here on
         // nothing reports the charge as failed. A held order it was resumed
         // from is completed HERE, with the sale, not only by the host's
@@ -12335,6 +12704,8 @@ impl MadarCore {
         // An explicit sync clears the offline (no-count) backoff so a backlog built
         // during an outage flushes NOW, not after the ~15s network-retry window.
         let _ = self.store.clear_network_backoff();
+        let _ = self.retry_newer_acts(true);
+        self.wake_stream();
         let drained = self.drain_outbox().await;
         // Before the branch's first full snapshot the floor still comes from its
         // own endpoints; after it, the pull that follows this push carries it.
@@ -12437,7 +12808,7 @@ impl MadarCore {
     /// Best-effort — offline just leaves them pending again.
     pub async fn retry_outbox(&self) -> Result<(), CoreError> {
         self.unpark_if_token_accepted().await;
-        self.store.requeue_dead()?;
+        self.retry_dead(None)?;
         self.drain_outbox().await
     }
 
@@ -12509,6 +12880,22 @@ impl MadarCore {
                 true
             }
             Err(_) => false,
+        }
+    }
+
+    /// Nobody has said the time since this app started: the first row of the queue
+    /// would go with the device's own, and one ahead of the server's is refused
+    /// and holds every row after it. Asked once in a pass, and not for long: with
+    /// no answer the rows go all the same, and their answers say the time too.
+    async fn hear_the_time(&self) {
+        if self.api.clock_is_sure() {
+            return;
+        }
+        let said = tokio::time::timeout(K_TIME_WAIT, self.api.ping()).await;
+        if let Ok(Ok(Some(skew))) = said {
+            self.clock_skew_secs
+                .store(skew, std::sync::atomic::Ordering::Relaxed);
+            let _ = self.store.kv_put("clock_skew_secs", &skew.to_string());
         }
     }
 
@@ -13010,17 +13397,41 @@ impl MadarCore {
         if let Some(full) = ledger::views::order_full(&self.store, order_id)? {
             let mut r = orders::order_to_receipt_with(&full, &locale, &names);
             r.staff_notice = old_server;
+            self.add_voided(&mut r, order_id).await;
             self.name_payments(&mut r);
             return Ok(r);
         }
-        if let Some(receipt) = ledger::local::queued_receipt(&self.store, order_id)? {
+        if let Some(mut receipt) = ledger::local::queued_receipt(&self.store, order_id)? {
+            self.add_voided(&mut receipt, order_id).await;
+            if let Some(v) = &mut receipt.voided {
+                self.name_ways(v);
+            }
             return Ok(receipt);
         }
         let o = self.order_full_for(order_id).await?;
         let mut r = orders::order_to_receipt_with(&o, &locale, &names);
         r.staff_notice = old_server;
+        self.add_voided(&mut r, order_id).await;
         self.name_payments(&mut r);
         Ok(r)
+    }
+
+    /// Items voided on the paid sale, under its total. What cannot be read is
+    /// left out: a receipt is never held up by it.
+    async fn add_voided(&self, r: &mut checkout::ReceiptView, order_id: &str) {
+        let Ok(back) = self.list_order_refunds(order_id.to_string()).await else {
+            return;
+        };
+        r.voided = checkout::ReceiptVoidedView::of(&back.refunds, r.total_minor);
+        r.is_voided |= r.voided.as_ref().is_some_and(|v| v.total_left_minor <= 0)
+            && back.refunds.iter().all(|x| x.kind == "void")
+            && self.nothing_left_on(order_id).await;
+    }
+
+    fn name_ways(&self, v: &mut checkout::ReceiptVoidedView) {
+        for w in &mut v.ways {
+            w.label = self.payment_method_label(std::mem::take(&mut w.label));
+        }
     }
 
     /// A server's order names its payments by code (`card`); the first receipt
@@ -13029,6 +13440,9 @@ impl MadarCore {
         r.payment_label = self.payment_method_label(std::mem::take(&mut r.payment_label));
         for p in &mut r.payments {
             p.label = self.payment_method_label(std::mem::take(&mut p.label));
+        }
+        if let Some(v) = &mut r.voided {
+            self.name_ways(v);
         }
         r.payment_hint = r.payment_hint.take().map(|h| self.payment_method_label(h));
     }
@@ -13105,6 +13519,17 @@ impl MadarCore {
             timefmt::remember_payload_tz(&self.store, &o.timezone);
         }
         let mut orders: Vec<_> = resp.data.iter().map(orders::from_server).collect();
+        // The list does not say what was given back: this device does, for the
+        // sales it holds.
+        self.store.with_conn(|c| {
+            for (row, o) in orders.iter_mut().zip(&resp.data) {
+                let key = o.idempotency_key.flatten().map(|k| k.to_string());
+                let ids = [row.id.as_str(), key.as_deref().unwrap_or(&row.id)];
+                let (voided, refunded) = ledger::views::given_back(c, ids)?;
+                (row.voided_minor, row.refunded_minor) = (voided, refunded);
+            }
+            Ok(())
+        })?;
         let mut total = resp.total.max(0) as u32;
         let has_more = resp.page * resp.per_page < resp.total;
         // Surface still-queued OFFLINE orders on page 1, else search history is
@@ -13154,23 +13579,45 @@ impl MadarCore {
     }
 
     /// [`Self::void_order`] carrying a manager's approval (phase 5).
+    /// Is this sale voided, as this till knows it? Not by a void of its own that
+    /// the server refused: that one is done again.
+    fn is_voided_here(&self, order_id: &str) -> Result<bool, CoreError> {
+        let okey = self.sale_key(order_id);
+        self.store.with_conn(|c| {
+            let Some(row) = ledger::local::stored_raw(c, ledger::T_ORDER, &okey)? else {
+                return Ok(false);
+            };
+            let sid = row["id"].as_str().unwrap_or(&okey);
+            Ok(
+                ledger::views::shown_status(c, &row, [sid, &okey])? == "voided"
+                    && !c
+                        .prepare(
+                            "SELECT 1 FROM outbox WHERE entity_type='order' AND entity_id=?1
+                                AND op_type='void_order' AND status='dead' LIMIT 1",
+                        )?
+                        .exists([&okey])?,
+            )
+        })
+    }
+
     /// What this till holds as refunded against a sale, named by its server id
     /// or its client key: every refund row, queued or synced.
     fn refunded_on(&self, order_id: &str) -> Result<i64, CoreError> {
         self.store.with_conn(|c| {
             use rusqlite::OptionalExtension;
+            let order_id = ledger::sale_name(c, order_id)?;
             let server_id: Option<String> = c
                 .query_row(
                     "SELECT server_id FROM ledger_orders WHERE (okey=?1 OR server_id=?1) \
                        AND server_id IS NOT NULL LIMIT 1",
-                    [order_id],
+                    [&order_id],
                     |r| r.get(0),
                 )
                 .optional()?;
-            let sid = server_id.unwrap_or_else(|| order_id.to_string());
+            let sid = server_id.unwrap_or_else(|| order_id.clone());
             Ok(c.query_row(
                 "SELECT COALESCE(SUM(amount), 0) FROM ledger_refunds WHERE order_id IN (?1, ?2)",
-                [order_id, sid.as_str()],
+                [&order_id, &sid],
                 |r| r.get::<_, i64>(0),
             )?)
         })
@@ -13202,6 +13649,14 @@ impl MadarCore {
                 detail: i18n::tr(&self.current_locale(), "sync.err_order_refunded"),
             });
         }
+        // Voided already, and the screen did not know: its money went back then.
+        // A second void would hand it out again.
+        if self.owner_has_void(&order_id)? {
+            return Err(self.hub_error("SALE_VOIDED", "sync.err_kept_money", ""));
+        }
+        if self.is_voided_here(&order_id)? {
+            return Err(self.hub_error("SALE_VOIDED", "hub.sale_voided", ""));
+        }
         let voided_at = self.corrected_now();
         // Translate the host reason key to the backend's accepted vocabulary — an
         // unmapped value (e.g. the old "mistake"/"customer"/"quality") would 400 and
@@ -13226,11 +13681,6 @@ impl MadarCore {
         // create_order to gate behind. If that order was created offline and is
         // still queued, the void depends on it (and the drain's 404-on-void
         // handling protects against the order never landing).
-        let cmd = orders::VoidOrderCommand {
-            order_id: order_id.clone(),
-            request,
-            approval: approval.as_ref().map(approvals::approval_wire),
-        };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         // The void is held against the sale's ONE row, whatever id the screen
         // named it by (the server id of a synced sale, the client key of a
@@ -13239,17 +13689,62 @@ impl MadarCore {
             .store
             .with_conn(|c| ledger::order_key_for(c, &order_id))?
             .unwrap_or_else(|| order_id.clone());
+        // The guest had the money from another device: its void is booked.
+        let theirs = self.hub_theirs(&okey, &[]);
+        if theirs.as_ref().is_some_and(|t| t.items.is_some()) {
+            return self
+                .book_their_items(order_id, None, reason, request.note.flatten(), approval)
+                .await;
+        }
+        // Two devices that cannot hear each other may both void a sale, main
+        // device or none: each void has its own name, and says which drawer
+        // paid.
+        let (void_id, drawer, past) = match &theirs {
+            Some(t) => (
+                t.void.clone(),
+                t.till.as_ref().map(|t| t.to_string()),
+                Some(self.hub_theirs_past(t)),
+            ),
+            None => {
+                let Some(asked) = self.hub_sale_void_id(&okey) else {
+                    return Ok(());
+                };
+                let drawer = till::current(&self.store)?.map(|s| s.id);
+                (asked.to_string(), drawer, self.hub_overruled(&okey))
+            }
+        };
+        let moved = match &drawer {
+            Some(from) => {
+                let paid = orders::PaidFrom {
+                    from,
+                    void: &void_id,
+                    at: &voided_at.rfc3339_own(),
+                    by: self.current_session().map(|s| s.display_name),
+                    device: &self.lan_device_id(),
+                    locale: &self.current_locale(),
+                };
+                self.store.with_conn(|c| paid.moves(c, &okey))?
+            }
+            _ => Vec::new(),
+        };
+        let cmd = orders::VoidOrderCommand {
+            order_id: order_id.clone(),
+            request,
+            void_id: Some(void_id.clone()),
+            amount: self.whole_void_amount(&okey)?,
+            approval: approval.as_ref().map(approvals::approval_wire),
+        };
         let reason_word = cmd.request.reason.clone();
         let note = cmd.request.note.clone().flatten();
         // Where the tills tell each other what they did, one void has one name,
         // whatever id each of them knows the sale by.
         let named = if self.hub_on() { &okey } else { &order_id };
-        let op_id = format!("{named}:void");
+        let op_id = self.void_row_id(named, &void_id)?;
         let op = store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "void_order".into(),
             idempotency_key: op_id.clone(),
-            payload: serde_json::to_string(&cmd)?,
+            payload: hub_run::with_past_hub(serde_json::to_string(&cmd)?, past),
             event_at: voided_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&order_id)?,
             user_id,
@@ -13259,7 +13754,7 @@ impl MadarCore {
             // shift's close back until the void has synced. Without it the close
             // could replay before the void and freeze the Z-report's
             // closing_cash_system too high (the voided sale still counted).
-            till_id: till::current(&self.store)?.map(|s| s.id),
+            till_id: drawer,
             entity_type: Some(ledger::T_ORDER.into()),
             entity_id: Some(okey.clone()),
             ..Default::default()
@@ -13273,20 +13768,60 @@ impl MadarCore {
                 at: voided_at.rfc3339_own(),
                 reason: reason_word,
                 note,
+                moved,
             },
         };
         // Everything that can be refused here has been: now the shop's main
         // device, where there is one.
-        let gate = self
-            .hub_ask_void_sale(&okey, &reason, &asked, approval.as_ref())
-            .await?;
+        let gate = match &theirs {
+            // It was allowed already, to the device that gave the money.
+            Some(_) => hub_ask::Gate::Go(None),
+            None => {
+                self.hub_ask_void_sale(&okey, void_id.into(), &reason, &asked, approval.as_ref())
+                    .await?
+            }
+        };
         let hub_ask::Gate::Go(going) = gate else {
             return Ok(());
         };
         self.hub_commit(&asked, going)?;
+        if theirs.is_some() {
+            self.hub_theirs_done(&okey);
+        }
         self.sale_voided_here(&order_id, &okey);
         self.send_in_background(vec![op_id]);
         Ok(())
+    }
+
+    /// This till voided the sale, and the server keeps the void for the owner: it
+    /// may still book it, so the money is not given back again.
+    fn owner_has_void(&self, order_id: &str) -> Result<bool, CoreError> {
+        let okey = self.sale_key(order_id);
+        for r in self.store.dead_unanswered()? {
+            let voids = r.op_type == "void_order" && r.entity_id.as_deref() == Some(&*okey);
+            if voids && self.owner_has(&r.id)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The queue's name for the void of a sale. A bill has one name with the sale
+    /// it became, and may have been voided itself before it was brought back and
+    /// paid: that row is another act's.
+    fn void_row_id(&self, named: &str, void_id: &str) -> Result<String, CoreError> {
+        let id = format!("{named}:void");
+        let taken = self.store.with_conn(|c| {
+            Ok(
+                c.prepare("SELECT 1 FROM outbox WHERE id=?1 AND op_type<>'void_order'")?
+                    .exists([&id])?,
+            )
+        })?;
+        Ok(if taken {
+            format!("{id}:{void_id}")
+        } else {
+            id
+        })
     }
 
     fn sale_voided_here(&self, order_id: &str, okey: &str) {
@@ -13317,6 +13852,9 @@ impl MadarCore {
         let queued_total: i64 = pending.iter().map(|r| r.amount_minor).sum();
         view.refunded_minor += queued_total;
         view.refundable_remaining_minor = (view.refundable_remaining_minor - queued_total).max(0);
+        if queued_total > 0 {
+            view.still_held_minor = 0;
+        }
         view.refunds.extend(pending);
         view
     }
@@ -13417,23 +13955,94 @@ impl MadarCore {
         approval: Option<approvals::ApprovalView>,
         payment_id: Option<String>,
     ) -> Result<(), CoreError> {
+        let legs = vec![giveback::MoneyLeg {
+            method,
+            amount_minor,
+        }];
+        self.refund_by(None, order_id, legs, reason, note, lines, approval, payment_id)
+            .await
+    }
+
+    /// A refund by any ways of paying, together what goes back. `act`: the
+    /// sheet's name for this one press ([`Self::new_act`]), so that pressed
+    /// twice it is done once. By one way it is the refund it always was.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn refund_by(
+        &self,
+        act: Option<String>,
+        order_id: String,
+        legs: Vec<giveback::MoneyLeg>,
+        reason: String,
+        note: Option<String>,
+        lines: Vec<orders::RefundLinePick>,
+        approval: Option<approvals::ApprovalView>,
+        payment_id: Option<String>,
+    ) -> Result<(), CoreError> {
         if !self.is_authenticated() {
             return Err(CoreError::Unauthenticated {
                 detail: "not signed in".into(),
             });
         }
+        let act = act.as_deref().map(giveback::parse_act).transpose()?;
+        if let Some(act) = &act {
+            if self.is_queued_act(act, &legs)? {
+                return Ok(());
+            }
+        }
+        let amount_minor: i64 = legs.iter().map(|l| l.amount_minor).sum();
+        let Some(method) = legs.first().map(|l| l.method.clone()) else {
+            return Err(CoreError::Validation {
+                field: "legs".into(),
+                detail: i18n::tr(&self.current_locale(), "giveback.legs_sum"),
+            });
+        };
+        let ways = match legs.as_slice() {
+            [_] => method.clone(),
+            several => {
+                self.check_legs(several, amount_minor)?;
+                let ways = several
+                    .iter()
+                    .map(|l| format!("{}={}", l.method, l.amount_minor));
+                ways.collect::<Vec<_>>().join("+")
+            }
+        };
         let order_uuid = uuid::Uuid::parse_str(&order_id).map_err(|_| CoreError::Validation {
             field: "order_id".into(),
             detail: "a refund names a SYNCED sale; a queued one has no server id yet".into(),
         })?;
-        let back = if self.hub_on() {
+        // A sale emptied on several tills reads voided and can still hold money:
+        // its tip, say. That goes back whole, as the rest of the void. The
+        // shop's main device knows the sale as voided and is not asked.
+        let sale = match payment_id {
+            Some(_) => None,
+            None => self.list_order_refunds(order_id.clone()).await.ok(),
+        };
+        let rest = sale.filter(|s| s.still_held_minor > 0);
+        if rest.as_ref().is_some_and(|s| s.still_held_minor != amount_minor) {
+            return Err(self.refused("amount", "giveback.amount_changed"));
+        }
+        let back = if self.hub_on() && rest.is_none() {
             self.hub_payment_back(&self.sale_key(&order_id), payment_id.as_deref())?
         } else {
             None
         };
+        // A sheet left open while the sale was voided hands nothing out.
+        if rest.is_none() && back.is_none() && self.is_voided_here(&order_id)? {
+            return Err(self.hub_error("SALE_VOIDED", "hub.sale_voided", ""));
+        }
         let extra = back.as_ref().is_some_and(|b| b.extra);
+        if extra && legs.len() > 1 {
+            return Err(CoreError::Validation {
+                field: "legs".into(),
+                detail: i18n::tr(&self.current_locale(), "giveback.one_way_here"),
+            });
+        }
         // Its items were never sold twice: only the money goes back.
-        let lines = if extra { Vec::new() } else { lines };
+        let lines = if extra || rest.is_some() {
+            Vec::new()
+        } else {
+            lines
+        };
         // A refund belongs to a drawer. Without an open shift there is nothing
         // to take the money out of, and the server refuses it — so refuse here
         // rather than queueing something that will dead-letter.
@@ -13452,14 +14061,17 @@ impl MadarCore {
         let client_ref = uuid::Uuid::new_v5(
             &uuid::Uuid::NAMESPACE_OID,
             format!(
-                "refund:{order_id}:{amount_minor}:{method}:{}",
+                "refund:{order_id}:{amount_minor}:{ways}:{}",
                 issued_at.rfc3339_own()
             )
             .as_bytes(),
         );
+        let client_ref = act
+            .and_then(|a| uuid::Uuid::parse_str(&a).ok())
+            .unwrap_or(client_ref);
         // The very refund an earlier press asked the shop's main device for,
         // with no answer: the same one again, never a second.
-        let hub_key = if self.hub_on() {
+        let hub_key = if self.hub_on() && rest.is_none() {
             let mut of: Vec<String> = lines
                 .iter()
                 .filter(|l| l.qty > 0)
@@ -13469,9 +14081,9 @@ impl MadarCore {
             let of = of.join(",");
             match &payment_id {
                 Some(of_these) => {
-                    format!("refund:{order_id}:{amount_minor}:{method}:{of}:{of_these}")
+                    format!("refund:{order_id}:{amount_minor}:{ways}:{of}:{of_these}")
                 }
-                None => format!("refund:{order_id}:{amount_minor}:{method}:{of}"),
+                None => format!("refund:{order_id}:{amount_minor}:{ways}:{of}"),
             }
         } else {
             String::new()
@@ -13491,6 +14103,13 @@ impl MadarCore {
         // sale holds and that still have units left; the server re-checks.
         let picks: Vec<orders::RefundLinePick> = lines.into_iter().filter(|l| l.qty > 0).collect();
         let mut line_rows: Vec<serde_json::Value> = Vec::new();
+        // Not sent yet: its lines are named as the server will name them, and it
+        // waits behind the sale.
+        let waiting = match picks.is_empty() {
+            true => None,
+            false => self.waiting_sale(&order_id)?,
+        };
+        let named = waiting.map(|(_, lines)| giveback::names_of(&lines));
         if !picks.is_empty() {
             let offered = self.refundable_lines(order_id.clone()).await?;
             let mut chosen: Vec<(&orders::RefundableLineView, i32)> = Vec::new();
@@ -13557,7 +14176,7 @@ impl MadarCore {
         })?));
 
         let methods = ledger::views::payment_method_rows(&self.store);
-        let row = serde_json::json!({
+        let mut row = serde_json::json!({
             "id": client_ref.to_string(),
             "client_ref": client_ref.to_string(),
             "order_id": order_id,
@@ -13573,6 +14192,30 @@ impl MadarCore {
             "created_at": issued_at.rfc3339_own(),
             "lines": line_rows,
         });
+        if let Some(sale) = &rest {
+            // As the server books it: part of the void, the goods before the tip.
+            row["rest"] = true.into();
+            row["kind"] = "void".into();
+            row["act_id"] = client_ref.to_string().into();
+            row["tip_amount"] = (amount_minor - sale.refundable_remaining_minor).max(0).into();
+        }
+        if legs.len() > 1 {
+            let okey = self.sale_key(&order_id);
+            return self
+                .refund_split(
+                    serde_json::to_value(&request)?,
+                    row,
+                    &legs,
+                    issued_at,
+                    &drawer,
+                    &okey,
+                    &hub_key,
+                    back.as_ref(),
+                    approval,
+                    named,
+                )
+                .await;
+        }
         let what = if extra {
             hub_ask::What::PaymentBack {
                 order_id: order_id.clone(),
@@ -13601,6 +14244,7 @@ impl MadarCore {
         let cmd = orders::RefundOrderCommand {
             request,
             approval: approval.as_ref().map(approvals::approval_wire),
+            named,
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op = store::NewOutboxOp {
@@ -13616,7 +14260,7 @@ impl MadarCore {
                 None => serde_json::to_string(&cmd)?,
             },
             event_at: issued_at.rfc3339_own(),
-            depends_on_seq: self.store.live_seq_of(&order_id)?,
+            depends_on_seq: self.sale_unsent(&self.sale_key(&order_id))?,
             user_id,
             clock_offset_ms,
             // Same reasoning as a void: the close must wait for it, or the
@@ -13633,16 +14277,20 @@ impl MadarCore {
         };
         let okey = self.sale_key(&order_id);
         let refund = client_ref.to_string();
-        let gate = self
-            .hub_ask_refund(
-                &hub_key,
-                &okey,
-                back.as_ref(),
-                (&refund, amount_minor),
-                &asked,
-                approval.as_ref(),
-            )
-            .await?;
+        let gate = match rest {
+            Some(_) => hub_ask::Gate::Go(None),
+            None => {
+                self.hub_ask_refund(
+                    &hub_key,
+                    &okey,
+                    back.as_ref(),
+                    (&refund, amount_minor),
+                    &asked,
+                    approval.as_ref(),
+                )
+                .await?
+            }
+        };
         let hub_ask::Gate::Go(going) = gate else {
             return Ok(());
         };
@@ -14666,7 +15314,15 @@ impl MadarCore {
     ) -> Result<Option<String>, CoreError> {
         self.refuse_sale_while_signed_out()?;
         // A bill the server refused is sent again before any money is written.
-        self.resend_before_charge(&ticket_id).await?;
+        let refused = self.resend_before_charge(&ticket_id).await?;
+        // A point spent is taken off by the bill's own payment, which a sale of
+        // its own cannot do: said before any money is taken.
+        if matches!(refused, refused_sale::Anyway::AsASale(_)) && !loyalty_redemptions.is_empty() {
+            return Err(CoreError::Validation {
+                field: "refused_rewards".into(),
+                detail: i18n::tr(&self.current_locale(), "bill.refused_rewards"),
+            });
+        }
         // A branch that asks at the handover names each round when it is
         // handed over (`serve_pick`); the settle names nobody.
         let at_handover = self.serve_ask() == teller_pick::ServeAsk::AtHandover;
@@ -14887,8 +15543,22 @@ impl MadarCore {
         // Money taken under this device's own claim is booked at what was
         // taken, whatever became of the bill meanwhile; the server flags it.
         let taken = self.hub_taken(&ticket_id, expected_total_minor);
-        if !self.hub_on() {
+        // Taken on a manager's word, says the person: booked at what the sheet
+        // showed, also when the bill was closed elsewhere meanwhile.
+        let on_word = expected_total_minor.filter(|_| self.hub_has_it_alone(&ticket_id));
+        // Money taken again for a bill this till was paid for already has a row
+        // of its own; nobody took it, nobody is asked for it.
+        let second = self.hub_took_again(
+            &ticket_id,
+            taken.as_ref().map(|(claim, _)| claim),
+            on_word.is_some(),
+        )?;
+        if !second {
             self.refuse_second_payment(&ticket_id, &request)?;
+            // The same press again on a refused bill that became a sale.
+            if let Some(sale) = self.sold_as(&ticket_id)? {
+                return self.store.id_map_get("order", &sale);
+            }
         }
         if taken.is_none() && self.store.live_seq_of(&paying)?.is_none() {
             // Closed on another device while it was on this sheet: nothing is
@@ -14898,6 +15568,7 @@ impl MadarCore {
             }
         }
         if taken.is_none()
+            && on_word.is_none()
             && self.cached_ticket(&ticket_id).is_none()
             && !self.store.pending()?.iter().any(|i| i.id == paying)
         {
@@ -14918,8 +15589,9 @@ impl MadarCore {
             )
             .ok()
             .flatten();
-        if let (Some((_, amount)), Some(b)) = (&taken, priced_bill.as_mut()) {
-            b.total_minor = *amount;
+        let has = taken.as_ref().map(|(_, amount)| *amount).or(on_word);
+        if let (Some(amount), Some(b)) = (has, priced_bill.as_mut()) {
+            b.total_minor = amount;
         }
         if let (Some(expected), Some(b)) = (expected_total_minor, priced_bill.as_ref()) {
             if b.total_minor != expected {
@@ -14975,8 +15647,12 @@ impl MadarCore {
                 waive_service,
             )
         });
-        if let Some((_, amount)) = &taken {
-            settle_bill.total_minor = *amount;
+        if let Some(amount) = has {
+            settle_bill.total_minor = amount;
+            // The bill is off the board: only this says how much it was.
+            if request.total_amount.is_none() {
+                request.total_amount = Some(Some(checkout::wire_money(amount, "total_amount")?));
+            }
         }
         // A bill nobody else is charging, before anything is written here. One
         // already queued is a press repeated.
@@ -15105,24 +15781,41 @@ impl MadarCore {
                 .map(crate::approvals::approval_wire),
             card_reference: None,
         };
+        // The server will not have the bill: its payment is a sale of its own.
+        if let refused_sale::Anyway::AsASale(bill) = &refused {
+            let sale = self.take_as_a_sale(bill, &cmd, settle_row)?;
+            self.send_soon(vec![sale.clone()]).await;
+            return self.store.id_map_get("order", &sale);
+        }
 
         let (user_id, clock_offset_ms) = self.outbox_meta();
-        let op_id = format!("{ticket_id}:settle");
+        let mut op_id = format!("{ticket_id}:settle");
         // Which money this is: two tills can both take it for one bill. A row
-        // that was refused and is sent again is the same money.
+        // that was refused and is sent again is the same money, unless it says
+        // another amount or another way of paying.
         let payment = match (&claim, self.hub_on()) {
             (Some(claim), _) => Some(madar_hub::PaymentId::of(claim).to_string()),
             (None, true) => Some(
-                self.hub_payment_of_row(&op_id)
+                self.hub_payment_of_row(&op_id, &cmd.request)
+                    .filter(|_| !second)
                     .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
             ),
             (None, false) => None,
         };
+        if let (true, Some(payment)) = (second, &payment) {
+            op_id = format!("{op_id}:{payment}");
+        }
         self.hub_note(&op_id, || madar_hub_run::said::Facts {
             claim,
             amount: Some(settle_bill.total_minor),
             ..Default::default()
         });
+        let extra_cash: Vec<_> = payment
+            .as_deref()
+            .filter(|_| second)
+            .and_then(|p| ledger::local::extra_cash(&settle_row, p, &self.current_locale()))
+            .into_iter()
+            .collect();
         let settle_op = store::NewOutboxOp {
             id: op_id.clone(),
             op_type: "settle_open_ticket".into(),
@@ -15167,12 +15860,26 @@ impl MadarCore {
             ..Default::default()
         };
         self.store.with_tx_touch(|tx, touched| {
-            ledger::local::commit_order(tx, &settle_op, &settle_row)?;
+            if second {
+                // The sale here stays the first payment's; this one's cash is in
+                // the drawer beside it.
+                madar_outbox::queue::enqueue_on(tx, &settle_op)?;
+                ledger::local::write_moves(tx, &extra_cash)?;
+            } else {
+                ledger::local::commit_order(tx, &settle_op, &settle_row)?;
+            }
             Self::record_settled_customer(tx, &ticket_id, &bill_customer, &settle_op.event_at)?;
+            if let refused_sale::Anyway::WithoutRounds(rounds) = &refused {
+                Self::charge_without_rounds(tx, rounds)?;
+            }
             touched.extend(changes::tables_for_op("settle_open_ticket"));
             Ok(())
-        })?;
+        })
+        .map_err(|e| self.act_in_words(e))?;
         self.hub_booked(&ticket_id);
+        if let refused_sale::Anyway::WithoutRounds(rounds) = &refused {
+            self.say_rounds_charged(rounds);
+        }
         // Rounds already handed over here are credited at once.
         if at_handover {
             self.reattribute_order(&ticket_id, &self.local_picks());
@@ -21247,6 +21954,8 @@ mod lifecycle_tests {
                 ser(&orders::VoidOrderCommand {
                     order_id: u(11),
                     request: void,
+                    void_id: None,
+                    amount: Some(3500),
                     approval: None,
                 }),
             ),
@@ -21302,6 +22011,7 @@ mod lifecycle_tests {
                 ser(&orders::RefundOrderCommand {
                     request: refund,
                     approval: None,
+                    named: None,
                 }),
             ),
             (
@@ -21490,6 +22200,40 @@ mod lifecycle_tests {
                 "till_id": till, "subject_id": null, "discarded_at": at } }),
                 ),
             ),
+            // By item, and by several ways (`giveback.rs`, whose own keys these
+            // are).
+            (
+                giveback::VOID_LINES,
+                json(serde_json::json!({ "order_id": u(11), "approval": null,
+                "request": { "id": u(52), "till_id": till, "reason": "wrong_order", "note": null,
+                    "voided_at": at, "tip_amount": 0, "whole": true,
+                    "legs": [{ "method": "Cash", "amount": 2500 }, { "method": "Card", "amount": 1000 }],
+                    "lines": [{ "order_item_id": u(53), "item_name": "Latte", "quantity": 1,
+                        "amount": 3500, "restock": true }] } })),
+            ),
+            (giveback::REFUND_SPLIT, {
+                let mut split = models::CreateRefundRequest::new(
+                    3500,
+                    "Cash".into(),
+                    uu(11),
+                    models::RefundReason::Goodwill,
+                );
+                split.client_ref = Some(Some(uu(54)));
+                split.till_id = Some(Some(uu(4)));
+                split.issued_at = when();
+                let mut request = serde_json::to_value(&split).unwrap();
+                request["legs"] = serde_json::json!([
+                    { "method": "Cash", "amount": 2500 }, { "method": "Card", "amount": 1000 }
+                ]);
+                json(serde_json::json!({ "request": request, "approval": null }))
+            }),
+            (
+                giveback::PAY_OUT,
+                json(serde_json::json!({ "till_id": till, "request": { "id": u(55),
+                    "legs": [{ "method": "Cash", "amount": 2500 }, { "method": "Card", "amount": 1000 }],
+                    "payout_type": "expense", "payout_item_id": null, "note": "ice",
+                    "created_at": at, "expense_advance_to": null } })),
+            ),
             // Only where the shop has a hub (`hub_force_close`, `hub_vouch`).
             (
                 hub_run::FORCE_CLOSE_OP,
@@ -21629,8 +22373,7 @@ mod lifecycle_tests {
         // Additive fields this release sends that madar-shared's committed
         // fixture does not have yet, as `(op, path)` (follow-up: regenerate it
         // with MADAR_WRITE_REPLAY_FIXTURE before the next madar-shared tag).
-        // Empty since the sweep's regeneration (T9, 2026-12-12). Every other
-        // difference fails.
+        // Empty since v0.33.2 (2027-01-02). Every other difference fails.
         const NOT_YET_SHARED: &[(&str, &str)] = &[];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
@@ -21916,6 +22659,7 @@ mod lifecycle_tests {
             payload: serde_json::to_string(&orders::RefundOrderCommand {
                 request,
                 approval: None,
+                named: None,
             })
             .unwrap(),
             event_at: "2026-09-13T18:00:00Z".into(),

@@ -278,7 +278,7 @@ impl MadarCore {
             return Vec::new();
         };
         let server = self.store.id_map_get("open_ticket", ticket).ok().flatten();
-        let bills = self.overlay_bills(&self.bill_source()).unwrap_or_default();
+        let bills = self.bills_now().unwrap_or_default().1;
         let Some(bill) = bills
             .iter()
             .find(|t| t.id == ticket || Some(t.id.as_str()) == server.as_deref())

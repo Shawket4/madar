@@ -17,11 +17,36 @@ use crate::MadarCore;
 #[path = "refused_bill_tests.rs"]
 mod refused;
 
+/// One bill whose answer was lost, and its two ids.
+#[path = "one_bill_tests.rs"]
+mod one_bill;
+
+/// A bill paid before the till knew the server's name for it.
+#[path = "one_sale_tests.rs"]
+mod one_sale;
+
+/// A refused bill whose guest pays.
+#[path = "refused_sale_tests.rs"]
+mod sold_apart;
+
 const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
 const CARD: &str = "00000000-0000-0000-0000-0000000000e2";
 
 fn uid(label: &str) -> String {
     uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, label.as_bytes()).to_string()
+}
+
+/// A moment as the server's database keeps it: microseconds, no finer.
+fn kept(at: &Value) -> Value {
+    let Some(at) = at.as_str().and_then(crate::time_compat::api_instant) else {
+        return Value::Null;
+    };
+    let micros = at.unix_timestamp_nanos() / 1_000 * 1_000;
+    json!(
+        madar_time::OffsetDateTime::from_unix_timestamp_nanos(micros)
+            .unwrap()
+            .rfc3339()
+    )
 }
 
 fn now() -> String {
@@ -46,6 +71,8 @@ pub(crate) struct World {
     refuse: Mutex<HashMap<String, (u16, Value)>>,
     /// What was applied, in order.
     applied: Mutex<Vec<Value>>,
+    /// The second payments the owner is told of.
+    told: Mutex<Vec<Value>>,
 }
 
 impl World {
@@ -79,6 +106,15 @@ impl World {
             .get(any)
             .cloned()
             .unwrap_or_else(|| any.to_string())
+    }
+
+    /// What the device that opened it called a bill.
+    fn key_of(&self, id: &str) -> Option<String> {
+        let bills = self.bill_of.lock().unwrap();
+        bills
+            .iter()
+            .find(|(_, there)| *there == id)
+            .map(|(key, _)| key.clone())
     }
 
     fn lines(env: &Value, round: i32) -> (Vec<Value>, i64) {
@@ -197,6 +233,11 @@ impl World {
                 let id = self.server_bill(env["ticket_id"].as_str().unwrap());
                 let order = uid(&format!("order-of-{id}"));
                 if let Some(o) = self.get("order", &order) {
+                    // MadarRust `settle_open_ticket_once`: the first sale
+                    // stands, and the owner hears of a second TILL's money.
+                    if o["till_id"] != req["till_id"] {
+                        self.told.lock().unwrap().push(req.clone());
+                    }
                     return (200, o);
                 }
                 let Some(mut bill) = self.get("open_ticket", &id) else {
@@ -220,8 +261,8 @@ impl World {
                     "payment_legs": [{ "method": req["payment_method"], "amount": total, "is_cash": req["payment_method"] == "Cash" }],
                     "subtotal": total, "tax_amount": 0, "total_amount": total, "discount_amount": 0, "discount_value": 0,
                     "delivery_fee": 0, "service_charge_amount": 0, "amount_tendered": tendered, "change_given": change,
-                    "tip_amount": req["tip_amount"], "idempotency_key": id, "open_ticket_id": id,
-                    "created_at": req["settled_at"], "timezone": "Africa/Cairo", "price_flagged": false,
+                    "tip_amount": req["tip_amount"], "idempotency_key": id, "open_ticket_id": id, "open_ticket_key": self.key_of(&id),
+                    "created_at": kept(&req["settled_at"]), "timezone": "Africa/Cairo", "price_flagged": false,
                     "items": [] });
                 bill["status"] = json!("settled");
                 bill["order_id"] = json!(order);
@@ -724,6 +765,11 @@ async fn a_sale_voided_offline_reprints_with_its_void_stamp() {
         ("voided", true),
         "the sale's detail and its reprint"
     );
+    // This shop has no hub: the void says its name and its drawer all the same.
+    let sent = crate::hub_run_tests::queued(&core, "void_order");
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0]["void_id"].is_string(), "{}", sent[0]);
+    assert!(sent[0]["till_id"].is_string(), "{}", sent[0]);
 }
 
 // ── Voids on a bill that is still on its way ────────────────────────────────
@@ -1541,6 +1587,31 @@ async fn a_waiters_bill_paid_offline_does_not_come_back_unpaid() {
         0,
         "the guest has paid this bill"
     );
+}
+
+/// The floor is read at the very moment a queued bill's answer comes in: it is
+/// on the floor, once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bill_that_lands_while_the_floor_is_read_is_there_once() {
+    let (world, _stub, core, _till) = shop().await;
+    offline(&world, &core);
+    two_plates(&core).await;
+    assert_eq!(core.bills_now().unwrap().1.len(), 1, "waiting to be sent");
+    back_online(&world, &core);
+
+    let sender = core.clone();
+    let rt = tokio::runtime::Handle::current();
+    crate::feed_reads::BETWEEN.with(|b| {
+        *b.borrow_mut() = Some(Box::new(move || {
+            std::thread::spawn(move || rt.block_on(flush(&sender)))
+                .join()
+                .unwrap();
+        }));
+    });
+    let (rows, bills) = tokio::task::block_in_place(|| core.bills_now()).unwrap();
+    assert_eq!(core.store.pending().unwrap().len(), 0, "it landed meanwhile");
+    assert_eq!(rows.len(), 1, "and its row was read");
+    assert_eq!(bills.len(), 1, "shown once");
 }
 
 // ── A bill this till does not know ──────────────────────────────────────────

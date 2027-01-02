@@ -251,7 +251,7 @@ pub(crate) struct TransferWire {
 pub(crate) struct SwapCommand {
     pub request: serde_json::Value,
     /// The bills the move carried, by id, and the table it gave each. Read here
-    /// only ([`MadarCore::overlay_bills`]); the server moves its own.
+    /// only ([`MadarCore::lay_over`]); the server moves its own.
     #[serde(default)]
     pub bills: std::collections::BTreeMap<String, String>,
 }

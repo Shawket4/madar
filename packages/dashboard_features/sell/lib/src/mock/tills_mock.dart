@@ -48,8 +48,10 @@ import 'package:dashboard_api/dashboard_api.dart'
         ForceCloseRequest,
         LastTillWarning,
         OpenBillsNotice,
+        MethodPayoutRow,
         OpenTillRequest,
         OrderNumberRange,
+        PaidLeg,
         PaymentSummaryRow,
         PayoutEdit,
         PayoutFixRequest,
@@ -988,6 +990,10 @@ TillReportResponse _report(
       .where((m) => m['kind'] == kind)
       .fold<int>(0, (s, m) => s + (m['amount']! as int));
   final net = moves.fold<int>(0, (s, m) => s + (m['amount']! as int));
+  final parts = [
+    for (final m in moves)
+      for (final p in (m['parts'] as List?) ?? const []) p as Map,
+  ];
   int? first;
   int? last;
   String? code;
@@ -1015,26 +1021,58 @@ TillReportResponse _report(
     totalServiceCharge: 0,
     cashMovements: [
       for (final m in moves)
-        CashMovementSummaryRow(
-          id: m['id']! as String,
-          amount: m['amount']! as int,
-          kind: m['kind']! as String,
-          note: m['note']! as String,
-          movedByName: m['moved_by_name']! as String,
-          createdAt: DateTime.parse(m['created_at']! as String),
-          correctsId: m['corrects_id'] as String?,
-          payoutType: m['payout_type'] as String?,
-          payoutItemId: m['payout_item_id'] as String?,
-          payoutItemName: m['payout_item_name'] as String?,
-          canFixAmount: m['kind'] == 'pay_out' ? fix(m).amount : null,
-          canFixLabels: m['kind'] == 'pay_out' ? fix(m).labels : null,
-          cancelled: m['cancelled'] as bool?,
-          cancelReason: m['cancel_reason'] as String?,
-          replaced: m['replaced'] as bool?,
-          edited: m['edited'] as bool?,
-          fixesId: m['fixes_id'] as String?,
-        ),
+        // One with no cash part has only its `parts`.
+        if (m['amount'] != 0)
+          CashMovementSummaryRow(
+            id: m['id']! as String,
+            amount: m['amount']! as int,
+            kind: m['kind']! as String,
+            note: m['note']! as String,
+            movedByName: m['moved_by_name']! as String,
+            createdAt: DateTime.parse(m['created_at']! as String),
+            correctsId: m['corrects_id'] as String?,
+            payoutType: m['payout_type'] as String?,
+            payoutItemId: m['payout_item_id'] as String?,
+            payoutItemName: m['payout_item_name'] as String?,
+            canFixAmount: m['kind'] == 'pay_out' ? fix(m).amount : null,
+            canFixLabels: m['kind'] == 'pay_out' ? fix(m).labels : null,
+            cancelled: m['cancelled'] as bool?,
+            cancelReason: m['cancel_reason'] as String?,
+            replaced: m['replaced'] as bool?,
+            edited: m['edited'] as bool?,
+            fixesId: m['fixes_id'] as String?,
+            actId: m['act_id'] as String?,
+          ),
     ],
+    // A pay-out that was not all cash: its row holds the rest in `parts`.
+    methodPayouts: [
+      for (final m in moves)
+        for (final (i, p) in ((m['parts'] as List?) ?? const []).indexed)
+          MethodPayoutRow(
+            id: '${m['id']}-$i',
+            actId: m['act_id']! as String,
+            method: (p as Map)['method']! as String,
+            amount: p['amount']! as int,
+            kind: 'pay_out',
+            note: m['note']! as String,
+            movedBy: m['moved_by']! as String,
+            movedByName: m['moved_by_name']! as String,
+            createdAt: DateTime.parse(m['created_at']! as String),
+            canFixAmount: fix(m).amount,
+            canFixLabels: fix(m).labels,
+          ),
+    ],
+    payoutsByMethod: parts.isEmpty
+        ? null
+        : [
+            PaidLeg(method: 'cash', isCash: true, amount: -bucket('pay_out')),
+            for (final p in parts)
+              PaidLeg(
+                method: p['method']! as String,
+                isCash: false,
+                amount: -(p['amount']! as int),
+              ),
+          ],
     cashMovementsIn: bucket('pay_in'),
     cashMovementsOut: -bucket('pay_out'),
     safeDrops: -bucket('safe_drop'),

@@ -16,9 +16,79 @@ use crate::store::Store;
 pub(crate) struct VoidOrderCommand {
     pub order_id: String,
     pub request: models::VoidOrderRequest,
+    /// Which void this is ([`madar_hub::cloud::void_name`]). Absent on every
+    /// older queued void: it goes as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub void_id: Option<String>,
+    /// What the guest is handed, without the tip (`request.amount` on the
+    /// wire). Absent on every older queued void: the server takes the sale's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<i64>,
     /// A manager's approval (phase 5); absent on every older queued void.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
+}
+
+/// The two movements of [`PaidFrom::moves`], by name.
+pub(crate) const VOID_LEGS: [&str; 2] = ["paid_from", "still_in"];
+
+/// A void whose money was handed over from another drawer than the sale's.
+pub(crate) struct PaidFrom<'a> {
+    /// The drawer it came from.
+    pub from: &'a str,
+    /// The void's own id.
+    pub void: &'a str,
+    pub at: &'a str,
+    pub by: Option<String>,
+    pub device: &'a str,
+    pub locale: &'a str,
+}
+
+impl PaidFrom<'_> {
+    /// The two movements the server makes of it (MadarRust `refunds::named`),
+    /// by its keys: out of the drawer it came from, and back into the sale's,
+    /// which a void takes the sale's cash out of though it is still in there.
+    /// None when both are one, the sale is not on this device, or no cash was
+    /// taken. A drawer that is closed keeps the sale: nothing goes back in it.
+    pub(crate) fn moves(
+        &self,
+        c: &rusqlite::Connection,
+        okey: &str,
+    ) -> CoreResult<Vec<serde_json::Value>> {
+        use rusqlite::OptionalExtension;
+        let sql = "SELECT o.till_id, o.order_ref, t.status FROM ledger_orders o \
+                   LEFT JOIN ledger_tills t ON t.id = o.till_id WHERE o.okey = ?1";
+        type Row = (Option<String>, Option<String>, Option<String>);
+        let sale: Option<Row> = c
+            .query_row(sql, [okey], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
+        let Some((Some(own), order_ref, status)) = sale else {
+            return Ok(Vec::new());
+        };
+        let cash = crate::ledger::report::cash_in_of(c, &own, okey)?;
+        let Ok(void) = uuid::Uuid::parse_str(self.void) else {
+            return Ok(Vec::new());
+        };
+        if own.eq_ignore_ascii_case(self.from) || cash == 0 {
+            return Ok(Vec::new());
+        }
+        let row = |leg: &str, till: &str, amount: i64, words: &str| {
+            let key = uuid::Uuid::new_v5(&void, leg.as_bytes()).to_string();
+            let note = crate::i18n::tr(self.locale, words);
+            serde_json::json!({
+                "id": key, "client_ref": key, "till_id": till, "amount": amount,
+                "kind": if amount < 0 { "pay_out" } else { "pay_in" },
+                "note": note.replace("{sale}", order_ref.as_deref().unwrap_or("-")),
+                "moved_by_name": self.by, "created_at": self.at, "device_id": self.device,
+                "void_id": self.void, "void_of": okey,
+            })
+        };
+        let mut all = vec![row(VOID_LEGS[0], self.from, -cash, "till.void_paid_here")];
+        if status.as_deref() == Some("open") {
+            all.push(row(VOID_LEGS[1], &own, cash, "till.void_paid_elsewhere"));
+        }
+        Ok(all)
+    }
 }
 
 /// Outbox payload for a refund. The whole request travels, including the shift
@@ -32,6 +102,9 @@ pub(crate) struct RefundOrderCommand {
     /// A manager's approval (phase 5); absent on every older queued refund.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<serde_json::Value>,
+    /// The lines of a sale the server did not have yet, to know them again by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<Vec<crate::giveback::Named>>,
 }
 
 /// Refunds for one order still waiting in the outbox, newest last.
@@ -87,8 +160,35 @@ pub(crate) fn pending_refunds(
             issued_by_name: teller.to_string(),
             lines: Vec::new(),
             queued: true,
+            kind: kind_refund(),
+            act_id: None,
+            tip_minor: 0,
         });
     }
+    // An act by several ways: one row per way, as the ledger has them.
+    let (mut acts, ids) = store.with_conn(|c| {
+        let ids = crate::ledger::order_key_for(c, order_id)?;
+        let mut st = c.prepare(
+            "SELECT r.rkey, r.raw FROM ledger_refunds r
+              WHERE r.order_id IN (?1, ?2) AND json_extract(r.raw,'$.act_id') IN
+                (SELECT idempotency_key FROM outbox WHERE op_type IN ('void_lines','refund_split')
+                    AND status IN ('pending','inflight','dead'))",
+        )?;
+        let rows = st
+            .query_map(
+                rusqlite::params![order_id, ids.as_deref().unwrap_or(order_id)],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut acts = Vec::new();
+        for (key, raw) in rows {
+            let v = serde_json::from_str(&raw).unwrap_or_default();
+            acts.push(crate::ledger::views::refund_view(c, &key, None, &v)?);
+        }
+        Ok((acts, ids))
+    })?;
+    let _ = ids;
+    out.append(&mut acts);
     out.sort_by(|a, b| a.issued_at.cmp(&b.issued_at));
     Ok(out)
 }
@@ -151,6 +251,13 @@ pub struct OrderSummaryView {
     /// server number otherwise, empty while a legacy queued sale has none.
     #[serde(default)]
     pub display_number: String,
+    /// The part of it voided since, tips apart; `None` when none was, or when
+    /// this device does not know.
+    #[serde(default)]
+    pub voided_minor: Option<i64>,
+    /// The same for what was refunded.
+    #[serde(default)]
+    pub refunded_minor: Option<i64>,
 }
 
 /// One line of a fetched order (item + its chosen modifiers) — the expanded
@@ -256,6 +363,12 @@ pub struct OrderRefundsView {
     pub refunded_cash_minor: i64,
     /// What may still be given back. Zero on a fully refunded sale.
     pub refundable_remaining_minor: i64,
+    /// What a voided sale still holds, its tip and delivery fee too: two tills
+    /// emptied it, each without hearing of the other. Goes back as one refund
+    /// of exactly this ([`MadarCore::refund_by`]). Zero on every other sale and
+    /// from a server that does not say.
+    #[serde(default)]
+    pub still_held_minor: i64,
     pub refunds: Vec<RefundView>,
 }
 
@@ -296,6 +409,19 @@ pub struct RefundView {
     /// server has not acknowledged it yet. The row shows so the teller does
     /// not hand the same refund over twice while the link is down.
     pub queued: bool,
+    /// `refund`, or `void`: items that were voided on the paid sale.
+    #[serde(default = "kind_refund")]
+    pub kind: String,
+    /// What the rows of one press share, when it went back several ways.
+    #[serde(default)]
+    pub act_id: Option<String>,
+    /// The guest's tip in the amount.
+    #[serde(default)]
+    pub tip_minor: i64,
+}
+
+fn kind_refund() -> String {
+    "refund".into()
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -323,6 +449,9 @@ pub(crate) fn refund_view(r: &models::RefundFull) -> RefundView {
         issued_at: r.issued_at.rfc3339_own(),
         issued_by_name: r.issued_by_name.clone(),
         queued: false,
+        kind: r.kind.clone().flatten().unwrap_or_else(kind_refund),
+        act_id: r.act_id.flatten().map(|a| a.to_string()),
+        tip_minor: r.tip_amount.flatten().unwrap_or(0),
         lines: r
             .lines
             .iter()
@@ -368,14 +497,54 @@ pub struct RefundLinePick {
 /// What was paid for the items themselves: the total less the delivery fee and
 /// the service charge (with the tax on it).
 fn paid_for_items(o: &models::OrderFull) -> i64 {
-    let total = o.total_amount - o.delivery_fee;
-    let service = o.service_charge_amount.unwrap_or(0).max(0);
-    let goods = o.subtotal - o.discount_amount;
+    paid_of(
+        o.total_amount - o.delivery_fee,
+        o.service_charge_amount.unwrap_or(0).max(0),
+        o.subtotal - o.discount_amount,
+        o.service_charge_taxable_applied.flatten(),
+    )
+}
+
+/// [`refundable_lines`] of a sale the server does not have yet: `row` as this
+/// device rang it, `sale` its lines by the ids the server will give them.
+pub(crate) fn refundable_unsent(
+    row: &serde_json::Value,
+    sale: Vec<(
+        madar_money::giveback::LineState,
+        crate::giveback::VoidableLineView,
+    )>,
+    refunds: &OrderRefundsView,
+) -> Vec<RefundableLineView> {
+    let n = |k: &str| row[k].as_i64().unwrap_or(0);
+    let paid = paid_of(
+        n("total_amount") - n("delivery_fee"),
+        n("service_charge_amount").max(0),
+        n("subtotal") - n("discount_amount"),
+        row["service_charge_taxable_applied"].as_bool(),
+    );
+    let priced: i64 = sale.iter().map(|(l, _)| l.weight.get()).sum();
+    let done = |id: &str| -> i32 {
+        let all = refunds.refunds.iter().flat_map(|r| r.lines.iter());
+        all.filter(|l| l.order_item_id == id).map(|l| l.qty).sum()
+    };
+    sale.into_iter()
+        .map(|(l, v)| RefundableLineView {
+            refundable_qty: (v.sold_qty - done(&l.id)).max(0),
+            unit_share_minor: l.weight.get() * paid / (priced.max(1) * l.quantity.max(1)),
+            order_item_id: l.id,
+            name: v.name,
+            size_label: v.size_label,
+            sold_qty: v.sold_qty,
+        })
+        .collect()
+}
+
+fn paid_of(total: i64, service: i64, goods: i64, taxable: Option<bool>) -> i64 {
     if service == 0 || goods <= 0 {
         return (total - service).max(0);
     }
     // Service untaxed: it stands in the total as it is.
-    if o.service_charge_taxable_applied.flatten() == Some(false) {
+    if taxable == Some(false) {
         return total - service;
     }
     total * goods / (goods + service)
@@ -423,6 +592,65 @@ pub(crate) fn refundable_lines(
         .collect()
 }
 
+/// The sale's lines as the money-back rule reads them: a combo as one, by its
+/// header. Nothing is gone from them yet.
+pub(crate) fn giveback_lines(
+    o: &models::OrderFull,
+    locale: &str,
+) -> Vec<(
+    madar_money::giveback::LineState,
+    crate::giveback::VoidableLineView,
+)> {
+    o.items
+        .iter()
+        .filter(|it| it.quantity > 0 && line_kind(it) != "combo_part")
+        .map(|it| {
+            let weight = if line_kind(it) == crate::menu::KIND_COMBO {
+                parts_of(o, it).iter().map(|p| with_extras(p)).sum::<i64>()
+            } else {
+                with_extras(it)
+            };
+            let state = madar_money::giveback::LineState {
+                id: it.id.to_string(),
+                quantity: i64::from(it.quantity),
+                gone: 0,
+                weight: madar_money::Minor::new(weight.max(0)),
+            };
+            let view = crate::giveback::VoidableLineView {
+                order_item_id: state.id.clone(),
+                name: loc(&it.name_translations, &it.item_name, locale),
+                size_label: crate::cart::real_size(it.size_label.clone().flatten()),
+                sold_qty: it.quantity,
+                left_qty: it.quantity,
+            };
+            (state, view)
+        })
+        .collect()
+}
+
+/// The lines of a refund or a void with each combo as one: a part's money on
+/// its header, where the header is there.
+pub(crate) fn combos_in_one(o: &models::OrderFull, lines: &mut Vec<RefundLineView>) {
+    let header_of = |id: &str| {
+        let part = o.items.iter().find(|it| it.id.to_string() == id)?;
+        part.combo_line_id.flatten().map(|h| h.to_string())
+    };
+    let mut parts = Vec::new();
+    lines.retain(|l| match header_of(&l.order_item_id) {
+        Some(header) => {
+            parts.push((header, l.clone()));
+            false
+        }
+        None => true,
+    });
+    for (header, part) in parts {
+        match lines.iter_mut().find(|l| l.order_item_id == header) {
+            Some(l) => l.amount_minor += part.amount_minor,
+            None => lines.push(part),
+        }
+    }
+}
+
 /// Each picked line's share of a refund of `amount_minor`: unit share × qty,
 /// scaled down together when they add up to more than the refund (the server
 /// refuses lines that exceed it), never negative.
@@ -452,6 +680,7 @@ pub(crate) fn order_refunds_view(r: &models::OrderRefunds) -> OrderRefundsView {
         refunded_minor: r.refunded_amount,
         refunded_cash_minor: r.refunded_cash,
         refundable_remaining_minor: r.refundable_remaining,
+        still_held_minor: r.still_held.flatten().unwrap_or(0),
         refunds: r.refunds.iter().map(refund_view).collect(),
     }
 }
@@ -753,6 +982,7 @@ pub(crate) fn order_to_receipt_with(
     });
 
     crate::checkout::ReceiptView {
+        voided: None,
         local_order_id: o.id.to_string(),
         order_number: Some(o.order_number as i64),
         display_number: crate::checkout::server_display_number(
@@ -762,7 +992,7 @@ pub(crate) fn order_to_receipt_with(
             o.order_number as i64,
         ),
         order_ref: o.order_ref.clone().flatten().filter(|s| !s.is_empty()),
-        is_voided: o.status == "voided",
+        is_voided: reads_voided(&o.status, &o.all_voided_at),
         lines,
         payment_label: o.payment_method.clone(),
         subtotal_minor: o.subtotal,
@@ -896,6 +1126,12 @@ pub fn till_stats(orders: &[OrderSummaryView]) -> TillStatsView {
     }
 }
 
+/// The server keeps `refunded` for the tills that know no more, and says apart
+/// that every item was voided: that reads Voided.
+fn reads_voided(status: &str, all_voided_at: &Option<Option<String>>) -> bool {
+    status == "voided" || all_voided_at.as_ref().is_some_and(Option::is_some)
+}
+
 /// Project a synced server order.
 pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
     OrderSummaryView {
@@ -905,7 +1141,11 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
         tax_minor: o.tax_amount,
         total_minor: o.total_amount,
         payment_label: o.payment_method.clone(),
-        status: o.status.clone(),
+        status: if reads_voided(&o.status, &o.all_voided_at) {
+            "voided".into()
+        } else {
+            o.status.clone()
+        },
         created_at: o.created_at.rfc3339_own(),
         queued: false,
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
@@ -924,6 +1164,8 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
             o.device_code.clone().flatten().as_deref(),
             o.order_number as i64,
         ),
+        voided_minor: None,
+        refunded_minor: None,
     }
 }
 
@@ -985,7 +1227,30 @@ mod tests {
             customer_name: None,
             order_ref: None,
             display_number: String::new(),
+            voided_minor: None,
+            refunded_minor: None,
         }
+    }
+
+    /// The server keeps `refunded` for the tills that know no more, and says
+    /// apart that every item was voided: here it reads Voided, in the list of
+    /// every till's sales and on its receipt.
+    #[test]
+    fn a_sale_voided_item_by_item_reads_voided_as_the_server_lists_it() {
+        let at = Some(Some("2026-12-31T15:00:00Z".to_string()));
+        let mut o = models::Order {
+            status: "refunded".into(),
+            ..Default::default()
+        };
+        assert_eq!(from_server(&o).status, "refunded");
+        o.all_voided_at = at.clone();
+        assert_eq!(from_server(&o).status, "voided");
+
+        let mut full = order_full(vec![]);
+        full.status = "refunded".into();
+        assert!(!order_to_receipt(&full, "en").is_voided);
+        full.all_voided_at = at;
+        assert!(order_to_receipt(&full, "en").is_voided);
     }
 
     #[test]
@@ -1103,6 +1368,7 @@ mod tests {
         let cmd = RefundOrderCommand {
             request,
             approval: None,
+            named: None,
         };
         store
             .enqueue(&crate::store::NewOutboxOp {
@@ -1536,6 +1802,7 @@ mod tests {
             refunded_minor: 0,
             refunded_cash_minor: 0,
             refundable_remaining_minor: 0,
+            still_held_minor: 0,
             refunds: vec![],
         };
         let lines = refundable_lines(&o, &none, "en");
@@ -1572,6 +1839,9 @@ mod tests {
                 restocked: false,
             }],
             queued: false,
+            kind: "refund".into(),
+            act_id: None,
+            tip_minor: 0,
         }];
         let lines = refundable_lines(&o, &done, "en");
         assert_eq!(lines[0].refundable_qty, 1);
@@ -1589,6 +1859,7 @@ mod tests {
             refunded_minor: 0,
             refunded_cash_minor: 0,
             refundable_remaining_minor: 0,
+            still_held_minor: 0,
             refunds: vec![],
         };
         let shares = |set: &dyn Fn(&mut models::OrderFull)| {
@@ -1710,6 +1981,7 @@ mod tests {
                 refunded_minor: 0,
                 refunded_cash_minor: 0,
                 refundable_remaining_minor: 0,
+                still_held_minor: 0,
                 refunds: vec![],
             };
             (

@@ -56,7 +56,11 @@ const _words = FloorListWords(
   guests: 'guests',
 );
 
-Future<void> _pump(WidgetTester tester, List<FloorRow> rows) async {
+Future<void> _pump(
+  WidgetTester tester,
+  List<FloorRow> rows, {
+  FloorListWords words = _words,
+}) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = _phone;
   addTearDown(() {
@@ -71,7 +75,7 @@ Future<void> _pump(WidgetTester tester, List<FloorRow> rows) async {
           rows: rows,
           now: DateTime.utc(2026, 9, 9, 20),
           currency: 'EGP',
-          words: _words,
+          words: words,
           onTap: (_) {},
           onLongPress: (_) {},
         ),
@@ -82,6 +86,34 @@ Future<void> _pump(WidgetTester tester, List<FloorRow> rows) async {
 }
 
 void main() {
+  // Missed for the refused bill: the phone's List showed nothing.
+  testWidgets('a bill that needs a look is marked on its row', (tester) async {
+    final rows = buildFloorRows(
+      tables: [_table(id: 'a', label: 'T 1', status: 'seated')],
+      ticketOn: (_) => _ticket('a'),
+      sectionName: (_) => null,
+      now: DateTime.utc(2026, 9, 9, 20),
+    );
+    await _pump(tester, rows);
+    expect(find.text('Maybe on the list'), findsNothing);
+    await _pump(
+      tester,
+      rows,
+      words: FloorListWords(
+        free: 'Free',
+        seated: 'Seated',
+        reserved: 'Reserved',
+        needsClearing: 'Needs clearing',
+        ready: 'Ready',
+        seats: 'seats',
+        guests: 'guests',
+        billWord: (_) => 'Maybe on the list',
+      ),
+    );
+    expect(find.text('Maybe on the list'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a crowded row fits a phone', (tester) async {
     // Everything at once: a long section, a long customer name, a waiter, a
     // ticket ref and a six-figure bill.

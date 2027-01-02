@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **note** | Option<**String**> | Free-text explanation. Required when `reason` is \"other\". | [optional]
 **reason** | **String** |  | 
 **restore_inventory** | Option<**bool**> | Ignored: a void always puts the sale's stock back. Kept so older tills that still send it are read, not refused. | [optional]
+**void_id** | Option<**uuid::Uuid**> | This void's own id, made once when it is asked for and the same if it is sent again. In a branch with a hub, a void of the same sale with another id (a till's, done before it heard of this one) gave the money back too, and is booked and told. Left out: the server names it. | [optional]
 **voided_at** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

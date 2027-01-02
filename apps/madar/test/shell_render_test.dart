@@ -46,6 +46,7 @@ part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
 part 'shell_parked.dart';
 part 'shell_two_charges.dart';
+part 'shell_paid_twice.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -445,6 +446,10 @@ TillReportView _report({required bool fromServer}) => TillReportView(
   serviceChargeWaivedMinor: 0,
   totalServiceChargeMinor: 0,
   totalTaxMinor: 0,
+  voidsIssuedMinor: 0,
+  voidsIssuedCashMinor: 0,
+  voidsIssuedCount: 0,
+  payoutsOther: const [],
 );
 
 const _movements = <CashMovementView>[
@@ -455,6 +460,8 @@ const _movements = <CashMovementView>[
     note: 'Float top-up',
     movedByName: 'Sara',
     createdAt: '2026-09-12T16:05:00Z',
+    cashMinor: 20000,
+    legs: [],
   ),
   CashMovementView(
     id: 'cm-1',
@@ -463,6 +470,8 @@ const _movements = <CashMovementView>[
     note: 'Milk, Blue Door',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
+    cashMinor: -9000,
+    legs: [],
   ),
 ];
 
@@ -681,6 +690,7 @@ class _FakeBridge implements MadarBridge {
     final review = fakeManagerActionsInvocation(invocation);
     if (review != null) return review;
     final name = invocation.memberName;
+    if (name == #paidTwice) return const <PaidTwiceView>[];
     if (name == #getTicket) {
       final id = invocation.namedArguments[#ticketId];
       final t = (tickets ?? _tickets).where((t) => t.id == id).firstOrNull;
@@ -1424,6 +1434,7 @@ void main() {
   group('the Customers tab', customersMain);
   group('parked orders', parkedMain);
   group('two Charges at once', twoChargesMain);
+  group('money taken twice is said above it all', paidTwiceMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,

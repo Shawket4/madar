@@ -405,6 +405,12 @@ pub enum ErrorCode {
     FlagHandled,
     #[serde(rename = "GEOCODE_UNAVAILABLE")]
     GeocodeUnavailable,
+    #[serde(rename = "GIVEBACK_AMOUNT_CHANGED")]
+    GivebackAmountChanged,
+    #[serde(rename = "GIVEBACK_LEGS_INVALID")]
+    GivebackLegsInvalid,
+    #[serde(rename = "GIVEBACK_METHOD_UNKNOWN")]
+    GivebackMethodUnknown,
     #[serde(rename = "HALF_DAY_ONE_DATE")]
     HalfDayOneDate,
     #[serde(rename = "HALF_DAY_WHICH_HALF")]
@@ -601,6 +607,8 @@ pub enum ErrorCode {
     OpenShiftClosed,
     #[serde(rename = "OPEN_SHIFT_NOT_FOUND")]
     OpenShiftNotFound,
+    #[serde(rename = "ORDER_ALREADY_VOIDED")]
+    OrderAlreadyVoided,
     #[serde(rename = "ORDER_FULLY_REFUNDED")]
     OrderFullyRefunded,
     #[serde(rename = "ORDER_REFUNDED")]
@@ -681,6 +689,8 @@ pub enum ErrorCode {
     PaymentNotPosted,
     #[serde(rename = "PAYOUT_FROM_SUPPLIER_PAYMENT")]
     PayoutFromSupplierPayment,
+    #[serde(rename = "PAYOUT_HAS_METHODS")]
+    PayoutHasMethods,
     #[serde(rename = "PAYOUT_NOT_YOURS")]
     PayoutNotYours,
     #[serde(rename = "PAYOUT_TILL_CLOSED")]
@@ -987,6 +997,8 @@ pub enum ErrorCode {
     TicketVoided,
     #[serde(rename = "TILL_BOUND_TO_OTHER_DEVICE")]
     TillBoundToOtherDevice,
+    #[serde(rename = "TILL_CLOSED")]
+    TillClosed,
     #[serde(rename = "TILL_ENTITY_REMOVED")]
     TillEntityRemoved,
     #[serde(rename = "TILL_FIGURES_HIDDEN")]
@@ -1045,6 +1057,8 @@ pub enum ErrorCode {
     UnitChangeTooLarge,
     #[serde(rename = "UNKNOWN_SYNC_TYPE")]
     UnknownSyncType,
+    #[serde(rename = "VOID_LINE_GONE")]
+    VoidLineGone,
     #[serde(rename = "WAIVER_FINAL")]
     WaiverFinal,
     #[serde(rename = "WAREHOUSE_CANNOT_SELL")]
@@ -1271,6 +1285,9 @@ impl std::fmt::Display for ErrorCode {
             Self::FlagCoverConfirmOrReject => write!(f, "FLAG_COVER_CONFIRM_OR_REJECT"),
             Self::FlagHandled => write!(f, "FLAG_HANDLED"),
             Self::GeocodeUnavailable => write!(f, "GEOCODE_UNAVAILABLE"),
+            Self::GivebackAmountChanged => write!(f, "GIVEBACK_AMOUNT_CHANGED"),
+            Self::GivebackLegsInvalid => write!(f, "GIVEBACK_LEGS_INVALID"),
+            Self::GivebackMethodUnknown => write!(f, "GIVEBACK_METHOD_UNKNOWN"),
             Self::HalfDayOneDate => write!(f, "HALF_DAY_ONE_DATE"),
             Self::HalfDayWhichHalf => write!(f, "HALF_DAY_WHICH_HALF"),
             Self::HalfOnlyForHalfDay => write!(f, "HALF_ONLY_FOR_HALF_DAY"),
@@ -1369,6 +1386,7 @@ impl std::fmt::Display for ErrorCode {
             Self::NoTillSession => write!(f, "NO_TILL_SESSION"),
             Self::OpenShiftClosed => write!(f, "OPEN_SHIFT_CLOSED"),
             Self::OpenShiftNotFound => write!(f, "OPEN_SHIFT_NOT_FOUND"),
+            Self::OrderAlreadyVoided => write!(f, "ORDER_ALREADY_VOIDED"),
             Self::OrderFullyRefunded => write!(f, "ORDER_FULLY_REFUNDED"),
             Self::OrderRefunded => write!(f, "ORDER_REFUNDED"),
             Self::OrderSentBillClosed => write!(f, "ORDER_SENT_BILL_CLOSED"),
@@ -1409,6 +1427,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PaymentNotDraft => write!(f, "PAYMENT_NOT_DRAFT"),
             Self::PaymentNotPosted => write!(f, "PAYMENT_NOT_POSTED"),
             Self::PayoutFromSupplierPayment => write!(f, "PAYOUT_FROM_SUPPLIER_PAYMENT"),
+            Self::PayoutHasMethods => write!(f, "PAYOUT_HAS_METHODS"),
             Self::PayoutNotYours => write!(f, "PAYOUT_NOT_YOURS"),
             Self::PayoutTillClosed => write!(f, "PAYOUT_TILL_CLOSED"),
             Self::PayrollNotApproved => write!(f, "PAYROLL_NOT_APPROVED"),
@@ -1562,6 +1581,7 @@ impl std::fmt::Display for ErrorCode {
             Self::TicketSettled => write!(f, "TICKET_SETTLED"),
             Self::TicketVoided => write!(f, "TICKET_VOIDED"),
             Self::TillBoundToOtherDevice => write!(f, "TILL_BOUND_TO_OTHER_DEVICE"),
+            Self::TillClosed => write!(f, "TILL_CLOSED"),
             Self::TillEntityRemoved => write!(f, "TILL_ENTITY_REMOVED"),
             Self::TillFiguresHidden => write!(f, "TILL_FIGURES_HIDDEN"),
             Self::TillHasCashMoves => write!(f, "TILL_HAS_CASH_MOVES"),
@@ -1591,6 +1611,7 @@ impl std::fmt::Display for ErrorCode {
             Self::UnitChangeStaleLines => write!(f, "UNIT_CHANGE_STALE_LINES"),
             Self::UnitChangeTooLarge => write!(f, "UNIT_CHANGE_TOO_LARGE"),
             Self::UnknownSyncType => write!(f, "UNKNOWN_SYNC_TYPE"),
+            Self::VoidLineGone => write!(f, "VOID_LINE_GONE"),
             Self::WaiverFinal => write!(f, "WAIVER_FINAL"),
             Self::WarehouseCannotSell => write!(f, "WAREHOUSE_CANNOT_SELL"),
             Self::WarehouseLimit => write!(f, "WAREHOUSE_LIMIT"),

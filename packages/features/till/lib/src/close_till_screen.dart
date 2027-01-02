@@ -166,6 +166,17 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
         if (figures != null) notifier.showFigures(figures);
       },
     );
+    // Money in this drawer that was taken twice: how much, and why. It never
+    // holds the close up.
+    final second = [
+      for (final p in bridge.paidTwice())
+        if (p.tillId == till?.id && p.certain && p.cashMinor > 0)
+          NoticeBanner(
+            key: ValueKey('close.second.${p.id}'),
+            text: p.short,
+            icon: 'exclamationmark.circle',
+          ),
+    ];
     final count = _Count(
       note: _note,
       onClose: () => unawaited(_close()),
@@ -185,6 +196,10 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
             return ListView(
               padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
               children: [
+                for (final notice in second) ...[
+                  notice,
+                  const SizedBox(height: Space.md),
+                ],
                 expected,
                 const SizedBox(height: Space.xl),
                 count,
@@ -198,7 +213,11 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
-                  child: expected,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: Space.md,
+                    children: [...second, expected],
+                  ),
                 ),
               ),
               SizedBox(
@@ -358,6 +377,14 @@ class _Expected extends ConsumerWidget {
               currency: currency,
             ),
           ],
+          if (r.voidsIssuedCashMinor > 0) ...[
+            const MadarHairline.row(),
+            MadarListRow.ledger(
+              title: t('till.voids_by_line'),
+              minor: -r.voidsIssuedCashMinor,
+              currency: currency,
+            ),
+          ],
           const MadarHairline.row(),
           Padding(
             padding: const EdgeInsetsDirectional.symmetric(
@@ -492,14 +519,21 @@ class _Count extends ConsumerWidget {
                         color: verdict.tone.color(colors),
                       ),
                     const Spacer(),
+                    // Gone once the reason is typed.
                     if (needsReason)
                       Flexible(
                         flex: 4,
-                        child: Text(
-                          t('till.reason_required'),
-                          textAlign: TextAlign.end,
-                          style: MadarType.bodySm.copyWith(
-                            color: verdict.tone.color(colors),
+                        child: ValueListenableBuilder(
+                          valueListenable: note,
+                          builder: (context, typed, _) => Visibility(
+                            visible: typed.text.trim().isEmpty,
+                            child: Text(
+                              t('till.reason_required'),
+                              textAlign: TextAlign.end,
+                              style: MadarType.bodySm.copyWith(
+                                color: verdict.tone.color(colors),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -507,6 +541,8 @@ class _Count extends ConsumerWidget {
                 ),
               MadarField(
                 controller: note,
+                onChanged: (_) =>
+                    ref.read(closeTillProvider.notifier).changed(),
                 kind: MadarFieldKind.note,
                 placeholder: switch (diff) {
                   null || 0 => t('till.cash_note'),

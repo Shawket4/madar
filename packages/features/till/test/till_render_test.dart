@@ -17,6 +17,8 @@ import 'dart:ui' as ui;
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show MoneyGoesBack, SplitAllocator;
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -147,6 +149,20 @@ const _syncDone = TillOpenSyncView(
   pendingOutbox: 0,
 );
 
+const _latte = MenuItemView(
+  kind: 'item',
+  id: 'latte',
+  name: 'Latte',
+  basePriceMinor: 9500,
+  isActive: true,
+  allowedAddonIds: [],
+  sizes: [],
+  addonSlots: [],
+  optionalFields: [],
+  recipes: [],
+  recipeSteps: [],
+);
+
 const _syncRunning = TillOpenSyncView(
   blocked: 0,
   blockedClose: false,
@@ -233,6 +249,10 @@ TillReportView _report({
   serviceChargeWaivedMinor: 0,
   totalServiceChargeMinor: 0,
   totalTaxMinor: 0,
+  voidsIssuedMinor: 0,
+  voidsIssuedCashMinor: 0,
+  voidsIssuedCount: 0,
+  payoutsOther: const [],
 );
 
 const _movements = <CashMovementView>[
@@ -243,6 +263,8 @@ const _movements = <CashMovementView>[
     note: 'Float top-up',
     movedByName: 'Sara',
     createdAt: '2026-09-12T16:05:00Z',
+    cashMinor: 20000,
+    legs: [],
   ),
   // A pay-out that says what it was for (owner, 2026-12-12).
   CashMovementView(
@@ -254,6 +276,8 @@ const _movements = <CashMovementView>[
     createdAt: '2026-09-12T15:40:00Z',
     payoutType: 'stock_purchase',
     payoutItemName: 'Milk',
+    cashMinor: -9000,
+    legs: [],
   ),
 ];
 
@@ -355,9 +379,16 @@ class _FakeBridge implements MadarBridge {
     this.people = const [],
     this.pastTills = _drawers,
     this.reportRefused = false,
+    this.menu,
   });
 
+  /// The menu on this device; null answers nothing.
+  List<MenuItemView>? menu;
+
   /// The core refuses a till's report to this person.
+  /// The shop's ways of paying, and every pay-out by them.
+  late final money = FakeMoneyBack(arabic: arabic);
+
   final bool reportRefused;
 
   /// The branch's tills as the device lists them.
@@ -427,11 +458,19 @@ class _FakeBridge implements MadarBridge {
   final bool online;
   final bool arabic;
 
+  /// Money taken for a bill that was paid already.
+  List<PaidTwiceView> twice = const [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     if (invocation.memberName == #tillFiguresVisible) return figuresVisible;
     if (invocation.memberName == #tillDawamOn) return dawamOn;
+    if (invocation.memberName == #listMenuItems && menu != null) {
+      return Future<List<MenuItemView>>.value(menu);
+    }
     if (invocation.memberName == #tillCloseReport) return closeReport;
+    final back = money.answer(invocation);
+    if (back != FakeMoneyBack.unasked) return back;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -684,6 +723,7 @@ class _FakeBridge implements MadarBridge {
       forceClosed.add(invocation.namedArguments[#tillId] as String);
       return Future<void>.value();
     }
+    if (name == #paidTwice) return twice;
     if (name == #closeTillPreview) {
       return Future<CloseTillPreviewView>.value(
         CloseTillPreviewView(
@@ -785,6 +825,18 @@ Future<void> _shoot(
     ).writeAsBytesSync(bytes!.buffer.asUint8List());
   });
 }
+
+/// The words inside [within] that do not show whole.
+List<String> _cutIn(WidgetTester t, Finder within) => [
+  for (final p in t.renderObjectList<RenderParagraph>(
+    find.descendant(of: within, matching: find.byType(RichText)),
+  ))
+    if (p.didExceedMaxLines ||
+        p.size.height + 1 < p.getMinIntrinsicHeight(p.size.width) ||
+        (p.maxLines == 1 &&
+            p.size.width + 1 < p.getMaxIntrinsicWidth(double.infinity)))
+      p.text.toPlainText(),
+];
 
 /// Loads the design system's Plex faces so the boards render real type —
 /// without them the test binding's block font hides everything the picture
@@ -1496,6 +1548,49 @@ void main() {
     expect(find.text('+EGP 1,420.00'), findsOneWidget);
   });
 
+  // Money taken twice is in the drawer: the close says how much and why, and
+  // goes on as ever.
+  for (final arabic in [false, true]) {
+    testWidgets('close with money taken twice, arabic $arabic', (tester) async {
+      final words = arabic ? _ar : _en;
+      final short = words['bill.paid_twice_close']!.replaceAll(
+        '{amount}',
+        'EGP 171.00',
+      );
+      PaidTwiceView one(String id, int cash, String till) => PaidTwiceView(
+        id: id,
+        tillId: till,
+        certain: true,
+        amountMinor: 17100,
+        cashMinor: cash,
+        words: short,
+        short: short,
+        who: '',
+      );
+      await _shoot(
+        tester,
+        screen: const CloseTillScreen(),
+        bridge: _FakeBridge(arabic: arabic)
+          ..twice = [
+            one('a', 17100, _till.id),
+            // By card, or in another drawer: nothing to count here.
+            one('b', 0, _till.id),
+            one('c', 17100, 'another'),
+          ],
+        size: _phone,
+        theme: MadarTheme.light(),
+        name: 'close-paid-twice-${arabic ? 'ar' : 'en'}',
+      );
+      expect(find.text(short), findsOneWidget);
+      expect(
+        tester
+            .widgetList<MadarButton>(find.byType(MadarButton))
+            .any((b) => b.label == words['till.close_title']),
+        isTrue,
+      );
+    });
+  }
+
   testWidgets('close shift on a phone, drawer matches', (tester) async {
     await _shoot(
       tester,
@@ -1512,6 +1607,34 @@ void main() {
     expect(find.text('Drawer matches'), findsOneWidget);
     expect(find.text('reason required'), findsNothing);
   });
+
+  for (final (label, arabic) in [('en', false), ('ar', true)]) {
+    testWidgets('"reason required" goes as the reason is typed, $label', (
+      tester,
+    ) async {
+      await _shoot(
+        tester,
+        screen: const CloseTillScreen(),
+        bridge: _FakeBridge(arabic: arabic),
+        size: const Size(1280, 720),
+        theme: MadarTheme.light(),
+        name: 'close-reason-$label-before',
+        then: (tester) async {
+          await tester.enterText(find.byType(TextField).first, '2300');
+          await tester.pump(const Duration(milliseconds: 300));
+        },
+      );
+      final asks = find.text((arabic ? _ar : _en)['till.reason_required']!);
+      expect(asks, findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(1), 'broken note');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asks, findsNothing);
+      await _capture(tester, 'close-reason-$label-after');
+      await tester.enterText(find.byType(TextField).at(1), ' ');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(asks, findsOneWidget);
+    });
+  }
 
   testWidgets('cash in / out on a phone, in Arabic', (tester) async {
     await _shoot(
@@ -1569,6 +1692,94 @@ void main() {
       expect(find.text(w('cash.payout_item')), findsOneWidget);
       expect(find.text(w('cash.payout_item_none')), findsOneWidget);
       await _capture(tester, 'cash-payout-type-$label-picked');
+    });
+  }
+
+  // The Charge sheet's tiles and split on a pay-out: cash is picked already,
+  // and what goes another way is shown on the ledger.
+  for (final (size, tag) in [(_ipad, 'ipad'), (_phone, 'phone')]) {
+    for (final arabic in [false, true]) {
+      final lang = arabic ? 'ar' : 'en';
+      testWidgets('a pay-out by two ways, $tag $lang', (tester) async {
+        String w(String key) => (arabic ? _ar[key] : _en[key])!;
+        final bridge = _FakeBridge(arabic: arabic);
+        Future<void> frames() async {
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 600));
+        }
+
+        await _shoot(
+          tester,
+          screen: const CashMovementsScreen(),
+          bridge: bridge,
+          size: size,
+          theme: MadarTheme.light(),
+          name: 'cash-payout-ways-$tag-$lang',
+        );
+        expect(find.text(w('cash.paid_by')), findsOneWidget);
+        await tester.enterText(find.byType(EditableText).first, '50');
+        await frames();
+        await tester.ensureVisible(find.text(w('order.split_payment')));
+        await tester.tap(find.text(w('order.split_payment')));
+        await frames();
+        final split = find.byType(SplitAllocator);
+        await tester.enterText(
+          find.descendant(of: split, matching: find.byType(EditableText)).first,
+          '20',
+        );
+        await frames();
+        await tester.ensureVisible(split);
+        await frames();
+        await _capture(tester, 'cash-payout-ways-$tag-$lang-split');
+        // Pay-in is as it was: nothing to pick.
+        await tester.ensureVisible(find.text(w('cash.pay_in')).first);
+        await tester.tap(find.text(w('cash.pay_in')).first);
+        await frames();
+        expect(find.byType(MoneyGoesBack), findsNothing);
+      });
+    }
+  }
+
+  // At the largest text a till offers no word of a pay-out is cut.
+  for (final arabic in [false, true]) {
+    final lang = arabic ? 'ar' : 'en';
+    testWidgets('large text cuts no button of a pay-out, $lang', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      String w(String key) => (arabic ? _ar[key] : _en[key])!;
+      Future<void> frames() async {
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+
+      await _shoot(
+        tester,
+        screen: const CashMovementsScreen(),
+        bridge: _FakeBridge(arabic: arabic),
+        size: _phone,
+        theme: MadarTheme.light(),
+        name: 'cash-payout-large-text-$lang',
+      );
+      await tester.enterText(find.byType(EditableText).first, '50');
+      await frames();
+      await tester.ensureVisible(find.text(w('order.split_payment')));
+      await tester.tap(find.text(w('order.split_payment')));
+      await frames();
+      await tester.ensureVisible(find.byType(SplitAllocator));
+      await frames();
+      await _capture(tester, 'cash-payout-large-text-$lang-split');
+      final record = find.widgetWithText(MadarButton, w('cash.record_pay_out'));
+      expect(record, findsOneWidget);
+      expect(_cutIn(tester, record), isEmpty);
+      expect(_cutIn(tester, find.byType(MoneyGoesBack)), isEmpty);
+      expect(_cutIn(tester, find.byType(PayoutTypeChips)), isEmpty);
+      await tester.ensureVisible(record);
+      await frames();
+      await _capture(tester, 'cash-payout-large-text-$lang-end');
+      final advance = find.widgetWithText(MadarRow, w('cash.expense_advance'));
+      expect(_cutIn(tester, advance), isEmpty);
     });
   }
 
@@ -2008,6 +2219,39 @@ void main() {
         name: 'flow-sync-${view.state}',
       );
       expect(find.text(_en[key]!), findsOneWidget);
+    });
+  }
+
+  for (final arabic in [false, true]) {
+    testWidgets('a till with no menu yet is not called up to date '
+        '(${arabic ? 'ar' : 'en'})', (tester) async {
+      final words = arabic ? _ar : _en;
+      final bridge = _FakeBridge(
+        till: null,
+        sync: _syncDone,
+        arabic: arabic,
+        menu: const [],
+      );
+      await _shoot(
+        tester,
+        screen: const TillScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'flow-sync-no-menu${arabic ? '-ar' : ''}',
+        then: (tester) async {
+          expect(find.text(words['sync.done']!), findsNothing);
+          expect(find.text(words['order.empty_desc']!), findsOneWidget);
+          bridge.menu = [_latte];
+          ProviderScope.containerOf(
+            tester.element(find.byType(TillScreen)),
+          ).read(catalogTickProvider.notifier).bump();
+          await tester.pump();
+          await tester.pump();
+          expect(find.text(words['sync.done']!), findsOneWidget);
+          expect(find.text(words['order.empty_desc']!), findsNothing);
+        },
+      );
     });
   }
 

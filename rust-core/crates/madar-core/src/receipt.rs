@@ -80,6 +80,9 @@ pub struct ReceiptLabels {
     pub order: String,
     pub reference: String,
     pub voided: String,
+    /// Over the items voided on a paid sale, and under them the new total.
+    pub voided_items: String,
+    pub total_left: String,
     pub delivery: String,
     pub channel_in_mall: String,
     pub channel_outside: String,
@@ -386,6 +389,32 @@ pub fn layout(receipt: &ReceiptView, ctx: &EscPosCtx) -> Vec<Line> {
         if let Some(name) = receipt.service_charge_waived_by_name.as_deref() {
             out.push(Line::plain(format!("  {name}")));
         }
+    }
+    if let Some(v) = &receipt.voided {
+        out.push(Line::plain(divider(w)));
+        out.push(bold_left(lab.voided_items.clone()));
+        for l in &v.lines {
+            out.push(Line::plain(row(
+                &format!("{}x {}", l.qty, l.name),
+                &money(-l.amount_minor, cur),
+                w,
+            )));
+        }
+        if v.tip_minor > 0 {
+            out.push(Line::plain(row(&lab.tip, &money(-v.tip_minor, cur), w)));
+        }
+        for way in &v.ways {
+            out.push(Line::plain(row(
+                &format!("  {}", way.label),
+                &money(way.amount_minor, cur),
+                w,
+            )));
+        }
+        out.push(bold_left(row(
+            &lab.total_left,
+            &money(v.total_left_minor, cur),
+            w,
+        )));
     }
     out.push(Line::plain(divider(w)));
 
@@ -788,6 +817,8 @@ mod tests {
                 order: "Order".into(),
                 reference: "Ref:".into(),
                 voided: "VOIDED".into(),
+                voided_items: "Items voided".into(),
+                total_left: "Total now".into(),
                 delivery: "DELIVERY".into(),
                 channel_in_mall: "In-Mall".into(),
                 channel_outside: "Outside".into(),
@@ -898,6 +929,7 @@ mod tests {
 
     fn cash_receipt() -> ReceiptView {
         ReceiptView {
+            voided: None,
             service_mode: None,
             local_order_id: "1a2b3c4d-0000-0000-0000-000000000000".into(),
             order_number: None,

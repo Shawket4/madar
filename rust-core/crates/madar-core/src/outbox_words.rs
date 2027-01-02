@@ -7,7 +7,8 @@
 //! row now says why in the till's language: the core's words for the server's
 //! code when it has them. Otherwise the server writes English: an English
 //! device reads the server's own sentence ("Table has not been cleared since
-//! the last party"), an Arabic one a plain sentence for the kind of refusal.
+//! the last party"), an Arabic one a plain sentence for the kind of refusal
+//! with the server's under it.
 //! The same rule words a refused queued Dawam punch (`dawam_refusal`).
 
 use crate::i18n;
@@ -16,25 +17,41 @@ use crate::i18n;
 /// and `body` (its `{error, code, vars}` envelope), in `locale`.
 pub(crate) fn refusal(locale: &str, op_type: &str, status: u16, body: &str) -> String {
     if let Some(code) = crate::net::extract_error_code(body) {
+        let fault = serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|b| b["vars"]["fault"].as_str().map(str::to_owned));
+        // Kept because it was thrown away: nothing of it will be booked.
+        if (code.as_str(), fault.as_deref()) == ("KEPT_FOR_REVIEW", Some("thrown_away")) {
+            return i18n::tr(locale, "sync.err_thrown_away");
+        }
         if let Some(key) = op_key(op_type, &code) {
             return i18n::tr(locale, key);
         }
-        // The core's words for the code itself, when it has any that need
-        // no figures: `sync.err_<code>`, then the till's `err.<code>`.
+        // The core's words for the code itself, with the figures the server
+        // sent: `sync.err_<code>`, then the till's `err.<code>`.
+        // A code that stands for several faults says which (`fault`).
         let lower = code.to_lowercase();
-        for key in [format!("sync.err_{lower}"), format!("err.{lower}")] {
+        let fault = fault.map(|f| format!("err.{lower}.{f}"));
+        let of_code = [format!("sync.err_{lower}"), format!("err.{lower}")];
+        for key in fault.into_iter().chain(of_code) {
             let words = i18n::tr(locale, &key);
-            if words != key && !words.contains('{') {
+            if words == key {
+                continue;
+            }
+            if let Some(words) = with_figures(locale, words, body) {
                 return words;
             }
         }
+    }
+    if crate::giveback::from_before(op_type, body) {
+        return i18n::tr(locale, "giveback.old_server");
     }
     if let Some(said) =
         crate::net::extract_error_message(body).and_then(|m| server_sentence(locale, status, &m))
     {
         return said;
     }
-    i18n::tr(
+    let plain = i18n::tr(
         locale,
         match (status, op_type) {
             (404, "void_order") => "sync.err_sale_missing",
@@ -42,7 +59,38 @@ pub(crate) fn refusal(locale: &str, op_type: &str, status: u16, body: &str) -> S
             (401 | 403, _) => "err.not_allowed",
             _ => "sync.refused",
         },
-    )
+    );
+    // Nothing here knows this refusal. "The server refused it" alone is a dead
+    // end, so the server's English goes under the Arabic line: on a line of
+    // its own, left to right, which the screens show as secondary.
+    match crate::net::extract_error_message(body).and_then(|m| server_sentence("en", status, &m)) {
+        Some(said) => format!("{plain}\n{}", crate::display::ltr_isolate(&said)),
+        None => plain,
+    }
+}
+
+/// The figures of a refusal that are money, in piastres (`vars`).
+const MONEY: [&str; 5] = ["amount", "left", "total", "lines", "expected"];
+
+/// `words` with the money they name filled in from the server's `vars`; `None`
+/// when something they name was not sent, or is no money.
+fn with_figures(locale: &str, mut words: String, body: &str) -> Option<String> {
+    if !words.contains('{') {
+        return Some(words);
+    }
+    let body: serde_json::Value = serde_json::from_str(body).ok()?;
+    for name in MONEY {
+        let hole = format!("{{{name}}}");
+        if words.contains(&hole) {
+            let minor = body["vars"][name].as_i64()?;
+            let mut said = crate::display::group_amount(minor);
+            if i18n::is_arabic(locale) {
+                said = crate::display::ltr_isolate(&said);
+            }
+            words = words.replace(&hole, &said);
+        }
+    }
+    (!words.contains('{')).then_some(words)
 }
 
 /// The server's own sentence for a refusal the core has no words for, when
@@ -67,12 +115,19 @@ pub(crate) fn server_sentence(locale: &str, status: u16, said: &str) -> Option<S
 fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
     match (op_type, code) {
         ("cash_movement", "MODULE_OFF") => Some("sync.err_advance_dawam_off"),
+        ("void_order" | "void_lines", "SALE_NOT_FOUND") => Some("sync.err_sale_missing"),
         ("cash_movement", "EMPLOYEE_INACTIVE") => Some("sync.err_advance_inactive"),
         ("void_ticket_line", "TICKET_SETTLED") => Some("sync.err_line_bill_settled"),
         // A LAN backup of a fire carries it as `fire_open_ticket`.
         ("open_ticket" | "fire_open_ticket", "BOOKING_NOT_ACTIVE") => {
             Some("sync.err_fire_booking_not_active")
         }
+        // Money the server keeps for the owner may still be booked.
+        (
+            "settle_open_ticket" | "create_order" | "void_order" | "void_lines" | "refund_order"
+            | "refund_split" | "pay_out" | "cash_movement",
+            "KEPT_FOR_REVIEW",
+        ) => Some("sync.err_kept_money"),
         // A booked party seated at a table somebody else has.
         ("seat_booking", "TABLE_HELD" | "TABLE_OCCUPIED" | "TABLE_DIRTY") => {
             Some("sync.err_seat_table_busy")
@@ -85,6 +140,27 @@ fn op_key(op_type: &str, code: &str) -> Option<&'static str> {
 mod tests {
     use super::refusal;
     use crate::i18n::tr;
+
+    #[test]
+    fn what_was_thrown_away_may_be_done_again() {
+        let kept = r#"{"error":"x","code":"KEPT_FOR_REVIEW"}"#;
+        let gone = r#"{"error":"x","code":"KEPT_FOR_REVIEW","vars":{"fault":"thrown_away"}}"#;
+        for locale in ["en", "ar"] {
+            for op in ["refund_order", "void_order", "settle_open_ticket"] {
+                let said = refusal(locale, op, 409, gone);
+                assert_eq!(said, tr(locale, "sync.err_thrown_away"));
+                assert_eq!(
+                    refusal(locale, op, 409, kept),
+                    tr(locale, "sync.err_kept_money")
+                );
+            }
+        }
+        let said = tr("en", "sync.err_thrown_away");
+        assert!(
+            said.contains("press Discard here and do it again"),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_code_the_core_has_words_for_is_said_in_them() {
@@ -135,12 +211,21 @@ mod tests {
         }
     }
 
+    /// The Arabic line and the server's own under it. This used to forbid the
+    /// English on an Arabic till (B-POS-6), which left "the server refused it"
+    /// and no reason at all: a cashier could neither fix it nor read it out to
+    /// whoever helps them. The Arabic still comes first; the English is a line
+    /// of its own, kept left to right, that the screen shows as secondary.
+    fn with_the_servers(line: &str, said: &str) -> String {
+        format!("{}\n\u{2066}{said}\u{2069}", tr("ar", line))
+    }
+
     #[test]
     fn a_refusal_without_words_is_a_plain_sentence_in_the_tills_language() {
         let conflict = r#"{"error":"Conflict: something English","code":"SOMETHING_NEW"}"#;
         assert_eq!(
             refusal("ar", "create_order", 409, conflict),
-            tr("ar", "sync.refused")
+            with_the_servers("sync.refused", "something English")
         );
         assert_eq!(
             refusal("ar", "void_order", 404, r#"{"error":"Not found: Order"}"#),
@@ -193,7 +278,7 @@ mod tests {
         );
         assert_eq!(
             refusal("ar", "award_loyalty_points", 409, old),
-            tr("ar", "sync.refused")
+            with_the_servers("sync.refused", "That sale was voided — it earns no points")
         );
     }
 
@@ -320,7 +405,10 @@ mod tests {
         );
         assert_eq!(
             refusal("ar", "refund_order", 409, old),
-            tr("ar", "sync.refused")
+            with_the_servers(
+                "sync.refused",
+                "This order has already been refunded in full"
+            )
         );
     }
 
@@ -359,7 +447,10 @@ mod tests {
         );
         assert_eq!(
             refusal("ar", "move_party", 409, dirty),
-            tr("ar", "sync.refused")
+            with_the_servers(
+                "sync.refused",
+                "Table has not been cleared since the last party"
+            )
         );
         // Uncoded: the server's kind in front is not part of the sentence.
         let closed = r#"{"error":"Conflict: The till is already closed"}"#;
@@ -369,7 +460,7 @@ mod tests {
         );
         assert_eq!(
             refusal("ar", "cash_movement", 409, closed),
-            tr("ar", "sync.refused")
+            with_the_servers("sync.refused", "The till is already closed")
         );
         // A 404 names what is missing: the core's sentence, in English too.
         let gone = r#"{"error":"Not found: Employee not found"}"#;
@@ -386,5 +477,124 @@ mod tests {
             refusal("en", "cash_movement", 409, r#"{"error":"Conflict"}"#),
             tr("en", "sync.refused")
         );
+    }
+
+    /// Every refusal of a refund, a void, a pay-out or its correction says why
+    /// and what to do, in the till's language, in the queue and where the act
+    /// is made, whatever the server's sentence is (MadarRust, 1 Jan 2027).
+    #[test]
+    fn a_refusal_of_money_given_back_is_said_in_both_languages() {
+        let codes = "REFUND_OVER_LEFT REFUND_LINES_OVER_AMOUNT REFUND_COMBO_OVER_SOLD REFUND_METHOD_MISSING \
+            REFUND_NOTE_REQUIRED REFUND_LINE_INVALID REFUND_SALE_VOIDED REFUND_TILL_CLOSED REFUND_NO_OPEN_TILL \
+            REFUND_TILL_MISSING REFUND_TILL_OTHER_BRANCH GIVEBACK_NOT_YOUR_TILL GIVEBACK_AMOUNT_INVALID \
+            GIVEBACK_LEGS_INVALID GIVEBACK_METHOD_UNKNOWN SALE_NOT_FOUND TILL_NOT_FOUND SALE_BEING_CHANGED \
+            DEVICE_CLOCK_AHEAD VOID_TILL_CLOSED VOID_NOTE_REQUIRED VOID_NOTHING_PICKED VOID_LINE_NOT_ON_SALE \
+            ACT_PERSON_NOT_HERE ACT_OTHER_BUSINESS CASH_NOT_YOUR_TILL CASH_AMOUNT_INVALID CASH_NOTE_REQUIRED \
+            CASH_CORRECTION_INVALID CASH_CORRECTION_AMOUNT CASH_MOVEMENT_NOT_FOUND ADVANCE_NOT_A_PAYOUT \
+            ADVANCE_PERSON_NOT_FOUND PAYOUT_NOT_FOUND PAYOUT_ONLY PAYOUT_TYPE_UNKNOWN PAYOUT_ITEM_NOT_STOCK \
+            PAYOUT_ITEM_NOT_FOUND PAYOUT_CANCEL_OR_FIX PAYOUT_NOTHING_TO_CHANGE VOID_LINE_GONE \
+            ORDER_ALREADY_VOIDED ORDER_FULLY_REFUNDED ORDER_REFUNDED GIVEBACK_AMOUNT_CHANGED COMBO_WHOLE_ONLY \
+            TILL_CLOSED PAYOUT_HAS_METHODS REASON_REQUIRED ADVANCE_NOTE_TOO_LONG ACT_PERSON_MISMATCH";
+        let mut missing = Vec::new();
+        for code in codes.split_whitespace() {
+            // The edition has no combos and no staff advances, so no words for them.
+            if crate::EDITION && (code.contains("COMBO") || code.starts_with("ADVANCE_")) {
+                continue;
+            }
+            let body = serde_json::json!({
+                "error": "Bad request: The server's English", "code": code,
+                "vars": { "amount": 30_000, "left": 20_429, "total": 20_430, "lines": 31_000,
+                          "expected": 20_431, "sold": 2, "max": 200 },
+            })
+            .to_string();
+            let said = ["en", "ar"].map(|l| refusal(l, "refund_split", 400, &body));
+            let plain = said.iter().all(|s| {
+                !s.contains(['{', '\n']) && !s.contains("server's English") && !s.contains("err.")
+            });
+            let generic = said[0] == tr("en", "sync.refused");
+            if !plain || generic || said[0] == said[1] {
+                missing.push((code, said));
+            }
+        }
+        assert!(missing.is_empty(), "{missing:#?}");
+    }
+
+    /// Money in a refusal is in pounds, from the figures the server sent.
+    #[test]
+    fn a_refund_over_what_is_left_says_how_much_is_left() {
+        let body = r#"{"error":"Bad request: Refund of 30000 exceeds","code":"REFUND_OVER_LEFT","vars":{"amount":30000,"left":120429,"total":120429}}"#;
+        for (locale, currency) in [("en", "EGP"), ("ar", "جنيه")] {
+            let said = refusal(locale, "refund_order", 400, body);
+            assert!(
+                said.contains("1,204.29") && said.contains(currency),
+                "{said}"
+            );
+            assert!(
+                said.contains("300.00") && !said.contains("120429"),
+                "{said}"
+            );
+        }
+        // Without the figures there is nothing to fill in: the fallback.
+        let bare = r#"{"error":"Bad request: Too much","code":"REFUND_OVER_LEFT"}"#;
+        assert_eq!(refusal("en", "refund_order", 400, bare), "Too much");
+    }
+
+    /// The server names a pay-out's amount with its sign on one road and
+    /// without it on another.
+    #[test]
+    fn an_amount_in_a_refusal_has_no_minus_sign() {
+        let body = r#"{"error":"Bad request: x","code":"CASH_CORRECTION_AMOUNT","vars":{"amount":4000,"expected":-5000}}"#;
+        for locale in ["en", "ar"] {
+            let said = refusal(locale, "cash_movement", 400, body);
+            assert!(said.contains("50.00") && !said.contains('-'), "{said}");
+            let body = r#"{"error":"Bad request: x","code":"CASH_AMOUNT_INVALID","vars":{"amount":-5000}}"#;
+            assert!(!refusal(locale, "cash_movement", 400, body).contains('-'));
+        }
+    }
+
+    #[test]
+    fn what_is_wrong_with_the_ways_of_paying_is_said() {
+        let said = |locale, fault: &str| {
+            let body = format!(
+                r#"{{"error":"x","code":"GIVEBACK_LEGS_INVALID","vars":{{"fault":"{fault}"}}}}"#
+            );
+            refusal(locale, "refund_split", 400, &body)
+        };
+        for locale in ["en", "ar"] {
+            let mut all =
+                ["none", "zero", "twice", "sum", "one not known yet"].map(|f| said(locale, f));
+            assert_eq!(all[4], tr(locale, "err.giveback_legs_invalid"));
+            all.sort();
+            assert!(all.windows(2).all(|w| w[0] != w[1]), "{all:#?}");
+            assert!(all.iter().all(|s| !s.contains("err.")), "{all:#?}");
+        }
+    }
+
+    #[test]
+    fn a_void_of_a_sale_the_server_has_not_got_says_so_and_what_to_do() {
+        let body = r#"{"error":"Not found: Order not found","code":"SALE_NOT_FOUND"}"#;
+        for op in ["void_order", "void_lines"] {
+            let en = refusal("en", op, 404, body);
+            assert!(
+                en.starts_with("This sale never reached the server, so it can't be voided there."),
+                "{en}"
+            );
+            assert!(en.contains("send it first"), "{en}");
+            assert_eq!(
+                refusal("ar", op, 404, body),
+                tr("ar", "sync.err_sale_missing")
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_gone_already_says_what_to_do_next() {
+        for code in ["VOID_LINE_GONE", "ORDER_FULLY_REFUNDED"] {
+            let body = format!(r#"{{"error":"Conflict: x","code":"{code}"}}"#);
+            let said = refusal("en", "void_lines", 409, &body);
+            assert!(said.contains("Open the sale"), "{said}");
+            let said = refusal("ar", "void_lines", 409, &body);
+            assert!(said.contains("افتح البيعة"), "{said}");
+        }
     }
 }
