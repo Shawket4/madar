@@ -22373,18 +22373,8 @@ mod lifecycle_tests {
         // Additive fields this release sends that madar-shared's committed
         // fixture does not have yet, as `(op, path)` (follow-up: regenerate it
         // with MADAR_WRITE_REPLAY_FIXTURE before the next madar-shared tag).
-        // Empty since the sweep's regeneration (T9, 2026-12-12). Every other
-        // difference fails.
-        // By item (2026-12-31): the fixture's three were written by hand.
-        const NOT_YET_SHARED: &[(&str, &str)] = &[
-            ("void_order", "request.amount"),
-            ("void_lines", "request.note"),
-            ("void_lines", "request.whole"),
-            ("refund_split", "request.till_id"),
-            ("refund_split", "request.issued_at"),
-            ("pay_out", "request.payout_item_id"),
-            ("pay_out", "request.expense_advance_to"),
-        ];
+        // Empty since v0.33.2 (2027-01-02). Every other difference fails.
+        const NOT_YET_SHARED: &[(&str, &str)] = &[];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
         for (op, path) in NOT_YET_SHARED {
