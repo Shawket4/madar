@@ -549,10 +549,7 @@ class FloorListView extends StatelessWidget {
       FloorUrgency.needsClearing => (FloorAction.cleared, words.cleared),
       FloorUrgency.foodReady
           when canCharge && r.ticket != null && !r.ticket!.alreadyPaid =>
-        (
-        FloorAction.charge,
-        words.charge,
-      ),
+        (FloorAction.charge, words.charge),
       FloorUrgency.reserved => (FloorAction.seatBooking, words.seat),
       _ => (null, null),
     };

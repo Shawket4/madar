@@ -142,10 +142,7 @@ class FloorWorklist extends StatelessWidget {
       ),
       FloorUrgency.foodReady
           when canCharge && r.ticket != null && !r.ticket!.alreadyPaid =>
-        (
-        FloorAction.charge,
-        word('sell.charge'),
-      ),
+        (FloorAction.charge, word('sell.charge')),
       FloorUrgency.reserved => (FloorAction.seatBooking, word('floor.seat')),
       _ => (null, null),
     };

@@ -187,14 +187,14 @@ class _BillsSegmentState extends ConsumerState<BillsSegment> {
     Widget? chargeFor(TicketView b) => b.alreadyPaid
         ? null
         : MadarButton(
-      label: bridge.trOr(QueueKeys.chargeBill),
-      size: MadarButtonSize.compact,
-      // A bill opened offline is charged here as on its own screen: the
-      // payment waits in the queue behind the bill.
-      enabled: chargeReady,
-      tooltip: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
-      onTap: () => unawaited(_guarded(() => _charge(b))),
-    );
+            label: bridge.trOr(QueueKeys.chargeBill),
+            size: MadarButtonSize.compact,
+            // A bill opened offline is charged here as on its own screen: the
+            // payment waits in the queue behind the bill.
+            enabled: chargeReady,
+            tooltip: chargeReady ? null : bridge.trOr(QueueKeys.needTill),
+            onTap: () => unawaited(_guarded(() => _charge(b))),
+          );
 
     final MadarTableState<TicketView> tableState;
     if (!loaded) {

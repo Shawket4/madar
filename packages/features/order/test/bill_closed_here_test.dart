@@ -420,20 +420,25 @@ Future<List<String>> _charge(
 }
 
 /// [_bill], refused by the server, as the core lists it.
-TicketView _refused({bool paid = false, bool alreadyPaid = false}) => TicketView(
-  id: _bill.id,
-  ticketRef: _bill.ticketRef,
-  tableId: _bill.tableId,
-  status: _bill.status,
-  ready: _bill.ready,
-  subtotalMinor: _bill.subtotalMinor,
-  openedAt: _bill.openedAt,
-  queuedOffline: false,
-  lines: _bill.lines,
-  bill: _bill.bill,
-  refused: RefusedBillView(reason: 'No such table', whole: true, paid: paid),
-  alreadyPaid: alreadyPaid,
-);
+TicketView _refused({bool paid = false, bool alreadyPaid = false}) =>
+    TicketView(
+      id: _bill.id,
+      ticketRef: _bill.ticketRef,
+      tableId: _bill.tableId,
+      status: _bill.status,
+      ready: _bill.ready,
+      subtotalMinor: _bill.subtotalMinor,
+      openedAt: _bill.openedAt,
+      queuedOffline: false,
+      lines: _bill.lines,
+      bill: _bill.bill,
+      refused: RefusedBillView(
+        reason: 'No such table',
+        whole: true,
+        paid: paid,
+      ),
+      alreadyPaid: alreadyPaid,
+    );
 
 void main() {
   final closedElsewhere = coreWord('bill.gone');

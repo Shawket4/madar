@@ -99,9 +99,11 @@ void _floorHoldHintsMain() {
             row,
             200,
             // The rows, not the strip of areas above them.
-            scrollable: find.byWidgetPredicate(
-              (w) => w is Scrollable && w.axis == Axis.vertical,
-            ).first,
+            scrollable: find
+                .byWidgetPredicate(
+                  (w) => w is Scrollable && w.axis == Axis.vertical,
+                )
+                .first,
           );
           expect(_hinted(row), isFalse, reason: 'it fits the list row');
           await tester.tap(

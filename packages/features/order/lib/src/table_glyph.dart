@@ -730,8 +730,7 @@ extension on _TableGlyphState {
     }
     // Refused, or paid while the bill is still here: somebody looks at it.
     final refused =
-        widget.ticket?.refused != null ||
-        (widget.ticket?.alreadyPaid ?? false);
+        widget.ticket?.refused != null || (widget.ticket?.alreadyPaid ?? false);
     if (refused || (widget.ticket?.queuedOffline ?? false)) {
       out.add(
         Positioned(
