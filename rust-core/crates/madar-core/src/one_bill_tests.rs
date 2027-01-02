@@ -838,14 +838,21 @@ async fn a_bill_never_blinks_off_the_floor() {
         let reader = core.clone();
         let done = Arc::new(AtomicBool::new(false));
         let stop = done.clone();
+        let read = Arc::new(AtomicBool::new(false));
+        let began = read.clone();
         let reads = tokio::spawn(async move {
             let mut seen = std::collections::BTreeSet::new();
             while !stop.load(SeqCst) {
                 seen.insert(reader.list_open_tickets().await.unwrap().len());
+                began.store(true, SeqCst);
                 tokio::task::yield_now().await;
             }
             seen
         });
+        // On a busy machine it may get its first turn only after the bill landed.
+        while !read.load(SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
         flush(&core).await;
         done.store(true, SeqCst);
         let seen: Vec<_> = reads.await.unwrap().into_iter().collect();
