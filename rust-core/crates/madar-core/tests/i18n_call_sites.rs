@@ -547,7 +547,10 @@ fn every_refusal_the_core_writes_has_words_for_a_cashier() {
         {
             continue;
         }
-        let src = std::fs::read_to_string(e.path()).unwrap_or_default();
+        // Windows checks the files out with its own line ends.
+        let src = std::fs::read_to_string(e.path())
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
         // Up to the file's own tests; `mod x_tests;` only names another file.
         let end = src
             .match_indices("#[cfg(test)]\nmod ")
