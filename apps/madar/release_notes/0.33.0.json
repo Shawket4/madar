@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Void just the items that were wrong, not the whole sale: pick the items and how many, and the rest of the sale stays. When money goes back to a guest, in a void or a refund, choose how with the same buttons as Charge, and split it over more than one way. Pay-outs work the same way, and only the cash part leaves the drawer. If the internet drops before an answer comes, the till keeps what you did and doesn't count it twice. When something is not accepted, the till says why and what to do next, in English and Arabic. A bill that was not accepted can still be paid. A void or refund that was stuck can be sent again with Retry. Throwing away a void that was not accepted now needs someone with approval rights, like a refund, and the owner is told. If a bill was already paid on another till, the till says so and how much to give back.",
+    "ar": "تقدر تلغي الأصناف الغلط بس من غير ما تلغي البيعة كلها: اختار الأصناف والعدد، وباقي البيعة يفضل زي ما هو. ولما ترجّع فلوس للضيف، في إلغاء أو استرجاع، اختار الطريقة بنفس أزرار الدفع، وتقدر تقسّمها على أكتر من طريقة. والمصروفات من الخزنة بقت بنفس الشكل، واللي بيخرج من الدرج هو الكاش بس. لو الإنترنت قطع قبل ما الرد يوصل، الكاشير بيحتفظ باللي عملته وما بيحسبوش مرتين. ولو حاجة ما اتقبلتش، الكاشير بيقولك السبب وتعمل إيه بعدها، بالعربي والإنجليزي. والفاتورة اللي ما اتقبلتش تقدر تحصّلها برضه. والإلغاء أو الاسترجاع اللي واقف تقدر تبعته تاني من زرار إعادة المحاولة. وشطب إلغاء ما اتقبلش بقى محتاج حد معاه صلاحية الموافقة، زي الاسترجاع، وصاحب المحل بيوصله تنبيه. ولو الفاتورة كانت اتدفعت قبل كده على جهاز تاني، الكاشير بيقولك ترجّع كام."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

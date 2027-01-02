@@ -1,6 +1,6 @@
 {
   "name": "madar-kitchen",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/ibm-plex-mono": "^0.4.1",
