@@ -2986,6 +2986,31 @@ impl MadarCore {
         }
     }
 
+    /// The id the screens have `bill` under. Where the main device sends for the
+    /// shop no answer of the server ties its id to the bill's own key here: the
+    /// feed's row says both. Neither: the key, as the bill goes by until then.
+    fn hub_bill_on_screen(&self, bill: &BillId) -> String {
+        let known = self.server_ticket_id(bill.as_str());
+        if known != bill.as_str() {
+            return known;
+        }
+        let Some(branch) = self.bound_branch() else {
+            return known;
+        };
+        let said = self.store.with_conn(|c| {
+            use rusqlite::OptionalExtension;
+            let found = c
+                .prepare_cached(
+                    "SELECT id FROM sync_rows WHERE branch_id=?1 AND type='open_ticket'
+                        AND lower(json_extract(data,'$.client_key'))=?2",
+                )?
+                .query_row([branch.as_str(), bill.as_str()], |r| r.get(0))
+                .optional()?;
+            Ok(found)
+        });
+        said.ok().flatten().unwrap_or(known)
+    }
+
     fn hub_bill_view(&self, bill: &BillId, now: Charging) -> HubBillView {
         let way = |w: Option<WayOut>| {
             w.map(|w| match w {
@@ -2995,7 +3020,7 @@ impl MadarCore {
         };
         let mut view = HubBillView {
             bill_key: bill.to_string(),
-            ticket_id: self.server_ticket_id(bill.as_str()),
+            ticket_id: self.hub_bill_on_screen(bill),
             state: "free".into(),
             ..Default::default()
         };

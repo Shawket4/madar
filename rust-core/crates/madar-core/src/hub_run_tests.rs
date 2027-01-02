@@ -582,3 +582,122 @@ fn a_servers_bill_is_read_by_the_shops_own_names() {
     paid["status"] = "settled".into();
     assert!(super::hub_run::brought_from(&paid, BillId::new("key")).is_none());
 }
+
+/// What the app shows of its only bill: looked for by the id the bill has on the
+/// floor, or by the shop's own key where that is the id.
+async fn on_the_floor(core: &MadarCore) -> (String, Option<crate::hub_run::HubBillView>) {
+    let floor = core.list_open_tickets().await.unwrap();
+    assert_eq!(floor.len(), 1, "one bill");
+    let id = floor[0].id.clone();
+    let mut bills = core.hub_bills().into_iter();
+    let seen = bills.find(|b| b.ticket_id == id || b.bill_key == id);
+    (id, seen)
+}
+
+/// The server has the bill under an id of its own, and this device hears it from
+/// the feed alone: its sends are done by the main device's word.
+fn landed(core: &MadarCore, bill: &str, id: &str) {
+    for row in core.store.pending().unwrap() {
+        core.store.mark_booked(row.seq).unwrap();
+    }
+    let at = "2026-12-29T01:00:00Z";
+    let round = core.hub_running().unwrap().with(|r| {
+        let bill = r.node().state().bill(&BillId::new(bill)).unwrap();
+        bill.rounds.first().unwrap().to_string()
+    });
+    let theirs = json!({ "id": id, "client_key": bill, "branch_id": crate::testkit::BRANCH,
+        "status": "open", "subtotal": 5_000, "opened_at": at, "opened_by": TELLER,
+        "rounds": [{ "id": round, "number": 1, "client_key": round, "fired_at": at }],
+        "items": [{ "id": uuid::Uuid::from_u128(1), "line": { "name": "Latte", "qty": 1 },
+                    "round_number": 1, "round_fired_at": at, "line_no": 0,
+                    "line_total": 5_000, "voided": false }] });
+    crate::hub_ask_tests::row(core, "open_ticket", id, &theirs);
+}
+
+/// The till that charges a bill dies. The other one shows who was charging it
+/// and a manager's way on, by whatever id its floor has the bill: the server's,
+/// whichever device opened it, and the shop's own where the server never saw it.
+/// Was the dead one the main device, nobody heard its last: still to be checked
+/// before the next charge. That is a written rule (madar-hub, `reconcile`).
+/// Was it not, the bill is free at once: this only pins what happens today, it
+/// is no written rule.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dead_tills_bill_is_let_go_from_the_screen() {
+    let (never, before, after) = (0, 1, 2);
+    for (by_b, feed, main_dies) in [
+        (false, before, true),
+        (true, before, true),
+        (false, after, true),
+        (true, after, true),
+        (false, never, true),
+        (true, never, true),
+        (false, before, false),
+        (true, after, false),
+        (true, never, false),
+    ] {
+        let what = format!("opened by the one that is left: {by_b}, feed {feed}, main {main_dies}");
+        let stub = server(Arc::default()).await;
+        let shop = shop(&stub, 2).await;
+        pass(&[&*shop[0], &*shop[1]], 25).await;
+        let first = usize::from(shop[0].hub_status().here != main_dies);
+        let (a, b) = (&*shop[first], &*shop[1 - first]);
+        assert_eq!(a.hub_status().here, main_dies, "{what}");
+        let t = open_till(a).await;
+        let bill = fire(if by_b { b } else { a }, 5_000).await;
+        pass(&[a, b], 2).await;
+        let id = uuid::Uuid::new_v4().to_string();
+        if feed == before {
+            landed(a, &bill, &id);
+            landed(b, &bill, &id);
+        }
+        let (at_a, free) = on_the_floor(a).await;
+        assert_eq!(free, None, "{what}: nobody charges it");
+        charge(a, &at_a, &t).await.unwrap();
+        pass(&[a, b], 2).await;
+        for (core, here) in [(a, true), (b, false)] {
+            let (_, seen) = on_the_floor(core).await;
+            let seen = seen.unwrap_or_else(|| panic!("{what}: nothing on the floor"));
+            assert_eq!((seen.state.as_str(), seen.here), ("being_paid", here));
+        }
+        a.hub_links_stop();
+        a.hub_run_drop();
+        pass(&[b], 60).await;
+        if feed == after {
+            let (_, seen) = on_the_floor(b).await;
+            let way = seen.and_then(|s| s.way_out);
+            assert_eq!(way.as_deref(), Some("release"), "{what}: not heard yet");
+            landed(b, &bill, &id);
+        }
+        let (at_b, seen) = on_the_floor(b).await;
+        assert_eq!(at_b, if feed == never { bill.clone() } else { id }, "{what}");
+        let seen = seen.unwrap_or_else(|| panic!("{what}: no way on"));
+        assert_eq!(seen.way_out.as_deref(), Some("release"), "{what}");
+
+        // A manager lets it go, and it is charged once.
+        b.hub.running.stop_reading_people();
+        let mut people = b.hub_people();
+        let who = people.people.get_mut(&madar_hub::PersonId::new(TELLER));
+        who.unwrap().may.insert(madar_hub::Act::ReleaseClaim);
+        people.version += 1;
+        b.hub_running().unwrap().with(|r| r.set_people(people));
+        b.hub_release_bill(at_b.clone(), None).await.unwrap();
+        let (_, seen) = on_the_floor(b).await;
+        if main_dies {
+            assert_eq!(seen.unwrap().state, "check_first", "{what}");
+            let refused = refusal(charge(b, &at_b, &t).await);
+            assert_eq!(refused.0, "HUB_CHECK_FIRST", "{what}");
+            b.hub_charge(at_b.clone(), t.clone(), vec![], None, None, false, true)
+                .await
+                .unwrap();
+        } else {
+            assert_eq!(seen, None, "{what}: free again");
+            charge(b, &at_b, &t).await.unwrap();
+        }
+        settle(b, &at_b, &t, CASH).await.unwrap();
+        b.hub_running().unwrap().with(|r| {
+            let bill = r.node().state().bill(&BillId::new(bill.as_str())).unwrap();
+            assert_eq!((bill.payments.len(), bill.is_open()), (1, false), "{what}");
+        });
+        assert!(b.hub_bills().is_empty(), "{what}");
+    }
+}
